@@ -47,11 +47,11 @@ object AuthManager {
     private var codeVerifier: String = ""
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences("pixiv_auth", Context.MODE_PRIVATE)
-        isLoggedIn = !prefs.getString("refresh_token", null).isNullOrEmpty()
-        userName = prefs.getString("user_name", "").orEmpty()
-        userId = prefs.getLong("user_id", 0L)
-        isPremium = prefs.getBoolean("is_premium", false)
+        prefs = context.getSharedPreferences(PrefsKeys.FILE_AUTH, Context.MODE_PRIVATE)
+        isLoggedIn = !prefs.getString(PrefsKeys.REFRESH_TOKEN, null).isNullOrEmpty()
+        userName = prefs.getString(PrefsKeys.USER_NAME, "").orEmpty()
+        userId = prefs.getLong(PrefsKeys.USER_ID, 0L)
+        isPremium = prefs.getBoolean(PrefsKeys.IS_PREMIUM, false)
     }
 
     /** 生成 PKCE 并返回 WebView 登录地址。 */
@@ -83,23 +83,23 @@ object AuthManager {
 
     /** access_token 过期前自动续期；返回可用 token 或 null。 */
     suspend fun accessToken(): String? = withContext(Dispatchers.IO) {
-        val refresh = prefs.getString("refresh_token", null) ?: return@withContext null
-        val expiresAt = prefs.getLong("expires_at", 0L)
-        val cached = prefs.getString("access_token", null)
+        val refresh = prefs.getString(PrefsKeys.REFRESH_TOKEN, null) ?: return@withContext null
+        val expiresAt = prefs.getLong(PrefsKeys.EXPIRES_AT, 0L)
+        val cached = prefs.getString(PrefsKeys.ACCESS_TOKEN, null)
         if (cached != null && System.currentTimeMillis() < expiresAt - 120_000) {
             return@withContext cached
         }
         runCatching {
             val body = FormBody.Builder()
-                .add("grant_type", "refresh_token")
-                .add("refresh_token", refresh)
+                .add("grant_type", PrefsKeys.REFRESH_TOKEN)
+                .add(PrefsKeys.REFRESH_TOKEN, refresh)
                 .add("client_id", CLIENT_ID)
                 .add("client_secret", CLIENT_SECRET)
                 .add("include_policy", "true")
                 .build()
             val json = postToken(body)
             storeToken(json)
-            prefs.getString("access_token", null)
+            prefs.getString(PrefsKeys.ACCESS_TOKEN, null)
         }.getOrNull()
     }
 
@@ -135,20 +135,20 @@ object AuthManager {
 
     private fun storeToken(json: JsonObject) {
         val root = json.getAsJsonObject("response") ?: json
-        val access = root.get("access_token")?.asString ?: error("响应缺少 access_token")
-        val refresh = root.get("refresh_token")?.asString ?: error("响应缺少 refresh_token")
+        val access = root.get(PrefsKeys.ACCESS_TOKEN)?.asString ?: error("响应缺少 access_token")
+        val refresh = root.get(PrefsKeys.REFRESH_TOKEN)?.asString ?: error("响应缺少 refresh_token")
         val expiresIn = root.get("expires_in")?.asLong ?: 3600L
         val user = root.getAsJsonObject("user")
         val name = user?.get("name")?.asString.orEmpty()
         val id = user?.get("id")?.asString?.toLongOrNull() ?: 0L
-        val premium = user?.get("is_premium")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+        val premium = user?.get(PrefsKeys.IS_PREMIUM)?.takeIf { !it.isJsonNull }?.asBoolean ?: false
         prefs.edit()
-            .putString("access_token", access)
-            .putString("refresh_token", refresh)
-            .putLong("expires_at", System.currentTimeMillis() + expiresIn * 1000)
-            .putString("user_name", name)
-            .putLong("user_id", id)
-            .putBoolean("is_premium", premium)
+            .putString(PrefsKeys.ACCESS_TOKEN, access)
+            .putString(PrefsKeys.REFRESH_TOKEN, refresh)
+            .putLong(PrefsKeys.EXPIRES_AT, System.currentTimeMillis() + expiresIn * 1000)
+            .putString(PrefsKeys.USER_NAME, name)
+            .putLong(PrefsKeys.USER_ID, id)
+            .putBoolean(PrefsKeys.IS_PREMIUM, premium)
             .apply()
         isLoggedIn = true
         userName = name

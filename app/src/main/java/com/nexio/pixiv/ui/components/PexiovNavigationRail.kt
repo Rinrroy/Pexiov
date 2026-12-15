@@ -34,6 +34,7 @@ import com.haooz.nexioui.tabletnav.TabletNavState
 import com.haooz.nexioui.tabletnav.TabletNavigation
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.PrefsKeys
 import kotlinx.coroutines.flow.drop
 import kotlin.math.roundToInt
 
@@ -49,8 +50,8 @@ val TabletNavIconRailWidth = 84.dp
 /** 遮罩相对屏幕左缘的间距。 */
 val TabletNavSideInset = 12.dp
 
-private const val KEY_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"
-private const val KEY_TOP_BAR_MODE = "tablet_nav_top_bar_mode"
+private const val KEY_SIDEBAR_EXPANDED = PrefsKeys.TABLET_SIDEBAR_EXPANDED
+private const val KEY_TOP_BAR_MODE = PrefsKeys.TABLET_TOP_BAR_MODE
 
 /** 展开态侧栏总宽（含左缘间距）：屏宽比例与保底取大者。 */
 fun tabletNavExpandedWidthDp(screenWidthDp: Float): Dp =

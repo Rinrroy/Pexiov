@@ -15,6 +15,7 @@ import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.platform.isSoftGlassShaderAvailable
 import com.haooz.softglass.surfaceAlpha
 import com.haooz.softglass.tuning
+import com.nexio.pixiv.data.PrefsKeys
 
 /**
  * 应用材质质量档（柔光 / 液态 / 清透磨砂 / 无材质），玻璃模糊、折射、边光都读它；默认柔光。
@@ -28,10 +29,10 @@ import com.haooz.softglass.tuning
  */
 object AppMaterialSettings {
 
-    const val KEY_APP_MATERIAL = "app_material"
+    const val KEY_APP_MATERIAL = PrefsKeys.APP_MATERIAL
     /** 顶栏「渐进模糊样式」的持久化键（默认样式 true / COUI 样式 false）。 */
-    const val KEY_TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
-    const val PREFS_NAME = "app_settings"
+    const val KEY_TRUE_PROGRESSIVE_BLUR = PrefsKeys.TRUE_PROGRESSIVE_BLUR
+    const val PREFS_NAME = PrefsKeys.FILE_SETTINGS
 
     const val BEST = "best"
     const val LIQUID = "liquid"
@@ -162,7 +163,7 @@ object AppMaterialSettings {
             normalize(stored)
         } else {
             // 兼容旧版序号持久化：0 柔光 / 1 液态 / 2 磨砂 / 3 无材质
-            val legacy = store.getInt("material_level", 0).coerceIn(0, 3)
+            val legacy = store.getInt(PrefsKeys.LEGACY_MATERIAL_LEVEL, 0).coerceIn(0, 3)
             normalize(
                 when (legacy) {
                     0 -> BEST

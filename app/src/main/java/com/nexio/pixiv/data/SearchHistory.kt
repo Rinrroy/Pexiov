@@ -11,21 +11,21 @@ import com.google.gson.reflect.TypeToken
 /** 搜索历史：去重、最新在前、上限 30 条，可单条删除。 */
 class SearchHistory(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("search_history", Context.MODE_PRIVATE)
+        context.getSharedPreferences(PrefsKeys.FILE_SEARCH_HISTORY, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     var items by mutableStateOf(load())
         private set
 
     private fun load(): List<String> {
-        val json = prefs.getString("items", null) ?: return emptyList()
+        val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
         return runCatching {
             gson.fromJson<List<String>>(json, object : TypeToken<List<String>>() {}.type)
         }.getOrDefault(emptyList())
     }
 
     private fun persist() {
-        prefs.edit().putString("items", gson.toJson(items)).apply()
+        prefs.edit().putString(PrefsKeys.ITEMS, gson.toJson(items)).apply()
     }
 
     fun add(word: String) {

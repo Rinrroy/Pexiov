@@ -12,21 +12,21 @@ import com.google.gson.reflect.TypeToken
 class FavoritesStore(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("pixiv_favorites", Context.MODE_PRIVATE)
+        context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     var items by mutableStateOf(load())
         private set
 
     private fun load(): List<Illust> {
-        val json = prefs.getString("items", null) ?: return emptyList()
+        val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
         return runCatching {
             gson.fromJson<List<Illust>>(json, object : TypeToken<List<Illust>>() {}.type)
         }.getOrDefault(emptyList())
     }
 
     private fun persist() {
-        prefs.edit().putString("items", gson.toJson(items)).apply()
+        prefs.edit().putString(PrefsKeys.ITEMS, gson.toJson(items)).apply()
     }
 
     fun contains(id: Long): Boolean = items.any { it.id == id }

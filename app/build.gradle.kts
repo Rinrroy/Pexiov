@@ -44,7 +44,9 @@ android {
         }
         release {
             if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
-            isMinifyEnabled = false
+            // R8 full mode + 资源裁剪：未用代码/资源在编译期消失，日志按 proguard-rules 剥除
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

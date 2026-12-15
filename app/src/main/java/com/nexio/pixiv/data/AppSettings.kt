@@ -38,62 +38,62 @@ object AppSettings {
     }
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-        masterImage = prefs.getBoolean("master_image", false)
-        haptic = prefs.getBoolean("haptic", true)
-        r18Enabled = prefs.getBoolean("r18_enabled", false)
-        gridColumns = prefs.getInt("grid_columns", 2)
-        gridRowScale = prefs.getInt("grid_row_scale", 1)
-        minBookmarks = prefs.getInt("min_bookmarks", 0)
-        minViews = prefs.getInt("min_views", 0)
-        searchSort = prefs.getInt("search_sort", 0).coerceIn(0, 1)
-        popularSearch = prefs.getBoolean("popular_search", true)
+        prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
+        haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
+        r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)
+        gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
+        gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
+        minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
+        minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
+        searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 1)
+        popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
     }
 
     fun updateMasterImage(value: Boolean) {
         masterImage = value
-        prefs.edit().putBoolean("master_image", value).apply()
+        prefs.edit().putBoolean(PrefsKeys.MASTER_IMAGE, value).apply()
     }
 
     fun updateHaptic(value: Boolean) {
         haptic = value
-        prefs.edit().putBoolean("haptic", value).apply()
+        prefs.edit().putBoolean(PrefsKeys.HAPTIC, value).apply()
     }
 
     fun updateGridColumns(value: Int) {
         gridColumns = value.coerceIn(1, 5)
-        prefs.edit().putInt("grid_columns", gridColumns).apply()
+        prefs.edit().putInt(PrefsKeys.GRID_COLUMNS, gridColumns).apply()
     }
 
     fun updateGridRowScale(value: Int) {
         gridRowScale = value.coerceIn(0, 2)
-        prefs.edit().putInt("grid_row_scale", gridRowScale).apply()
+        prefs.edit().putInt(PrefsKeys.GRID_ROW_SCALE, gridRowScale).apply()
     }
 
     fun updatePopularSearch(value: Boolean) {
         popularSearch = value
-        prefs.edit().putBoolean("popular_search", value).apply()
+        prefs.edit().putBoolean(PrefsKeys.POPULAR_SEARCH, value).apply()
     }
 
     fun updateSearchSort(value: Int) {
         searchSort = value.coerceIn(0, 1)
-        prefs.edit().putInt("search_sort", searchSort).apply()
+        prefs.edit().putInt(PrefsKeys.SEARCH_SORT, searchSort).apply()
     }
 
     fun updateMinBookmarks(value: Int) {
         minBookmarks = value.coerceAtLeast(0)
-        prefs.edit().putInt("min_bookmarks", minBookmarks).apply()
+        prefs.edit().putInt(PrefsKeys.MIN_BOOKMARKS, minBookmarks).apply()
     }
 
     fun updateMinViews(value: Int) {
         minViews = value.coerceAtLeast(0)
-        prefs.edit().putInt("min_views", minViews).apply()
+        prefs.edit().putInt(PrefsKeys.MIN_VIEWS, minViews).apply()
     }
 
     fun updateR18Enabled(value: Boolean) {
         r18Enabled = value
-        prefs.edit().putBoolean("r18_enabled", value).apply()
+        prefs.edit().putBoolean(PrefsKeys.R18_ENABLED, value).apply()
     }
 }

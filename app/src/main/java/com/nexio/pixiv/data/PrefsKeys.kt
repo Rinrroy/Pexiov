@@ -1,0 +1,43 @@
+package com.nexio.pixiv.data
+
+/**
+ * 全部 SharedPreferences 文件名与键名的唯一出处（L1-1）。
+ *
+ * 业务代码一律引用这里的常量，不再直接写字符串字面量；
+ * 新增偏好键时先在此登记，键名只出现一次。
+ */
+object PrefsKeys {
+    // ── prefs 文件名 ──────────────────────────────────────────
+    const val FILE_SETTINGS = "app_settings"
+    const val FILE_AUTH = "pixiv_auth"
+    const val FILE_FAVORITES = "pixiv_favorites"
+    const val FILE_SEARCH_HISTORY = "search_history"
+
+    // ── app_settings ──────────────────────────────────────────
+    const val MASTER_IMAGE = "master_image"
+    const val HAPTIC = "haptic"
+    const val R18_ENABLED = "r18_enabled"
+    const val GRID_COLUMNS = "grid_columns"
+    const val GRID_ROW_SCALE = "grid_row_scale"
+    const val MIN_BOOKMARKS = "min_bookmarks"
+    const val MIN_VIEWS = "min_views"
+    const val SEARCH_SORT = "search_sort"
+    const val POPULAR_SEARCH = "popular_search"
+    const val APP_MATERIAL = "app_material"
+    const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
+    /** 旧版材质档序号键（仅迁移读取用）。 */
+    const val LEGACY_MATERIAL_LEVEL = "material_level"
+    const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"
+    const val TABLET_TOP_BAR_MODE = "tablet_nav_top_bar_mode"
+
+    // ── pixiv_auth ────────────────────────────────────────────
+    const val ACCESS_TOKEN = "access_token"
+    const val REFRESH_TOKEN = "refresh_token"
+    const val EXPIRES_AT = "expires_at"
+    const val USER_NAME = "user_name"
+    const val USER_ID = "user_id"
+    const val IS_PREMIUM = "is_premium"
+
+    // ── pixiv_favorites / search_history ──────────────────────
+    const val ITEMS = "items"
+}

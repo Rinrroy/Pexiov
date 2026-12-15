@@ -5,63 +5,73 @@
 ## 一、这是什么
 
 Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 排行、搜索、收藏，不启动 pixiv 官方 App。
-已发布过 v1.0.0 / v1.2.0 / v1.3.0 / v1.4.0 / v1.4.1 / **v1.4.2**，仓库 `https://github.com/Rinrroy/Pexiov`。
-v1.4.2 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.2/Pexiov-1.4.2.apk`
+仓库 `https://github.com/Sennagi/Pexiov`（远程名 `origin`）。
+当前版本 **1.4.4（versionCode 144）**；已发布 v1.0.0 / v1.2.0 / v1.3.0 / v1.4.0 / v1.4.1 / v1.4.2 / v1.4.4（v1.4.3 坏包已删）。
 **规矩：成品没被主人确认前，不要发布 release。**
+**推送**：日常推 `git push origin main`；22 端口不通时用 `git push ssh://git@ssh.github.com:443/Sennagi/Pexiov.git main`。
 
-## 二、环境（都在本机 chroot 里，别记错）
+## 二、环境（Windows 本机）
 
 | 项 | 值 |
 | --- | --- |
-| 项目目录（Linux） | `/workspace/nexiopixiv` |
-| 项目目录（Android） | `/data/local/tmp/eta/nexiopixiv`（同一个 bind mount） |
-| Android SDK | `/workspace/android-sdk`（platform 37.1/37.2，build-tools 37） |
-| 签名 keystore | `/workspace/pexiov-keystore/pexiov-release.jks`，alias `pexiov`，**在仓库外，勿提交**；密码见同目录 `README.txt` |
-| 网络 | 沙箱 DNS 对 pixiv 污染。**免代理方案：`/etc/hosts` 固定 IP**（已写入并验证，curl 不再需要 `--proxy`）：`104.18.42.239 www.pixiv.net app-api.pixiv.net accounts.pixiv.net`、`210.140.139.133 i.pximg.net`。IP 失效时用 DoH 重新查（`dns.google/resolve`，需先有网）。注意：主人本机开着系统级代理（Clash TUN），所以「直连」测试仍可能走代理；真正无代理环境必须靠 hosts。 |
+| 项目目录 | `D://All_Project//Androidapp_Project//Pexiov` |
+| Android SDK | `D:/All_Project/Android_SDK`（platform 37.2） |
+| JDK | `D:/All_Project/Android/.gradle/jdks/azul_systems__inc_-21-amd64-windows.2` |
+| Gradle | `$GRADLE_USER_HOME/wrapper/dists/gradle-9.6.1-bin/4ticwg1pgcbps2hj28r8so764/gradle-9.6.1/bin/gradle`（`GRADLE_USER_HOME=D:/All_Project/Android/.gradle`） |
+| 签名 keystore | 环境变量传：`PEXIOV_KEYSTORE`（jks 绝对路径）、`PEXIOV_STOREPASS`，alias `pexiov`，**在仓库外，勿提交** |
+| 设备 | 平板 `192.168.10.197:5555`（横屏 3008×1880 @450dpi），手机 `192.168.10.248:5555`；adb 在 `D:/All_Project/Android_SDK/platform-tools/adb.exe` |
 
-构建（debug 与 release 共用同一签名，可覆盖安装、保留登录态与收藏）：
-
-```sh
-cd /workspace/nexiopixiv
-export ANDROID_HOME=/workspace/android-sdk
-export PEXIOV_KEYSTORE=/workspace/pexiov-keystore/pexiov-release.jks
-export PEXIOV_STOREPASS='<见同目录 README.txt>'
-./gradlew :app:assembleDebug --no-daemon      # 或 assembleRelease
-```
-
-装包（**adb 是 x86 二进制，在这台 ARM 机上跑不了**）：直接用 Android 终端
+构建前先 `unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY`：
 
 ```sh
-cd /data/local/tmp/eta/nexiopixiv
-pm install -r -d app/build/outputs/apk/debug/app-debug.apk
+gradle :app:assembleDebug -I /tmp/aliyun.init.gradle --console=plain   # 或 assembleRelease
 ```
 
-`java -jar .../lib/apksigner.jar` 可以签名；`zipalign` 同 adb 一样是 x86，跑不了。
+装包（debug 与 release 共用同一签名，`-r` 覆盖安装保留登录态与收藏）：
+
+```sh
+adb -s <设备> install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s <设备> shell am start -n com.nexio.pixiv/.MainActivity
+```
+
+截图：`adb -s <设备> shell screencap -p //sdcard/x.png` + `pull`。手机常息屏（`mWakefulness=Dozing`），先 `input keyevent 26` 唤醒。
 
 ## 三、技术栈
 
-AGP 9.5.3 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / compileSdk 37.2 / minSdk 33 / versionName 1.3.0 / versionCode 130。
+AGP 9.5.3 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / compileSdk 37.2 / minSdk 33 / versionName 1.4.4 / versionCode 144。
+版本全部收在 `gradle/libs.versions.toml`（唯一出处）。
 UI 全部用 **NexioUI 0.1.11**（JitPack，源码在 `refs/NexioUI/` 可查）+ **SoftGlass 0.1.9**。
-OkHttp、Gson、Coil、kotlinx-datetime。
+OkHttp、Gson、Coil、Palette、kotlinx-datetime。
+Release：`isMinifyEnabled = true` + `isShrinkResources = true`（R8），规则见 `app/proguard-rules.pro`。
 
 ## 四、代码结构
 
 ```
 app/src/main/java/com/nexio/pixiv/
+├── MainActivity.kt          edge-to-edge、透明手势条
 ├── data/
-│   ├── Illust.kt            作品模型（含 masterUrl / thumbUrl）
+│   ├── PrefsKeys.kt         全部 prefs 文件名 + 键名唯一出处（L1-1）
+│   ├── Illust.kt            作品模型（含 masterUrl / thumbUrl）+ RankingMode / SearchBatch / RecommendedTag
 │   ├── PixivUser.kt         画师模型（userId / name / avatarUrl / profileUrl）
 │   ├── PixivRepository.kt   所有网络：排行、R18、推荐、相关、搜索、网页搜索、PID 详情、用户搜索、标签墙
 │   ├── AuthManager.kt       PKCE 登录、token 续期、is_premium
-│   ├── AppSettings.kt       列数、行高、收藏数下限、按热度/最新、原图开关
+│   ├── AppSettings.kt       列数、行高、收藏数/浏览量下限、按热度/最新、原图开关、R18、触感
 │   ├── FavoritesStore.kt    本地收藏 + 账号同步
-│   └── SearchHistory.kt     搜索历史
+│   ├── SearchHistory.kt     搜索历史
+│   ├── ImageSaver.kt        保存原图到相册
+│   └── ErrorText.kt         网络错误文案
 └── ui/
-    ├── NexioPixivApp.kt     根布局：主题、图片加载器、Scaffold、页面栈 Page.Detail/Search/Viewer/Login/About
+    ├── NexioPixivApp.kt     根布局：主题、图片加载器（带 Referer）、Scaffold、页面栈 + MainTopBar
     ├── RankingViewModel.kt
-    ├── components/          IllustTile、IllustCard、PexiovBottomBar、TopBarDateRow、AppIcon、DetailPageBackdrop
+    ├── components/          IllustTile（近期上新卡：封面+倒影带+加载态）、IllustReflection（倒影玻璃算法）、
+    │                        IllustCard、PexiovBottomBar、PexiovNavigationRail、TopBarDateRow、AppIcon、
+    │                        CardGlass、DetailPageBackdrop
+    ├── glass/               AppMaterialSettings（材质档）、LiquidGlass
+    ├── theme/               Theme.kt
     └── screens/             Ranking / Recommend / Search / Detail / ImageViewer / Login / Favorites / Settings / About
 ```
+
+工具脚本：`tools/pxfetch.py`（命令行抓排行，只依赖 Python 标准库）。
 
 ## 五、接口一览（pixiv 两种来源）
 
@@ -187,10 +197,10 @@ app/src/main/java/com/nexio/pixiv/
 
 ## 七、待办 / 下一步
 
-- [ ] 装包实测：未登录搜索出结果、PID 直开详情、标签墙缩略图、底栏手感。
-- [ ] 登录态下再验一次收藏数下拉与热度排序、画师区。
-- [ ] 详情页在未登录时是否还有 app-api 依赖（相关推荐、收藏同步）需要兜底。
-- [x] 版本 1.4.0（versionCode 140）已发布，APK 已上传到 Release。
+- [x] 版本 1.4.4（versionCode 144）已发布，APK 已上传 Release（资产名 `Pexiov-v1.4.4.apk`）。
+- [ ] 详情页 hero 大图不显示问题（遗留）。
+- [ ] 手机端（192.168.10.248）网络需通 pixiv 后再复验卡片。
+- [ ] 规范优化第二批：GitHub Actions CI + PixivRepository 纯逻辑单测；第三批：ktlint、AppHttp/AppJson 收口、结构拆分。
 
 ## 八、踩过的坑（务必遵守）
 
@@ -199,13 +209,14 @@ app/src/main/java/com/nexio/pixiv/
 3. `NexioIcons.Search` / `Close` 在 `NexioIcons.Basic` 子对象里。
 4. NexioUI 的 BottomBar 不接受自定义 SoftGlassStyle，要定制就自绘（现用 `CapsuleSelector` + `capsuleSliderPill` + `InteractiveHighlight`）。
 5. **NexioUI 所有弹层（下拉、Dialog、BottomSheet）都要挂在 Scaffold 的 `popupHost` 上**。页面栈里的二级页不在根 Scaffold 内，必须自带 Scaffold，否则弹层点了没反应（不报错）。
-6. `pm install` 报 `INSTALL_FAILED_DUPLICATE_PERMISSION` = 签名不一致，先卸载。
-7. Linux `/tmp` 与 Android 不共享，跨端文件走 `/data/local/tmp/eta`。
+6. `INSTALL_FAILED_*` 信号冲突先问用户，不要擅自卸载（会丢登录态与本地数据）。
+9. 卡片取图必须用 `LocalImageLoader.current`（应用注入、带 Referer）；`context.imageLoader` 是全局单例，取 `i.pximg.net` 全失败。
+10. 卡片倒影 `saveLayer` / 遮罩边界要对齐整数像素，否则接缝处留 1px 黑线。
 8. Gradle 内存紧张（`org.gradle.jvmargs=-Xmx4096m`），长时间构建用后台任务，别在前台命令里硬等。
 
 ## 九、测试流程（主人要求）
 
-界面验证走**后台虚拟屏**：`launch_app(display=virtual)`，之后 `observe_screen` / `tap` 都在虚拟屏上操作，不要打断主人正在用的物理主屏；纯后台任务结束记得 `release_gui`。
+真机验证走 adb（平板 / 手机地址见第二节）：`screencap` 截图、`uiautomator dump` 取 bounds 定位节点。
 
 ## 十、写作规矩
 

@@ -1,0 +1,44 @@
+root = true
+
+# ─────────────────────────────────────────────────────────────
+# Pexiov 统一编辑规范（依据 App制作规范要点 01/02）
+# ─────────────────────────────────────────────────────────────
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Kotlin / Gradle 脚本：4 空格，对齐 kotlin.code.style=official（gradle.properties）
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 140
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+
+# 资源与配置文件
+[*.{xml,json,toml,yml,yaml}]
+indent_size = 2
+
+# 文档：中文正文不设行宽上限
+[*.md]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# 二进制不处理
+[*.{png,jpg,jpeg,gif,webp,so,jar,aar,apk,mp4}]
+trim_trailing_whitespace = false
+
+[build/**]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
+
+[gradle/wrapper/**]
+indent_style = unset
