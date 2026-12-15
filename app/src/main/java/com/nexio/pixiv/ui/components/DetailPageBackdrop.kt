@@ -3,11 +3,26 @@ package com.nexio.pixiv.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -21,27 +36,83 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
  * - 页内卡片走 NexioUI 实色 Card（与 Nexio 无壁纸时一致），不再自绘透明玻璃；
  * - 无材质档不挂采样层。
  *
- * @param content 页面内容；收到的是 [GlassBackdrop]，供页内浮层 / 下拉采样。
+ * 采样层录制判据（[rememberDocumentMustRecord]）与上游一致：只在折叠位移、内容滚动、过滚动
+ * 或调用方 [recordKey] 变化时重录一帧，静止时不录，转场与预测性返回手势期间不会被整屏 blit 拖慢。
+ *
+ * @param recordKey 采样层结构指纹；变化时补录一帧（列表增删、弹层开关等）。
+ * @param content 页面内容；收到 [SharedScrollBehavior] 与 [GlassBackdrop]，列表须用
+ *   `scrollEdge(state, scrollBehavior)` 接入，顶栏材质与渐进模糊才由它驱动。
  * @param overlay 顶栏等浮层，画在内容之上，采同一层内容。
  */
 @Composable
 fun DetailPageBackdrop(
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.(backdrop: GlassBackdrop) -> Unit,
-    overlay: @Composable BoxScope.(backdrop: GlassBackdrop) -> Unit,
+    recordKey: Any? = null,
+    content: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
+    overlay: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
 ) {
     val contentBackdrop = rememberLayerBackdrop()
+    val scrollBehavior = com.haooz.nexioui.topappbar.rememberSharedScrollBehavior()
     val noneTier = AppMaterialSettings.isNoneTier()
-    Box(modifier = modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
+    val mustRecord = rememberDocumentMustRecord(scrollBehavior)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(NexioTheme.colorScheme.surface),
+    ) {
         Box(
             modifier = if (noneTier) {
                 Modifier.fillMaxSize()
             } else {
-                Modifier.fillMaxSize().layerBackdrop(contentBackdrop)
+                Modifier.fillMaxSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
             },
         ) {
-            content(contentBackdrop)
+            CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
+                content(scrollBehavior, contentBackdrop)
+            }
         }
-        overlay(contentBackdrop)
+        overlay(scrollBehavior, contentBackdrop)
+    }
+}
+
+/**
+ * 二级页采样层的录制判据（移植自 Nexio `DocumentPageScaffold.docMustRecord`）：
+ * 折叠位移、滚动位移、过滚动任一变化才重录；闭包自带上一帧比较，绘制期求值不触发重组。
+ */
+@Composable
+fun rememberDocumentMustRecord(scrollBehavior: SharedScrollBehavior): () -> Boolean {
+    val latestKey = rememberUpdatedState(scrollBehavior)
+    return remember(scrollBehavior) {
+        var lastHeightOffset = Float.NaN
+        var lastScrolled = Float.NaN
+        var lastOverScroll = Float.NaN
+        {
+            val edge = latestKey.value.edge
+            val heightOffset = latestKey.value.state.heightOffset
+            val scrolled = edge.scrolledPx
+            val overScroll = edge.overScrollPx
+            val moved = heightOffset != lastHeightOffset ||
+                scrolled != lastScrolled ||
+                overScroll != lastOverScroll
+            lastHeightOffset = heightOffset
+            lastScrolled = scrolled
+            lastOverScroll = overScroll
+            moved
+        }
+    }
+}
+
+/**
+ * 渐进模糊顶栏高度（与 Nexio `DocumentPageScaffold` 同口径）：
+ * 有状态栏 = 折叠高 + 12dp + 状态栏；无状态栏（虚拟屏）交给库默认。
+ */
+@Composable
+fun documentTopBarBlurHeight(): Dp {
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return if (statusBar > 0.dp) {
+        CollapsibleTopAppBarDefaults.CollapsedHeight + 12.dp + statusBar
+    } else {
+        Dp.Unspecified
     }
 }
