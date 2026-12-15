@@ -567,7 +567,7 @@ private fun SearchContent(
     }
 }
 
-/** 筛选选项：miuix 风格的单选行（BasicComponent + 选中打勾），替代自绘胶囊。 */
+/** 筛选选项：横向排列的紧凑胶囊，单行横向滚动，不占竖向空间。 */
 @Composable
 private fun FilterChipRows(
     options: List<Pair<Int, String>>,
@@ -575,24 +575,25 @@ private fun FilterChipRows(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-        Column(modifier = Modifier.padding(vertical = 2.dp)) {
-            options.forEach { (value, label) ->
-                com.haooz.nexioui.basiccomponent.BasicComponent(
-                    title = label,
-                    onClick = { onSelect(value) },
-                    role = androidx.compose.ui.semantics.Role.RadioButton,
-                    endActions = {
-                        if (value == selected) {
-                            Icon(
-                                imageVector = NexioIcons.Basic.Check,
-                                contentDescription = "已选",
-                                tint = NexioTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+    ) {
+        items(options) { (value, label) ->
+            val isSelected = value == selected
+            val bg = if (isSelected) NexioTheme.colorScheme.primary.copy(alpha = 0.16f)
+            else NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+            val fg = if (isSelected) NexioTheme.colorScheme.primary
+            else NexioTheme.colorScheme.onSurfaceVariant
+            Box(
+                modifier = Modifier
+                    .clip(ContinuousCapsule())
+                    .background(bg)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                NexioText(text = label, fontSize = 13.sp, maxLines = 1, color = fg)
             }
         }
     }
