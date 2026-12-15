@@ -133,8 +133,8 @@ private fun SearchContent(
 
     // 收藏数在请求那侧就筛过了（searchFiltered），这里直接用
     val shown = results
-    // 未登录的网页接口没有收藏数，不套筛选
-    val effectiveMin = if (AuthManager.isLoggedIn) minBookmarks else 0
+    // 未登录没有收藏数；按时间排序时筛收藏数也几乎筛不出东西，都不套筛选
+    val effectiveMin = if (AuthManager.isLoggedIn && byPopular) minBookmarks else 0
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
@@ -241,10 +241,7 @@ private fun SearchContent(
                     InputField(
                         query = query,
                         onQueryChange = { query = it },
-                        onSearch = {
-                            expanded = false
-                            doSearch(it)
-                        },
+                        onSearch = { doSearch(it) },
                         expanded = expanded,
                         onExpandedChange = { expanded = it },
                         label = "标签 / PID / 画师名",
@@ -302,8 +299,16 @@ private fun SearchContent(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
-            // 收藏数筛选：下拉选择
-            OptionDropdownMenu(
+            // 收藏数筛选：只有按热度时才有意义
+            if (!byPopular) {
+                NexioText(
+                    text = "按时间排序不筛收藏数，切回按热度可用",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+            }
+            if (byPopular) OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
                         items = BookmarkFilters.map { (value, label) ->
@@ -312,8 +317,6 @@ private fun SearchContent(
                                 selected = value == minBookmarks,
                                 onClick = {
                                     AppSettings.updateMinBookmarks(value)
-                                    // 高收藏的作品基本都在热度序里，按最新再筛几乎必然空白
-                                    if (value > 0) AppSettings.updateSearchByPopular(true)
                                     if (searched && lastQuery.isNotBlank()) doSearch(lastQuery)
                                 },
                             )
@@ -347,7 +350,6 @@ private fun SearchContent(
                 history = history,
                 onPickTag = { tag ->
                     query = tag
-                    expanded = false
                     doSearch(tag)
                 },
             )
