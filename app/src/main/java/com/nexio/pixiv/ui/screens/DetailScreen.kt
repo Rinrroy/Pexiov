@@ -4,9 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,10 +38,15 @@ import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
@@ -49,16 +54,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.ImageSaver
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
-import com.nexio.pixiv.ui.components.GlassCardBox
-import com.nexio.pixiv.ui.components.isCardGlassActive
 import kotlinx.coroutines.launch
-
-/** 糊条高度：有状态栏 64dp+状态栏，无状态栏（虚拟屏）120dp。 */
-@Composable
-private fun detailTopPadding(): androidx.compose.ui.unit.Dp {
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return if (statusBar > 0.dp) 64.dp + statusBar else 120.dp
-}
 
 /**
  * 作品二级预览页：
@@ -68,7 +64,6 @@ private fun detailTopPadding(): androidx.compose.ui.unit.Dp {
 fun DetailScreen(
     illust: Illust,
     favorites: FavoritesStore,
-    backdrop: GlassBackdrop,
     onBack: () -> Unit,
     onOpenViewer: (String) -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
@@ -98,144 +93,142 @@ fun DetailScreen(
         }
     }
 
-    val detailContent: @Composable (GlassBackdrop) -> Unit = { whiteBackdrop ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = detailTopPadding()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AsyncImage(
-                model = illust.masterUrl,
-                contentDescription = illust.title,
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .continuousClip(20.dp)
-                    .clickable { onOpenViewer(illust.masterUrl) },
-            )
-
-            val infoBody: @Composable () -> Unit = {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
-                    NexioText(
-                        text = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                    NexioText(
-                        text = illust.tags.joinToString("  ") { "#$it" },
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                    NexioText(
-                        text = "${illust.width}×${illust.height} · 点击图片可放大",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (isCardGlassActive()) {
-                GlassCardBox(modifier = Modifier.fillMaxWidth()) { infoBody() }
-            } else {
-                Card { infoBody() }
-            }
-
-            TextButton(
-                text = if (saving) "保存中…" else "保存原图到相册",
-                onClick = {
-                    if (saving) return@TextButton
-                    saving = true
-                    saveResult = null
-                    scope.launch {
-                        val result = ImageSaver.saveToGallery(
-                            context = context,
-                            url = illust.masterUrl,
-                            fileName = "pixiv_${illust.id}_p0.jpg",
-                        )
-                        saveResult = if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
-                        saving = false
-                    }
-                },
-                backdrop = whiteBackdrop,
-                enabled = !saving,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            saveResult?.let {
-                NexioText(
-                    text = it,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (related.isNotEmpty()) {
-                com.haooz.nexioui.smalltitle.SmallTitle(text = "相关推荐")
-                related.forEach { item ->
-                    com.nexio.pixiv.ui.components.IllustCard(
-                        illust = item,
-                        onClick = { onOpenDetail(item) },
-                    )
-                }
-            }
-
-            Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp))
-        }
-    }
+    val scrollBehavior = rememberSharedScrollBehavior()
+    val listState = rememberLazyListState()
+    val material = rememberTopBarMaterialState(scrollBehavior)
 
     DetailPageBackdrop(
         modifier = modifier,
-        content = { whiteBackdrop, _ -> detailContent(whiteBackdrop) },
-        overlay = { contentBackdrop, _ ->
-            // 顶栏：渐进模糊 + 居中标题（采内容层，滚动时图片在标题下虚化）
+        content = { backdrop ->
+            // 内容：LazyColumn + scrollEdge，顶栏材质与渐进模糊由它驱动（Nexio 同款）
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(listState, scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(
+                    top = topBarContentTopPadding(scrollBehavior),
+                    bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    AsyncImage(
+                        model = illust.masterUrl,
+                        contentDescription = illust.title,
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(20.dp)
+                            .clickable { onOpenViewer(illust.masterUrl) },
+                    )
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
+                            NexioText(
+                                text = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            NexioText(
+                                text = illust.tags.joinToString("  ") { "#$it" },
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            NexioText(
+                                text = "${illust.width}×${illust.height} · 点击图片可放大",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                item {
+                    TextButton(
+                        text = if (saving) "保存中…" else "保存原图到相册",
+                        onClick = {
+                            if (saving) return@TextButton
+                            saving = true
+                            saveResult = null
+                            scope.launch {
+                                val result = ImageSaver.saveToGallery(
+                                    context = context,
+                                    url = illust.masterUrl,
+                                    fileName = "pixiv_${illust.id}_p0.jpg",
+                                )
+                                saveResult = if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
+                                saving = false
+                            }
+                        },
+                        backdrop = backdrop,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                saveResult?.let { text ->
+                    item {
+                        NexioText(
+                            text = text,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                if (related.isNotEmpty()) {
+                    item { SmallTitle(text = "相关推荐") }
+                    items(related.size) { i ->
+                        com.nexio.pixiv.ui.components.IllustCard(
+                            illust = related[i],
+                            onClick = { onOpenDetail(related[i]) },
+                        )
+                    }
+                }
+                item { Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp)) }
+            }
+        },
+        overlay = { backdrop ->
+            // 顶栏：渐进模糊条包着折叠标题栏（Nexio 同款结构），采内容层，滚动时图片在标题下虚化
             ProgressiveBlurTopBar(
-                backdrop = contentBackdrop,
+                backdrop = backdrop,
                 tintIntensity = 0.12f,
+                maskAlpha = { material.alpha() },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                NexioText(
-                    text = illust.title,
-                    style = NexioTheme.textStyles.headline2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 15.dp, start = 72.dp, end = 72.dp),
+                CollapsibleTopAppBar(
+                    title = illust.title,
+                    largeTitle = illust.title,
+                    scrollBehavior = scrollBehavior,
+                    materialState = material,
+                    startAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                    endAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = { toggleStar() },
+                            backdrop = backdrop,
+                            icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                            contentDescription = if (starred) "取消星标" else "加星标",
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
                 )
             }
-
-            // 返回：玻璃圆钮
-            IconButton(
-                onClick = onBack,
-                backdrop = contentBackdrop,
-                icon = NexioIcons.ChevronBackward,
-                contentDescription = "返回",
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 12.dp, top = 4.dp),
-            )
-
-            // 收藏：单击直接加/取消星标，不弹菜单（保存原图走页面里的大按钮）
-            IconButton(
-                onClick = { toggleStar() },
-                backdrop = contentBackdrop,
-                icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                contentDescription = if (starred) "取消星标" else "加星标",
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 12.dp, top = 4.dp),
-            )
         },
     )
 }

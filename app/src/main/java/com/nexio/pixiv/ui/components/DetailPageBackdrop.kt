@@ -5,74 +5,43 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import kotlinx.coroutines.delay
 
 /**
- * 二级页采样层（单份内容版）。
+ * 二级页采样层（与 Nexio `DocumentPageScaffold` 同构）。
  *
- * - 白底层 `whiteBackdrop`：主题底色 + 动态流光，给页内卡片玻璃 / 圆钮 / 按钮采样——不会采到内容自身；
- * - 内容层 `contentBackdrop`：[content] 真实绘制并录进去，给顶栏渐进模糊采样；卡片玻璃采的是白底层，
- *   所以内容层里可以有玻璃卡片而不会递归采样；
- * - [overlay] 顶栏 / 圆钮等玻璃控件，画在内容层之上。
+ * 页面底色就是主题 surface，没有壁纸也没有动效背景；采样层**只包页面内容**一份：
+ * - 顶栏 / 圆钮 / 下拉 / 弹窗等玻璃控件一律画在采样层之外，采这层内容，才不会采到自己；
+ * - 页内卡片走 NexioUI 实色 Card（与 Nexio 无壁纸时一致），不再自绘透明玻璃；
+ * - 无材质档不挂采样层。
+ *
+ * @param content 页面内容；收到的是 [GlassBackdrop]，供页内浮层 / 下拉采样。
+ * @param overlay 顶栏等浮层，画在内容之上，采同一层内容。
  */
 @Composable
 fun DetailPageBackdrop(
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.(whiteBackdrop: GlassBackdrop, contentBackdrop: GlassBackdrop) -> Unit,
-    overlay: @Composable BoxScope.(contentBackdrop: GlassBackdrop, whiteBackdrop: GlassBackdrop) -> Unit,
+    content: @Composable BoxScope.(backdrop: GlassBackdrop) -> Unit,
+    overlay: @Composable BoxScope.(backdrop: GlassBackdrop) -> Unit,
 ) {
-    val whiteBackdrop = rememberLayerBackdrop()
     val contentBackdrop = rememberLayerBackdrop()
     val noneTier = AppMaterialSettings.isNoneTier()
-    val isDark = NexioTheme.isDark
-    // 流光在动，采样层跟着重录；节流到 ~12fps
-    var bgRecordKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(noneTier) {
-        if (noneTier) return@LaunchedEffect
-        while (true) {
-            delay(80)
-            bgRecordKey++
-        }
-    }
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(whiteBackdrop, recordKey = bgRecordKey)
-                .background(NexioTheme.colorScheme.background),
+            modifier = if (noneTier) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxSize().layerBackdrop(contentBackdrop)
+            },
         ) {
-            if (!noneTier) {
-                com.haooz.nexioui.background.BgEffectBackground(
-                    dynamicBackground = true,
-                    isFullSize = true,
-                    isDark = isDark,
-                    modifier = Modifier.fillMaxSize(),
-                ) {}
-            }
+            content(contentBackdrop)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(contentBackdrop),
-        ) {
-            CompositionLocalProvider(
-                LocalCardGlassBackdrop provides whiteBackdrop,
-            ) {
-                content(whiteBackdrop, contentBackdrop)
-            }
-        }
-        overlay(contentBackdrop, whiteBackdrop)
+        overlay(contentBackdrop)
     }
 }
