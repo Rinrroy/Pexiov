@@ -115,8 +115,8 @@ fun TopBarDateRow(
       androidx.compose.foundation.layout.Column(
         modifier = androidx.compose.ui.Modifier
             .fillMaxWidth()
-            // 占屏高 62%：日历露全，又不至于铺满整屏
-            .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.62f),
+            // 占屏高 54%：日历露全、不铺满，底部还能留出按钮的位置
+            .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.50f),
       ) {
         val kCurrent = remember(current) {
             kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
@@ -152,7 +152,7 @@ fun TopBarDateRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
+                .padding(top = 10.dp, bottom = 56.dp),
         )
       }
     }
