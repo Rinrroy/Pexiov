@@ -223,8 +223,10 @@ fun NexioPixivApp() {
                                     scrollBehavior = scrollBehavior,
                                     materialState = topBarMaterial,
                                     endAction = { backdropAlpha, shadowAlpha ->
-                                        if (tab == 0) {
-                                            androidx.compose.foundation.layout.Row {
+                                        if (tab == 0 || tab == 1) {
+                                            androidx.compose.foundation.layout.Row(
+                                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
+                                            ) {
                                                 IconButton(
                                                     onClick = { push(Page.Search) },
                                                     backdrop = whiteBackdrop,

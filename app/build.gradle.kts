@@ -3,6 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// 本地签名：用环境变量传入，避免把密钥信息写进仓库
+//   PEXIOV_KEYSTORE   keystore 绝对路径
+//   PEXIOV_STOREPASS  store 与 key 密码
+val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
+val sharedPass = System.getenv("PEXIOV_STOREPASS")
+val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
+
 android {
     namespace = "com.nexio.pixiv"
     // Compose 1.13 / Material3 1.5 / SoftGlass 的 AAR 元数据要求 compileSdk >= 37.1
@@ -16,12 +23,27 @@ android {
         applicationId = "com.nexio.pixiv"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 130
+        versionName = "1.3.0"
+    }
+
+    signingConfigs {
+        if (hasSharedKey) {
+            create("shared") {
+                storeFile = sharedKeystore
+                storePassword = sharedPass
+                keyAlias = "pexiov"
+                keyPassword = sharedPass
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
+        }
         release {
+            if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

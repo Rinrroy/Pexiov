@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
@@ -71,8 +75,13 @@ import com.haooz.softglass.glass.SoftGlassStyle
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.tanh
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 private const val BOTTOM_BAR_SHADER_KEY = "PexiovBottomBarGlass"
 
@@ -174,6 +183,19 @@ fun PexiovBottomBar(
     val pillHighlight = remember(animationScope) {
         InteractiveHighlight(animationScope = animationScope, isDark = { !isLightTheme })
     }
+    // 整条胶囊的果冻形变：拖动时被拽过去并沿力向拉伸，松手低阻尼弹簧回弹（会过冲抖一下）
+    val barShift = remember { Animatable(0f) }
+    val barStretch = remember { Animatable(0f) }
+    val stretchState = rememberUpdatedState(barStretch.value)
+    val shiftState = rememberUpdatedState(barShift.value)
+    val jellyLayer: GraphicsLayerScope.() -> Unit = remember {
+        {
+            val stretch = stretchState.value
+            translationX = shiftState.value
+            scaleX = 1f + stretch
+            scaleY = 1f - stretch * 0.5f
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth().height(height),
@@ -235,10 +257,32 @@ fun PexiovBottomBar(
                 .width(pillWidthDp)
                 .height(height)
                 .zIndex(1f)
+                .graphicsLayer {
+                    val off = pillHighlight.offset
+                    val press = pillHighlight.pressProgress
+                    val maxOffset = size.minDimension.toFloat().coerceAtLeast(1f)
+                    val maxDim = size.maxDimension.toFloat().coerceAtLeast(1f)
+                    // 位移软限幅：tanh 让拖得越远越"拽不动"，松手回到 0
+                    val initialDerivative = 0.05f
+                    translationX = maxOffset * tanh(initialDerivative * off.x / maxOffset)
+                    translationY = maxOffset * tanh(initialDerivative * off.y / maxOffset)
+                    // 按压轻微放大
+                    val pressPx = 4.dp.toPx()
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    val baseScale = 1f + (pressPx / h) * press
+                    // 沿拖动方向拉长、垂直方向收一点，做出果冻拉伸
+                    val maxDragScale = pressPx / h
+                    val angle = atan2(off.y, off.x)
+                    scaleX = baseScale +
+                        maxDragScale * abs(cos(angle) * off.x / maxDim) * 1.2f
+                    scaleY = baseScale -
+                        maxDragScale * abs(sin(angle) * off.y / maxDim) * 0.6f
+                }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = capsuleShape,
                     effects = pillEffects,
+                    layerBlock = jellyLayer,
                     onDrawSurface = surfaceTint,
                 ),
         ) {
@@ -339,6 +383,20 @@ fun PexiovBottomBar(
                                 settleToSlot(target)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(target)
+                                animationScope.launch {
+                                    launch {
+                                        barShift.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.32f, stiffness = 220f),
+                                        )
+                                    }
+                                    launch {
+                                        barStretch.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.28f, stiffness = 190f),
+                                        )
+                                    }
+                                }
                                 break
                             }
 
@@ -369,6 +427,13 @@ fun PexiovBottomBar(
                                     dir = dir,
                                 )
                                 currentIndex = indexAtCapsule()
+                                val shiftTarget = ((change.position.x - dragAnchorX) * 0.38f)
+                                    .coerceIn(-pillPx * 0.16f, pillPx * 0.16f)
+                                val stretchTarget = (trail / pillPx * 2.4f).coerceIn(0f, 0.18f)
+                                animationScope.launch {
+                                    barShift.snapTo(shiftTarget)
+                                    barStretch.snapTo(stretchTarget)
+                                }
                             }
                             lastX = change.position.x
                             change.consume()
