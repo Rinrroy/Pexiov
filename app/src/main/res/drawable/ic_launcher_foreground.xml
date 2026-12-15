@@ -1,30 +1,15 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 简约字标：Google 四色拼成的 P，圆头笔画 -->
-    <!-- 竖笔：蓝 -->
+    <!-- 白色小写 p：竖笔向下伸出，右半边是圆弧碗，圆头收笔 -->
     <path
-        android:pathData="M39,79 L39,29"
-        android:strokeColor="#FF4285F4"
-        android:strokeWidth="14"
+        android:pathData="M46,80 L46,40"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="15"
         android:strokeLineCap="round" />
-    <!-- 上半弧：红 -->
     <path
-        android:pathData="M39,29 L52,29 A13,13 0 0 1 65,42"
-        android:strokeColor="#FFEA4335"
-        android:strokeWidth="14"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <!-- 右半弧：黄 -->
-    <path
-        android:pathData="M65,42 A13,13 0 0 1 52,55"
-        android:strokeColor="#FFFBBC05"
-        android:strokeWidth="14"
-        android:strokeLineCap="round" />
-    <!-- 回横：绿 -->
-    <path
-        android:pathData="M52,55 L39,55"
-        android:strokeColor="#FF34A853"
-        android:strokeWidth="14"
+        android:pathData="M46,40 A17,17 0 1 1 46,74"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="15"
         android:strokeLineCap="round" />
 </vector>
