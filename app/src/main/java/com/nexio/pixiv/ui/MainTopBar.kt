@@ -1,7 +1,5 @@
 package com.nexio.pixiv.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
-import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -35,7 +32,6 @@ internal fun MainTopBar(
     contentBackdrop: GlassBackdrop,
     resampleEpoch: Int,
     onSearch: () -> Unit,
-    onRefresh: () -> Unit,
     showActions: Boolean,
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -63,27 +59,16 @@ internal fun MainTopBar(
             scrollBehavior = scrollBehavior,
             materialState = topBarMaterial,
             endAction = { backdropAlpha, shadowAlpha ->
+                // 刷新改走推荐页下拉刷新，顶栏不再放刷新按钮
                 if (showActions) {
-                    androidx.compose.foundation.layout.Row(
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
-                    ) {
-                        IconButton(
-                            onClick = onSearch,
-                            backdrop = contentBackdrop,
-                            icon = NexioIcons.Basic.Search,
-                            contentDescription = "搜索",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                        IconButton(
-                            onClick = onRefresh,
-                            backdrop = contentBackdrop,
-                            icon = NexioIcons.Refresh,
-                            contentDescription = "刷新",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    }
+                    IconButton(
+                        onClick = onSearch,
+                        backdrop = contentBackdrop,
+                        icon = NexioIcons.Basic.Search,
+                        contentDescription = "搜索",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
                 }
             },
         )

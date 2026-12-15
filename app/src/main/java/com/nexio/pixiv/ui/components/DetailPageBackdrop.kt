@@ -68,11 +68,9 @@ fun DetailPageBackdrop(
     val noneTier = AppMaterialSettings.isNoneTier()
     val mustRecord = rememberDocumentMustRecord(scrollBehavior)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexioTheme.colorScheme.surface),
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        // 采样层在页底色之前（与主页/Nexio 同款）：layerBackdrop 只录它内层的内容，
+        // 页底色必须包在录制层里，否则顶栏 / 玻璃控件采到的透明处发黑。
         Box(
             modifier = if (noneTier) {
                 Modifier.fillMaxSize()
@@ -80,8 +78,10 @@ fun DetailPageBackdrop(
                 Modifier.fillMaxSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
             },
         ) {
-            CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
-                content(scrollBehavior, contentBackdrop)
+            Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
+                CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
+                    content(scrollBehavior, contentBackdrop)
+                }
             }
         }
         // 固定头部：层外，顶栏之下，随滚动折叠（PageHeaderContent 同款）

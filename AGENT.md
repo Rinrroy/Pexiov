@@ -274,3 +274,14 @@ app/src/main/java/com/nexio/pixiv/
   - `NexioPixivApp.kt`(373) → `+ MainTopBar.kt`(91) `+ MainPagerContent.kt`(65)
   - `SearchScreen.kt`(600) → `+ SearchWidgets.kt`(232，`FilterChipRows` / `TagWall` / `UserRow`)
 - 验收：`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、`assembleRelease` 3,093,193 B、平板 197 冷启动无 FATAL。
+
+## 十九、卡片渐进加载 + 下拉刷新 + 二级页采样框架（2026-12-16）
+
+- **推荐 / 排行去「为你推荐」小标题**（推荐页 `hint` 项删除），未加载直接出 `TileSkeleton`（灰卡 high = 宽 × 2 + 脉冲 `rememberTilePulse`，不占位旋转动画），推荐与排行共用（单列 4 个、多列 `columns * 4`）。
+- **`IllustTile` 三段渐进**：占位灰卡+脉冲 → 64px 预览（轻微模糊+主色渐染）→ 512px 完整（封面+倒影+主色就绪才淡入）；高度 `Animatable` 从 `TilePlaceholderRatio(0.5)` 动画到真实比例。`CardCache` 两段 LruCache（CardArtwork 28MB / CardPreview 4MB）+ `loadDispatcher = IO.limitedParallelism(4)`。
+- **尺寸占位记忆**（修「滑动回来网格全在变形」）：`CardCache.ratioCache` 按 `illust.id` 记住已知比例，滚出屏幕再滚回来的卡片直接以真实比例起，不再从 0.5 重新长一遍 → 瀑布流不重排。脉冲动画只在等待期间组合，加载完即停。
+- **miuix 下拉刷新**：`gradle/libs.versions.toml` 加 `miuix = "0.9.5-beta03"` + `miuix-ui-android`（要求 compileSdk ≥ 37.2，与 NexioUI 并存）。推荐页 `PullToRefresh(isRefreshing, onRefresh, contentPadding = PaddingValues(top = topBarContentTopPadding(scrollBehavior)), color, refreshTexts, refreshTextStyle)` 包住列表；`topAppBarScrollBehavior` 类型是 miuix 自带 `ScrollBehavior`，与 NexioUI `SharedScrollBehavior` 不兼容，保持 null。`MainTopBar` 去掉右上刷新按钮（只剩搜索）。
+- **二级页采样框架**（`DetailPageBackdrop`）：页底色 `.background(surface)` 移进 `layerBackdrop` 录制层内（与主页同口径：外层 Box → layerBackdrop → Box(background) → content），否则玻璃采到透明处发黑；noneTier 不挂层。
+- **`DetailScreen`**：`ProgressiveBlurTopBar` 补 `blurAlpha = material.alpha()`（真机 RenderEffect 分支只认 blurAlpha，maskAlpha 只管渐变遮罩）与 `resampleKey = resampleEpoch`（随 `listState.isScrollInProgress`、`related.size`、`saveResult` 自增）。
+- **`SearchScreen` 重构**：内容（结果 / 标签墙 / 用户列表 / 空态）移入 `DetailPageBackdrop.content` 并接 `scrollEdge` + `nestedScroll`，`contentPadding.top = statusBar + 实测 headerOverlay 高度`；搜索框 / 分段控件 / 筛选弹层等玻璃控件仍在 `headerOverlay`（采样层外，采内容层，不采自己）。`TagWall` 加 `state` / `modifier` / `contentPadding` 参数。
+- 验收：`check_rules.sh` 全过、`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、平板 197 冷启动推荐页正常、顶栏滚动模糊正常、下拉刷新头显示「松手刷新」。

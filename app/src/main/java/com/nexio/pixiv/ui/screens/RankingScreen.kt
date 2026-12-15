@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.cardexpand.CardExpand
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -48,6 +47,7 @@ import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.StateCard
+import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 
@@ -96,13 +96,6 @@ fun RankingScreen(
     val bottomPadding = bottomBarContentPadding()
 
     when {
-        viewModel.isLoading && viewModel.items.isEmpty() -> {
-            Box(
-                modifier = modifier.fillMaxSize().padding(vertical = 80.dp),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
-        }
-
         viewModel.error != null && viewModel.items.isEmpty() -> {
             // 失败提示放页面正中间，下面给一个重试
             Box(
@@ -133,8 +126,13 @@ fun RankingScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "header") { header() }
-            items(viewModel.items, key = { it.id }) { illust ->
-                IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
+            if (viewModel.items.isEmpty()) {
+                // 未加载：占位格（高 = 宽 × 2）+ 脉冲，与推荐页同款
+                items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
+            } else {
+                items(viewModel.items, key = { it.id }) { illust ->
+                    IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
+                }
             }
         }
 
@@ -153,8 +151,13 @@ fun RankingScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "header", span = StaggeredGridItemSpan.FullLine) { header() }
-                items(viewModel.items, key = { it.id }) { illust ->
-                    IllustTile(illust = illust, onClick = { onOpenDetail(illust) })
+                if (viewModel.items.isEmpty()) {
+                    // 未加载：占位格（高 = 宽 × 2）+ 脉冲，数据回来后卡片高度动画到位
+                    items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
+                } else {
+                    items(viewModel.items, key = { it.id }) { illust ->
+                        IllustTile(illust = illust, onClick = { onOpenDetail(illust) })
+                    }
                 }
             }
         }

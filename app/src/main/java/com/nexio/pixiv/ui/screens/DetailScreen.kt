@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,6 +98,15 @@ fun DetailScreen(
     }
 
     val listState = rememberLazyListState()
+    // 顶栏渐进模糊的采样重录指纹：滚动开始/结束、相关推荐到达、保存结果变化时自增，
+    // 折叠进度由库在 draw 阶段跟踪，不拿它当 key（否则每帧重组整棵树）
+    val resampleEpoch = remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(listState.isScrollInProgress) {
+        resampleEpoch.intValue++
+    }
+    androidx.compose.runtime.LaunchedEffect(related.size, saveResult) {
+        resampleEpoch.intValue++
+    }
 
     DetailPageBackdrop(
         modifier = modifier,
@@ -203,11 +213,16 @@ fun DetailScreen(
         overlay = { scrollBehavior, backdrop ->
             // 顶栏：渐进模糊条包着折叠标题栏（Nexio 同款结构），采内容层，滚动时图片在标题下虚化
             val material = rememberTopBarMaterialState(scrollBehavior)
+            // 真机走 RenderEffect 分支，模糊层透明度只认 blurAlpha（maskAlpha 只管渐变遮罩）
+            val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
-                maskAlpha = { material.alpha() },
+                blurAlpha = blurAlpha,
+                maskAlpha = { blurAlpha },
+                // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
+                resampleKey = resampleEpoch.intValue,
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
