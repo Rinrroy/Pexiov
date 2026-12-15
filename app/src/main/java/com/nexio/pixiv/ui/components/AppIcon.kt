@@ -28,9 +28,9 @@ fun AppIcon(size: Dp, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    // 前景图里粉色方块只占 108dp 画布的约 74%，放大到铺满整块
-                    scaleX = 1.36f
-                    scaleY = 1.36f
+                    // 前景图里粉色方块只占 108dp 画布的约 52%，放大到铺满整块
+                    scaleX = 1.59f
+                    scaleY = 1.59f
                 },
         )
     }
