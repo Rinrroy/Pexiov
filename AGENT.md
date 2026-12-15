@@ -1,0 +1,121 @@
+# Pexiov 项目交接说明（AGENT.md）
+
+给新会话的上下文笔记。读这一份就够开工；细节不确定时再翻代码或 `git log`。
+
+## 一、这是什么
+
+Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 排行、搜索、收藏，不启动 pixiv 官方 App。
+已发布过 v1.0.0 / v1.2.0 / v1.3.0，仓库 `https://github.com/Rinrroy/Pexiov`。
+**规矩：成品没被主人确认前，不要发布 release。**
+
+## 二、环境（都在本机 chroot 里，别记错）
+
+| 项 | 值 |
+| --- | --- |
+| 项目目录（Linux） | `/workspace/nexiopixiv` |
+| 项目目录（Android） | `/data/local/tmp/eta/nexiopixiv`（同一个 bind mount） |
+| Android SDK | `/workspace/android-sdk`（platform 37.1/37.2，build-tools 37） |
+| 签名 keystore | `/workspace/pexiov-keystore/pexiov-release.jks`，alias `pexiov`，**在仓库外，勿提交**；密码见同目录 `README.txt` |
+| 网络 | 沙箱 DNS 对 pixiv 被污染，必须走宿主机 FlClash 代理 `http://127.0.0.1:7890` |
+
+构建（debug 与 release 共用同一签名，可覆盖安装、保留登录态与收藏）：
+
+```sh
+cd /workspace/nexiopixiv
+export ANDROID_HOME=/workspace/android-sdk
+export PEXIOV_KEYSTORE=/workspace/pexiov-keystore/pexiov-release.jks
+export PEXIOV_STOREPASS='<见同目录 README.txt>'
+./gradlew :app:assembleDebug --no-daemon      # 或 assembleRelease
+```
+
+装包（**adb 是 x86 二进制，在这台 ARM 机上跑不了**）：直接用 Android 终端
+
+```sh
+cd /data/local/tmp/eta/nexiopixiv
+pm install -r -d app/build/outputs/apk/debug/app-debug.apk
+```
+
+`java -jar .../lib/apksigner.jar` 可以签名；`zipalign` 同 adb 一样是 x86，跑不了。
+
+## 三、技术栈
+
+AGP 9.5.3 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / compileSdk 37.2 / minSdk 33 / versionName 1.3.0 / versionCode 130。
+UI 全部用 **NexioUI 0.1.11**（JitPack，源码在 `refs/NexioUI/` 可查）+ **SoftGlass 0.1.9**。
+OkHttp、Gson、Coil、kotlinx-datetime。
+
+## 四、代码结构
+
+```
+app/src/main/java/com/nexio/pixiv/
+├── data/
+│   ├── Illust.kt            作品模型（含 masterUrl / thumbUrl）
+│   ├── PixivUser.kt         画师模型（userId / name / avatarUrl / profileUrl）
+│   ├── PixivRepository.kt   所有网络：排行、R18、推荐、相关、搜索、网页搜索、PID 详情、用户搜索、标签墙
+│   ├── AuthManager.kt       PKCE 登录、token 续期、is_premium
+│   ├── AppSettings.kt       列数、行高、收藏数下限、按热度/最新、原图开关
+│   ├── FavoritesStore.kt    本地收藏 + 账号同步
+│   └── SearchHistory.kt     搜索历史
+└── ui/
+    ├── NexioPixivApp.kt     根布局：主题、图片加载器、Scaffold、页面栈 Page.Detail/Search/Viewer/Login/About
+    ├── RankingViewModel.kt
+    ├── components/          IllustTile、IllustCard、PexiovBottomBar、TopBarDateRow、AppIcon、DetailPageBackdrop
+    └── screens/             Ranking / Recommend / Search / Detail / ImageViewer / Login / Favorites / Settings / About
+```
+
+## 五、接口一览（pixiv 两种来源）
+
+- 排行（网页 JSON，无需登录）：`https://www.pixiv.net/ranking.php?mode=day|week|month|day_original&date=YYYYMMDD&format=json`
+- R18 排行（app-api，需登录）：`app-api.pixiv.net/v1/illust/ranking?mode=day_r18|week_r18|day_male_r18|day_female_r18`
+- 推荐：`v1/illust/recommended`（需登录）
+- 相关：`v2/illust/related`
+- 热度：`v1/search/popular-preview/illust`（非会员只有前 30，不能翻页）
+- 搜索（登录）：`v1/search/illust?sort=date_desc|popular_desc&offset=`
+- 搜索（未登录，网页）：`www.pixiv.net/ajax/search/artworks/{q}?...&order=date_d&p=页号` → 取 `body.illustManga.data`，每页约 36 条，**没有 bookmarkCount**
+- PID 详情（网页）：`www.pixiv.net/ajax/illust/{id}` → `tags` 是对象（`tags.tags[].tag`），不是数组
+- 用户搜索（需登录）：`v1/search/user` → `user_previews[].user`
+- 图片域 `i.pximg.net` 必须带 `Referer: https://www.pixiv.net/`
+
+## 六、本轮已做（待验证）
+
+1. **搜索 400 修好**：`PixivRepository.search()` 在无 token 时直接转 `searchWeb()`；网页搜索先 `warmUp()` 打一次首页拿 Cookie。
+2. **PID 搜索**：搜索框输入 ≥6 位纯数字 → `illustDetail(id)` → 直接开详情页；失败提示「没找到 PID xxx 的作品」。
+3. **画师搜索**：登录后搜索结果顶部出现「画师」区（头像 + 名字 + UID，点开 pixiv 主页）。
+4. **标签墙缩略图**：未登录走 `fallbackTags(8)`，8 个固定标签并发取搜索结果首图；失败回退纯色渐变。
+5. **收藏数下拉修好**：根因是下拉菜单要注册进 NexioUI `Scaffold` 的弹层宿主，而搜索页属于二级页面栈、在根 Scaffold 之外 → 给 SearchScreen 自带了一个零 insets 的 Scaffold。已实测能展开并选中。
+6. **底栏果冻收敛**：删掉自绘的 shift/stretch 整条动画（原来 0.28 阻尼过冲很晃），改成和 NexioUI BottomBar 同一套参数：按压 2dp 放大 + stretch 0.012 + translation damping 0.032 + tanh 阻尼。
+7. 搜索页布局：未登录时隐藏排序/收藏数筛选，改为一行说明「网页接口只按最新排序，收藏数筛选要登录」；搜索历史改成整行条目（四列里太挤）。
+8. 清空输入框（右侧 ×）会同时回到标签墙，不再停在上次结果里；网页结果没有浏览量，`IllustCard` 在 viewCount=0 时只显示尺寸。
+
+### 实测结论（虚拟屏 25，未登录）
+
+- 标签墙 8 个标签都带上了搜索结果首图缩略图。
+- 输入「初音ミク」出结果，不再 HTTP 400。
+- 输入 PID `153267573` 直接进详情页（标题 log / nabi / 标签 / 保存原图）。
+- 收藏数下拉能展开能选中（`500+` 生效）；未登录时按设计隐藏。
+
+
+## 七、待办 / 下一步
+
+- [ ] 装包实测：未登录搜索出结果、PID 直开详情、标签墙缩略图、底栏手感。
+- [ ] 登录态下再验一次收藏数下拉与热度排序、画师区。
+- [ ] 详情页在未登录时是否还有 app-api 依赖（相关推荐、收藏同步）需要兜底。
+- [ ] 版本号更新到 1.4.0 + About 页同步，**等主人确认后再发 release**。
+
+## 八、踩过的坑（务必遵守）
+
+1. **玻璃控件必须画在 `layerBackdrop` 录制子树之外**，否则 RenderThread 栈溢出 SIGSEGV。
+2. `BlurBottomSheet` 的 content 是 Box 作用域，要自己包 Column；header/endAction 会和日历翻月箭头重叠。
+3. `NexioIcons.Search` / `Close` 在 `NexioIcons.Basic` 子对象里。
+4. NexioUI 的 BottomBar 不接受自定义 SoftGlassStyle，要定制就自绘（现用 `CapsuleSelector` + `capsuleSliderPill` + `InteractiveHighlight`）。
+5. **NexioUI 所有弹层（下拉、Dialog、BottomSheet）都要挂在 Scaffold 的 `popupHost` 上**。页面栈里的二级页不在根 Scaffold 内，必须自带 Scaffold，否则弹层点了没反应（不报错）。
+6. `pm install` 报 `INSTALL_FAILED_DUPLICATE_PERMISSION` = 签名不一致，先卸载。
+7. Linux `/tmp` 与 Android 不共享，跨端文件走 `/data/local/tmp/eta`。
+8. Gradle 内存紧张（`org.gradle.jvmargs=-Xmx4096m`），长时间构建用后台任务，别在前台命令里硬等。
+
+## 九、测试流程（主人要求）
+
+界面验证走**后台虚拟屏**：`launch_app(display=virtual)`，之后 `observe_screen` / `tap` 都在虚拟屏上操作，不要打断主人正在用的物理主屏；纯后台任务结束记得 `release_gui`。
+
+## 十、写作规矩
+
+界面文案中文、句子短；不要自称 AI；不要替主人决定；发布类动作等确认。

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,8 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -43,6 +50,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
@@ -54,11 +62,13 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagTile
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 private val BookmarkFilters = listOf(
@@ -88,6 +98,23 @@ fun SearchScreen(
     onOpenDetail: (Illust) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 下拉菜单要注册到 Scaffold 的弹层宿主；二级页在根 Scaffold 之外，得自带一个。
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        SearchContent(backdrop = backdrop, onBack = onBack, onOpenDetail = onOpenDetail)
+    }
+}
+
+@Composable
+private fun SearchContent(
+    backdrop: GlassBackdrop,
+    onBack: () -> Unit,
+    onOpenDetail: (Illust) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
@@ -96,6 +123,7 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(true) }
     var results by remember { mutableStateOf<List<Illust>>(emptyList()) }
+    var users by remember { mutableStateOf<List<PixivUser>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -109,29 +137,52 @@ fun SearchScreen(
     val byPopular = AppSettings.searchByPopular
 
     val shown = remember(results, minBookmarks) {
-        if (minBookmarks <= 0) results else results.filter { it.bookmarkCount >= minBookmarks }
+        // 网页接口拿不到收藏数，未登录时不套筛选，免得把结果全滤掉
+        if (!AuthManager.isLoggedIn || minBookmarks <= 0) results
+        else results.filter { it.bookmarkCount >= minBookmarks }
     }
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
             runCatching { repository.recommendedTags(12) }.getOrDefault(emptyList())
         } else {
-            FallbackTags.map { RecommendedTag(it, "", 0) }
+            // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
+            runCatching { repository.fallbackTags(8) }.getOrElse {
+                FallbackTags.map { RecommendedTag(it, "", 0) }
+            }
         }
     }
 
     fun doSearch(word: String) {
-        if (word.isBlank() || loading) return
-        history.add(word)
-        loading = true
+        val w = word.trim()
+        if (w.isEmpty() || loading) return
         error = null
+        // 纯数字且够长：当作作品 PID，直接开详情页
+        if (w.length >= 6 && w.all { it.isDigit() }) {
+            loading = true
+            scope.launch {
+                val illust = repository.illustDetail(w.toLongOrNull() ?: 0L)
+                loading = false
+                if (illust != null) onOpenDetail(illust) else error = "没找到 PID $w 的作品"
+            }
+            return
+        }
+        history.add(w)
+        loading = true
         searched = true
         page = 1
         endReached = false
+        users = emptyList()
         scope.launch {
-            runCatching { repository.search(word.trim(), 1, AppSettings.searchByPopular) }
+            val userPage = if (AuthManager.isLoggedIn) {
+                async { runCatching { repository.searchUsers(w) }.getOrDefault(emptyList()) }
+            } else {
+                null
+            }
+            runCatching { repository.search(w, 1, AppSettings.searchByPopular) }
                 .onSuccess { results = it; endReached = it.size < 30 }
                 .onFailure { error = it.message ?: "搜索失败" }
+            users = userPage?.await() ?: emptyList()
             loading = false
         }
     }
@@ -187,7 +238,7 @@ fun SearchScreen(
                         },
                         expanded = expanded,
                         onExpandedChange = { expanded = it },
-                        label = "搜索作品 / 标签",
+                        label = "标签 / PID / 画师名",
                         backdrop = backdrop,
                     )
                 },
@@ -197,43 +248,56 @@ fun SearchScreen(
                 onActionClick = {
                     expanded = false
                     query = ""
+                    // 清空输入就回标签墙，别停在上一次结果里
+                    searched = false
+                    results = emptyList()
+                    users = emptyList()
+                    error = null
                 },
                 backdrop = backdrop,
                 modifier = Modifier.weight(1f),
             )
         }
 
-        // 排序开关：热度 / 最新
-        SegmentedControl(
-            options = listOf("按热度", "按最新"),
-            selectedIndex = if (byPopular) 0 else 1,
-            onSelect = {
-                AppSettings.updateSearchByPopular(it == 0)
-                if (searched && query.isNotBlank()) doSearch(query)
-            },
-            backdrop = backdrop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+        if (AuthManager.isLoggedIn) {
+            // 排序开关：热度 / 最新
+            SegmentedControl(
+                options = listOf("按热度", "按最新"),
+                selectedIndex = if (byPopular) 0 else 1,
+                onSelect = {
+                    AppSettings.updateSearchByPopular(it == 0)
+                    if (searched && query.isNotBlank()) doSearch(query)
+                },
+                backdrop = backdrop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
 
-        // 收藏数筛选：下拉选择
-        OptionDropdownMenu(
-            entries = listOf(
-                DropdownEntry(
-                    items = BookmarkFilters.map { (value, label) ->
-                        DropdownItem(
-                            text = label,
-                            selected = value == minBookmarks,
-                            onClick = { AppSettings.updateMinBookmarks(value) },
-                        )
-                    },
+            // 收藏数筛选：下拉选择
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = BookmarkFilters.map { (value, label) ->
+                            DropdownItem(
+                                text = label,
+                                selected = value == minBookmarks,
+                                onClick = { AppSettings.updateMinBookmarks(value) },
+                            )
+                        },
+                    ),
                 ),
-            ),
-            title = "最低收藏数",
-            summary = BookmarkFilters.firstOrNull { it.first == minBookmarks }?.second ?: "不限",
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
+                title = "最低收藏数",
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        } else {
+            NexioText(
+                text = "未登录 · 网页接口只按最新排序，收藏数筛选要登录",
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
 
         when {
             loading -> Box(
@@ -255,7 +319,7 @@ fun SearchScreen(
                 },
             )
 
-            shown.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            shown.isEmpty() && users.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 StateCard(
                     text = if (results.isEmpty()) "没有找到相关作品"
                     else "当前筛选下没有作品，试试放宽收藏数",
@@ -268,6 +332,19 @@ fun SearchScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (users.isNotEmpty()) {
+                    item(key = "users-head") {
+                        SmallTitle(text = "画师", modifier = Modifier.padding(top = 4.dp))
+                    }
+                    items(users, key = { "u-${it.userId}" }) { user ->
+                        UserRow(user = user)
+                    }
+                }
+                if (users.isNotEmpty() && shown.isNotEmpty()) {
+                    item(key = "works-head") {
+                        SmallTitle(text = "作品", modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
                 items(shown, key = { it.id }) { illust ->
                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                 }
@@ -341,7 +418,11 @@ private fun TagWall(
                     FlatTextButton(text = "清空", onClick = { history.clear() })
                 }
             }
-            itemsIndexed(history.items, key = { _, w -> "h-$w" }) { _, word ->
+            itemsIndexed(
+                history.items,
+                key = { _, w -> "h-$w" },
+                span = { _, _ -> StaggeredGridItemSpan.FullLine },
+            ) { _, word ->
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Card(
                         onClick = { onPickTag(word) },
@@ -373,6 +454,44 @@ private fun TagWall(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 画师行：头像 + 名字 + UID，点击去 pixiv 主页。 */
+@Composable
+private fun UserRow(user: PixivUser, modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    Card(
+        onClick = { runCatching { uriHandler.openUri(user.profileUrl) } },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AsyncImage(
+                model = user.avatarUrl,
+                contentDescription = user.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(40.dp).clip(CircleShape),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                NexioText(
+                    text = user.name,
+                    style = NexioTheme.textStyles.footnote1,
+                    maxLines = 1,
+                )
+                NexioText(
+                    text = "UID ${user.userId}",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
