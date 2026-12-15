@@ -70,7 +70,9 @@ import kotlinx.coroutines.launch
 private val BookmarkFilters = listOf(
     0 to "不限",
     500 to "500+",
+    1000 to "1000+",
     5000 to "5000+",
+    10000 to "1万+",
     50000 to "5万+",
 )
 
@@ -117,6 +119,8 @@ private fun SearchContent(
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var searched by remember { mutableStateOf(false) }
+    // 输入框会在搜索后清空，重跑筛选时要靠这个词
+    var lastQuery by remember { mutableStateOf("") }
     // 0 作品 / 1 画师
     var searchType by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(1) }
@@ -127,11 +131,10 @@ private fun SearchContent(
     val minBookmarks = AppSettings.minBookmarks
     val byPopular = AppSettings.searchByPopular
 
-    val shown = remember(results, minBookmarks) {
-        // 网页接口拿不到收藏数，未登录时不套筛选，免得把结果全滤掉
-        if (!AuthManager.isLoggedIn || minBookmarks <= 0) results
-        else results.filter { it.bookmarkCount >= minBookmarks }
-    }
+    // 收藏数在请求那侧就筛过了（searchFiltered），这里直接用
+    val shown = results
+    // 未登录的网页接口没有收藏数，不套筛选
+    val effectiveMin = if (AuthManager.isLoggedIn) minBookmarks else 0
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
@@ -160,6 +163,7 @@ private fun SearchContent(
             return
         }
         history.add(w)
+        lastQuery = w
         loading = true
         searched = true
         page = 1
@@ -174,9 +178,18 @@ private fun SearchContent(
                 users = found
                 if (found.isNotEmpty()) users = repository.fillUserAvatars(found)
             } else {
-                runCatching { repository.search(w, 1, AppSettings.searchByPopular) }
-                    .onSuccess { results = it; endReached = it.size < 30 }
-                    .onFailure { error = it.message ?: "搜索失败" }
+                runCatching {
+                    repository.searchFiltered(
+                        query = w,
+                        startPage = 1,
+                        popular = AppSettings.searchByPopular,
+                        minBookmarks = effectiveMin,
+                    )
+                }.onSuccess { batch ->
+                    results = batch.items
+                    page = batch.nextPage
+                    endReached = batch.endReached
+                }.onFailure { error = it.message ?: "搜索失败" }
             }
             loading = false
         }
@@ -190,17 +203,18 @@ private fun SearchContent(
         }.collect { nearEnd ->
             if (nearEnd && searched && !loading && !loadingMore && !endReached && error == null) {
                 loadingMore = true
-                val next = page + 1
-                val more = runCatching {
-                    repository.search(query.trim(), next, AppSettings.searchByPopular)
-                }.getOrDefault(emptyList())
-                if (more.isEmpty()) {
-                    endReached = true
-                } else {
+                runCatching {
+                    repository.searchFiltered(
+                        query = lastQuery,
+                        startPage = page,
+                        popular = AppSettings.searchByPopular,
+                        minBookmarks = effectiveMin,
+                    )
+                }.onSuccess { batch ->
                     val seen = results.map { it.id }.toHashSet()
-                    results = results + more.filter { seen.add(it.id) }
-                    page = next
-                    if (more.size < 30) endReached = true
+                    results = results + batch.items.filter { seen.add(it.id) }
+                    page = batch.nextPage
+                    if (batch.endReached) endReached = true
                 }
                 loadingMore = false
             }
@@ -245,6 +259,7 @@ private fun SearchContent(
                     query = ""
                     // 清空输入就回标签墙，别停在上一次结果里
                     searched = false
+                    lastQuery = ""
                     results = emptyList()
                     users = emptyList()
                     error = null
@@ -279,7 +294,7 @@ private fun SearchContent(
                 selectedIndex = if (byPopular) 0 else 1,
                 onSelect = {
                     AppSettings.updateSearchByPopular(it == 0)
-                    if (searched && query.isNotBlank()) doSearch(query)
+                    if (searched && lastQuery.isNotBlank()) doSearch(lastQuery)
                 },
                 backdrop = backdrop,
                 modifier = Modifier
@@ -295,7 +310,12 @@ private fun SearchContent(
                             DropdownItem(
                                 text = label,
                                 selected = value == minBookmarks,
-                                onClick = { AppSettings.updateMinBookmarks(value) },
+                                onClick = {
+                                    AppSettings.updateMinBookmarks(value)
+                                    // 高收藏的作品基本都在热度序里，按最新再筛几乎必然空白
+                                    if (value > 0) AppSettings.updateSearchByPopular(true)
+                                    if (searched && lastQuery.isNotBlank()) doSearch(lastQuery)
+                                },
                             )
                         },
                     ),
@@ -350,8 +370,11 @@ private fun SearchContent(
 
             shown.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 StateCard(
-                    text = if (results.isEmpty()) "没有找到相关作品"
-                    else "当前筛选下没有作品，试试放宽收藏数",
+                    text = if (effectiveMin > 0) {
+                        "没有找到收藏数超过 $effectiveMin 的作品，试试放宽门槛"
+                    } else {
+                        "没有找到相关作品"
+                    },
                 )
             }
 
