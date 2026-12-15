@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -191,20 +192,21 @@ fun TagTile(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(10.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 NexioText(
                     text = tag,
-                    style = NexioTheme.textStyles.footnote2,
+                    fontSize = 10.sp,
                     color = Color.White,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (bookmarkCount > 0) {
                     NexioText(
                         text = "${formatCount(bookmarkCount)} 收藏",
-                        style = NexioTheme.textStyles.footnote2,
+                        fontSize = 9.sp,
                         color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
                     )
                 }
             }

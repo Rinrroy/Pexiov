@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +35,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
@@ -68,7 +65,6 @@ import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagTile
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 private val BookmarkFilters = listOf(
@@ -82,13 +78,6 @@ private val FallbackTags = listOf(
     "初音ミク", "オリジナル", "ブルーアーカイブ", "原神",
     "Fate/GrandOrder", "女の子", "背景", "立ち絵",
 )
-
-/** 四列纵向不对称：每格高度按序轮换，做出错落感。 */
-private fun tagRatio(index: Int): Float = when (index % 3) {
-    0 -> 0.72f
-    1 -> 1.0f
-    else -> 1.3f
-}
 
 /** 搜索页：排序开关 + 收藏数筛选 + 四列标签墙 + 搜索历史 + 滚动加载。 */
 @Composable
@@ -128,6 +117,8 @@ private fun SearchContent(
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var searched by remember { mutableStateOf(false) }
+    // 0 作品 / 1 画师
+    var searchType by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(1) }
     var endReached by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
@@ -144,7 +135,7 @@ private fun SearchContent(
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
-            runCatching { repository.recommendedTags(12) }.getOrDefault(emptyList())
+            runCatching { repository.recommendedTags(8) }.getOrDefault(emptyList())
         } else {
             // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
             runCatching { repository.fallbackTags(8) }.getOrElse {
@@ -157,8 +148,9 @@ private fun SearchContent(
         val w = word.trim()
         if (w.isEmpty() || loading) return
         error = null
-        // 纯数字且够长：当作作品 PID，直接开详情页
-        if (w.length >= 6 && w.all { it.isDigit() }) {
+        val wantUser = searchType == 1 && AuthManager.isLoggedIn
+        // 纯数字且够长：当作作品 PID，直接开详情页（画师模式不拦）
+        if (!wantUser && w.length >= 6 && w.all { it.isDigit() }) {
             loading = true
             scope.launch {
                 val illust = repository.illustDetail(w.toLongOrNull() ?: 0L)
@@ -173,16 +165,19 @@ private fun SearchContent(
         page = 1
         endReached = false
         users = emptyList()
+        results = emptyList()
         scope.launch {
-            val userPage = if (AuthManager.isLoggedIn) {
-                async { runCatching { repository.searchUsers(w) }.getOrDefault(emptyList()) }
+            if (wantUser) {
+                val found = runCatching { repository.searchUsers(w) }
+                    .onFailure { error = it.message ?: "画师搜索失败" }
+                    .getOrDefault(emptyList())
+                users = found
+                if (found.isNotEmpty()) users = repository.fillUserAvatars(found)
             } else {
-                null
+                runCatching { repository.search(w, 1, AppSettings.searchByPopular) }
+                    .onSuccess { results = it; endReached = it.size < 30 }
+                    .onFailure { error = it.message ?: "搜索失败" }
             }
-            runCatching { repository.search(w, 1, AppSettings.searchByPopular) }
-                .onSuccess { results = it; endReached = it.size < 30 }
-                .onFailure { error = it.message ?: "搜索失败" }
-            users = userPage?.await() ?: emptyList()
             loading = false
         }
     }
@@ -260,6 +255,24 @@ private fun SearchContent(
         }
 
         if (AuthManager.isLoggedIn) {
+            // 搜索类型：作品 / 画师
+            SegmentedControl(
+                options = listOf("作品", "画师"),
+                selectedIndex = searchType,
+                onSelect = { index ->
+                    if (index != searchType) {
+                        searchType = index
+                        if (searched && query.isNotBlank()) doSearch(query)
+                    }
+                },
+                backdrop = backdrop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
+        if (AuthManager.isLoggedIn && searchType == 0) {
             // 排序开关：热度 / 最新
             SegmentedControl(
                 options = listOf("按热度", "按最新"),
@@ -290,7 +303,7 @@ private fun SearchContent(
                 title = "最低收藏数",
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-        } else {
+        } else if (!AuthManager.isLoggedIn) {
             NexioText(
                 text = "未登录 · 网页接口只按最新排序，收藏数筛选要登录",
                 style = NexioTheme.textStyles.footnote2,
@@ -319,7 +332,23 @@ private fun SearchContent(
                 },
             )
 
-            shown.isEmpty() && users.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            searchType == 1 && AuthManager.isLoggedIn -> {
+                if (users.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        StateCard(text = "没有找到相关画师")
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(users, key = { "u-${it.userId}" }) { user -> UserRow(user = user) }
+                    }
+                }
+            }
+
+            shown.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 StateCard(
                     text = if (results.isEmpty()) "没有找到相关作品"
                     else "当前筛选下没有作品，试试放宽收藏数",
@@ -332,19 +361,6 @@ private fun SearchContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (users.isNotEmpty()) {
-                    item(key = "users-head") {
-                        SmallTitle(text = "画师", modifier = Modifier.padding(top = 4.dp))
-                    }
-                    items(users, key = { "u-${it.userId}" }) { user ->
-                        UserRow(user = user)
-                    }
-                }
-                if (users.isNotEmpty() && shown.isNotEmpty()) {
-                    item(key = "works-head") {
-                        SmallTitle(text = "作品", modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
                 items(shown, key = { it.id }) { illust ->
                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                 }
@@ -375,41 +391,62 @@ private fun SearchContent(
     }
 }
 
-/** 标签墙：四列纵向不对称 + 搜索历史。 */
+/** 标签墙：四列两行，每列上下两格高度互补，整块上下边缘齐平但仍不对称。 */
 @Composable
 private fun TagWall(
     tags: List<RecommendedTag>,
     history: SearchHistory,
     onPickTag: (String) -> Unit,
 ) {
-    val gridState = rememberLazyStaggeredGridState()
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(4),
-        state = gridState,
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
-        verticalItemSpacing = 8.dp,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (tags.isNotEmpty()) {
-            item(key = "tag-head", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "tag-head") {
                 SmallTitle(
                     text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
-            itemsIndexed(tags, key = { _, t -> t.tag }) { index, tag ->
-                TagTile(
-                    tag = tag.tag,
-                    thumbUrl = tag.thumbUrl,
-                    bookmarkCount = tag.bookmarkCount,
-                    aspectRatio = tagRatio(index),
-                    onClick = { onPickTag(tag.tag) },
-                )
+            tags.chunked(8).forEachIndexed { band, chunk ->
+                item(key = "tag-band-$band") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(4) { col ->
+                            val top = chunk.getOrNull(col)
+                            val bottom = chunk.getOrNull(col + 4)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                top?.let { tag ->
+                                    TagTile(
+                                        tag = tag.tag,
+                                        thumbUrl = tag.thumbUrl,
+                                        bookmarkCount = tag.bookmarkCount,
+                                        aspectRatio = 1f / tagTopFraction(col),
+                                        onClick = { onPickTag(tag.tag) },
+                                    )
+                                }
+                                bottom?.let { tag ->
+                                    TagTile(
+                                        tag = tag.tag,
+                                        thumbUrl = tag.thumbUrl,
+                                        bookmarkCount = tag.bookmarkCount,
+                                        aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
+                                        onClick = { onPickTag(tag.tag) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+
         if (history.items.isNotEmpty()) {
-            item(key = "history-head", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "history-head") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -418,45 +455,47 @@ private fun TagWall(
                     FlatTextButton(text = "清空", onClick = { history.clear() })
                 }
             }
-            itemsIndexed(
-                history.items,
-                key = { _, w -> "h-$w" },
-                span = { _, _ -> StaggeredGridItemSpan.FullLine },
-            ) { _, word ->
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Card(
-                        onClick = { onPickTag(word) },
-                        modifier = Modifier.fillMaxWidth(),
+            items(history.items, key = { "h-$it" }) { word ->
+                Card(onClick = { onPickTag(word) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        NexioText(
+                            text = word,
+                            style = NexioTheme.textStyles.footnote1,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FlatIconButton(
+                            onClick = { history.remove(word) },
+                            modifier = Modifier.size(30.dp),
                         ) {
-                            NexioText(
-                                text = word,
-                                style = NexioTheme.textStyles.footnote1,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f),
+                            Icon(
+                                imageVector = NexioIcons.Basic.Close,
+                                contentDescription = "删除这条历史",
+                                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
                             )
-                            FlatIconButton(
-                                onClick = { history.remove(word) },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = NexioIcons.Basic.Close,
-                                    contentDescription = "删除这条历史",
-                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** 每列两格加起来的高度（单位：列宽），各列相同 → 整块上下边缘齐平。 */
+private const val TagBlockFraction = 1.8f
+
+/** 每列上格占的高度比例，互为错落。 */
+private fun tagTopFraction(column: Int): Float = when (column % 4) {
+    0 -> 0.86f
+    1 -> 0.94f
+    2 -> 0.82f
+    else -> 0.90f
 }
 
 /** 画师行：头像 + 名字 + UID，点击去 pixiv 主页。 */
@@ -474,12 +513,27 @@ private fun UserRow(user: PixivUser, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AsyncImage(
-                model = user.avatarUrl,
-                contentDescription = user.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(40.dp).clip(CircleShape),
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioText(
+                    text = user.name.take(1),
+                    fontSize = 16.sp,
+                    color = NexioTheme.colorScheme.primary,
+                )
+                if (user.avatarUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = user.avatarUrl,
+                        contentDescription = user.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 NexioText(
                     text = user.name,
