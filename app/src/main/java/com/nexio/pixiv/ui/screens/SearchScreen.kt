@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +48,7 @@ import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -502,26 +506,33 @@ private fun SearchContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    // 让开底部弹层自己的标题栏
-                    .padding(top = 56.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    // 标题栏留白放在滚动区外面，滚动时选项不会顶到标题上面
+                    .padding(top = 56.dp)
+                    .padding(horizontal = 20.dp),
             ) {
-                SmallTitle(text = "最低收藏数")
-                FilterChipRows(
-                    options = BookmarkFilters,
-                    selected = pendingBookmarks,
-                    onSelect = { pendingBookmarks = it },
-                )
-                Spacer(Modifier.size(6.dp))
-                SmallTitle(text = "最低浏览量")
-                FilterChipRows(
-                    options = ViewFilters,
-                    selected = pendingViews,
-                    onSelect = { pendingViews = it },
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SmallTitle(text = "最低收藏数")
+                    FilterChipRows(
+                        options = BookmarkFilters,
+                        selected = pendingBookmarks,
+                        onSelect = { pendingBookmarks = it },
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    SmallTitle(text = "最低浏览量")
+                    FilterChipRows(
+                        options = ViewFilters,
+                        selected = pendingViews,
+                        onSelect = { pendingViews = it },
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
@@ -550,7 +561,7 @@ private fun SearchContent(
     }
 }
 
-/** 三列一行的筛选胶囊。 */
+/** 筛选选项：miuix 风格的单选行（BasicComponent + 选中打勾），替代自绘胶囊。 */
 @Composable
 private fun FilterChipRows(
     options: List<Pair<Int, String>>,
@@ -558,54 +569,26 @@ private fun FilterChipRows(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(3).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowItems.forEach { (value, label) ->
-                    FilterChip(
-                        label = label,
-                        selected = value == selected,
-                        onClick = { onSelect(value) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+    Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        Column(modifier = Modifier.padding(vertical = 2.dp)) {
+            options.forEach { (value, label) ->
+                com.haooz.nexioui.basiccomponent.BasicComponent(
+                    title = label,
+                    onClick = { onSelect(value) },
+                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                    endActions = {
+                        if (value == selected) {
+                            Icon(
+                                imageVector = NexioIcons.Basic.Check,
+                                contentDescription = "已选",
+                                tint = NexioTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun FilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val chipBackground = if (selected) {
-        NexioTheme.colorScheme.primary.copy(alpha = 0.16f)
-    } else {
-        NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    }
-    val chipForeground = if (selected) {
-        NexioTheme.colorScheme.primary
-    } else {
-        NexioTheme.colorScheme.onSurfaceVariant
-    }
-    Box(
-        modifier = modifier
-            .clip(ContinuousCapsule())
-            .background(chipBackground)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        NexioText(
-            text = label,
-            fontSize = 12.sp,
-            maxLines = 1,
-            color = chipForeground,
-        )
     }
 }
 

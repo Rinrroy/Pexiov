@@ -68,6 +68,7 @@ import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
 import com.haooz.softglass.glass.BarFill
 import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.GlassLightDirection
+import com.haooz.softglass.glass.LiquidLens
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.SoftGlassStyle
 import com.haooz.softglass.glass.applySoftGlass
@@ -144,14 +145,28 @@ fun PexiovBottomBar(
     val haptic = LocalHapticFeedback.current
 
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
-    val glassBlurDp = remember { 10f } // 底栏自身模糊比小控件略大一点
-    val glassStyle = remember(isLightTheme) {
-        NexioMaterial.chromeGlassStyle(
+    val materialLevel = NexioMaterial.level
+    // 模糊跟材质档走：柔光 10dp、液态压到 6dp、磨砂/无材质另算
+    val glassBlurDp = if (NexioMaterial.isLiquid()) 6f else 10f
+    val glassStyle = remember(isLightTheme, materialLevel) {
+        val base = NexioMaterial.chromeGlassStyle(
             base = BottomBarGlassBase,
             isDark = !isLightTheme,
             fill = BarFill,
             tone = BrightLargeTone,
         )
+        if (NexioMaterial.isLiquid()) {
+            // 液态档：小控件 lens 用 5/25（NexioSchedule 同款口径），开一点色散出液态彩边
+            base.copy(
+                liquidLens = LiquidLens(
+                    refractionHeight = 5.dp,
+                    refractionAmount = 25.dp,
+                    chromaticAberration = 0.6f,
+                ),
+            )
+        } else {
+            base
+        }
     }
     val capsuleShape: () -> Shape = remember { { ContinuousCapsule() } }
     val pillEffects: GlassEffectScope.() -> Unit = remember(glassEffectsOn, glassStyle) {
@@ -170,12 +185,15 @@ fun PexiovBottomBar(
         }
     }
     // 底色：玻璃生效时也淡淡压一层，底栏在任何背景上都看得出轮廓
-    val surfaceTint: DrawScope.() -> Unit = remember(isLightTheme) {
+    val surfaceTint: DrawScope.() -> Unit = remember(isLightTheme, materialLevel) {
         {
-            drawRect(
-                if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.62f)
-                else Color(0xFF242424).copy(alpha = 0.55f),
-            )
+            val base = if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF242424)
+            val alpha = when {
+                !glassEffectsOn -> if (isLightTheme) 0.96f else 0.94f
+                NexioMaterial.isLiquid() -> if (isLightTheme) 0.3f else 0.28f
+                else -> if (isLightTheme) 0.62f else 0.55f
+            }
+            drawRect(base.copy(alpha = alpha))
         }
     }
     val pillHighlight = remember(animationScope) {

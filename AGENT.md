@@ -149,7 +149,14 @@ app/src/main/java/com/nexio/pixiv/
 - `awaitEachGesture` 里用 `try/finally`：手势被取消（系统打断/重组）时也按跟手位置落回最近格并 `settleToSlot`，不再停在半路。
 - 主页 pager 回写 `tab` 改用 `pagerState.settledPage`，不再用 `currentPage`（滑动途中会跳中间页，回写会打断 `animateScrollToPage`，把页面卡在两页之间）。
 
-### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42）
+### 第十轮：材质档修复 + miuix 风格统一 + 液态玻璃调参
+
+- **材质档切不动的根因**：`PexiovBottomBar` 的 `glassStyle = remember(isLightTheme)` 没把 `NexioMaterial.level` 放进 key，切档不重建；且设置页只写内存不持久化。现在：`AppSettings.materialLevel` 持久化（0 柔光/1 液态/2 磨砂/3 无材质），主入口 `LaunchedEffect` 落到 `NexioMaterial.level`，底栏 remember key 加 `materialLevel`。
+- **液态档调参**（对照 Kyant0/AndroidLiquidGlass、CZero 反编译、NexioSchedule）：底栏液态 lens 用 `LiquidLens(5.dp, 25.dp, chromaticAberration = 0.6f)`（NexioSchedule 的 5/25 小控件口径 + CZero 的色散开关），模糊 10→6dp，底色 alpha 0.62→0.3；无材质档底色实化。SoftGlass 的 liquidClear/位移场/7 采样色散已覆盖 Kyant 核心，不需要换库。
+- **miuix 统一**：筛选面板自绘胶囊 → `BasicComponent` 单选行 + `NexioIcons.Basic.Check` 打勾（miuix RadioButtonPreference 风格）；设置页「排行来源」死行改 `BasicComponent` 无箭头；三个下拉补 `liquidGlassBackdrop`。NexioUI 本身就是 miuix 派生，其余页面组件已对齐，不需要引 miuix 原库。
+- 筛选面板布局：标题留白放滚动区外，选项区 `heightIn(max=480.dp).verticalScroll`，重置/应用按钮固定在底部不随滚动。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。

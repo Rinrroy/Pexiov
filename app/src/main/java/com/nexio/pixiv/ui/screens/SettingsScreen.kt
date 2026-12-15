@@ -64,10 +64,10 @@ fun SettingsScreen(
     val columns = AppSettings.gridColumns
     val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    var materialLevel by remember { mutableStateOf(NexioMaterial.level) }
     var confirmLogout by remember { mutableStateOf(false) }
 
-    val levelName = MaterialLevels.first { it.first == materialLevel }.second
+    val materialLevel = AppSettings.materialLevel
+    val levelName = MaterialLevels[materialLevel].second
 
     val scrollState = rememberScrollState()
     Column(
@@ -124,13 +124,13 @@ fun SettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = MaterialLevels.map { (level, name) ->
+                        items = MaterialLevels.mapIndexed { index, (_, name) ->
                             DropdownItem(
                                 text = name,
-                                selected = level == materialLevel,
+                                selected = index == materialLevel,
                                 onClick = {
-                                    materialLevel = level
-                                    NexioMaterial.level = level
+                                    AppSettings.updateMaterialLevel(index)
+                                    NexioMaterial.level = NexioMaterialLevel.entries[index]
                                 },
                             )
                         },
@@ -138,6 +138,7 @@ fun SettingsScreen(
                 ),
                 title = "材质档",
                 summary = levelName,
+                liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             // 排列：列数 + 行高，共同决定瀑布流的错落密度
@@ -163,6 +164,7 @@ fun SettingsScreen(
                     3 -> "三列"
                     else -> "两列"
                 },
+                liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             OptionDropdownMenu(
@@ -183,6 +185,7 @@ fun SettingsScreen(
                     2 -> "宽松"
                     else -> "标准"
                 },
+                liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
@@ -202,7 +205,7 @@ fun SettingsScreen(
                 enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
-            ArrowPreference(
+            com.haooz.nexioui.basiccomponent.BasicComponent(
                 title = "排行来源",
                 summary = "pixiv.net / ranking.php",
                 modifier = Modifier.preferenceClip(RowPosition.Last),

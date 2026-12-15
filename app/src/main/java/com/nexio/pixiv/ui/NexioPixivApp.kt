@@ -50,6 +50,8 @@ import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
@@ -65,6 +67,7 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
@@ -150,6 +153,10 @@ fun NexioPixivApp() {
         CompositionLocalProvider(LocalImageLoader provides imageLoader) {
           val pageBackdropForDialogs = rememberLayerBackdrop()
           CompositionLocalProvider(LocalOverlayDialogBackdrop provides pageBackdropForDialogs) {
+            // 材质档跟随持久化设置（设置页改的是 AppSettings，这里落到全局）
+            LaunchedEffect(AppSettings.materialLevel) {
+                NexioMaterial.level = NexioMaterialLevel.entries[AppSettings.materialLevel]
+            }
             val rankingViewModel: RankingViewModel = viewModel()
             val listState = rememberLazyListState()
             val scrollBehavior = rememberSharedScrollBehavior()
