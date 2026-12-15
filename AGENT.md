@@ -179,7 +179,8 @@ app/src/main/java/com/nexio/pixiv/
 
 - 新增 `AppSettings.imageSource`（0 官方 / 1 镜像 i.pixiv.re / 2 自定义）+ `imageHost`，设置页「图片源」分组可选，自定义走弹窗填主机名。
 - `data/ImageHost.kt` 统一改写：Coil 的 OkHttp 拦截器把 `i.pximg.net` 换成所选主机，且只有官方源才加 `Referer`；`ImageSaver` 保存原图同样走这套。
-- 注意：镜像只解决图片；排行/搜索/收藏等接口仍走 pixiv API，需要能连上（代理或可用中转），光换图源不能让 App 完全无代理可用。
+- 实测（沙箱关掉代理、仅国内网络）：`i.pixiv.re` 直连可取图（`/img-original/...png` → 200 image/png）；`pixiv.re/{id}.png` 返回 301；`i.pixiv.cat`、`i.pixiv.nl` 为备用镜像但当时不通。
+- API 侧**没有稳定的公共中转**，可行方案是自建：`TheMyceliumOfAntan/pixiv-proxy-api`（Vercel / Cloudflare Workers 一键部署，反代 app-api / i.pximg / oauth / www），部署后把 base 换成自己的域名。若要落地，需要再加一个「API 中转」设置项并按它的路径规则（/api、/web）改写请求。
 
 ### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44/45/49/51）
 
