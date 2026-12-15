@@ -70,6 +70,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.ApiRelay
 import com.nexio.pixiv.data.ImageHost
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
@@ -138,7 +139,7 @@ fun NexioPixivApp() {
                 OkHttpClient.Builder()
                     .addInterceptor { chain ->
                         val original = chain.request()
-                        val rewritten = ImageHost.rewrite(original.url.toString())
+                        val rewritten = ApiRelay.rewrite(ImageHost.rewrite(original.url.toString()))
                         val builder = original.newBuilder()
                             .url(rewritten)
                             .header("User-Agent", PixivRepository.UA)
