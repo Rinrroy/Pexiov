@@ -5,8 +5,8 @@
 ## 一、这是什么
 
 Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 排行、搜索、收藏，不启动 pixiv 官方 App。
-已发布过 v1.0.0 / v1.2.0 / v1.3.0 / **v1.4.0**，仓库 `https://github.com/Rinrroy/Pexiov`。
-v1.4.0 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.0/Pexiov-1.4.0.apk`
+已发布过 v1.0.0 / v1.2.0 / v1.3.0 / v1.4.0 / **v1.4.1**，仓库 `https://github.com/Rinrroy/Pexiov`。
+v1.4.1 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.1/Pexiov-1.4.1.apk`
 **规矩：成品没被主人确认前，不要发布 release。**
 
 ## 二、环境（都在本机 chroot 里，别记错）
@@ -140,7 +140,7 @@ app/src/main/java/com/nexio/pixiv/
   - 前景：`drawable-{mdpi..xxxhdpi}/ic_launcher_foreground.png`，108dp 画布上把原图等比缩到 72dp 居中（84dp 还是显大，主人又让缩了一次）（`/tmp/iconbuild/GenIcon.java` 生成，PIL 没装；用 JDK ImageIO）。
   - 背景：`drawable/ic_launcher_background.xml` 纯粉 #F78CB8。
   - 关于页 `AppIcon` 把前景放大 1.59 倍（对应 72dp 前景，原图里粉块只占画布 52%；改前景比例时这个倍率要同步改），并用 `continuousClip(28.dp)` 裁掉白边，否则会看到「白框套框」。
-  - 版本 1.4.1（141），未发 release，等主人确认。
+  - 版本 1.4.1（141）已发布。
 
 ### 实测结论（虚拟屏 25/26/27/28/29/30/31/33）
 
