@@ -90,5 +90,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.gson)
     implementation(libs.coil.compose)
+    implementation(libs.androidx.palette)
     implementation(libs.kotlinx.datetime)
 }
