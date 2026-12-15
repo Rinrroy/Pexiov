@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -159,12 +160,13 @@ fun SettingsGroup(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         SmallTitle(text = title)
-        val body: @Composable () -> Unit = {
-            Column(
-                modifier = Modifier.padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) { content() }
+        // 行直接铺满卡面、首尾相贴：不额外留上下内边距或行间距，
+        // 圆角由各行 preferenceClip 按 First/Middle/Last 拼接（Nexio 设置页同款）
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(0.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) { content() }
         }
-        Card { body() }
     }
 }

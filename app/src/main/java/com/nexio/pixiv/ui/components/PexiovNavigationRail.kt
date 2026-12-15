@@ -1,6 +1,11 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -237,7 +242,11 @@ fun PexiovNavigationRail(
         onSelect = onTabSelected,
         backdrop = backdrop,
         state = TabletNavSideState,
-        modifier = modifier.fillMaxSize().padding(start = TabletNavSideInset),
+        // 左缘安全区由窗口 insets 给（横屏摄像孔区）；侧栏本身的 12dp 边距库内已画
+        //（TabletNavDefaults.SideInset），这里不再额外叠加，否则左边距翻倍。
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Left)),
         screenCornerRadiusPx = 0f,
         navigationLabel = "导航",
         backToNow = null,

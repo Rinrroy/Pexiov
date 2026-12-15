@@ -44,10 +44,10 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textbutton.TextButton
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
@@ -97,9 +97,6 @@ fun DetailScreen(
     }
 
     val listState = rememberLazyListState()
-    // 页内按钮在采样层内，不能采 contentBackdrop（录制层画进自己 → RenderNode 无限递归闪退）；
-    // 给它一个永不录制的空采样层：玻璃采到纯色 = 实色观感
-    val chromeBackdrop = rememberLayerBackdrop()
 
     DetailPageBackdrop(
         modifier = modifier,
@@ -159,10 +156,10 @@ fun DetailScreen(
                     }
                 }
                 item {
-                    TextButton(
+                    FlatTextButton(
                         text = if (saving) "保存中…" else "保存原图到相册",
                         onClick = {
-                            if (saving) return@TextButton
+                            if (saving) return@FlatTextButton
                             saving = true
                             saveResult = null
                             scope.launch {
@@ -175,8 +172,8 @@ fun DetailScreen(
                                 saving = false
                             }
                         },
-                        backdrop = chromeBackdrop,
                         enabled = !saving,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
