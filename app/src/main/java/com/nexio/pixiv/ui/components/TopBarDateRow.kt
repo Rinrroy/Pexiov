@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -111,18 +112,12 @@ fun TopBarDateRow(
         onDismissRequest = { showCalendar = false },
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
     ) {
-      androidx.compose.foundation.layout.Column {
-        // 按钮在日历上方：半展开档位露出的就是内容顶部，点得到且不压任何元素
-        com.haooz.nexioui.button.FlatTextButton(
-            text = "回到最新一期",
-            onClick = {
-                onSelectDate(null)
-                showCalendar = false
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+      androidx.compose.foundation.layout.Column(
+        modifier = androidx.compose.ui.Modifier
+            .fillMaxWidth()
+            // 占屏高 62%：日历露全，又不至于铺满整屏
+            .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.62f),
+      ) {
         val kCurrent = remember(current) {
             kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
         }
@@ -141,10 +136,23 @@ fun TopBarDateRow(
                 )
                 showCalendar = false
             },
+            modifier = androidx.compose.ui.Modifier.weight(1f),
             mode = CalendarMode.Single,
             yearRange = 2007..kLatest.year,
             initialMonth = kCurrent,
             showHeader = true,
+        )
+        // 回最新一期放最下方，留出底部间距保证在屏内
+        com.haooz.nexioui.button.FlatTextButton(
+            text = "回到最新一期",
+            onClick = {
+                onSelectDate(null)
+                showCalendar = false
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 24.dp),
         )
       }
     }
