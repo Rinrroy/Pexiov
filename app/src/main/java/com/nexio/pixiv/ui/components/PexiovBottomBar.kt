@@ -239,11 +239,15 @@ fun PexiovBottomBar(
             val target = slotLeft(index.toFloat())
             capsule.settleTo(target, forward = target > capsule.leftPx)
         }
-        val indexAtCapsule: () -> Int = {
-            val raw = if (isLtr) (capsule.centerPx - padPx) / tabWidthPx - 0.5f
-            else (pillPx - padPx - capsule.centerPx) / tabWidthPx - 0.5f
+        // 落点一律按「胶囊左边界」算：拖动时用跟手的目标位置，不用滞后的弹簧位置。
+        val indexAtLeft: (Float) -> Int = { leftPx ->
+            val center = leftPx + selectorWidthPx * 0.5f
+            val raw = if (isLtr) (center - padPx) / tabWidthPx - 0.5f
+            else (pillPx - padPx - center) / tabWidthPx - 0.5f
             raw.fastRoundToInt().fastCoerceIn(0, itemCount - 1)
         }
+        val minLeftPx = padPx
+        val maxLeftPx = (pillPx - padPx - selectorWidthPx).coerceAtLeast(minLeftPx)
 
         LaunchedEffect(capsule) {
             snapshotFlow { latestSelected }.collectLatest { index ->
@@ -335,6 +339,9 @@ fun PexiovBottomBar(
                         var dragAnchorLeft = capsule.leftPx
                         var dragAnchorX = downX
                         var trailVelocity = 0f
+                        // 手指对应的胶囊左边界（不滞后的目标位置），松手落点就看它
+                        var dragLeft = capsule.leftPx.coerceIn(minLeftPx, maxLeftPx)
+                        var settled = false
 
                         if (!dragging) {
                             pressedTab = if (isLtr) {
@@ -344,61 +351,83 @@ fun PexiovBottomBar(
                             }.fastCoerceIn(0, itemCount - 1)
                             currentIndex = pressedTab
                             settleToSlot(pressedTab)
+                            dragLeft = slotLeft(pressedTab.toFloat()).coerceIn(minLeftPx, maxLeftPx)
+                        }
+
+                        fun commit(target: Int) {
+                            val clamped = target.coerceIn(0, itemCount - 1)
+                            currentIndex = clamped
+                            settleToSlot(clamped)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(clamped)
                         }
 
                         var lastX = downX
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Main)
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                val positionalTarget = if (dragging) indexAtCapsule()
-                                else pressedTab.fastCoerceIn(0, itemCount - 1)
-                                val flingDir = if (dragging) {
-                                    fling.flingDirection(flingThreshold, touchSlop) * ltrSign.toInt()
-                                } else 0
-                                val target = CapsuleSlider.flingTarget(
-                                    startIndex = startIndex,
-                                    positionalTarget = positionalTarget,
-                                    indexDirection = flingDir,
-                                    lastIndex = itemCount - 1,
-                                )
-                                currentIndex = target
-                                settleToSlot(target)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(target)
-                                break
-                            }
-
-                            val dx = change.position.x - lastX
-                            val totalDx = change.position.x - downX
-                            fling.onMove(change.uptimeMillis, change.position, downX)
-
-                            if (!dragging && abs(totalDx) > touchSlop) {
-                                dragging = true
-                                dragAnchorLeft = capsule.leftPx
-                                dragAnchorX = change.position.x
-                                trailVelocity = 0f
-                                lastX = change.position.x
-                            }
-                            if (dragging) {
-                                trailVelocity = trailVelocity * CapsuleSlider.TrailSmoothing +
-                                    dx * (1f - CapsuleSlider.TrailSmoothing)
-                                val trail = (abs(trailVelocity) * CapsuleSlider.TrailGain)
-                                    .coerceAtMost(trailMaxPx)
-                                val dir = when {
-                                    trailVelocity > 0.5f -> 1
-                                    trailVelocity < -0.5f -> -1
-                                    else -> 0
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    val positionalTarget = if (dragging) {
+                                        indexAtLeft(dragLeft)
+                                    } else {
+                                        pressedTab.fastCoerceIn(0, itemCount - 1)
+                                    }
+                                    val flingDir = if (dragging) {
+                                        fling.flingDirection(flingThreshold, touchSlop) * ltrSign.toInt()
+                                    } else 0
+                                    val target = CapsuleSlider.flingTarget(
+                                        startIndex = startIndex,
+                                        positionalTarget = positionalTarget,
+                                        indexDirection = flingDir,
+                                        lastIndex = itemCount - 1,
+                                    )
+                                    settled = true
+                                    commit(target)
+                                    break
                                 }
-                                capsule.onDrag(
-                                    leftPx = dragAnchorLeft + (change.position.x - dragAnchorX),
-                                    trailPx = trail,
-                                    dir = dir,
-                                )
-                                currentIndex = indexAtCapsule()
+
+                                val dx = change.position.x - lastX
+                                val totalDx = change.position.x - downX
+                                fling.onMove(change.uptimeMillis, change.position, downX)
+
+                                if (!dragging && abs(totalDx) > touchSlop) {
+                                    dragging = true
+                                    dragAnchorLeft = capsule.leftPx
+                                    dragAnchorX = change.position.x
+                                    trailVelocity = 0f
+                                    lastX = change.position.x
+                                }
+                                if (dragging) {
+                                    trailVelocity = trailVelocity * CapsuleSlider.TrailSmoothing +
+                                        dx * (1f - CapsuleSlider.TrailSmoothing)
+                                    val trail = (abs(trailVelocity) * CapsuleSlider.TrailGain)
+                                        .coerceAtMost(trailMaxPx)
+                                    val dir = when {
+                                        trailVelocity > 0.5f -> 1
+                                        trailVelocity < -0.5f -> -1
+                                        else -> 0
+                                    }
+                                    // 先夹再喂给胶囊，避免拖出边界后回拉时多走一截
+                                    dragLeft = (dragAnchorLeft + (change.position.x - dragAnchorX))
+                                        .coerceIn(minLeftPx, maxLeftPx)
+                                    capsule.onDrag(
+                                        leftPx = dragLeft,
+                                        trailPx = trail,
+                                        dir = dir,
+                                    )
+                                    currentIndex = indexAtLeft(dragLeft)
+                                }
+                                lastX = change.position.x
+                                change.consume()
                             }
-                            lastX = change.position.x
-                            change.consume()
+                        } finally {
+                            // 手势被系统/上层取消时也不能停在半路：按跟手位置落回最近的格子
+                            if (!settled) {
+                                val fallback = if (dragging) indexAtLeft(dragLeft) else startIndex
+                                currentIndex = fallback
+                                settleToSlot(fallback)
+                            }
                         }
                     }
                 },

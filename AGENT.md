@@ -143,7 +143,13 @@ app/src/main/java/com/nexio/pixiv/
   - 关于页 `AppIcon` 把前景放大 1.59 倍（对应 72dp 前景，原图里粉块只占画布 52%；改前景比例时这个倍率要同步改），并用 `continuousClip(28.dp)` 裁掉白边，否则会看到「白框套框」。
   - 版本 1.4.1（141）已发布。
 
-### 实测结论（虚拟屏 25/26/27/28/29/30/31/33）
+### 底栏拖动落点 / 卡住修复（第九轮）
+
+- 落点原来取 `capsule.centerPx`（弹簧滞后 ~0.15s，拖到屏幕边松手时胶囊还没到，算出来是相邻格，导致最左/最右切不到）。改成跟踪手指的 `dragLeft`（已夹在 `minLeftPx..maxLeftPx`）再 `indexAtLeft()` 取整。
+- `awaitEachGesture` 里用 `try/finally`：手势被取消（系统打断/重组）时也按跟手位置落回最近格并 `settleToSlot`，不再停在半路。
+- 主页 pager 回写 `tab` 改用 `pagerState.settledPage`，不再用 `currentPage`（滑动途中会跳中间页，回写会打断 `animateScrollToPage`，把页面卡在两页之间）。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。

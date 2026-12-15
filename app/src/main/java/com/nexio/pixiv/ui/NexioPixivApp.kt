@@ -162,8 +162,9 @@ fun NexioPixivApp() {
             LaunchedEffect(tab) {
                 if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
             }
+            // 只认「停稳后的页」：滑动途中 currentPage 会在两页之间跳，回写 tab 会打断动画、把页面卡在半路
             LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.currentPage }.collect { page ->
+                snapshotFlow { pagerState.settledPage }.collect { page ->
                     if (page != tab) tab = page
                 }
             }
