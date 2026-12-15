@@ -32,6 +32,8 @@ fun IllustCard(
     illust: Illust,
     modifier: Modifier = Modifier,
     showRank: Boolean = true,
+    /** 搜索结果里显示收藏数，方便核对筛选门槛。 */
+    showBookmarks: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     Card(
@@ -100,9 +102,14 @@ fun IllustCard(
                     }
                 }
                 NexioText(
-                    // 网页搜索接口没有浏览量，为 0 时就不硬凑
-                    text = (if (illust.viewCount > 0) "${illust.viewCount} 浏览 · " else "") +
-                        "${illust.width}×${illust.height}",
+                    // 网页搜索接口没有浏览量/收藏数，为 0 时就不硬凑
+                    text = buildString {
+                        if (showBookmarks && illust.bookmarkCount > 0) {
+                            append("${formatCount(illust.bookmarkCount)} 收藏 · ")
+                        }
+                        if (illust.viewCount > 0) append("${illust.viewCount} 浏览 · ")
+                        append("${illust.width}×${illust.height}")
+                    },
                     fontSize = 10.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                 )

@@ -451,6 +451,7 @@ private fun SearchContent(
                     IllustCard(
                         illust = illust,
                         showRank = false,
+                        showBookmarks = true,
                         onClick = { onOpenDetail(illust) },
                     )
                 }
