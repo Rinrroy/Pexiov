@@ -31,6 +31,7 @@ import com.nexio.pixiv.data.Illust
 fun IllustCard(
     illust: Illust,
     modifier: Modifier = Modifier,
+    showRank: Boolean = true,
     onClick: () -> Unit = {},
 ) {
     Card(
@@ -61,16 +62,18 @@ fun IllustCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NexioText(
-                        text = "#${illust.rank}",
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        color = if (illust.rank <= 3) {
-                            NexioTheme.colorScheme.primary
-                        } else {
-                            NexioTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                    if (showRank) {
+                        NexioText(
+                            text = "#${illust.rank}",
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            color = if (illust.rank <= 3) {
+                                NexioTheme.colorScheme.primary
+                            } else {
+                                NexioTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     NexioText(
                         text = illust.title,
                         fontSize = 14.sp,
