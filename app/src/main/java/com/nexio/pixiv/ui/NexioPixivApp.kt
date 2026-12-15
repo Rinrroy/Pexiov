@@ -12,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -229,6 +230,8 @@ fun NexioPixivApp() {
                         Scaffold(
                             modifier = Modifier.fillMaxSize(),
                             containerColor = Color.Transparent,
+                            // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             topBar = {
                                 CollapsibleTopAppBar(
                                     title = title,
@@ -265,7 +268,6 @@ fun NexioPixivApp() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = padding.calculateBottomPadding())
                                     .layerBackdrop(contentBackdrop),
                             ) {
                                 HorizontalPager(
