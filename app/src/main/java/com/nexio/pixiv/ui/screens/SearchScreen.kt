@@ -66,6 +66,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
@@ -218,7 +219,7 @@ private fun SearchContent(
             val minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0
             if (wantUser) {
                 val found = runCatching { repository.searchUsers(w) }
-                    .onFailure { SearchSession.error = it.message ?: "画师搜索失败" }
+                    .onFailure { SearchSession.error = ErrorText.of(it) }
                     .getOrDefault(emptyList())
                 SearchSession.users = found
                 if (found.isNotEmpty()) SearchSession.users = repository.fillUserAvatars(found)
@@ -235,7 +236,7 @@ private fun SearchContent(
                     SearchSession.results = batch.items
                     SearchSession.page = batch.nextPage
                     SearchSession.endReached = batch.endReached
-                }.onFailure { SearchSession.error = it.message ?: "搜索失败" }
+                }.onFailure { SearchSession.error = ErrorText.of(it) }
             }
             loading = false
         }

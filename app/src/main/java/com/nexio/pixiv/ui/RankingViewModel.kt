@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
@@ -54,7 +55,7 @@ class RankingViewModel(
                 if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
             }
                 .onSuccess { items = it }
-                .onFailure { error = it.message ?: "连不上 pixiv，检查代理或网络" }
+                .onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
     }
