@@ -179,11 +179,7 @@ private fun RankingHeader(
         )
         if (AuthManager.isLoggedIn && AppSettings.r18Enabled) {
             var r18Expanded by remember { mutableStateOf(viewModel.mode.r18) }
-            Card(
-                onClick = { r18Expanded = !r18Expanded },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                pressFeedbackType = PressFeedbackType.Sink,
-            ) {
+            val r18Body: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -218,6 +214,18 @@ private fun RankingHeader(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
+            }
+            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
+                com.nexio.pixiv.ui.components.GlassCardBox(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    onClick = { r18Expanded = !r18Expanded },
+                ) { r18Body() }
+            } else {
+                Card(
+                    onClick = { r18Expanded = !r18Expanded },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    pressFeedbackType = PressFeedbackType.Sink,
+                ) { r18Body() }
             }
         }
     }

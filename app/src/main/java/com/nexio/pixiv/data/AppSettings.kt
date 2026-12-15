@@ -21,12 +21,21 @@ object AppSettings {
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
     var minViews by mutableStateOf(0)
-    /** 材质档：0 柔光 / 1 液态 / 2 磨砂 / 3 无材质（对应 NexioMaterialLevel 序数）。 */
-    var materialLevel by mutableStateOf(0)
     /** 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新。 */
     var searchSort by mutableStateOf(0)
     /** 搜索是否按热度排序；关掉就退回日期序。 */
     var popularSearch by mutableStateOf(true)
+
+    /** 材质档由 AppMaterialSettings 持有（字符串键 best/liquid/balanced/none），这里只提供落盘入口。 */
+    fun prefs(): SharedPreferences = prefs
+
+    fun persistString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    fun persistBoolean(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+    }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -37,9 +46,10 @@ object AppSettings {
         gridRowScale = prefs.getInt("grid_row_scale", 1)
         minBookmarks = prefs.getInt("min_bookmarks", 0)
         minViews = prefs.getInt("min_views", 0)
-        materialLevel = prefs.getInt("material_level", 0).coerceIn(0, 3)
         searchSort = prefs.getInt("search_sort", 0).coerceIn(0, 1)
         popularSearch = prefs.getBoolean("popular_search", true)
+        // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
+        com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
     }
 
     fun updateMasterImage(value: Boolean) {
@@ -75,11 +85,6 @@ object AppSettings {
     fun updateMinBookmarks(value: Int) {
         minBookmarks = value.coerceAtLeast(0)
         prefs.edit().putInt("min_bookmarks", minBookmarks).apply()
-    }
-
-    fun updateMaterialLevel(value: Int) {
-        materialLevel = value.coerceIn(0, 3)
-        prefs.edit().putInt("material_level", materialLevel).apply()
     }
 
     fun updateMinViews(value: Int) {

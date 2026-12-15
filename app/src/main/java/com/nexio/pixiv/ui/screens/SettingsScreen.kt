@@ -31,8 +31,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
-import com.haooz.nexioui.material.NexioMaterial
-import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -41,13 +39,105 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 
-private val MaterialLevels = listOf(
-    NexioMaterialLevel.Soft to "柔光玻璃",
-    NexioMaterialLevel.Liquid to "液态玻璃",
-    NexioMaterialLevel.Frosted to "清透磨砂",
-    NexioMaterialLevel.None to "无材质",
-)
+/**
+ * 材质档入口（照搬 NexioSchedule）：
+ * 玻璃两档（柔光 / 液态）收在「玻璃质感」二级菜单里，缺 AGSL 着色时不出现；
+ * 清透磨砂与无材质平铺；本机只支持磨砂时 summary 给出原因；
+ * 写盘走 [AppMaterialSettings.persistAndApply]（字符串键 + 能力降级 + NexioMaterial 同步）。
+ */
+@Composable
+private fun MaterialSettingsEntries(backdrop: GlassBackdrop) {
+    val effectiveLevel = AppMaterialSettings.level
+    val softTierAvailable = AppMaterialSettings.isGlassCapable()
+    val materialLocked = !AppMaterialSettings.isMaterialSelectable()
+
+    fun selectAppMaterial(value: String) {
+        AppMaterialSettings.persistAndApply(value)
+    }
+
+    val items = if (materialLocked) {
+        listOf(
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
+                selected = effectiveLevel == AppMaterialSettings.NONE,
+                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
+            ),
+        )
+    } else {
+        listOfNotNull(
+            if (softTierAvailable) {
+                DropdownItem(
+                    text = "玻璃质感",
+                    summary = listOf(AppMaterialSettings.BEST, AppMaterialSettings.LIQUID)
+                        .firstOrNull { it == effectiveLevel }
+                        ?.let { AppMaterialSettings.labelOf(it) },
+                    children = listOf(AppMaterialSettings.BEST, AppMaterialSettings.LIQUID).map { value ->
+                        DropdownItem(
+                            text = AppMaterialSettings.labelOf(value),
+                            selected = effectiveLevel == value,
+                            onClick = { selectAppMaterial(value) },
+                        )
+                    },
+                )
+            } else {
+                null
+            },
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.BALANCED),
+                selected = effectiveLevel == AppMaterialSettings.BALANCED,
+                onClick = { selectAppMaterial(AppMaterialSettings.BALANCED) },
+            ),
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
+                selected = effectiveLevel == AppMaterialSettings.NONE,
+                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
+            ),
+        )
+    }
+    OptionDropdownMenu(
+        entries = listOf(DropdownEntry(items = items)),
+        title = "应用材质效果",
+        summary = when {
+            materialLocked -> "当前系统版本不支持其他效果"
+            !softTierAvailable -> "当前系统版本仅支持清透磨砂"
+            else -> AppMaterialSettings.labelOf(effectiveLevel)
+        },
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Middle),
+    )
+}
+
+/** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */
+@Composable
+private fun ProgressiveBlurStyleEntry(backdrop: GlassBackdrop) {
+    val defaultStyle = AppMaterialSettings.trueProgressiveBlur
+    val blurDisabled = AppMaterialSettings.isNoneTier()
+    OptionDropdownMenu(
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "默认样式",
+                        selected = defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
+                    ),
+                    DropdownItem(
+                        text = "COUI 样式",
+                        selected = !defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
+                    ),
+                ),
+            ),
+        ),
+        title = "渐进模糊样式",
+        summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
+        enabled = !blurDisabled,
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Last),
+    )
+}
 
 @Composable
 fun SettingsScreen(
@@ -65,9 +155,6 @@ fun SettingsScreen(
     val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var confirmLogout by remember { mutableStateOf(false) }
-
-    val materialLevel = AppSettings.materialLevel
-    val levelName = MaterialLevels[materialLevel].second
 
     val scrollState = rememberScrollState()
     Column(
@@ -120,27 +207,8 @@ fun SettingsScreen(
                 summary = "拖动底栏与按压卡片时振动",
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
-            // 材质档：下拉直选，写回全局 NexioMaterial.level
-            OptionDropdownMenu(
-                entries = listOf(
-                    DropdownEntry(
-                        items = MaterialLevels.mapIndexed { index, (_, name) ->
-                            DropdownItem(
-                                text = name,
-                                selected = index == materialLevel,
-                                onClick = {
-                                    AppSettings.updateMaterialLevel(index)
-                                    NexioMaterial.level = NexioMaterialLevel.entries[index]
-                                },
-                            )
-                        },
-                    ),
-                ),
-                title = "材质档",
-                summary = levelName,
-                liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
+            // 材质档：照搬 NexioSchedule——玻璃两档二级菜单 + 能力降级，写盘与生效走 AppMaterialSettings
+            MaterialSettingsEntries(backdrop = backdrop)
             // 排列：列数 + 行高，共同决定瀑布流的错落密度
             OptionDropdownMenu(
                 entries = listOf(
@@ -186,8 +254,10 @@ fun SettingsScreen(
                     else -> "标准"
                 },
                 liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Last),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
+            // 「渐进模糊样式」紧跟在材质档后面（与上游同一张卡片），无材质档时置灰
+            ProgressiveBlurStyleEntry(backdrop = backdrop)
         }
         SettingsGroup(title = "数据") {
             SwitchPreference(

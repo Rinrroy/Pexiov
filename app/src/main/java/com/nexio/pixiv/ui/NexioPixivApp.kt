@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
@@ -50,8 +51,6 @@ import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.material.NexioMaterial
-import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
@@ -65,6 +64,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
@@ -74,6 +74,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.TopBarDateRow
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
@@ -120,6 +121,63 @@ sealed interface Page {
 }
 
 @Composable
+private fun MainPagerContent(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    tab: Int,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
+    rankingViewModel: RankingViewModel,
+    favorites: FavoritesStore,
+    whiteBackdrop: GlassBackdrop,
+    onPush: (Page) -> Unit,
+    onDateSheetOpen: (Boolean) -> Unit,
+    onLogout: () -> Unit,
+    onSyncFavorites: () -> Unit,
+    interactive: Boolean,
+) {
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        beyondViewportPageCount = 0,
+    ) { current ->
+        // 录制副本不接手势（透明绘制仍会进录制层）；只有屏幕上真实那一份可交互
+        Box(
+            modifier = if (interactive) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {},
+        ) {
+        when (current) {
+            0 -> RecommendScreen(
+                listState = listState,
+                scrollBehavior = scrollBehavior,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onOpenLogin = { onPush(Page.Login) },
+            )
+            1 -> RankingScreen(
+                viewModel = rankingViewModel,
+                listState = listState,
+                scrollBehavior = scrollBehavior,
+                backdrop = whiteBackdrop,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onDateSheetVisibilityChange = onDateSheetOpen,
+            )
+            2 -> FavoritesScreen(
+                favorites = favorites,
+                scrollBehavior = scrollBehavior,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+            )
+            else -> SettingsScreen(
+                backdrop = whiteBackdrop,
+                scrollBehavior = scrollBehavior,
+                onOpenAbout = { onPush(Page.About) },
+                onLogin = { onPush(Page.Login) },
+                onLogout = onLogout,
+                onSyncFavorites = onSyncFavorites,
+            )
+        }
+        }
+    }
+}
+
+@Composable
 fun NexioPixivApp() {
     val isDark = isSystemInDarkTheme()
     val context = LocalContext.current
@@ -153,9 +211,10 @@ fun NexioPixivApp() {
         CompositionLocalProvider(LocalImageLoader provides imageLoader) {
           val pageBackdropForDialogs = rememberLayerBackdrop()
           CompositionLocalProvider(LocalOverlayDialogBackdrop provides pageBackdropForDialogs) {
-            // 材质档跟随持久化设置（设置页改的是 AppSettings，这里落到全局）
-            LaunchedEffect(AppSettings.materialLevel) {
-                NexioMaterial.level = NexioMaterialLevel.entries[AppSettings.materialLevel]
+            // 材质档由 AppMaterialSettings 统一持有：init 时已 load + 同步到 NexioMaterial，
+            // 主题里由 SoftGlassTheme 下发；这里只保证首帧前若尚未 init 也落到全局
+            LaunchedEffect(Unit) {
+                AppMaterialSettings.load()
             }
             val rankingViewModel: RankingViewModel = viewModel()
             val listState = rememberLazyListState()
@@ -273,51 +332,65 @@ fun NexioPixivApp() {
                                 )
                             },
                         ) { padding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .layerBackdrop(contentBackdrop),
-                            ) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    beyondViewportPageCount = 0,
-                                ) { current ->
-                                    when (current) {
-                                        0 -> RecommendScreen(
-                                            listState = listState,
-                                            scrollBehavior = scrollBehavior,
-                                            onOpenDetail = { push(Page.Detail(it)) },
-                                            onOpenLogin = { push(Page.Login) },
-                                        )
-                                        1 -> RankingScreen(
-                                            viewModel = rankingViewModel,
-                                            listState = listState,
-                                            scrollBehavior = scrollBehavior,
-                                            backdrop = whiteBackdrop,
-                                            onOpenDetail = { push(Page.Detail(it)) },
-                                            onDateSheetVisibilityChange = { dateSheetOpen = it },
-                                        )
-                                        2 -> FavoritesScreen(
-                                            favorites = favorites,
-                                            scrollBehavior = scrollBehavior,
-                                            onOpenDetail = { push(Page.Detail(it)) },
-                                        )
-                                        else -> SettingsScreen(
-                                            backdrop = whiteBackdrop,
-                                            scrollBehavior = scrollBehavior,
-                                            onOpenAbout = { push(Page.About) },
-                                            onLogin = { push(Page.Login) },
-                                            onLogout = { AuthManager.logout() },
-                                            onSyncFavorites = {
-                                                scope.launch {
-                                                    val remote = runCatching { repository.bookmarks() }
-                                                        .getOrDefault(emptyList())
-                                                    favorites.mergeFromAccount(remote)
-                                                }
-                                            },
-                                        )
+                            // 录制层：列表内容录进 contentBackdrop 供顶栏/底栏玻璃采样；
+                            // 列表真正可交互的那一份画在录制层之外，卡片玻璃（drawBackdrop）
+                            // 才采得到脚下内容而不会采到自己 → 递归崩溃。
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .layerBackdrop(contentBackdrop),
+                                ) {
+                                    // 录制副本：只画、不接手势（透明绘制仍会进录制层），卡片不叠玻璃
+                                    CompositionLocalProvider(
+                                        com.nexio.pixiv.ui.components.LocalCardGlassEnabled provides false,
+                                    ) {
+                                    MainPagerContent(
+                                        pagerState = pagerState,
+                                        tab = tab,
+                                        listState = listState,
+                                        scrollBehavior = scrollBehavior,
+                                        rankingViewModel = rankingViewModel,
+                                        favorites = favorites,
+                                        whiteBackdrop = whiteBackdrop,
+                                        onPush = { push(it) },
+                                        onDateSheetOpen = { dateSheetOpen = it },
+                                        onLogout = { AuthManager.logout() },
+                                        onSyncFavorites = {
+                                            scope.launch {
+                                                val remote = runCatching { repository.bookmarks() }
+                                                    .getOrDefault(emptyList())
+                                                favorites.mergeFromAccount(remote)
+                                            }
+                                        },
+                                        interactive = false,
+                                    )
                                     }
+                                }
+                                CompositionLocalProvider(
+                                    com.nexio.pixiv.ui.components.LocalCardGlassBackdrop provides contentBackdrop,
+                                    com.nexio.pixiv.ui.components.LocalCardGlassEnabled provides true,
+                                ) {
+                                    MainPagerContent(
+                                        pagerState = pagerState,
+                                        tab = tab,
+                                        listState = listState,
+                                        scrollBehavior = scrollBehavior,
+                                        rankingViewModel = rankingViewModel,
+                                        favorites = favorites,
+                                        whiteBackdrop = whiteBackdrop,
+                                        onPush = { push(it) },
+                                        onDateSheetOpen = { dateSheetOpen = it },
+                                        onLogout = { AuthManager.logout() },
+                                        onSyncFavorites = {
+                                            scope.launch {
+                                                val remote = runCatching { repository.bookmarks() }
+                                                    .getOrDefault(emptyList())
+                                                favorites.mergeFromAccount(remote)
+                                            }
+                                        },
+                                        interactive = true,
+                                    )
                                 }
                             }
                         }

@@ -26,7 +26,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
 
 
-/** 排行卡片：NexioUI Card + Sink 按压反馈。 */
+/** 排行卡片：玻璃可用时走 GlassCardBox（柔光玻璃卡面），否则 NexioUI Card + Sink 按压反馈。 */
 @Composable
 fun IllustCard(
     illust: Illust,
@@ -36,13 +36,34 @@ fun IllustCard(
     showBookmarks: Boolean = false,
     onClick: () -> Unit = {},
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.Sink,
-        showIndication = true,
-        insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
-    ) {
+    val glass = isCardGlassActive()
+    if (glass) {
+        GlassCardBox(
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            onClick = onClick,
+        ) {
+            IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            pressFeedbackType = PressFeedbackType.Sink,
+            showIndication = true,
+            insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        ) {
+            IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
+        }
+    }
+}
+
+@Composable
+private fun IllustCardBody(
+    illust: Illust,
+    showRank: Boolean,
+    showBookmarks: Boolean,
+) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -115,7 +136,6 @@ fun IllustCard(
                 )
             }
         }
-    }
 }
 
 /** 空态 / 错误态。 */
@@ -124,7 +144,7 @@ fun StateCard(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    val body: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -138,6 +158,11 @@ fun StateCard(
             )
         }
     }
+    if (isCardGlassActive()) {
+        GlassCardBox(modifier = modifier.fillMaxWidth()) { body() }
+    } else {
+        Card(modifier = modifier.fillMaxWidth()) { body() }
+    }
 }
 
 /** 设置分组：小标题 + 卡片。 */
@@ -149,11 +174,16 @@ fun SettingsGroup(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         SmallTitle(text = title)
-        Card {
+        val body: @Composable () -> Unit = {
             Column(
                 modifier = Modifier.padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) { content() }
+        }
+        if (isCardGlassActive()) {
+            GlassCardBox { body() }
+        } else {
+            Card { body() }
         }
     }
 }
