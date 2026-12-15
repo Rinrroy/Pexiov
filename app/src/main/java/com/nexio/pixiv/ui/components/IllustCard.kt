@@ -97,7 +97,9 @@ fun IllustCard(
                     }
                 }
                 NexioText(
-                    text = "${illust.viewCount} 浏览 · ${illust.width}×${illust.height}",
+                    // 网页搜索接口没有浏览量，为 0 时就不硬凑
+                    text = (if (illust.viewCount > 0) "${illust.viewCount} 浏览 · " else "") +
+                        "${illust.width}×${illust.height}",
                     fontSize = 10.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                 )
