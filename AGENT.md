@@ -224,3 +224,11 @@ app/src/main/java/com/nexio/pixiv/
 - 搜索页原来失败后只能退出重搜，现在重试按钮会取 `SearchSession.lastQuery`（回退 `SearchSession.query`）再跑一次 `doSearch`。
 - 版本 1.4.3（versionCode 143）→ 复核后重发为 1.4.4（versionCode 144）。
 - [x] 版本 1.4.4 已发布，APK 已上传 Release。
+
+## 十七、Release 上传踩坑（2026-12-15）
+
+- 用 urllib 手写 multipart 往 `uploads.github.com` 传 APK，GitHub 不解析 boundary，**把整个 body 当文件**，APK 前面多出 163 字节 multipart 头 → 手机安装报「解析软件包时出现问题 (33) packageInfo is null」。
+- 正确姿势：`curl --data-binary @app-release.apk -H "Content-Type: application/octet-stream" ".../assets?name=xxx.apk"`，不要自己拼 multipart。
+- 上传后必须抽查：asset size 与本地一致、range 取前 4 字节为 `PK\x03\x04`。
+- 同名 asset 删掉重传会被 CDN 缓存命中（旧的坏文件还在），换文件名才能立刻生效。
+- v1.4.3 的坏 release 已删除；v1.4.4 的资产文件名为 `Pexiov-v1.4.4.apk`。
