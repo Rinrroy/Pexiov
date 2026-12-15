@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -498,17 +499,19 @@ private fun SearchContent(
     if (showFilter) {
         var pendingBookmarks by remember { mutableIntStateOf(AppSettings.minBookmarks) }
         var pendingViews by remember { mutableIntStateOf(AppSettings.minViews) }
+        // 面板高度写死成屏高的 72%：弹层按内容自适应，按钮永远在屏幕内
+        val panelHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.72f
         BlurBottomSheet(
             show = showFilter,
             title = "筛选",
             onDismissRequest = { showFilter = false },
-            isAlwaysExpanded = true,
             liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 56.dp)
+                    .fillMaxWidth()
+                    .height(panelHeight)
+                    .padding(top = 52.dp)
                     .padding(horizontal = 20.dp),
             ) {
                 Column(
@@ -535,8 +538,7 @@ private fun SearchContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(top = 12.dp, bottom = 16.dp),
+                        .padding(top = 12.dp, bottom = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(

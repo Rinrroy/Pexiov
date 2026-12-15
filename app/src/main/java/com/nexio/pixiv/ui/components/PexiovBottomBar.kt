@@ -157,14 +157,24 @@ fun PexiovBottomBar(
         )
         if (NexioMaterial.isLiquid()) {
             // 液态档：参考 CZero 底栏——大色散出彩边、折射带加宽、玻璃体更透，
-            // 按压高光由 InteractiveHighlight 跟着手指走，形成「液态光照」
+            // 按压时由下面的 pillEffects 按 pressProgress 再放大折射与色散
             base.copy(
                 liquidLens = LiquidLens(
-                    refractionHeight = 8.dp,
-                    refractionAmount = 36.dp,
-                    chromaticAberration = 1.2f,
+                    refractionHeight = 14.dp,
+                    refractionAmount = 52.dp,
+                    chromaticAberration = 1.6f,
                 ),
-                bodyDensity = 0.32f,
+                // 液态玻璃：压掉乳白让它看得穿，但保留玻璃体和边缘折射带
+                edgeWidth = 120f,
+                bodyDensity = 0.45f,
+                innerColorWhite = 0.1f,
+                innerColorMix = 0.22f,
+                luminanceAmount = 0.05f,
+                saturation = 1.5f,
+                brightness = 0.03f,
+                darker = 0.06f,
+                glassColorMix = 0.06f,
+                alpha = 1f,
                 reflectionStrength = 1.0f,
                 lightIntensity = 2.0f,
                 lightOppositeIntensity = 1.0f,
@@ -173,18 +183,34 @@ fun PexiovBottomBar(
             base
         }
     }
+    val pillHighlight = remember(animationScope) {
+        InteractiveHighlight(animationScope = animationScope, isDark = { !isLightTheme })
+    }
     val capsuleShape: () -> Shape = remember { { ContinuousCapsule() } }
-    val pillEffects: GlassEffectScope.() -> Unit = remember(glassEffectsOn, glassStyle) {
+    val pillEffects: GlassEffectScope.() -> Unit = remember(glassEffectsOn, glassStyle, glassBlurDp) {
         {
             if (glassEffectsOn) {
                 blur(glassBlurDp.dp.toPx(), TileMode.Mirror)
                 padding = 0f
+                // 长按 / 拖动时把折射和色散推上去，做出「液态被光照到」的观感
+                val press = pillHighlight.pressProgress.coerceIn(0f, 1f)
+                val drawStyle = if (NexioMaterial.isLiquid()) {
+                    glassStyle.copy(
+                        liquidLens = LiquidLens(
+                            refractionHeight = (14 + 6 * press).dp,
+                            refractionAmount = (52 + 26 * press).dp,
+                            chromaticAberration = 1.6f + 1.4f * press,
+                        ),
+                    )
+                } else {
+                    glassStyle
+                }
                 runtimeShaderEffect(
                     key = BOTTOM_BAR_SHADER_KEY,
                     shaderString = SOFT_GLASS_LIVE_SHADER,
                     uniformShaderName = "content",
                 ) {
-                    applySoftGlass(style = glassStyle, width = size.width, height = size.height)
+                    applySoftGlass(style = drawStyle, width = size.width, height = size.height)
                 }
             }
         }
@@ -192,17 +218,44 @@ fun PexiovBottomBar(
     // 底色：玻璃生效时也淡淡压一层，底栏在任何背景上都看得出轮廓
     val surfaceTint: DrawScope.() -> Unit = remember(isLightTheme, materialLevel) {
         {
+            val liquid = NexioMaterial.isLiquid()
             val base = if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF242424)
             val alpha = when {
                 !glassEffectsOn -> if (isLightTheme) 0.96f else 0.94f
-                NexioMaterial.isLiquid() -> if (isLightTheme) 0.3f else 0.28f
+                liquid -> if (isLightTheme) 0.06f else 0.05f
                 else -> if (isLightTheme) 0.62f else 0.55f
             }
             drawRect(base.copy(alpha = alpha))
+            if (liquid && glassEffectsOn) {
+                // 液态档：顶部一道高光、底缘一道反光——白底上没有可折射的内容时，
+                // 靠这两条边光也能读出「液态玻璃」，同时贴合 CZero 的观感
+                val h = size.height
+                val w = size.width
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent,
+                        ),
+                        startY = 0f,
+                        endY = h * 0.55f,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                )
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.18f),
+                        ),
+                        startY = h * 0.72f,
+                        endY = h,
+                    ),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                )
+            }
         }
-    }
-    val pillHighlight = remember(animationScope) {
-        InteractiveHighlight(animationScope = animationScope, isDark = { !isLightTheme })
     }
     // 形变对齐 NexioUI BottomBar：按压 2dp 放大 + 沿力向轻微拉伸 + tanh 阻尼位移，
     // 不再额外叠一层整条果冻，拖动时手感由库内同一套参数决定。
