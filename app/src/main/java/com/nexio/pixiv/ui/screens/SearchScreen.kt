@@ -138,8 +138,8 @@ fun SearchScreen(
     // 采样层只包页面内容；搜索栏 / 弹层采它（Nexio 二级页同构）
     DetailPageBackdrop(
         modifier = modifier,
-        overlay = {},
-        content = { backdrop ->
+        overlay = { _, _ -> },
+        content = { _, backdrop ->
         // 下拉 / 底部弹层要挂在 Scaffold 的弹层宿主里；二级页在根 Scaffold 之外，得自带一个。
         Scaffold(
             modifier = Modifier.fillMaxSize(),

@@ -27,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
@@ -41,7 +42,7 @@ import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
-import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.text.NexioText
@@ -54,6 +55,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.ImageSaver
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.launch
 
 /**
@@ -93,19 +95,21 @@ fun DetailScreen(
         }
     }
 
-    val scrollBehavior = rememberSharedScrollBehavior()
     val listState = rememberLazyListState()
-    val material = rememberTopBarMaterialState(scrollBehavior)
 
     DetailPageBackdrop(
         modifier = modifier,
-        content = { backdrop ->
-            // 内容：LazyColumn + scrollEdge，顶栏材质与渐进模糊由它驱动（Nexio 同款）
+        // 相关推荐到达 / 保存结果变化时补录一帧，顶栏模糊不会停在旧内容上
+        recordKey = remember(related.size, saveResult) { listOf(related.size, saveResult) },
+        content = { scrollBehavior, backdrop ->
+            // 内容：LazyColumn + scrollEdge + collapsibleTopInset（Nexio 二级页同款），
+            // 顶栏材质、渐进模糊与预测性返回时的采样都由它驱动
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .scrollEdge(listState, scrollBehavior)
+                    .collapsibleTopInset(scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(
@@ -194,10 +198,12 @@ fun DetailScreen(
                 item { Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp)) }
             }
         },
-        overlay = { backdrop ->
+        overlay = { scrollBehavior, backdrop ->
             // 顶栏：渐进模糊条包着折叠标题栏（Nexio 同款结构），采内容层，滚动时图片在标题下虚化
+            val material = rememberTopBarMaterialState(scrollBehavior)
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
+                height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
                 maskAlpha = { material.alpha() },
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -213,6 +219,9 @@ fun DetailScreen(
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
                             contentDescription = "返回",
+                            performHapticFeedback = false,
+                            iconSize = 25.dp,
+                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
