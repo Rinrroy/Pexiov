@@ -8,11 +8,12 @@
 
 - 首页推荐：登录后按账号口味取 v1/illust/recommended
 - 日 / 周 / 月 / 原创排行，按天翻榜 + 日历选日期
-- 排列可调：单列大卡 / 两列 / 三列瀑布流（高度跟原始宽高比走，天然非对称），行高紧凑 / 标准 / 宽松
+- 排列可调：1~5 列（单列大卡 / 两列至五列瀑布流，高度跟原始宽高比走，天然非对称），行高紧凑 / 标准 / 宽松
+- 网格卡片：完整封面 + 底部倒影玻璃模糊带（标题 / 作者 / 收藏数 / 名次信息全部编排在带内），加载中灰卡 + 无限旋转，资源齐了整体淡入
 - R-18 排行（登录 + 设置开关后可见，四档可切、可翻日期）
 - 搜索排序可切换：按热度（非会员前 30，会员可翻页）/ 按最新
 - 推荐标签四列纵向不对称排布（登录后带缩略图），搜索历史可单条删除
-- 最低收藏数下拉筛选（不限 / 500+ / 5000+ / 5万+）
+- 筛选面板：最低收藏数 6 档 + 最低浏览量 5 档，搜索页支持作品 / 画师搜索、PID 直开详情
 - 作品详情 + 全屏看图（双击 / 捏合缩放）+ 相关推荐多级返回
 - 星标本地收藏，登录后可与账号收藏同步；保存原图到相册
 - 液态玻璃底栏（SoftGlass 定制参数，拖动带果冻拉伸回弹）、折叠大标题、渐进模糊顶栏、页面栈转场
@@ -34,15 +35,15 @@ export PEXIOV_STOREPASS=yourpass
 ```
 
 - AGP 9.5.3 / Kotlin 2.5 / Compose BOM 2026.12.00 / minSdk 33 / compileSdk 37.2
-- 依赖：NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil
+- 依赖：NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette
 
 ## 命令行抓取脚本
 
-`pxfetch.py` 只依赖 Python 标准库：
+`tools/pxfetch.py` 只依赖 Python 标准库：
 
 ```bash
-python3 pxfetch.py --mode daily --pages 1 --images
-python3 pxfetch.py --mode weekly --images --size master
+python3 tools/pxfetch.py --mode daily --pages 1 --images
+python3 tools/pxfetch.py --mode weekly --images --size master
 ```
 
 图片接口需要 `Referer: https://www.pixiv.net/`；部分网络环境需要代理（`--proxy`）。
