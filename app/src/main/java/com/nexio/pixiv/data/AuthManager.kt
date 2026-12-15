@@ -1,0 +1,163 @@
+package com.nexio.pixiv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * pixiv OAuth（WebView PKCE 登录 + refresh_token 续期）。
+ * 客户端凭据来自 Pixiv Android 客户端公开常量。
+ */
+object AuthManager {
+
+    private const val CLIENT_ID = "MOBrBDS8blbauoSck0ZfDbtuzpyT"
+    private const val CLIENT_SECRET = "lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj"
+    private const val HASH_SALT = "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c"
+    private const val REDIRECT_URI = "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback"
+    private const val UA = "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)"
+
+    private lateinit var prefs: SharedPreferences
+    private val client = OkHttpClient()
+
+    var isLoggedIn by mutableStateOf(false)
+        private set
+    var userName by mutableStateOf("")
+        private set
+    var userId by mutableStateOf(0L)
+        private set
+    var isPremium by mutableStateOf(false)
+        private set
+
+    private var codeVerifier: String = ""
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("pixiv_auth", Context.MODE_PRIVATE)
+        isLoggedIn = !prefs.getString("refresh_token", null).isNullOrEmpty()
+        userName = prefs.getString("user_name", "").orEmpty()
+        userId = prefs.getLong("user_id", 0L)
+        isPremium = prefs.getBoolean("is_premium", false)
+    }
+
+    /** 生成 PKCE 并返回 WebView 登录地址。 */
+    fun buildLoginUrl(): String {
+        val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
+        codeVerifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(Charsets.US_ASCII))
+        val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return "https://app-api.pixiv.net/web/v1/login?code_challenge=$challenge" +
+            "&code_challenge_method=S256&client=pixiv-android"
+    }
+
+    /** WebView 截获 pixiv:// 回调里的 code 后换令牌。 */
+    suspend fun exchangeCode(code: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = FormBody.Builder()
+                .add("code", code)
+                .add("code_verifier", codeVerifier)
+                .add("grant_type", "authorization_code")
+                .add("client_id", CLIENT_ID)
+                .add("client_secret", CLIENT_SECRET)
+                .add("redirect_uri", REDIRECT_URI)
+                .add("include_policy", "true")
+                .build()
+            val json = postToken(body)
+            storeToken(json)
+        }
+    }
+
+    /** access_token 过期前自动续期；返回可用 token 或 null。 */
+    suspend fun accessToken(): String? = withContext(Dispatchers.IO) {
+        val refresh = prefs.getString("refresh_token", null) ?: return@withContext null
+        val expiresAt = prefs.getLong("expires_at", 0L)
+        val cached = prefs.getString("access_token", null)
+        if (cached != null && System.currentTimeMillis() < expiresAt - 120_000) {
+            return@withContext cached
+        }
+        runCatching {
+            val body = FormBody.Builder()
+                .add("grant_type", "refresh_token")
+                .add("refresh_token", refresh)
+                .add("client_id", CLIENT_ID)
+                .add("client_secret", CLIENT_SECRET)
+                .add("include_policy", "true")
+                .build()
+            val json = postToken(body)
+            storeToken(json)
+            prefs.getString("access_token", null)
+        }.getOrNull()
+    }
+
+    fun logout() {
+        prefs.edit().clear().apply()
+        isLoggedIn = false
+        userName = ""
+        userId = 0L
+        isPremium = false
+    }
+
+    private fun postToken(body: FormBody): JsonObject {
+        val time = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'+00:00'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        val hash = md5(time + HASH_SALT)
+        val request = Request.Builder()
+            .url("https://oauth.secure.pixiv.net/auth/token")
+            .header("User-Agent", UA)
+            .header("X-Client-Time", time)
+            .header("X-Client-Hash", hash)
+            .header("App-OS", "android")
+            .header("App-OS-Version", "14")
+            .header("App-Version", "5.0.234")
+            .post(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "登录失败 HTTP ${response.code}: ${text.take(200)}" }
+            return JsonParser.parseString(text).asJsonObject
+        }
+    }
+
+    private fun storeToken(json: JsonObject) {
+        val root = json.getAsJsonObject("response") ?: json
+        val access = root.get("access_token")?.asString ?: error("响应缺少 access_token")
+        val refresh = root.get("refresh_token")?.asString ?: error("响应缺少 refresh_token")
+        val expiresIn = root.get("expires_in")?.asLong ?: 3600L
+        val user = root.getAsJsonObject("user")
+        val name = user?.get("name")?.asString.orEmpty()
+        val id = user?.get("id")?.asString?.toLongOrNull() ?: 0L
+        val premium = user?.get("is_premium")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+        prefs.edit()
+            .putString("access_token", access)
+            .putString("refresh_token", refresh)
+            .putLong("expires_at", System.currentTimeMillis() + expiresIn * 1000)
+            .putString("user_name", name)
+            .putLong("user_id", id)
+            .putBoolean("is_premium", premium)
+            .apply()
+        isLoggedIn = true
+        userName = name
+        userId = id
+        isPremium = premium
+    }
+
+    private fun md5(input: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}

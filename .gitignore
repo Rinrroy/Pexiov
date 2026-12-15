@@ -8,7 +8,7 @@ local.properties
 
 # 参考仓库与反编译产物（体积大，不入库）
 refs/
-data/
+/data/
 
 # IDE
 .idea/

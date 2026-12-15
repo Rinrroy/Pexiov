@@ -1,0 +1,55 @@
+package com.nexio.pixiv.data
+
+/** 排行榜里的一条作品。字段与 ranking.php?format=json 的 contents 一一对应。 */
+data class Illust(
+    val rank: Int,
+    val id: Long,
+    val title: String,
+    val userName: String,
+    val userId: Long,
+    val tags: List<String>,
+    val width: Int,
+    val height: Int,
+    val viewCount: Int,
+    val thumbUrl: String,
+    val bookmarkCount: Int = 0,
+) {
+    /** 去掉 `/c/480x960` 裁剪段后的 1200px 长边原图。 */
+    val masterUrl: String
+        get() {
+            val parts = thumbUrl.split("/")
+            return if (parts.size > 5 && parts[3] == "c" && parts[4].contains("x")) {
+                (parts.subList(0, 3) + parts.subList(5, parts.size)).joinToString("/")
+            } else {
+                thumbUrl
+            }
+        }
+}
+
+/** 一次搜索批量：结果 + 下一批起始页 + 是否到底。 */
+data class SearchBatch(
+    val items: List<Illust>,
+    val nextPage: Int,
+    val endReached: Boolean,
+)
+
+/** 推荐标签：标签名 + 代表缩略图 + 该标签热度最高作品的收藏数。 */
+data class RecommendedTag(
+    val tag: String,
+    val thumbUrl: String,
+    val bookmarkCount: Int,
+)
+
+enum class RankingMode(val apiValue: String, val label: String, val r18: Boolean = false) {
+    DAILY("daily", "日排行"),
+    WEEKLY("weekly", "周排行"),
+    MONTHLY("monthly", "月排行"),
+    ROOKIE("rookie", "新人"),
+    ORIGINAL("original", "原创"),
+    MALE("male", "男性向"),
+    FEMALE("female", "女性向"),
+    DAILY_R18("daily_r18", "日", r18 = true),
+    WEEKLY_R18("weekly_r18", "周", r18 = true),
+    MALE_R18("male_r18", "男性向", r18 = true),
+    FEMALE_R18("female_r18", "女性向", r18 = true),
+}
