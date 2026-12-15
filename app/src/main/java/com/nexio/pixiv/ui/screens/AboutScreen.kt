@@ -40,7 +40,6 @@ import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -48,7 +47,6 @@ import com.nexio.pixiv.ui.components.SettingsGroup
 /** 关于页：渐变底 + 应用图标 + 名称版本 + 信息卡 + 可展开致谢。 */
 @Composable
 fun AboutScreen(
-    backdrop: GlassBackdrop,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -66,10 +64,6 @@ fun AboutScreen(
         isDark = NexioTheme.isDark,
     ) {}
 
-        // 关于页卡片也吃柔光玻璃：采样层 = 动态流光背景（录制层之外的卡片才采得到它）
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.nexio.pixiv.ui.components.LocalCardGlassBackdrop provides pageBackdrop,
-        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -122,11 +116,7 @@ fun AboutScreen(
                     )
                 }
             }
-            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
-                com.nexio.pixiv.ui.components.GlassCardBox(modifier = Modifier.fillMaxWidth()) { repoBody() }
-            } else {
-                Card { repoBody() }
-            }
+            Card(modifier = Modifier.fillMaxWidth()) { repoBody() }
 
             Spacer(Modifier.height(12.dp))
 
@@ -164,14 +154,9 @@ fun AboutScreen(
                     }
                 }
             }
-            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
-                com.nexio.pixiv.ui.components.GlassCardBox(modifier = Modifier.fillMaxWidth()) { thanksBody() }
-            } else {
-                Card { thanksBody() }
-            }
+            Card(modifier = Modifier.fillMaxWidth()) { thanksBody() }
 
             Spacer(Modifier.height(32.dp))
-        }
         }
 
         // 返回：无玻璃圆底，直接用扁平图标按钮

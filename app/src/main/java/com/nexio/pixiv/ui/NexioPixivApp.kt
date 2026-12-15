@@ -65,7 +65,6 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
-import com.nexio.pixiv.ui.components.LocalCardGlassBackdrop
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
@@ -122,7 +121,8 @@ private fun MainPagerContent(
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
-    whiteBackdrop: GlassBackdrop,
+    /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
+    contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
     onDateSheetOpen: (Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -144,7 +144,7 @@ private fun MainPagerContent(
                 viewModel = rankingViewModel,
                 listState = listState,
                 scrollBehavior = scrollBehavior,
-                backdrop = whiteBackdrop,
+                backdrop = contentBackdrop,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
             )
@@ -154,7 +154,7 @@ private fun MainPagerContent(
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
             else -> SettingsScreen(
-                backdrop = whiteBackdrop,
+                backdrop = contentBackdrop,
                 scrollBehavior = scrollBehavior,
                 onOpenAbout = { onPush(Page.About) },
                 onLogin = { onPush(Page.Login) },
@@ -197,8 +197,6 @@ fun NexioPixivApp() {
 
     NexioPixivTheme(isDark = isDark) {
         CompositionLocalProvider(LocalImageLoader provides imageLoader) {
-          val pageBackdropForDialogs = rememberLayerBackdrop()
-          CompositionLocalProvider(LocalOverlayDialogBackdrop provides pageBackdropForDialogs) {
             // 材质档由 AppMaterialSettings 统一持有：init 时已 load + 同步到 NexioMaterial，
             // 主题里由 SoftGlassTheme 下发；这里只保证首帧前若尚未 init 也落到全局
             LaunchedEffect(Unit) {
@@ -207,8 +205,11 @@ fun NexioPixivApp() {
             val rankingViewModel: RankingViewModel = viewModel()
             val listState = rememberLazyListState()
             val scrollBehavior = rememberSharedScrollBehavior()
-            val whiteBackdrop = rememberLayerBackdrop()
+            // 主页唯一采样层：四个 tab 的内容都录进去；顶栏 / 底栏 / 侧栏 / 页内下拉与弹层
+            // 一律画在它之外并采它（Nexio 三层分离：内容 → 采样 → 玻璃控件）。
             val contentBackdrop = rememberLayerBackdrop()
+            // 弹窗（OverlayDialog 等）采主页内容：没有它弹窗会采到空底
+            CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop) {
             val isTablet = isTabletWidth()
             var tab by remember { mutableIntStateOf(0) }
             var dateSheetOpen by remember { mutableStateOf(false) }
@@ -260,42 +261,21 @@ fun NexioPixivApp() {
 
             val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
             LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
+            // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」与「切页」时变化；
+            // 折叠进度在 draw 阶段由库自己跟踪，不要拿它当 key，否则动画每一帧都重组整棵树。
+            val topBarResampleEpoch = remember { mutableIntStateOf(0) }
+            LaunchedEffect(listState.isScrollInProgress, tab) { topBarResampleEpoch.intValue++ }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                // 白底采样层：内容区玻璃控件（卡片 / 顶栏圆钮 / 分段 / 下拉）都采它，不能采样内容自身。
-                // 底下铺一层 NexioUI 动态流光（与 NexioSchedule About 页同源），玻璃才有颜色可采、材质才显形；
-                // 无材质档不铺，直接主题底色。
-                val noneTier = AppMaterialSettings.isNoneTier()
-                // 流光在动，采样层要跟着重录；节流到 ~12fps，玻璃颜色跟得上又不逐帧 blit 整屏
-                var bgRecordKey by remember { mutableIntStateOf(0) }
-                LaunchedEffect(noneTier) {
-                    if (noneTier) return@LaunchedEffect
-                    while (true) {
-                        kotlinx.coroutines.delay(80)
-                        bgRecordKey++
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(whiteBackdrop, recordKey = bgRecordKey)
-                        .layerBackdrop(pageBackdropForDialogs, recordKey = bgRecordKey)
-                        .background(NexioTheme.colorScheme.background),
-                ) {
-                    if (!noneTier) {
-                        com.haooz.nexioui.background.BgEffectBackground(
-                            dynamicBackground = true,
-                            isFullSize = true,
-                            isDark = isDark,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {}
-                    }
-                }
-
-                // 主界面：常驻底座，被二级页推开时做视差
-                MainLayerTransition(state = mainTransition) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Scaffold(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // 主页没有壁纸，和 Nexio 一样以主题底色兜底；不铺任何动效背景
+                    .background(NexioTheme.colorScheme.surface),
+            ) {
+            // 主界面：常驻底座，被二级页推开时做视差
+            MainLayerTransition(state = mainTransition) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Scaffold(
                             modifier = Modifier.fillMaxSize(),
                             containerColor = Color.Transparent,
                             // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
@@ -321,8 +301,12 @@ fun NexioPixivApp() {
                                     backdrop = contentBackdrop,
                                     height = topBarHeight,
                                     tintIntensity = 0.2f,
-                                    blurAlpha = topBarMaterial.alpha(),
+                                    // blurAlpha 不传（恒 1）：模糊层常驻，可见度只由渐变遮罩控制。
+                                    // 曾把它绑到材质 alpha，导致顶栏回弹到展开态时整层模糊跟着消失。
+                                    // 上游主页同样只传 maskAlpha。
                                     maskAlpha = { topBarMaterial.alpha() },
+                                    // 顶栏折叠/展开过程中采样内容在变，按折叠进度补录，模糊才不会停在旧帧
+                                    resampleKey = topBarResampleEpoch.intValue,
                                 ) {
                                     CollapsibleTopAppBar(
                                         title = title,
@@ -336,7 +320,7 @@ fun NexioPixivApp() {
                                                 ) {
                                                     IconButton(
                                                         onClick = { push(Page.Search) },
-                                                        backdrop = whiteBackdrop,
+                                                        backdrop = contentBackdrop,
                                                         icon = NexioIcons.Basic.Search,
                                                         contentDescription = "搜索",
                                                         backdropAlpha = backdropAlpha,
@@ -344,7 +328,7 @@ fun NexioPixivApp() {
                                                     )
                                                     IconButton(
                                                         onClick = { rankingViewModel.refresh() },
-                                                        backdrop = whiteBackdrop,
+                                                        backdrop = contentBackdrop,
                                                         icon = NexioIcons.Refresh,
                                                         contentDescription = "刷新",
                                                         backdropAlpha = backdropAlpha,
@@ -376,10 +360,10 @@ fun NexioPixivApp() {
                                 }
                             },
                         ) { _ ->
-                            // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏采样。
-                            // 卡片玻璃采的是白底采样层（whiteBackdrop），与内容层互不嵌套 → 不会采到自己。
+                            // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
+                            // 页内卡片走 NexioUI 实色 Card，不自绘玻璃 → 不会采到自己。
                             // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
-                            // contentPadding.bottom 按 [bottomBarHeight] 给，不再硬编码。
+                            // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
                             // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
                             Box(
                                 modifier = Modifier
@@ -392,7 +376,6 @@ fun NexioPixivApp() {
                                         .layerBackdrop(contentBackdrop),
                                 ) {
                                     CompositionLocalProvider(
-                                        LocalCardGlassBackdrop provides whiteBackdrop,
                                         com.nexio.pixiv.ui.components.LocalHasBottomBar provides !isTablet,
                                     ) {
                                         MainPagerContent(
@@ -401,7 +384,7 @@ fun NexioPixivApp() {
                                             scrollBehavior = scrollBehavior,
                                             rankingViewModel = rankingViewModel,
                                             favorites = favorites,
-                                            whiteBackdrop = whiteBackdrop,
+                                            contentBackdrop = contentBackdrop,
                                             onPush = { push(it) },
                                             onDateSheetOpen = { dateSheetOpen = it },
                                             onLogout = { AuthManager.logout() },
@@ -435,20 +418,18 @@ fun NexioPixivApp() {
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                if (page is Page.Viewer) Color.Black else NexioTheme.colorScheme.background,
+                                if (page is Page.Viewer) Color.Black else NexioTheme.colorScheme.surface,
                             ),
                     ) {
                         when (page) {
                             is Page.Detail -> DetailScreen(
                                 illust = page.illust,
                                 favorites = favorites,
-                                backdrop = whiteBackdrop,
                                 onBack = { pop() },
                                 onOpenViewer = { push(Page.Viewer(it)) },
                                 onOpenDetail = { push(Page.Detail(it)) },
                             )
                             Page.Search -> SearchScreen(
-                                backdrop = whiteBackdrop,
                                 onBack = { pop() },
                                 onOpenDetail = { push(Page.Detail(it)) },
                             )
@@ -461,7 +442,6 @@ fun NexioPixivApp() {
                                 onClose = { pop() },
                             )
                             Page.About -> AboutScreen(
-                                backdrop = whiteBackdrop,
                                 onBack = { pop() },
                             )
                         }

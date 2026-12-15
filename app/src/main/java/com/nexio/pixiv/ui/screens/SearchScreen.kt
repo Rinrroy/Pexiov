@@ -53,6 +53,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scaffold.Scaffold
@@ -63,6 +64,7 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -129,19 +131,26 @@ private object SearchSession {
 /** 搜索页：类型 + 排序 + 筛选面板 + 标签墙 + 滚动加载。 */
 @Composable
 fun SearchScreen(
-    backdrop: GlassBackdrop,
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 下拉 / 底部弹层要挂在 Scaffold 的弹层宿主里；二级页在根 Scaffold 之外，得自带一个。
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) {
-        SearchContent(backdrop = backdrop, onBack = onBack, onOpenDetail = onOpenDetail)
-    }
+    // 采样层只包页面内容；搜索栏 / 弹层采它（Nexio 二级页同构）
+    DetailPageBackdrop(
+        modifier = modifier,
+        overlay = {},
+        content = { backdrop ->
+        // 下拉 / 底部弹层要挂在 Scaffold 的弹层宿主里；二级页在根 Scaffold 之外，得自带一个。
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            popupHost = { NexioPopupHost() },
+        ) {
+            SearchContent(backdrop = backdrop, onBack = onBack, onOpenDetail = onOpenDetail)
+        }
+        },
+    )
 }
 
 @Composable

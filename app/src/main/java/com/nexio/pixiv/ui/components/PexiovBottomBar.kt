@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,6 +97,9 @@ val BottomBarHeight: Dp = 56.dp
 /** 底栏与屏幕底边的间隙。 */
 val BottomBarBottomGap: Dp = 8.dp
 
+/** 液态底栏每格占屏宽的比例（Nexio 同款：0.21 × 格数，整条居中悬浮）。 */
+const val BottomBarTabWidthFraction = 0.21f
+
 /** 当前主界面是否有底栏（平板走侧栏时为 false）；列表底部留白按它算。 */
 val LocalHasBottomBar = staticCompositionLocalOf { true }
 
@@ -132,24 +136,28 @@ fun PexiovBottomBar(
     val iconTint = NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
 
     if (AppMaterialSettings.isLiquidTier()) {
-        LiquidGlassBottomBar(
-            selectedTabIndex = { selectedIndex },
-            onTabSelected = onSelect,
-            backdrop = backdrop,
-            tabsCount = items.size,
-            barHeight = height,
-            sliderHeight = height - 8.dp,
-            modifier = modifier.fillMaxWidth().height(height),
-        ) {
-            items.forEachIndexed { index, item ->
-                LiquidGlassBottomTab(onClick = { onSelect(index) }) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.contentDescription,
-                        modifier = Modifier.size(24.dp),
-                        tint = iconTint,
-                    )
-                    NexioText(text = item.label, fontSize = 11.sp, color = iconTint)
+        // Nexio 同款几何：每格占屏宽 0.21，整条居中悬浮，不铺满 —— 两侧留白是设计的一部分
+        BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val pillWidth = maxWidth * (BottomBarTabWidthFraction * items.size)
+            LiquidGlassBottomBar(
+                selectedTabIndex = { selectedIndex },
+                onTabSelected = onSelect,
+                backdrop = backdrop,
+                tabsCount = items.size,
+                barHeight = height,
+                sliderHeight = height - 8.dp,
+                modifier = Modifier.width(pillWidth).height(height),
+            ) {
+                items.forEachIndexed { index, item ->
+                    LiquidGlassBottomTab(onClick = { onSelect(index) }) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.contentDescription,
+                            modifier = Modifier.size(24.dp),
+                            tint = iconTint,
+                        )
+                        NexioText(text = item.label, fontSize = 11.sp, color = iconTint)
+                    }
                 }
             }
         }

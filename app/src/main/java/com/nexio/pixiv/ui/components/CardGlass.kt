@@ -70,13 +70,23 @@ val LocalCardGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 /** 当前子树里的卡片是否允许画玻璃（默认允许；录制副本里置 false，避免嵌套采样）。 */
 val LocalCardGlassEnabled = staticCompositionLocalOf { true }
 
+/**
+ * 卡片采样层底下是否有"有内容"的背景（壁纸 / 图片）。
+ * 与 Nexio 同口径：玻璃需要有内容的底可采才显形，纯色底上退回实色 Card；默认 false（主页无壁纸）。
+ * 详情页等有封面图作背景的地方置 true。
+ */
+val LocalCardGlassHasContent = staticCompositionLocalOf { false }
+
 /** 当前列表是否真的启用了卡片玻璃（无材质档 / 缺着色 / 无采样层 / 录制副本时 false）。 */
 @Composable
 fun isCardGlassActive(): Boolean =
     LocalCardGlassEnabled.current &&
         LocalCardGlassBackdrop.current != null &&
         AppMaterialSettings.glassEffectsEnabled() &&
-        AppMaterialSettings.isCardGlassAvailable()
+        AppMaterialSettings.isCardGlassAvailable() &&
+        // 与 Nexio 同口径：玻璃采不到有内容的背景（无壁纸 / 纯色底）时退回实色 Card，
+        // 否则只是一层采纯色的半透明膜，看着像"透明"而不是材质
+        LocalCardGlassHasContent.current
 
 /**
  * 卡面玻璃 modifier：有采样层且玻璃可用时挂 [drawBackdrop]，否则返回 null 让调用方走普通 Card。
@@ -84,6 +94,7 @@ fun isCardGlassActive(): Boolean =
 @Composable
 fun rememberCardGlassModifier(shape: Shape): Modifier? {
     if (!LocalCardGlassEnabled.current) return null
+    if (!LocalCardGlassHasContent.current) return null
     val backdrop = LocalCardGlassBackdrop.current ?: return null
     if (!AppMaterialSettings.glassEffectsEnabled()) return null
     if (!AppMaterialSettings.isCardGlassAvailable()) return null
