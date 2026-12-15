@@ -17,7 +17,7 @@ v1.4.2 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.2/Pex
 | 项目目录（Android） | `/data/local/tmp/eta/nexiopixiv`（同一个 bind mount） |
 | Android SDK | `/workspace/android-sdk`（platform 37.1/37.2，build-tools 37） |
 | 签名 keystore | `/workspace/pexiov-keystore/pexiov-release.jks`，alias `pexiov`，**在仓库外，勿提交**；密码见同目录 `README.txt` |
-| 网络 | 沙箱 DNS 曾对 pixiv 污染；**现在直连可通**（实测 `www.pixiv.net` 200、ajax 搜索 200、i.pximg 200，无需代理）。若又被污染，可在 `/etc/hosts` 写：`104.18.42.239 www.pixiv.net app-api.pixiv.net accounts.pixiv.net`、`210.140.139.133 i.pximg.net`；代理 `http://127.0.0.1:7890` 仍可用作后备 |
+| 网络 | 沙箱 DNS 对 pixiv 污染。**免代理方案：`/etc/hosts` 固定 IP**（已写入并验证，curl 不再需要 `--proxy`）：`104.18.42.239 www.pixiv.net app-api.pixiv.net accounts.pixiv.net`、`210.140.139.133 i.pximg.net`。IP 失效时用 DoH 重新查（`dns.google/resolve`，需先有网）。注意：主人本机开着系统级代理（Clash TUN），所以「直连」测试仍可能走代理；真正无代理环境必须靠 hosts。 |
 
 构建（debug 与 release 共用同一签名，可覆盖安装、保留登录态与收藏）：
 
@@ -165,8 +165,9 @@ app/src/main/java/com/nexio/pixiv/
 
 ### 第十二轮（筛选面板高度 / 液态玻璃再调）
 
-- 筛选面板按钮跑出屏幕：`isAlwaysExpanded` 会让弹层高度失控。改成内容高度写死 `screenHeightDp * 0.72`，选项区 `weight(1f).verticalScroll`，按钮固定在面板底部。实测「重置 / 应用」已回到屏内。
+- 筛选面板按钮跑出屏幕：先试 `isAlwaysExpanded`（高度失控），再试 `screenHeightDp * 0.72 + 竖排单选行`（每行 ~90dp 太高），最后定稿：**选项改成横向滚动的紧凑胶囊**（LazyRow，单行 9dp 内边距），面板高度 `screenHeightDp * 0.56`。实测按钮已完全在屏内。
 - 液态玻璃：读完 `refs/AndroidLiquidGlass`（Kyant0）确认 SoftGlass 的 `uLiquid` 分支已复刻其位移场 `circleMap` 与 7 次采样色散；`NexioMaterial.chromeGlassStyle` 在 Liquid 档会 `liquidRefraction = true + liquidClear()`。底栏再叠：edgeWidth 120f、bodyDensity 0.45、innerColorWhite 0.1、saturation 1.5、lens 14/52dp、色散 1.6，按压时随 `pressProgress` 放大到 20/78dp、色散 3.0。
+- 另外在 `onDrawSurface` 给液态档画了一圈淡彩边（横向彩虹渐变描边 1.6dp），白底上也能读出一层液态质感。
 - **限制**：底栏下方往往是页面白色背景，没有可折射的内容，所以看起来只是「透明玻璃」；要看到彩边/扭曲必须让图片滑到底栏后面。已加顶部高光带 + 底缘反光，白底上也能读出一层玻璃。
 - 详情页星标：单击直切（`IconButton`），保存原图仍走页面大按钮。
 

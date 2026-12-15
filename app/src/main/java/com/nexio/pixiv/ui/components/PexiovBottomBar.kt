@@ -254,6 +254,22 @@ fun PexiovBottomBar(
                     ),
                     size = androidx.compose.ui.geometry.Size(w, h),
                 )
+                // 边缘一圈很淡的色散彩边：参考 CZero 的液态玻璃轮廓，
+                // 有图垫底时会和真实折射叠在一起，白底上也能看出「液态」的质感
+                drawRoundRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0x66FF7A7A),
+                            Color(0x66FFD37A),
+                            Color(0x667AFF9E),
+                            Color(0x667AC8FF),
+                            Color(0x66C77AFF),
+                        ),
+                    ),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
+                )
             }
         }
     }
