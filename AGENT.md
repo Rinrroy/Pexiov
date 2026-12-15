@@ -175,14 +175,7 @@ app/src/main/java/com/nexio/pixiv/
 
 - `TopBarDateRow` 的日历弹层：高度 `screenHeightDp * 0.50f`（62% 会顶到手势条），日历 `weight(1f)`，「回到最新一期」放最下方、底部留 56dp。实测日期完整、非全屏、按钮与手势条有明显间距（对齐筛选面板的观感）。
 
-### 图片源（第十四轮）
-
-- 新增 `AppSettings.imageSource`（0 官方 / 1 镜像 i.pixiv.re / 2 自定义）+ `imageHost`，设置页「图片源」分组可选，自定义走弹窗填主机名。
-- `data/ImageHost.kt` 统一改写：Coil 的 OkHttp 拦截器把 `i.pximg.net` 换成所选主机，且只有官方源才加 `Referer`；`ImageSaver` 保存原图同样走这套。
-- 实测（沙箱关掉代理、仅国内网络）：`i.pixiv.re` 直连可取图（`/img-original/...png` → 200 image/png）；`pixiv.re/{id}.png` 返回 301；`i.pixiv.cat`、`i.pixiv.nl` 为备用镜像但当时不通。
-- API 侧**没有稳定的公共中转**，可行方案是自建：`TheMyceliumOfAntan/pixiv-proxy-api`（Vercel / Cloudflare Workers 一键部署，反代 app-api / i.pximg / oauth / www），部署后把 base 换成自己的域名。若要落地，需要再加一个「API 中转」设置项并按它的路径规则（/api、/web）改写请求。
-
-### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44/45/49/51）
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44/45/49）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。
