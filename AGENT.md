@@ -223,3 +223,4 @@ app/src/main/java/com/nexio/pixiv/
 - 之前的问题：`Box` 没设 `contentAlignment`，`StateCard` 贴左上角，被浮层 `ProgressiveBlurTopBar`（大标题 + 搜索/刷新按钮）压住，文字和图标叠在一起。
 - 搜索页原来失败后只能退出重搜，现在重试按钮会取 `SearchSession.lastQuery`（回退 `SearchSession.query`）再跑一次 `doSearch`。
 - 版本 1.4.3（versionCode 143）。
+- [x] 版本 1.4.3 已发布，APK 已上传 Release。
