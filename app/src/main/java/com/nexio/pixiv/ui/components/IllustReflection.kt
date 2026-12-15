@@ -11,8 +11,6 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -28,16 +26,15 @@ import kotlin.math.max
  *  2. 5×5 mesh 扭曲（顶点故意越界，拉出「水玻璃」鼓包）；
  *  3. 饱和度 ×1.5 + 两层 30% 黑；
  *  4. 三遍盒式模糊（等效半径 ≈ 25）糊成色雾；
- *  5. 绘制时 saveLayer + scale(1,-1) 翻转，再用 DST_IN 竖直渐变吃掉上半段。
- *
- * 信息文字（标题 / 作者 / 收藏数）直接压在卡片底部这层模糊带上。
+ *  5. 绘制时 saveLayer + scale(1,-1) 翻转，再用 DST_IN 竖直渐变从封面 2/3 高度
+ *     柔化淡入到封面底边，接缝处不硬切。
  */
 
 /** 封面位图边长。 */
 internal const val IllustArtworkSizePx = 512
 
 /** 倒影位图边长。 */
-private const val ReflectionSizePx = 96
+internal const val ReflectionSizePx = 96
 
 private const val ReflectionMeshWidth = 5
 private const val ReflectionMeshHeight = 5
@@ -49,16 +46,6 @@ private const val ReflectionBlurPasses = 3
 
 private const val ReflectionOverlayColor = 0x4D000000
 private const val ReflectionDarkenColor = 0x4D000000
-
-/**
- * 渐变遮罩色：封面 2/3 高度处全透明 → 封面底边全不透明，DST_IN 下越往下越实。
- */
-private val ReflectionGradientColors = intArrayOf(
-    0x00000000,
-    0x4D000000,
-    0xCC000000.toInt(),
-    0xFF000000.toInt(),
-)
 
 /** 归一化 mesh 顶点（72 个数 = 6×6 个顶点 × (x, y)），别 clamp。 */
 private val ReflectionNormalizedMesh = floatArrayOf(
@@ -80,8 +67,14 @@ private val ReflectionNormalizedMesh = floatArrayOf(
  * 由封面位图造一张倒影位图。可能耗时，调用方放后台线程。
  * 只读 [source]，不会改动或回收它；中间产物在函数内回收。
  */
-internal fun createIllustReflection(source: Bitmap): Bitmap {
-    val small = source.centerCropAndScale(ReflectionSizePx)
+internal fun createIllustReflection(source: Bitmap): Bitmap =
+    createIllustReflectionFromSmall(source.centerCropAndScale(ReflectionSizePx))
+
+/**
+ * 由已裁方缩到 [ReflectionSizePx] 的小图造倒影。
+ * 同一张小图同时可用于取主色，避免对 512px 位图扫两遍。
+ */
+internal fun createIllustReflectionFromSmall(small: Bitmap): Bitmap {
     val processed = small.copy(Bitmap.Config.ARGB_8888, true)
         ?: Bitmap.createBitmap(ReflectionSizePx, ReflectionSizePx, Bitmap.Config.ARGB_8888)
 
@@ -110,7 +103,6 @@ internal fun createIllustReflection(source: Bitmap): Bitmap {
 
     blurInPlace(processed, radius = ReflectionBlurRadius / ReflectionBlurPasses)
 
-    if (small !== source && small !== processed) small.recycle()
     return processed
 }
 
@@ -120,7 +112,8 @@ private fun createReflectionMesh(width: Int, height: Int): FloatArray =
         ReflectionNormalizedMesh[index] * scale
     }
 
-private fun Bitmap.centerCropAndScale(sizePx: Int): Bitmap {
+/** 中心裁成正方形再缩到 [sizePx]。返回的可能是新位图，也可能就是自身。 */
+internal fun Bitmap.centerCropAndScale(sizePx: Int): Bitmap {
     val cropSize = minOf(width, height)
     val cropped = Bitmap.createBitmap(
         this,
@@ -212,7 +205,6 @@ private fun cropPlacement(
     sourceHeight: Int,
     destinationWidth: Float,
     destinationHeight: Float,
-    verticalOffset: Float = 0f,
 ): CropPlacement {
     val scale = max(
         destinationWidth / sourceWidth.coerceAtLeast(1),
@@ -222,42 +214,36 @@ private fun cropPlacement(
     val scaledHeight = sourceHeight * scale
     return CropPlacement(
         left = (destinationWidth - scaledWidth) / 2f,
-        top = (destinationHeight - scaledHeight) / 2f + verticalOffset,
+        top = (destinationHeight - scaledHeight) / 2f,
         width = scaledWidth,
         height = scaledHeight,
     )
 }
 
-/** 翻转枢轴在「卡片下半段」正中。 */
-private fun reflectionPivotY(cardHeight: Float, clearArtworkHeight: Float): Float {
-    val reflectionTop = clearArtworkHeight / 2f
-    return (cardHeight - reflectionTop) / 2f + reflectionTop
-}
-
 /**
- * 把「清晰封面 + 倒影」画进 [modifier] 区域。
- * 区域尺寸 = 卡宽 × 卡高；[clearArtworkHeight] 传 [Dp.Unspecified] 时取区域宽，
- * 即封面是顶部的正方形、下方信息区落在倒影带里（MGAide 近期上新同款）。
+ * 把「完整封面 + 倒影」画进 [modifier] 区域（MGAide `RecentlyAddedReflectionArtwork` 口径）。
+ *
+ * [bandHeight] 是卡片底部信息区的高度：封面占上方完整显示（按自身比例，不裁切）；
+ * 倒影从封面 2/3 高度处开始柔化淡入（DST_IN 0 → 全不透明），到封面底边接上后
+ * 保持不透明覆盖整条信息带 —— 自下而上均匀过渡，没有硬切线。
  */
 @Composable
 internal fun IllustReflectionArtwork(
     clearArtwork: Bitmap,
     reflectedArtwork: Bitmap,
-    clearArtworkHeight: Dp,
+    bandHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        val clearHeight = if (clearArtworkHeight == Dp.Unspecified) {
-            size.width
-        } else {
-            clearArtworkHeight.toPx()
-        }
-        val reflectionTop = clearHeight / 2f
+        val band = bandHeight.toPx().coerceAtMost((size.height - 1f).coerceAtLeast(0f))
+        val clearHeight = (size.height - band).coerceAtLeast(1f)
+        // 对齐到整数像素：saveLayer / 绘制边界落在半像素上会留一条 1px 暗线
+        val fadeStart = kotlin.math.round(clearHeight * 2f / 3f)
         drawIntoCanvas { composeCanvas ->
             val nativeCanvas = composeCanvas.nativeCanvas
             val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-            // 1) 清晰封面：只在顶部那块正方形里
+            // 1) 封面：上方区域按自身比例完整显示
             nativeCanvas.drawBitmap(
                 clearArtwork,
                 null,
@@ -270,46 +256,48 @@ internal fun IllustReflectionArtwork(
                 bitmapPaint,
             )
 
-            // 2) 倒影：单独开一层，画完用渐变遮罩吃掉上半段
+            // 2) 倒影：整幅开层（层边界不参与裁剪就不会出接缝），倒影只画在 fadeStart 以下
             val layerSave = nativeCanvas.saveLayer(
                 0f,
-                reflectionTop,
+                0f,
                 size.width,
                 size.height,
                 Paint(Paint.ANTI_ALIAS_FLAG),
             )
+            val placement = cropPlacement(
+                sourceWidth = reflectedArtwork.width,
+                sourceHeight = reflectedArtwork.height,
+                destinationWidth = size.width,
+                destinationHeight = size.height - fadeStart,
+            )
+            val dstTop = fadeStart + placement.top
+            val dstRect = RectF(
+                placement.left,
+                dstTop,
+                placement.left + placement.width,
+                dstTop + placement.height,
+            )
+            val pivotY = (fadeStart + size.height) / 2f
             val transformSave = nativeCanvas.save()
-            nativeCanvas.scale(
-                1f,
-                -1f,
-                size.width / 2f,
-                reflectionPivotY(
-                    cardHeight = size.height,
-                    clearArtworkHeight = clearHeight,
-                ),
-            )
-            nativeCanvas.drawBitmap(
-                reflectedArtwork,
-                null,
-                cropPlacement(
-                    sourceWidth = reflectedArtwork.width,
-                    sourceHeight = reflectedArtwork.height,
-                    destinationWidth = size.width,
-                    destinationHeight = size.height - reflectionTop,
-                    verticalOffset = reflectionTop / 2f,
-                ).toRectF(),
-                bitmapPaint,
-            )
+            // 以绘制区中线上下翻转：倒影既贴住封面底边、又占满下方信息带
+            nativeCanvas.scale(1f, -1f, size.width / 2f, pivotY)
+            nativeCanvas.drawBitmap(reflectedArtwork, null, dstRect, bitmapPaint)
             nativeCanvas.restoreToCount(transformSave)
 
-            // 3) DST_IN 遮罩：封面 2/3 高度起，越往下越实
+            // 3) DST_IN 遮罩（MGAide 四段渐变色）：fadeStart 全透明 → clearHeight 全不透明，
+            //    CLAMP 让信息带保持不透明
             val gradientMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f,
-                    clearHeight * 2f / 3f,
+                    fadeStart,
                     0f,
                     clearHeight,
-                    ReflectionGradientColors,
+                    intArrayOf(
+                        0x00000000,
+                        0x4D000000,
+                        0xCC000000.toInt(),
+                        0xFF000000.toInt(),
+                    ),
                     null,
                     Shader.TileMode.CLAMP,
                 )
