@@ -156,13 +156,18 @@ fun PexiovBottomBar(
             tone = BrightLargeTone,
         )
         if (NexioMaterial.isLiquid()) {
-            // 液态档：小控件 lens 用 5/25（NexioSchedule 同款口径），开一点色散出液态彩边
+            // 液态档：参考 CZero 底栏——大色散出彩边、折射带加宽、玻璃体更透，
+            // 按压高光由 InteractiveHighlight 跟着手指走，形成「液态光照」
             base.copy(
                 liquidLens = LiquidLens(
-                    refractionHeight = 5.dp,
-                    refractionAmount = 25.dp,
-                    chromaticAberration = 0.6f,
+                    refractionHeight = 8.dp,
+                    refractionAmount = 36.dp,
+                    chromaticAberration = 1.2f,
                 ),
+                bodyDensity = 0.32f,
+                reflectionStrength = 1.0f,
+                lightIntensity = 2.0f,
+                lightOppositeIntensity = 1.0f,
             )
         } else {
             base

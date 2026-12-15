@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -501,19 +502,19 @@ private fun SearchContent(
             show = showFilter,
             title = "筛选",
             onDismissRequest = { showFilter = false },
+            isAlwaysExpanded = true,
             liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    // 标题栏留白放在滚动区外面，滚动时选项不会顶到标题上面
+                    .fillMaxSize()
                     .padding(top = 56.dp)
                     .padding(horizontal = 20.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 480.dp)
+                        .weight(1f)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -532,7 +533,10 @@ private fun SearchContent(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(top = 12.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
