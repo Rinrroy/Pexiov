@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -138,6 +139,8 @@ fun TagTile(
     thumbUrl: String,
     bookmarkCount: Int,
     modifier: Modifier = Modifier,
+    /** 传 null 时用父容器给的高度，便于做纵向不对称排布。 */
+    aspectRatio: Float? = 1.1f,
     onClick: () -> Unit = {},
 ) {
     Card(
@@ -145,13 +148,18 @@ fun TagTile(
         modifier = modifier,
         insideMargin = PaddingValues(0.dp),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.1f)) {
+        Box(
+            modifier = if (aspectRatio != null) {
+                Modifier.fillMaxWidth().aspectRatio(aspectRatio)
+            } else {
+                Modifier.fillMaxSize()
+            },
+        ) {
             if (thumbUrl.isEmpty()) {
                 // 未登录没有缩略图：用主题色渐变兜底，不做灰块
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1.1f)
+                        .matchParentSize()
                         .background(
                             androidx.compose.ui.graphics.Brush.linearGradient(
                                 listOf(
@@ -167,7 +175,7 @@ fun TagTile(
                     model = thumbUrl,
                     contentDescription = tag,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             Box(
@@ -187,9 +195,9 @@ fun TagTile(
             ) {
                 NexioText(
                     text = tag,
-                    style = NexioTheme.textStyles.footnote1,
+                    style = NexioTheme.textStyles.footnote2,
                     color = Color.White,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (bookmarkCount > 0) {

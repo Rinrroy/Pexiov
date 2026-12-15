@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,17 +36,20 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
@@ -62,12 +68,19 @@ private val BookmarkFilters = listOf(
     50000 to "5万+",
 )
 
-/** 未登录时展示的兜底标签（接口要 token）。 */
 private val FallbackTags = listOf(
-    "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder", "女の子",
+    "初音ミク", "オリジナル", "ブルーアーカイブ", "原神",
+    "Fate/GrandOrder", "女の子", "背景", "立ち絵",
 )
 
-/** 搜索页：热度排序 + 收藏数筛选 + 推荐标签 + 搜索历史（可单条删除）+ 滚动加载。 */
+/** 四列纵向不对称：每格高度按序轮换，做出错落感。 */
+private fun tagRatio(index: Int): Float = when (index % 3) {
+    0 -> 0.72f
+    1 -> 1.0f
+    else -> 1.3f
+}
+
+/** 搜索页：排序开关 + 收藏数筛选 + 四列标签墙 + 搜索历史 + 滚动加载。 */
 @Composable
 fun SearchScreen(
     backdrop: GlassBackdrop,
@@ -93,14 +106,15 @@ fun SearchScreen(
     val listState = rememberLazyListState()
 
     val minBookmarks = AppSettings.minBookmarks
+    val byPopular = AppSettings.searchByPopular
+
     val shown = remember(results, minBookmarks) {
         if (minBookmarks <= 0) results else results.filter { it.bookmarkCount >= minBookmarks }
     }
 
-    // 推荐标签：登录后用接口（带缩略图），未登录用兜底纯文字标签
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
-            runCatching { repository.recommendedTags(8) }.getOrDefault(emptyList())
+            runCatching { repository.recommendedTags(12) }.getOrDefault(emptyList())
         } else {
             FallbackTags.map { RecommendedTag(it, "", 0) }
         }
@@ -115,7 +129,7 @@ fun SearchScreen(
         page = 1
         endReached = false
         scope.launch {
-            runCatching { repository.search(word.trim(), 1) }
+            runCatching { repository.search(word.trim(), 1, AppSettings.searchByPopular) }
                 .onSuccess { results = it; endReached = it.size < 30 }
                 .onFailure { error = it.message ?: "搜索失败" }
             loading = false
@@ -131,7 +145,9 @@ fun SearchScreen(
             if (nearEnd && searched && !loading && !loadingMore && !endReached && error == null) {
                 loadingMore = true
                 val next = page + 1
-                val more = runCatching { repository.search(query.trim(), next) }.getOrDefault(emptyList())
+                val more = runCatching {
+                    repository.search(query.trim(), next, AppSettings.searchByPopular)
+                }.getOrDefault(emptyList())
                 if (more.isEmpty()) {
                     endReached = true
                 } else {
@@ -187,36 +203,37 @@ fun SearchScreen(
             )
         }
 
-        // 收藏数筛选
-        Row(
+        // 排序开关：热度 / 最新
+        SegmentedControl(
+            options = listOf("按热度", "按最新"),
+            selectedIndex = if (byPopular) 0 else 1,
+            onSelect = {
+                AppSettings.updateSearchByPopular(it == 0)
+                if (searched && query.isNotBlank()) doSearch(query)
+            },
+            backdrop = backdrop,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NexioText(
-                text = "收藏",
-                style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
-            BookmarkFilters.forEach { (value, label) ->
-                val active = minBookmarks == value
-                Box(
-                    modifier = Modifier
-                        .continuousClip(14.dp)
-                        .clickable { AppSettings.updateMinBookmarks(value) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                ) {
-                    NexioText(
-                        text = label,
-                        style = NexioTheme.textStyles.footnote2,
-                        color = if (active) NexioTheme.colorScheme.primary
-                        else NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
+        // 收藏数筛选：下拉选择
+        OptionDropdownMenu(
+            entries = listOf(
+                DropdownEntry(
+                    items = BookmarkFilters.map { (value, label) ->
+                        DropdownItem(
+                            text = label,
+                            selected = value == minBookmarks,
+                            onClick = { AppSettings.updateMinBookmarks(value) },
+                        )
+                    },
+                ),
+            ),
+            title = "最低收藏数",
+            summary = BookmarkFilters.firstOrNull { it.first == minBookmarks }?.second ?: "不限",
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
 
         when {
             loading -> Box(
@@ -228,85 +245,15 @@ fun SearchScreen(
                 StateCard(text = error ?: "搜索失败")
             }
 
-            !searched -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (tags.isNotEmpty()) {
-                    item(key = "tag-head") {
-                        SmallTitle(text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
-                            modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    item(key = "tag-row") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(tags, key = { it.tag }) { tag ->
-                                TagTile(
-                                    tag = tag.tag,
-                                    thumbUrl = tag.thumbUrl,
-                                    bookmarkCount = tag.bookmarkCount,
-                                    modifier = Modifier.width(132.dp),
-                                    onClick = {
-                                        query = tag.tag
-                                        expanded = false
-                                        doSearch(tag.tag)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                if (history.items.isNotEmpty()) {
-                    item(key = "history-head") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
-                            FlatTextButton(text = "清空", onClick = { history.clear() })
-                        }
-                    }
-                    items(history.items, key = { "h-${it}" }) { word ->
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Card(
-                                onClick = {
-                                    query = word
-                                    expanded = false
-                                    doSearch(word)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    NexioText(
-                                        text = word,
-                                        style = NexioTheme.textStyles.body2,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    FlatIconButton(
-                                        onClick = { history.remove(word) },
-                                        modifier = Modifier.size(32.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = NexioIcons.Basic.Close,
-                                            contentDescription = "删除这条历史",
-                                            tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            !searched -> TagWall(
+                tags = tags,
+                history = history,
+                onPickTag = { tag ->
+                    query = tag
+                    expanded = false
+                    doSearch(tag)
+                },
+            )
 
             shown.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 StateCard(
@@ -336,6 +283,7 @@ fun SearchScreen(
                         NexioText(
                             text = when {
                                 !AuthManager.isLoggedIn -> "到底啦"
+                                !byPopular -> "已按最新排序加载到底"
                                 AuthManager.isPremium -> "已加载全部热度结果"
                                 else -> "热度前 30 条已加载完 · 会员可看全部"
                             },
@@ -343,6 +291,86 @@ fun SearchScreen(
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 标签墙：四列纵向不对称 + 搜索历史。 */
+@Composable
+private fun TagWall(
+    tags: List<RecommendedTag>,
+    history: SearchHistory,
+    onPickTag: (String) -> Unit,
+) {
+    val gridState = rememberLazyStaggeredGridState()
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(4),
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+        verticalItemSpacing = 8.dp,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (tags.isNotEmpty()) {
+            item(key = "tag-head", span = StaggeredGridItemSpan.FullLine) {
+                SmallTitle(
+                    text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            itemsIndexed(tags, key = { _, t -> t.tag }) { index, tag ->
+                TagTile(
+                    tag = tag.tag,
+                    thumbUrl = tag.thumbUrl,
+                    bookmarkCount = tag.bookmarkCount,
+                    aspectRatio = tagRatio(index),
+                    onClick = { onPickTag(tag.tag) },
+                )
+            }
+        }
+        if (history.items.isNotEmpty()) {
+            item(key = "history-head", span = StaggeredGridItemSpan.FullLine) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
+                    FlatTextButton(text = "清空", onClick = { history.clear() })
+                }
+            }
+            itemsIndexed(history.items, key = { _, w -> "h-$w" }) { _, word ->
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        onClick = { onPickTag(word) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(
+                                text = word,
+                                style = NexioTheme.textStyles.footnote1,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FlatIconButton(
+                                onClick = { history.remove(word) },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    imageVector = NexioIcons.Basic.Close,
+                                    contentDescription = "删除这条历史",
+                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

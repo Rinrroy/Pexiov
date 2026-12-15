@@ -211,7 +211,7 @@ fun SettingsScreen(
         SettingsGroup(title = "关于") {
             ArrowPreference(
                 title = "关于 Pexiov",
-                summary = "v0.9.0",
+                summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
                 onClick = onOpenAbout,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
             )

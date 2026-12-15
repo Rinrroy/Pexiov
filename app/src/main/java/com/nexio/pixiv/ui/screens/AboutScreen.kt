@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,7 @@ fun AboutScreen(
             )
             Spacer(Modifier.height(8.dp))
             NexioText(
-                text = "v0.9.0",
+                text = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
                 style = NexioTheme.textStyles.body2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -158,17 +159,20 @@ fun AboutScreen(
             Spacer(Modifier.height(32.dp))
         }
 
-        // 玻璃返回钮：画在录制层之外
-        com.haooz.nexioui.iconbutton.IconButton(
+        // 返回：无玻璃圆底，直接用扁平图标按钮
+        FlatIconButton(
             onClick = onBack,
-            backdrop = pageBackdrop,
-            icon = NexioIcons.ChevronBackward,
-            contentDescription = "返回",
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(start = 16.dp, top = 8.dp),
-        )
+                .padding(start = 12.dp, top = 4.dp),
+        ) {
+            Icon(
+                imageVector = NexioIcons.ChevronBackward,
+                contentDescription = "返回",
+                tint = NexioTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 

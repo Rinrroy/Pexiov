@@ -10,11 +10,12 @@
 - 日 / 周 / 月 / 原创排行，按天翻榜 + 日历选日期
 - 排列可调：单列大卡 / 两列 / 三列瀑布流（高度跟原始宽高比走，天然非对称），行高紧凑 / 标准 / 宽松
 - R-18 排行（登录 + 设置开关后可见，四档可切、可翻日期）
-- 热度搜索：非会员取收藏最高前 30（popular-preview），会员可翻页；搜索历史可单条删除
-- 搜索页带推荐标签（登录后带缩略图）与收藏数筛选（不限 / 500+ / 5000+ / 5万+）
+- 搜索排序可切换：按热度（非会员前 30，会员可翻页）/ 按最新
+- 推荐标签四列纵向不对称排布（登录后带缩略图），搜索历史可单条删除
+- 最低收藏数下拉筛选（不限 / 500+ / 5000+ / 5万+）
 - 作品详情 + 全屏看图（双击 / 捏合缩放）+ 相关推荐多级返回
 - 星标本地收藏，登录后可与账号收藏同步；保存原图到相册
-- 液态玻璃底栏（SoftGlass 定制参数）拖动切换、折叠大标题、渐进模糊顶栏、页面栈转场
+- 液态玻璃底栏（SoftGlass 定制参数，拖动带果冻拉伸回弹）、折叠大标题、渐进模糊顶栏、页面栈转场
 
 ## 构建
 
@@ -22,6 +23,14 @@
 # 需要 JDK 21+、Android SDK（platform 37.2 / build-tools 37）
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 ./gradlew :app:assembleDebug
+```
+
+签名用环境变量传入（不入库）：
+
+```bash
+export PEXIOV_KEYSTORE=/path/to/pexiov.jks
+export PEXIOV_STOREPASS=yourpass
+./gradlew :app:assembleRelease
 ```
 
 - AGP 9.5.3 / Kotlin 2.5 / Compose BOM 2026.12.00 / minSdk 33 / compileSdk 37.2
