@@ -48,6 +48,7 @@ import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TopBarDateRow
+import com.nexio.pixiv.ui.components.bottomBarContentPadding
 
 @Composable
 fun RankingScreen(
@@ -85,6 +86,7 @@ fun RankingScreen(
     }
 
     val topPadding = topBarContentTopPadding(scrollBehavior)
+    val bottomPadding = bottomBarContentPadding()
 
     when {
         viewModel.isLoading && viewModel.items.isEmpty() -> {
@@ -120,7 +122,7 @@ fun RankingScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "header") { header() }
@@ -139,7 +141,7 @@ fun RankingScreen(
                     .fillMaxSize()
                     .scrollEdge(gridState, scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

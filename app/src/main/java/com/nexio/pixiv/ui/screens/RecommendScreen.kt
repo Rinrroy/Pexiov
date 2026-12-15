@@ -40,6 +40,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.StateCard
+import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import kotlinx.coroutines.launch
 
 /**
@@ -77,6 +78,7 @@ fun RecommendScreen(
 
     val columns = AppSettings.gridColumns
     val topPadding = topBarContentTopPadding(scrollBehavior)
+    val bottomPadding = bottomBarContentPadding()
 
     when {
         !AuthManager.isLoggedIn -> Box(
@@ -112,7 +114,7 @@ fun RecommendScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(items, key = { it.id }) { illust ->
@@ -129,7 +131,7 @@ fun RecommendScreen(
                     .fillMaxSize()
                     .scrollEdge(gridState, scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

@@ -41,7 +41,7 @@ val CardGlassCorner: Dp = 20.dp
 /**
  * 卡片柔光玻璃（照搬 NexioSchedule 课卡口径）：
  * - 样式来自 [NexioGlassStyle]；液态档换位移场 + [liquidClear]，卡片小尺寸 lens 5/25dp，其余档不折射；
- * - 实时录制采样：卡片必须画在 backdrop 录制层之外（采脚下真实内容），否则会采到自己递归崩溃；
+ * - 卡片画在 backdrop 录制层之外、采样脚下的白底采样层，不会采到自己递归崩溃；
  * - 无材质档 / 无 AGSL 着色 / 无采样层时退回实色 Card 表面。
  */
 @Composable

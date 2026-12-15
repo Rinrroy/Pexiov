@@ -193,8 +193,7 @@ fun DetailScreen(
     DetailPageBackdrop(
         modifier = modifier,
         content = { whiteBackdrop, _ -> detailContent(whiteBackdrop) },
-        interactive = { whiteBackdrop, _ -> detailContent(whiteBackdrop) },
-        overlay = { contentBackdrop, whiteBackdrop ->
+        overlay = { contentBackdrop, _ ->
             // 顶栏：渐进模糊 + 居中标题（采内容层，滚动时图片在标题下虚化）
             ProgressiveBlurTopBar(
                 backdrop = contentBackdrop,
