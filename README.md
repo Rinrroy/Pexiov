@@ -47,6 +47,27 @@ python3 pxfetch.py --mode weekly --images --size master
 
 图片接口需要 `Referer: https://www.pixiv.net/`；部分网络环境需要代理（`--proxy`）。
 
+## 无代理使用：Cloudflare Worker 中转
+
+pixiv 的接口域名在国内大多连不上，图片可以走现成镜像（`i.pixiv.re`），接口则建议自建一个 Worker 反代。
+
+1. 打开 Cloudflare Dashboard → **Workers & Pages** → **Create Worker**，名字随便取；
+2. 把仓库里 `worker/pixiv-proxy.js` 的内容整段粘进编辑器，**Deploy**；
+3. 记下 `https://<名字>.<账号>.workers.dev`；
+4. App → 设置 → **图片源 → 接口中转**，填这个地址并保存。
+
+路径约定（Worker 与 App 一致）：
+
+| 前缀 | 转发到 |
+| --- | --- |
+| `/api/*` | `app-api.pixiv.net` |
+| `/web/*` | `www.pixiv.net` |
+| `/img/*` | `i.pximg.net`（自动补 Referer） |
+| `/oauth/*` | `oauth.secure.pixiv.net` |
+
+设置好之后，图片默认也会走 `/img`（「图片来源」保持官方即可）；想省流量也可以继续用 `i.pixiv.re`。
+登录用的 OAuth 授权页在 WebView 里是网页跳转，Worker 只能代理接口，首次登录可能仍需一次能连外网的环境。
+
 ## 许可
 
 AGPL-3.0。NexioUI / SoftGlass 等上游库各自的许可证见其仓库。

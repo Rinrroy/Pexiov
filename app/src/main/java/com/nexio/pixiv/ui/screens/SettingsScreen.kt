@@ -67,6 +67,8 @@ fun SettingsScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var showHostDialog by remember { mutableStateOf(false) }
     var hostDraft by remember { mutableStateOf("") }
+    var showApiDialog by remember { mutableStateOf(false) }
+    var apiDraft by remember { mutableStateOf("") }
 
     val materialLevel = AppSettings.materialLevel
     val levelName = MaterialLevels[materialLevel].second
@@ -222,7 +224,16 @@ fun SettingsScreen(
                     else -> "官方 i.pximg.net"
                 },
                 liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
+                title = "接口中转",
+                summary = AppSettings.apiBase.ifBlank { "未设置 · 直连 pixiv" },
+                onClick = {
+                    apiDraft = AppSettings.apiBase
+                    showApiDialog = true
+                },
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
         SettingsGroup(title = "数据") {
@@ -325,6 +336,52 @@ fun SettingsScreen(
                             AppSettings.updateImageSource(2)
                         }
                         showHostDialog = false
+                    },
+                    backdrop = backdrop,
+                    primary = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    OverlayDialog(
+        show = showApiDialog,
+        title = "接口中转",
+        summary = "填 Cloudflare Worker 域名，例如 https://pixiv.xxx.workers.dev",
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+        onDismissRequest = { showApiDialog = false },
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            com.haooz.nexioui.textfield.TextField(
+                value = apiDraft,
+                onValueChange = { apiDraft = it },
+                label = "https://xxx.workers.dev",
+                useLabelAsPlaceholder = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "清除",
+                    onClick = {
+                        AppSettings.updateApiBase("")
+                        showApiDialog = false
+                    },
+                    backdrop = backdrop,
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "保存",
+                    onClick = {
+                        AppSettings.updateApiBase(apiDraft)
+                        showApiDialog = false
                     },
                     backdrop = backdrop,
                     primary = true,
