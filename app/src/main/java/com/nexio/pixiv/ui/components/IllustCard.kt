@@ -26,7 +26,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
 
 
-/** 排行卡片：玻璃可用时走 GlassCardBox（柔光玻璃卡面），否则 NexioUI Card + Sink 按压反馈。 */
+/** 列表卡片：照搬 Nexio 课卡口径——NexioUI 实色 Card（连续曲率圆角 + 投影），不自绘玻璃。 */
 @Composable
 fun IllustCard(
     illust: Illust,
@@ -36,25 +36,14 @@ fun IllustCard(
     showBookmarks: Boolean = false,
     onClick: () -> Unit = {},
 ) {
-    val glass = isCardGlassActive()
-    if (glass) {
-        GlassCardBox(
-            modifier = modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-            onClick = onClick,
-        ) {
-            IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
-        }
-    } else {
-        Card(
-            onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
-            pressFeedbackType = PressFeedbackType.Sink,
-            showIndication = true,
-            insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
-        ) {
-            IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
-        }
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        pressFeedbackType = PressFeedbackType.Sink,
+        showIndication = true,
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
+    ) {
+        IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
     }
 }
 
@@ -158,11 +147,7 @@ fun StateCard(
             )
         }
     }
-    if (isCardGlassActive()) {
-        GlassCardBox(modifier = modifier.fillMaxWidth()) { body() }
-    } else {
-        Card(modifier = modifier.fillMaxWidth()) { body() }
-    }
+    Card(modifier = modifier.fillMaxWidth()) { body() }
 }
 
 /** 设置分组：小标题 + 卡片。 */
@@ -180,10 +165,6 @@ fun SettingsGroup(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) { content() }
         }
-        if (isCardGlassActive()) {
-            GlassCardBox { body() }
-        } else {
-            Card { body() }
-        }
+        Card { body() }
     }
 }

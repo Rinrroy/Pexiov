@@ -266,12 +266,7 @@ fun NexioPixivApp() {
             val topBarResampleEpoch = remember { mutableIntStateOf(0) }
             LaunchedEffect(listState.isScrollInProgress, tab) { topBarResampleEpoch.intValue++ }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // 主页没有壁纸，和 Nexio 一样以主题底色兜底；不铺任何动效背景
-                    .background(NexioTheme.colorScheme.surface),
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             // 主界面：常驻底座，被二级页推开时做视差
             MainLayerTransition(state = mainTransition) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -370,11 +365,14 @@ fun NexioPixivApp() {
                                     .fillMaxSize()
                                     .then(tabletNavRailStartPadding()),
                             ) {
+                                // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容，
+                                // 底色必须挂在它内侧才会被录进去，玻璃控件才采得到页底色。
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .layerBackdrop(contentBackdrop),
                                 ) {
+                                    Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
                                     CompositionLocalProvider(
                                         com.nexio.pixiv.ui.components.LocalHasBottomBar provides !isTablet,
                                     ) {
@@ -396,6 +394,7 @@ fun NexioPixivApp() {
                                                 }
                                             },
                                         )
+                                    }
                                     }
                                 }
                             }
