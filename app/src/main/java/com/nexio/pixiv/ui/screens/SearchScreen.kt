@@ -509,13 +509,13 @@ private fun SearchContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 44.dp, bottom = 20.dp),
+                    .padding(top = 40.dp, bottom = 40.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 选项区最多占 300dp，多了内部滚动；按钮永远在它下面
-                        .heightIn(max = 300.dp)
+                        // 选项区最多占 240dp，多了内部滚动；按钮永远在它下面
+                        .heightIn(max = 240.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
