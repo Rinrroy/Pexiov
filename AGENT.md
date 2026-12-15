@@ -132,7 +132,13 @@ app/src/main/java/com/nexio/pixiv/
 - 退出搜索页（回主页）时 `DisposableEffect` 清空 `SearchSession`，下次进来是干净的空输入框；从详情页返回仍然保留搜索词与结果。
 - 注意：`DisposableEffect` 只在搜索页真正退出时触发，不要把清空逻辑挪进组合内部。
 
-### 实测结论（虚拟屏 25/26/27/28/29/30/31）
+### 第八轮（滑动切页 / 手势条 / 图标）
+
+- 主页四个 tab 换成 `HorizontalPager`，底栏点击与左右滑动共用 `tab`；`beyondViewportPageCount = 0`，避免两个列表同时挂同一个 `LazyListState`。
+- `MainActivity` 用 `enableEdgeToEdge(SystemBarStyle.auto(透明, 透明))` + `window.isNavigationBarContrastEnforced = false`，去掉手势条底色遮罩（留白高度由 insets 保持）。
+- 应用图标重绘：白色底 `ic_launcher_background`，前景浅蓝描边 P + Q 版初音（双马尾、蓝色刘海、粉色发饰、腮红、领带）。About 页与启动器共用同一套矢量。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。
