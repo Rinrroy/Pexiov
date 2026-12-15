@@ -499,8 +499,6 @@ private fun SearchContent(
     if (showFilter) {
         var pendingBookmarks by remember { mutableIntStateOf(AppSettings.minBookmarks) }
         var pendingViews by remember { mutableIntStateOf(AppSettings.minViews) }
-        // 面板高度写死成屏高的 72%：弹层按内容自适应，按钮永远在屏幕内
-        val panelHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.56f
         BlurBottomSheet(
             show = showFilter,
             title = "筛选",
@@ -510,16 +508,16 @@ private fun SearchContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(panelHeight)
-                    .padding(top = 44.dp)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 44.dp, bottom = 20.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        // 选项区最多占 300dp，多了内部滚动；按钮永远在它下面
+                        .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SmallTitle(text = "最低收藏数")
                     FilterChipRows(
@@ -527,7 +525,7 @@ private fun SearchContent(
                         selected = pendingBookmarks,
                         onSelect = { pendingBookmarks = it },
                     )
-                    Spacer(Modifier.size(6.dp))
+                    Spacer(Modifier.size(4.dp))
                     SmallTitle(text = "最低浏览量")
                     FilterChipRows(
                         options = ViewFilters,
@@ -567,7 +565,7 @@ private fun SearchContent(
     }
 }
 
-/** 筛选选项：横向排列的紧凑胶囊，单行横向滚动，不占竖向空间。 */
+/** 筛选选项：竖排单选行（miuix 设置行风格），行高压紧，靠滚动区限高。 */
 @Composable
 private fun FilterChipRows(
     options: List<Pair<Int, String>>,
@@ -575,25 +573,26 @@ private fun FilterChipRows(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    androidx.compose.foundation.lazy.LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp),
-    ) {
-        items(options) { (value, label) ->
-            val isSelected = value == selected
-            val bg = if (isSelected) NexioTheme.colorScheme.primary.copy(alpha = 0.16f)
-            else NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-            val fg = if (isSelected) NexioTheme.colorScheme.primary
-            else NexioTheme.colorScheme.onSurfaceVariant
-            Box(
-                modifier = Modifier
-                    .clip(ContinuousCapsule())
-                    .background(bg)
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                NexioText(text = label, fontSize = 13.sp, maxLines = 1, color = fg)
+    Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        Column(modifier = Modifier.padding(vertical = 2.dp)) {
+            options.forEach { (value, label) ->
+                com.haooz.nexioui.basiccomponent.BasicComponent(
+                    title = label,
+                    onClick = { onSelect(value) },
+                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                    // 默认 insideMargin 太高，压到 6dp 才能一屏放下两组
+                    insideMargin = PaddingValues(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    endActions = {
+                        if (value == selected) {
+                            Icon(
+                                imageVector = NexioIcons.Basic.Check,
+                                contentDescription = "已选",
+                                tint = NexioTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
             }
         }
     }

@@ -165,7 +165,7 @@ app/src/main/java/com/nexio/pixiv/
 
 ### 第十二轮（筛选面板高度 / 液态玻璃再调）
 
-- 筛选面板按钮跑出屏幕：先试 `isAlwaysExpanded`（高度失控），再试 `screenHeightDp * 0.72 + 竖排单选行`（每行 ~90dp 太高），最后定稿：**选项改成横向滚动的紧凑胶囊**（LazyRow，单行 9dp 内边距），面板高度 `screenHeightDp * 0.56`。实测按钮已完全在屏内。
+- 筛选面板按钮跑出屏幕：试过 `isAlwaysExpanded`、写死屏高 72%、横向胶囊、写死 56% 都不对（弹层标题区也会占高度）。**最终定稿：不写死高度**，弹层按内容自适应；选项区 `heightIn(max = 300.dp).verticalScroll`，`BasicComponent` 行 `insideMargin = 6dp` 压紧，按钮固定在滚动区下方 + 底部 20dp。实测「重置 / 应用」完整在屏内、距手势条有留白。
 - 液态玻璃：读完 `refs/AndroidLiquidGlass`（Kyant0）确认 SoftGlass 的 `uLiquid` 分支已复刻其位移场 `circleMap` 与 7 次采样色散；`NexioMaterial.chromeGlassStyle` 在 Liquid 档会 `liquidRefraction = true + liquidClear()`。底栏再叠：edgeWidth 120f、bodyDensity 0.45、innerColorWhite 0.1、saturation 1.5、lens 14/52dp、色散 1.6，按压时随 `pressProgress` 放大到 20/78dp、色散 3.0。
 - 另外在 `onDrawSurface` 给液态档画了一圈淡彩边（横向彩虹渐变描边 1.6dp），白底上也能读出一层液态质感。
 - **限制**：底栏下方往往是页面白色背景，没有可折射的内容，所以看起来只是「透明玻璃」；要看到彩边/扭曲必须让图片滑到底栏后面。已加顶部高光带 + 底缘反光，白底上也能读出一层玻璃。
