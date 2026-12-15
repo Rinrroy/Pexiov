@@ -70,6 +70,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.ImageHost
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.PexiovBottomBar
@@ -136,12 +137,15 @@ fun NexioPixivApp() {
             .okHttpClient {
                 OkHttpClient.Builder()
                     .addInterceptor { chain ->
-                        chain.proceed(
-                            chain.request().newBuilder()
-                                .header("User-Agent", PixivRepository.UA)
-                                .header("Referer", "https://www.pixiv.net/")
-                                .build(),
-                        )
+                        val original = chain.request()
+                        val rewritten = ImageHost.rewrite(original.url.toString())
+                        val builder = original.newBuilder()
+                            .url(rewritten)
+                            .header("User-Agent", PixivRepository.UA)
+                        if (ImageHost.needReferer()) {
+                            builder.header("Referer", "https://www.pixiv.net/")
+                        }
+                        chain.proceed(builder.build())
                     }
                     .build()
             }
