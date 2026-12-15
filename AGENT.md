@@ -114,7 +114,18 @@ app/src/main/java/com/nexio/pixiv/
 - 收藏数筛选只在按收藏时显示；按最新换成一行说明。输入框在搜索后保留文字。
 - 旧字段 `searchByPopular` / `popularSearch` 已删除，改用 `searchSort`。
 
-### 实测结论（虚拟屏 25/26/27/28/29）
+### 搜索页重构（第六轮，主人截图反馈）
+
+- 排序只留「热度 / 最新」两档：热度=服务端 popular-preview（非会员就 30 条），最新=date_desc。
+- 新增**筛选面板**（BlurBottomSheet，挂在 SearchScreen 自带的 Scaffold 上）：最低收藏数 6 档 + 最低浏览量 5 档，重置 / 应用。筛选在仓库层 `searchFiltered(minBookmarks, minViews)` 里生效，多翻几页凑够数。
+- 搜索结果不再显示名次（`IllustCard(showRank = false)`），翻页后不会出现 #1、#2 重号。
+- 搜索状态放到 `SearchSession` 单例：二级页被详情页盖住会重建，这样回来文字和结果都还在。
+- 搜索后 `focus.clearFocus()` 收起光标，文字保留。
+- `SegmentedControl(selectOnPress = true)`：解决第一下点不动、要点两下的问题。
+- **坑**：NexioUI `SearchBar` 在 `expanded == false` 时会 `onQueryChange("")` 清空输入，必须过滤掉这个空值，否则搜索词会被抹掉。
+- 筛选面板内容要留 `padding(top = 56.dp)`，否则和弹层标题叠在一起。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。
