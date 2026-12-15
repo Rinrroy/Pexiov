@@ -156,7 +156,14 @@ app/src/main/java/com/nexio/pixiv/
 - **miuix 统一**：筛选面板自绘胶囊 → `BasicComponent` 单选行 + `NexioIcons.Basic.Check` 打勾（miuix RadioButtonPreference 风格）；设置页「排行来源」死行改 `BasicComponent` 无箭头；三个下拉补 `liquidGlassBackdrop`。NexioUI 本身就是 miuix 派生，其余页面组件已对齐，不需要引 miuix 原库。
 - 筛选面板布局：标题留白放滚动区外，选项区 `heightIn(max=480.dp).verticalScroll`，重置/应用按钮固定在底部不随滚动。
 
-### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43）
+### 第十一轮（筛选满高 / 星标直切 / 液态光照）
+
+- 筛选面板显示不全：`BlurBottomSheet(isAlwaysExpanded = true)` 打开即满高，选项区 `weight(1f).verticalScroll`，重置/应用固定底部 + `navigationBarsPadding`。之前 `heightIn(max=480.dp)` 会把面板撑出屏幕。
+- 详情页星标：删掉 `MorphDropdownMenu`（加星标/保存原图两项菜单），改成 `IconButton` 单击直接 toggle；保存原图只走页面大按钮。
+- 液态档底栏加强（对照主人发的 CZero 截图）：`LiquidLens(8dp, 36dp, chromaticAberration=1.2f)` + bodyDensity 0.32 + reflectionStrength 1.0 + lightIntensity 2.0；按压光斑由 InteractiveHighlight 跟手指，即「长按出现带光照折射的液态玻璃」。
+- **教训**：用 python 大段替换 SearchScreen 时差点把 TagWall 整段吞掉（git checkout 恢复后改用精确锚点替换）。改大文件前先确认锚点唯一。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。

@@ -30,8 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.dropdown.MorphDropdownMenu
-import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
@@ -62,7 +60,7 @@ private fun detailTopPadding(): androidx.compose.ui.unit.Dp {
 
 /**
  * 作品二级预览页：
- * 顶栏 = 渐进模糊条 + 玻璃返回圆钮 + 收藏 MorphDropdownMenu（拖动后汇聚成圆）。
+ * 顶栏 = 渐进模糊条 + 玻璃返回圆钮 + 星标圆钮（单击直接切换）。
  */
 @Composable
 fun DetailScreen(
@@ -79,7 +77,6 @@ fun DetailScreen(
     val repository = remember { PixivRepository() }
     var saving by remember { mutableStateOf(false) }
     var saveResult by remember { mutableStateOf<String?>(null) }
-    var favMenu by remember { mutableStateOf(false) }
     val starred = favorites.contains(illust.id)
     var related by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
     androidx.compose.runtime.LaunchedEffect(illust.id) {
@@ -219,47 +216,17 @@ fun DetailScreen(
                     .padding(start = 12.dp, top = 4.dp),
             )
 
-            // 收藏：MorphDropdownMenu，收起是圆钮，展开成菜单，拖回汇聚成圆
-            // 外层 Box 负责定位（组件内部自己把面板对齐 TopEnd）
-            Box(
+            // 收藏：单击直接加/取消星标，不弹菜单（保存原图走页面里的大按钮）
+            IconButton(
+                onClick = { toggleStar() },
+                backdrop = contentBackdrop,
+                icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                contentDescription = if (starred) "取消星标" else "加星标",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    // 组件收起态自带 24dp 阴影 padding：右/上各抵消，圆钮才与返回钮同一水平线
-                    .padding(end = 0.dp, top = 0.dp)
-                    .offset(x = 12.dp, y = (-20).dp),
-                contentAlignment = Alignment.TopEnd,
-            ) {
-            MorphDropdownMenu(
-                show = favMenu,
-                backdrop = contentBackdrop,
-                triggerIcon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                triggerContentDescription = "收藏",
-                onDismiss = { favMenu = false },
-                onExpand = { favMenu = true },
-            ) {
-                MorphDropdownMenuItem(
-                    text = if (starred) "取消星标" else "加星标",
-                    onClick = {
-                        toggleStar()
-                        favMenu = false
-                    },
-                )
-                MorphDropdownMenuItem(
-                    text = "保存原图",
-                    onClick = {
-                        favMenu = false
-                        scope.launch {
-                            ImageSaver.saveToGallery(
-                                context = context,
-                                url = illust.masterUrl,
-                                fileName = "pixiv_${illust.id}_p0.jpg",
-                            )
-                        }
-                    },
-                )
-            }
-            }
+                    .padding(end = 12.dp, top = 4.dp),
+            )
         },
     )
 }
