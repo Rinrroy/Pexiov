@@ -1,59 +1,30 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 浅蓝色 P -->
+    <!-- 简约字标：Google 四色拼成的 P，圆头笔画 -->
+    <!-- 竖笔：蓝 -->
     <path
-        android:pathData="M38,82 V30 h20 a13,13 0 0 1 0,26 H38"
-        android:strokeColor="#FF8FD8F7"
-        android:strokeWidth="13"
+        android:pathData="M39,79 L39,29"
+        android:strokeColor="#FF4285F4"
+        android:strokeWidth="14"
+        android:strokeLineCap="round" />
+    <!-- 上半弧：红 -->
+    <path
+        android:pathData="M39,29 L52,29 A13,13 0 0 1 65,42"
+        android:strokeColor="#FFEA4335"
+        android:strokeWidth="14"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
-
-    <!-- q 版初音：双马尾（后层） -->
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M64,64 C55,70 53,81 55,91 L64,91 C62,81 63,72 69,68 Z" />
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M84,64 C93,70 95,81 93,91 L84,91 C86,81 85,72 79,68 Z" />
-
-    <!-- 后发 -->
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M58,72 a16,16 0 1 0 32,0 a16,16 0 1 0 -32,0" />
-
-    <!-- 脸 -->
-    <path android:fillColor="#FFFFE9DC"
-        android:pathData="M62.5,74 a11.5,11.5 0 1 0 23,0 a11.5,11.5 0 1 0 -23,0" />
-
-    <!-- 刘海 -->
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M62.5,74 a11.5,11.5 0 0 1 23,0 q-3.5,-4.5 -6.5,-2 q-2.5,-4 -5.5,-1.5 q-3,-3.5 -5.5,0.5 q-3,-1.5 -5.5,3 z" />
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M65,66 q2,-6 5,-2 Z" />
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M83,66 q-2,-6 -5,-2 Z" />
-
-    <!-- 发饰 -->
-    <path android:fillColor="#FFE85D9E"
-        android:pathData="M64,60 h5 a1.5,1.5 0 0 1 1.5,1.5 v5 a1.5,1.5 0 0 1 -1.5,1.5 h-5 a1.5,1.5 0 0 1 -1.5,-1.5 v-5 a1.5,1.5 0 0 1 1.5,-1.5 z" />
-
-    <!-- 眼睛 -->
-    <path android:fillColor="#FF1C6E6B"
-        android:pathData="M69,76 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0" />
-    <path android:fillColor="#FF1C6E6B"
-        android:pathData="M77.4,76 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0" />
-
-    <!-- 腮红 -->
-    <path android:fillColor="#66FFB3C1"
-        android:pathData="M65,80 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0" />
-    <path android:fillColor="#66FFB3C1"
-        android:pathData="M80.8,80 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0" />
-
-    <!-- 嘴 -->
-    <path android:strokeColor="#FF9B5B54" android:strokeWidth="1.2" android:strokeLineCap="round"
-        android:pathData="M72.5,80 q1.5,1.6 3,0" />
-
-    <!-- 身体 + 领带 -->
-    <path android:fillColor="#FFF2F5FA"
-        android:pathData="M67,88 h14 a3,3 0 0 1 3,3 v5 a2,2 0 0 1 -2,2 h-16 a2,2 0 0 1 -2,-2 v-5 a3,3 0 0 1 3,-3 z" />
-    <path android:fillColor="#FF39C5BB"
-        android:pathData="M73,90 l1.6,4 l-1.6,3 l-1.6,-3 z" />
+    <!-- 右半弧：黄 -->
+    <path
+        android:pathData="M65,42 A13,13 0 0 1 52,55"
+        android:strokeColor="#FFFBBC05"
+        android:strokeWidth="14"
+        android:strokeLineCap="round" />
+    <!-- 回横：绿 -->
+    <path
+        android:pathData="M52,55 L39,55"
+        android:strokeColor="#FF34A853"
+        android:strokeWidth="14"
+        android:strokeLineCap="round" />
 </vector>
