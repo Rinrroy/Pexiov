@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,14 +54,14 @@ fun AboutScreen(
     var thanksOpen by remember { mutableStateOf(true) }
 
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
-    // 动态流光背景（NexioUI BgEffectBackground，与 NexioSchedule 同源）；录进采样层
-    com.haooz.nexioui.background.BgEffectBackground(
-        dynamicBackground = true,
-        modifier = Modifier
-            .fillMaxSize()
-            .layerBackdrop(pageBackdrop),
-        isDark = NexioTheme.isDark,
-    ) {}
+        // 动态流光背景（NexioUI BgEffectBackground，与 NexioSchedule 同源）；录进采样层
+        com.haooz.nexioui.background.BgEffectBackground(
+            dynamicBackground = true,
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop),
+            isDark = NexioTheme.isDark,
+        ) {}
 
         Column(
             modifier = Modifier

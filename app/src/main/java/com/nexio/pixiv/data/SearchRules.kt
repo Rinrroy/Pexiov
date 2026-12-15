@@ -1,0 +1,40 @@
+package com.nexio.pixiv.data
+
+/**
+ * 搜索筛选 / 翻页的纯规则（无 Android 依赖，可直接 JVM 单测）。
+ * PixivRepository.searchFiltered 的循环条件全部委托这里，行为与抽离前一致。
+ */
+internal object SearchRules {
+
+    /** 一页结果不足这个条数（app-api 30 条 / 网页 36 条一页）视为最后一页。 */
+    const val MIN_PAGE_SIZE = 20
+
+    /** 收藏数与浏览量同时达标才保留。 */
+    fun matches(illust: Illust, minBookmarks: Int, minViews: Int): Boolean =
+        illust.bookmarkCount >= minBookmarks && illust.viewCount >= minViews
+
+    /** 实际翻页预算：无门槛只取 1 页；有门槛限制在 1..10（requested 可超 10，会被压回）。 */
+    fun pageBudget(minBookmarks: Int, minViews: Int, requested: Int): Int =
+        if (minBookmarks > 0 || minViews > 0) requested.coerceIn(1, 10) else 1
+
+    /** 把一页里达标且没见过的作品追加进 out（保持页内顺序），返回实际新增条数。 */
+    fun appendFiltered(
+        out: MutableList<Illust>,
+        seen: MutableSet<Long>,
+        batch: List<Illust>,
+        minBookmarks: Int,
+        minViews: Int,
+    ): Int {
+        var added = 0
+        batch.forEach { item ->
+            if (matches(item, minBookmarks, minViews) && seen.add(item.id)) {
+                out.add(item)
+                added += 1
+            }
+        }
+        return added
+    }
+
+    /** 这一页是不是最后一页。 */
+    fun isLastPage(batchSize: Int): Boolean = batchSize < MIN_PAGE_SIZE
+}

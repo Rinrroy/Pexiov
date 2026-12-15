@@ -1,0 +1,179 @@
+package com.nexio.pixiv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** [PixivParsers] 的纯 JVM 单测：各接口字段口径 + 缺字段兜底。 */
+class PixivParsersTest {
+
+    // ── parseRankingWeb ───────────────────────────────────────────────────
+
+    @Test
+    fun parseRankingWeb_parses_contents_fields() {
+        val body = """
+            {"contents":[{"rank":1,"illust_id":123456,"title":"作品A","user_name":"画师A","user_id":42,
+            "tags":["tag1","tag2"],"width":1200,"height":1600,"view_count":5000,
+            "url":"https://i.pximg.net/c/240x480/img-master/img/2026/12/15/00/00/00/123456_p0_master1200.jpg",
+            "bookmark_count":321}]}
+        """.trimIndent()
+        val list = PixivParsers.parseRankingWeb(body)
+        assertEquals(1, list.size)
+        val illust = list[0]
+        assertEquals(1, illust.rank)
+        assertEquals(123456L, illust.id)
+        assertEquals("作品A", illust.title)
+        assertEquals("画师A", illust.userName)
+        assertEquals(42L, illust.userId)
+        assertEquals(listOf("tag1", "tag2"), illust.tags)
+        assertEquals(1200, illust.width)
+        assertEquals(1600, illust.height)
+        assertEquals(5000, illust.viewCount)
+        assertEquals(321, illust.bookmarkCount)
+        assertTrue(illust.thumbUrl.startsWith("https://i.pximg.net/c/240x480/"))
+    }
+
+    @Test
+    fun parseRankingWeb_missing_or_blank_returns_empty() {
+        assertTrue(PixivParsers.parseRankingWeb("{}").isEmpty())
+        assertTrue(PixivParsers.parseRankingWeb("""{"contents":[]}""").isEmpty())
+        assertTrue(PixivParsers.parseRankingWeb("").isEmpty())
+    }
+
+    // ── parseAppRanking ───────────────────────────────────────────────────
+
+    @Test
+    fun parseAppRanking_parses_illusts_and_ranks_by_index() {
+        val body = """
+            {"illusts":[
+              {"id":1,"title":"A","user":{"name":"U","id":9},"tags":[{"name":"t1"},{"name":"t2"}],
+               "width":800,"height":600,"total_view":12,"image_urls":{"medium":"https://i.pximg.net/m.jpg"},
+               "total_bookmarks":34},
+              {"id":2,"title":"B","user":{"name":"V","id":10},"tags":[],"width":1,"height":1,
+               "total_view":0,"image_urls":{"medium":"https://i.pximg.net/n.jpg"},"total_bookmarks":0}
+            ]}
+        """.trimIndent()
+        val list = PixivParsers.parseAppRanking(body)
+        assertEquals(2, list.size)
+        assertEquals(1, list[0].rank)
+        assertEquals(1L, list[0].id)
+        assertEquals("A", list[0].title)
+        assertEquals("U", list[0].userName)
+        assertEquals(9L, list[0].userId)
+        assertEquals(listOf("t1", "t2"), list[0].tags)
+        assertEquals(12, list[0].viewCount)
+        assertEquals("https://i.pximg.net/m.jpg", list[0].thumbUrl)
+        assertEquals(34, list[0].bookmarkCount)
+        assertEquals(2, list[1].rank)
+        assertEquals(2L, list[1].id)
+    }
+
+    @Test
+    fun parseAppRanking_missing_fields_default_safely() {
+        val list = PixivParsers.parseAppRanking("""{"illusts":[{"id":7,"title":"C"}]}""")
+        assertEquals(1, list.size)
+        val illust = list[0]
+        assertEquals(7L, illust.id)
+        assertEquals("", illust.userName)
+        assertEquals(0L, illust.userId)
+        assertTrue(illust.tags.isEmpty())
+        assertEquals("", illust.thumbUrl)
+        assertEquals(0, illust.viewCount)
+        assertEquals(0, illust.bookmarkCount)
+        assertTrue(PixivParsers.parseAppRanking("{}").isEmpty())
+    }
+
+    // ── parseWebSearch ────────────────────────────────────────────────────
+
+    @Test
+    fun parseWebSearch_parses_illustManga_data_and_drops_null_tags() {
+        val body = """
+            {"body":{"illustManga":{"data":[
+              {"id":"777","title":"网页","userName":"作者","userId":"88","tags":["x",null,"y"],
+               "width":100,"height":200,"url":"https://i.pximg.net/c/250x250_80_a2/img-master/x.jpg",
+               "bookmarkCount":55}
+            ]}}}
+        """.trimIndent()
+        val list = PixivParsers.parseWebSearch(body)
+        assertEquals(1, list.size)
+        val illust = list[0]
+        assertEquals(1, illust.rank)
+        assertEquals(777L, illust.id)
+        assertEquals("网页", illust.title)
+        assertEquals("作者", illust.userName)
+        assertEquals(88L, illust.userId)
+        assertEquals(listOf("x", "y"), illust.tags)
+        assertEquals(0, illust.viewCount)
+        assertEquals(55, illust.bookmarkCount)
+    }
+
+    @Test
+    fun parseWebSearch_missing_body_returns_empty() {
+        assertTrue(PixivParsers.parseWebSearch("{}").isEmpty())
+        assertTrue(PixivParsers.parseWebSearch("""{"body":{}}""").isEmpty())
+    }
+
+    // ── parseWebIllust ────────────────────────────────────────────────────
+
+    @Test
+    fun parseWebIllust_parses_object_tags_and_thumb() {
+        val body = """
+            {"body":{"id":"555","title":"详情","userName":"作者","userId":"66",
+             "tags":{"tags":[{"tag":"初音ミク"},{"tag":""}]},
+             "width":1000,"height":1500,"viewCount":900,
+             "urls":{"thumb":"https://i.pximg.net/t.jpg"},"bookmarkCount":77}}
+        """.trimIndent()
+        val illust = PixivParsers.parseWebIllust(body)
+        assertEquals(555L, illust?.id)
+        assertEquals(1, illust?.rank)
+        assertEquals("详情", illust?.title)
+        assertEquals("作者", illust?.userName)
+        assertEquals(66L, illust?.userId)
+        assertEquals(listOf("初音ミク"), illust?.tags)
+        assertEquals(900, illust?.viewCount)
+        assertEquals("https://i.pximg.net/t.jpg", illust?.thumbUrl)
+        assertEquals(77, illust?.bookmarkCount)
+    }
+
+    @Test
+    fun parseWebIllust_missing_body_or_zero_id_returns_null() {
+        assertNull(PixivParsers.parseWebIllust("{}"))
+        assertNull(PixivParsers.parseWebIllust("""{"error":true}"""))
+        assertNull(PixivParsers.parseWebIllust("""{"body":{"id":"0","title":"x"}}"""))
+        assertNull(PixivParsers.parseWebIllust("""{"body":{"title":"无 id"}}"""))
+    }
+
+    // ── 标签 / 用户 / 头像 ─────────────────────────────────────────────────
+
+    @Test
+    fun parseTrendingTags_parses_tag_names() {
+        val body = """{"trend_tags":[{"tag":"A","translated_name":"a"},{"tag":"B"}]}"""
+        assertEquals(listOf("A", "B"), PixivParsers.parseTrendingTags(body))
+        assertTrue(PixivParsers.parseTrendingTags("{}").isEmpty())
+    }
+
+    @Test
+    fun parseUserPreviews_parses_user_fields() {
+        val body = """
+            {"user_previews":[{"user":{"id":5,"name":"画师",
+             "profile_image_urls":{"px_170x170":"https://i.pximg.net/u.jpg"}}}]}
+        """.trimIndent()
+        val users = PixivParsers.parseUserPreviews(body)
+        assertEquals(1, users.size)
+        assertEquals(5L, users[0].userId)
+        assertEquals("画师", users[0].name)
+        assertEquals("https://i.pximg.net/u.jpg", users[0].avatarUrl)
+        assertTrue(PixivParsers.parseUserPreviews("{}").isEmpty())
+    }
+
+    @Test
+    fun parseUserAvatar_parses_body_image() {
+        assertEquals(
+            "https://i.pximg.net/av.jpg",
+            PixivParsers.parseUserAvatar("""{"body":{"image":"https://i.pximg.net/av.jpg"}}"""),
+        )
+        assertEquals("", PixivParsers.parseUserAvatar("""{"body":{}}"""))
+        assertEquals("", PixivParsers.parseUserAvatar("{}"))
+    }
+}

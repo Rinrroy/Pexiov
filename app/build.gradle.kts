@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ktlint)
 }
 
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
@@ -14,9 +15,10 @@ android {
     namespace = "com.nexio.pixiv"
     // Compose 1.13 / Material3 1.5 / SoftGlass 的 AAR 元数据要求 compileSdk >= 37.1
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
+        version =
+            release(37) {
+                minorApiLevel = 2
+            }
     }
 
     defaultConfig {
@@ -72,6 +74,12 @@ android {
     }
 }
 
+ktlint {
+    // ktlint CLI 版本（独立于插件版本）
+    version.set("1.8.0")
+    // 规则集见 .editorconfig 的 ktlint_code_style = android_studio
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
@@ -94,4 +102,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.palette)
     implementation(libs.kotlinx.datetime)
+
+    testImplementation(libs.junit)
 }

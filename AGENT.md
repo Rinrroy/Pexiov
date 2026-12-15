@@ -21,11 +21,16 @@ Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 
 | 签名 keystore | 环境变量传：`PEXIOV_KEYSTORE`（jks 绝对路径）、`PEXIOV_STOREPASS`，alias `pexiov`，**在仓库外，勿提交** |
 | 设备 | 平板 `192.168.10.197:5555`（横屏 3008×1880 @450dpi），手机 `192.168.10.248:5555`；adb 在 `D:/All_Project/Android_SDK/platform-tools/adb.exe` |
 
-构建前先 `unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY`：
+构建与检查（先 `unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY`）：
 
 ```sh
 gradle :app:assembleDebug -I /tmp/aliyun.init.gradle --console=plain   # 或 assembleRelease
+gradle :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug -I /tmp/aliyun.init.gradle --console=plain
+gradle :app:ktlintFormat -I /tmp/aliyun.init.gradle --console=plain   # 自动修格式 / 导入顺序
+bash tools/check_rules.sh                                             # 规范护栏（prefs / HttpClient / Gson / 格式文件）
 ```
+
+规范验收口径：`ktlintCheck` 通过、单测 28/0/0/0、`check_rules.sh` 全过、release APK 约 3,093,193 B。
 
 装包（debug 与 release 共用同一签名，`-r` 覆盖安装保留登录态与收藏）：
 
@@ -42,6 +47,8 @@ AGP 9.5.3 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / compileSdk 37.2 / minSdk 33 
 版本全部收在 `gradle/libs.versions.toml`（唯一出处）。
 UI 全部用 **NexioUI 0.1.11**（JitPack，源码在 `refs/NexioUI/` 可查）+ **SoftGlass 0.1.9**。
 OkHttp、Gson、Coil、Palette、kotlinx-datetime。
+测试：JUnit 4.13.2（JVM 单测）。格式：ktlint Gradle 插件 15.0.1 + CLI 1.8.0，规则集 `ktlint_code_style = android_studio`（见 `.editorconfig`）。
+CI：`.github/workflows/build-test.yml`（push/PR main 与手动触发：`check_rules.sh` → `ktlintCheck` → `testDebugUnitTest` → `assembleDebug`）。
 Release：`isMinifyEnabled = true` + `isShrinkResources = true`（R8），规则见 `app/proguard-rules.pro`。
 
 ## 四、代码结构
@@ -53,7 +60,12 @@ app/src/main/java/com/nexio/pixiv/
 │   ├── PrefsKeys.kt         全部 prefs 文件名 + 键名唯一出处（L1-1）
 │   ├── Illust.kt            作品模型（含 masterUrl / thumbUrl）+ RankingMode / SearchBatch / RecommendedTag
 │   ├── PixivUser.kt         画师模型（userId / name / avatarUrl / profileUrl）
-│   ├── PixivRepository.kt   所有网络：排行、R18、推荐、相关、搜索、网页搜索、PID 详情、用户搜索、标签墙
+│   ├── PixivRepository.kt   网络请求编排：排行、R18、推荐、相关、搜索、网页搜索、PID 详情、用户搜索、标签墙
+│   ├── PixivParsers.kt      纯逻辑：各接口 JSON → 模型（可单测）
+│   ├── PixivUrls.kt         纯逻辑：各接口 URL 拼接 / 查询串编码 / 分页（可单测）
+│   ├── SearchRules.kt       纯逻辑：门槛匹配、翻页预算、跨页去重、末页判断（可单测）
+│   ├── AppHttp.kt           OkHttpClient 唯一出处（newBuilder() 复用连接池）
+│   ├── AppJson.kt           Gson 唯一出处
 │   ├── AuthManager.kt       PKCE 登录、token 续期、is_premium
 │   ├── AppSettings.kt       列数、行高、收藏数/浏览量下限、按热度/最新、原图开关、R18、触感
 │   ├── FavoritesStore.kt    本地收藏 + 账号同步
@@ -61,17 +73,21 @@ app/src/main/java/com/nexio/pixiv/
 │   ├── ImageSaver.kt        保存原图到相册
 │   └── ErrorText.kt         网络错误文案
 └── ui/
-    ├── NexioPixivApp.kt     根布局：主题、图片加载器（带 Referer）、Scaffold、页面栈 + MainTopBar
+    ├── NexioPixivApp.kt     根布局：主题、图片加载器（带 Referer）、Scaffold、页面栈
+    ├── MainTopBar.kt        主页顶栏（渐进模糊 + 折叠标题栏）
+    ├── MainPagerContent.kt  主页四 tab 的 HorizontalPager 内容
     ├── RankingViewModel.kt
-    ├── components/          IllustTile（近期上新卡：封面+倒影带+加载态）、IllustReflection（倒影玻璃算法）、
-    │                        IllustCard、PexiovBottomBar、PexiovNavigationRail、TopBarDateRow、AppIcon、
-    │                        CardGlass、DetailPageBackdrop
+    ├── components/          IllustTile（近期上新卡外壳）、IllustTileArtwork（CardCache / 倒影素材 / 占位卡 / 主色取色）、
+    │                        IllustReflection（倒影玻璃算法）、IllustCard、PexiovBottomBar + PexiovLiquidBottomBar（液态档底栏）、
+    │                        PexiovNavigationRail、TopBarDateRow、AppIcon、CardGlass、DetailPageBackdrop
     ├── glass/               AppMaterialSettings（材质档）、LiquidGlass
     ├── theme/               Theme.kt
-    └── screens/             Ranking / Recommend / Search / Detail / ImageViewer / Login / Favorites / Settings / About
+    └── screens/             Ranking / Recommend / Search（SearchWidgets：筛选行 / 标签墙 / 画师行）/ Detail / ImageViewer /
+                             Login / Favorites / Settings / About
 ```
 
-工具脚本：`tools/pxfetch.py`（命令行抓排行，只依赖 Python 标准库）。
+单测（JVM）：`app/src/test/java/com/nexio/pixiv/data/` 下 `PixivParsersTest`、`PixivUrlsTest`、`SearchRulesTest`、`IllustTest`。
+工具脚本：`tools/pxfetch.py`（命令行抓排行，只依赖 Python 标准库）、`tools/check_rules.sh`（规范护栏）。
 
 ## 五、接口一览（pixiv 两种来源）
 
@@ -200,7 +216,8 @@ app/src/main/java/com/nexio/pixiv/
 - [x] 版本 1.4.4（versionCode 144）已发布，APK 已上传 Release（资产名 `Pexiov-v1.4.4.apk`）。
 - [ ] 详情页 hero 大图不显示问题（遗留）。
 - [ ] 手机端（192.168.10.248）网络需通 pixiv 后再复验卡片。
-- [ ] 规范优化第二批：GitHub Actions CI + PixivRepository 纯逻辑单测；第三批：ktlint、AppHttp/AppJson 收口、结构拆分。
+- [x] 规范优化第二批：GitHub Actions CI + PixivRepository 纯逻辑单测（28 条）。
+- [x] 规范优化第三批：ktlint、AppHttp/AppJson 收口、结构拆分、check_rules.sh 护栏。
 
 ## 八、踩过的坑（务必遵守）
 
@@ -243,3 +260,17 @@ app/src/main/java/com/nexio/pixiv/
 - 上传后必须抽查：asset size 与本地一致、range 取前 4 字节为 `PK\x03\x04`。
 - 同名 asset 删掉重传会被 CDN 缓存命中（旧的坏文件还在），换文件名才能立刻生效。
 - v1.4.3 的坏 release 已删除；v1.4.4 的资产文件名为 `Pexiov-v1.4.4.apk`。
+
+## 十八、规范优化第二三批（2026-12-16）
+
+- **L2 纯逻辑抽离 + 单测**：`PixivRepository` 只剩编排，解析 / URL / 搜索规则分别进 `PixivParsers`、`PixivUrls`、`SearchRules`（均 `internal object`），`PixivRepository` 全部委托调用。JVM 单测 4 个文件 28 条，`testDebugUnitTest` 28/0/0/0。
+- **L1-4 CI**：`.github/workflows/build-test.yml`，单 job 顺序 `check_rules.sh` → `ktlintCheck` → `testDebugUnitTest` → `assembleDebug`，`concurrency` 同 ref 取消旧跑。
+- **L1-3 ktlint**：插件 `org.jlleitschuh.gradle.ktlint` 15.0.1，CLI 1.8.0。`.editorconfig` 设 `ktlint_code_style = android_studio` 并显式 disabled 8 条与现有代码 / Compose 冲突的规则（每条带原因注释）；`ktlintFormat` 自动修了约 20 个文件的缩进与导入顺序。
+- **AppHttp / AppJson 收口**：所有 `OkHttpClient()` / `Gson()` 只允许出现在 `AppHttp.kt` / `AppJson.kt`；`NexioPixivApp` 图片加载器用 `AppHttp.newBuilder()`，`AuthManager` / `ImageSaver` / `FavoritesStore` / `SearchHistory` 全部改走单例。
+- **护栏 `tools/check_rules.sh`**：4 条规则（prefs 键唯一出处、OkHttpClient 唯一出处、Gson 唯一出处、格式约定文件与 ktlint 插件存在），配合 `.gitattributes`（`* text=auto eol=lf`，防止 CRLF 把 shell 脚本弄坏）。
+- **结构拆分**（行为零变化）：
+  - `PexiovBottomBar.kt`(107) → `+ PexiovLiquidBottomBar.kt`(525，液态玻璃档底栏 / lens / shader)
+  - `IllustTile.kt`(304) → `+ IllustTileArtwork.kt`(131，`CardCache` / `CardArtwork` / `TilePlaceholder` / `dominantCardColor`)
+  - `NexioPixivApp.kt`(373) → `+ MainTopBar.kt`(91) `+ MainPagerContent.kt`(65)
+  - `SearchScreen.kt`(600) → `+ SearchWidgets.kt`(232，`FilterChipRows` / `TagWall` / `UserRow`)
+- 验收：`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、`assembleRelease` 3,093,193 B、平板 197 冷启动无 FATAL。

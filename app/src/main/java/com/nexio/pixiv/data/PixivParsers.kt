@@ -1,0 +1,146 @@
+package com.nexio.pixiv.data
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+
+/**
+ * pixiv 各接口 JSON 响应的纯解析函数：只依赖 Gson，无 Android 依赖，可直接 JVM 单测。
+ * 数组缺失 / 结构不符时返回空列表或 null，不抛异常（字段缺省按 0 / 空串处理）。
+ */
+internal object PixivParsers {
+
+    /** 网页排行 `ranking.php?format=json` 的 `contents`。 */
+    fun parseRankingWeb(body: String): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        val contents = root.getAsJsonArray("contents") ?: return emptyList()
+        return contents.map { element ->
+            val obj = element.asJsonObject
+            Illust(
+                rank = obj.intOrZero("rank"),
+                id = obj.longOrZero("illust_id"),
+                title = obj.stringOrEmpty("title"),
+                userName = obj.stringOrEmpty("user_name"),
+                userId = obj.longOrZero("user_id"),
+                tags = obj.getAsJsonArray("tags")?.map { it.asString } ?: emptyList(),
+                width = obj.intOrZero("width"),
+                height = obj.intOrZero("height"),
+                viewCount = obj.intOrZero("view_count"),
+                thumbUrl = obj.stringOrEmpty("url"),
+                bookmarkCount = obj.intOrZero("bookmark_count"),
+            )
+        }
+    }
+
+    /** app-api 通用 `illusts` 数组（排行 / 推荐 / 相关 / 收藏 / 搜索）。 */
+    fun parseAppRanking(body: String): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
+        return illusts.mapIndexed { index, element ->
+            val obj = element.asJsonObject
+            val images = obj.getAsJsonObject("image_urls")
+            Illust(
+                rank = index + 1,
+                id = obj.longOrZero("id"),
+                title = obj.stringOrEmpty("title"),
+                userName = obj.getAsJsonObject("user")?.stringOrEmpty("name").orEmpty(),
+                userId = obj.getAsJsonObject("user")?.longOrZero("id") ?: 0L,
+                tags = obj.getAsJsonArray("tags")?.mapNotNull {
+                    it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
+                } ?: emptyList(),
+                width = obj.intOrZero("width"),
+                height = obj.intOrZero("height"),
+                viewCount = obj.intOrZero("total_view"),
+                thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
+                bookmarkCount = obj.intOrZero("total_bookmarks"),
+            )
+        }
+    }
+
+    /** 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。 */
+    fun parseWebSearch(body: String): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        val data = root.getAsJsonObject("body")
+            ?.getAsJsonObject("illustManga")
+            ?.getAsJsonArray("data") ?: return emptyList()
+        return data.mapIndexed { index, element ->
+            val obj = element.asJsonObject
+            Illust(
+                rank = index + 1,
+                id = obj.stringOrEmpty("id").toLongOrNull() ?: 0L,
+                title = obj.stringOrEmpty("title"),
+                userName = obj.stringOrEmpty("userName"),
+                userId = obj.stringOrEmpty("userId").toLongOrNull() ?: 0L,
+                tags = obj.getAsJsonArray("tags")?.mapNotNull { it.takeIf { t -> !t.isJsonNull }?.asString }
+                    ?: emptyList(),
+                width = obj.intOrZero("width"),
+                height = obj.intOrZero("height"),
+                viewCount = 0,
+                thumbUrl = obj.stringOrEmpty("url"),
+                bookmarkCount = obj.intOrZero("bookmarkCount"),
+            )
+        }
+    }
+
+    /** 网页作品详情 `ajax/illust/{id}`：`tags` 是对象 `{ tags: [{ tag }] }`，不是数组。 */
+    fun parseWebIllust(body: String): Illust? {
+        val root = parseObject(body) ?: return null
+        val b = root.getAsJsonObject("body") ?: return null
+        val id = b.stringOrEmpty("id").toLongOrNull() ?: return null
+        if (id == 0L) return null
+        return Illust(
+            rank = 1,
+            id = id,
+            title = b.stringOrEmpty("title"),
+            userName = b.stringOrEmpty("userName"),
+            userId = b.stringOrEmpty("userId").toLongOrNull() ?: 0L,
+            tags = b.getAsJsonObject("tags")?.getAsJsonArray("tags")?.mapNotNull {
+                it.asJsonObject?.stringOrEmpty("tag")?.takeIf { tag -> tag.isNotEmpty() }
+            } ?: emptyList(),
+            width = b.intOrZero("width"),
+            height = b.intOrZero("height"),
+            viewCount = b.intOrZero("viewCount"),
+            thumbUrl = b.getAsJsonObject("urls")?.stringOrEmpty("thumb").orEmpty(),
+            bookmarkCount = b.intOrZero("bookmarkCount"),
+        )
+    }
+
+    /** 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。 */
+    fun parseTrendingTags(body: String): List<String> {
+        val root = parseObject(body) ?: return emptyList()
+        return root.getAsJsonArray("trend_tags")?.mapNotNull { el ->
+            el.asJsonObject?.get("tag")?.takeIf { v -> !v.isJsonNull }?.asString
+        } ?: emptyList()
+    }
+
+    /** 用户搜索 `v1/search/user` 的 `user_previews[].user`。 */
+    fun parseUserPreviews(body: String): List<PixivUser> {
+        val root = parseObject(body) ?: return emptyList()
+        return root.getAsJsonArray("user_previews")?.mapNotNull { el ->
+            val obj = el.asJsonObject ?: return@mapNotNull null
+            val user = obj.getAsJsonObject("user") ?: return@mapNotNull null
+            PixivUser(
+                userId = user.longOrZero("id"),
+                name = user.stringOrEmpty("name"),
+                avatarUrl = user.getAsJsonObject("profile_image_urls")?.stringOrEmpty("px_170x170").orEmpty(),
+            )
+        } ?: emptyList()
+    }
+
+    /** 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。 */
+    fun parseUserAvatar(body: String): String {
+        val root = parseObject(body) ?: return ""
+        return root.getAsJsonObject("body")?.stringOrEmpty("image").orEmpty()
+    }
+
+    private fun parseObject(body: String): JsonObject? =
+        body.takeIf { it.isNotBlank() }?.let { JsonParser.parseString(it).asJsonObject }
+
+    private fun JsonObject.intOrZero(key: String): Int =
+        get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
+
+    private fun JsonObject.longOrZero(key: String): Long =
+        get(key)?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+
+    private fun JsonObject.stringOrEmpty(key: String): String =
+        get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+}

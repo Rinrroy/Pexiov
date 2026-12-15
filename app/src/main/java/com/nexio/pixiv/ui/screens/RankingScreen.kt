@@ -61,11 +61,14 @@ fun RankingScreen(
     onDateSheetVisibilityChange: (Boolean) -> Unit = {},
 ) {
     // 页内的日期下拉 / 分段控件在主页采样层内，不能采 contentBackdrop
-    //（录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
+    // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
     // 玻璃采到纯色 = 实色观感，与 Nexio 无壁纸时的 chrome 一致。
     val chromeBackdrop = rememberLayerBackdrop()
     val normalModes = listOf(
-        RankingMode.DAILY, RankingMode.WEEKLY, RankingMode.MONTHLY, RankingMode.ORIGINAL,
+        RankingMode.DAILY,
+        RankingMode.WEEKLY,
+        RankingMode.MONTHLY,
+        RankingMode.ORIGINAL,
     )
     val r18Modes = RankingMode.entries.filter { it.r18 }
     var lastNormalIndex by remember { mutableIntStateOf(0) }

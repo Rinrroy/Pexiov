@@ -1,0 +1,86 @@
+package com.nexio.pixiv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** [SearchRules] 的纯 JVM 单测：门槛过滤、去重、翻页预算与到底判定。 */
+class SearchRulesTest {
+
+    private fun illust(id: Long, bookmarks: Int = 0, views: Int = 0) = Illust(
+        rank = 0,
+        id = id,
+        title = "t$id",
+        userName = "u",
+        userId = 0L,
+        tags = emptyList(),
+        width = 0,
+        height = 0,
+        viewCount = views,
+        thumbUrl = "",
+        bookmarkCount = bookmarks,
+    )
+
+    @Test
+    fun matches_requires_both_thresholds_inclusive() {
+        val item = illust(1, bookmarks = 500, views = 1000)
+        assertTrue(SearchRules.matches(item, 500, 1000))
+        assertFalse(SearchRules.matches(item, 501, 1000))
+        assertFalse(SearchRules.matches(item, 500, 1001))
+        // 0 = 不限
+        assertTrue(SearchRules.matches(item, 0, 0))
+        assertTrue(SearchRules.matches(illust(2, 0, 0), 0, 0))
+    }
+
+    @Test
+    fun pageBudget_is_one_without_threshold_and_clamped_to_1_10_with_threshold() {
+        assertEquals(1, SearchRules.pageBudget(0, 0, requested = 6))
+        assertEquals(1, SearchRules.pageBudget(0, 0, requested = 50))
+        assertEquals(6, SearchRules.pageBudget(500, 0, requested = 6))
+        assertEquals(6, SearchRules.pageBudget(0, 1000, requested = 6))
+        assertEquals(1, SearchRules.pageBudget(500, 0, requested = 0))
+        assertEquals(10, SearchRules.pageBudget(500, 0, requested = 50))
+    }
+
+    @Test
+    fun appendFiltered_filters_by_threshold_keeps_order_and_dedupes_across_pages() {
+        val out = mutableListOf<Illust>()
+        val seen = HashSet<Long>()
+        val page1 = listOf(
+            illust(1, 600, 2000),
+            illust(2, 100, 2000),
+            illust(3, 500, 1000),
+        )
+        assertEquals(2, SearchRules.appendFiltered(out, seen, page1, 500, 1000))
+        assertEquals(listOf(1L, 3L), out.map { it.id })
+
+        // 第二页里 3 是重复的，4 达标，5 浏览量不够
+        val page2 = listOf(
+            illust(3, 999, 9999),
+            illust(4, 800, 5000),
+            illust(5, 800, 999),
+        )
+        assertEquals(1, SearchRules.appendFiltered(out, seen, page2, 500, 1000))
+        assertEquals(listOf(1L, 3L, 4L), out.map { it.id })
+    }
+
+    @Test
+    fun appendFiltered_without_threshold_keeps_order_and_dedupes() {
+        val out = mutableListOf<Illust>()
+        val seen = HashSet<Long>()
+        assertEquals(2, SearchRules.appendFiltered(out, seen, listOf(illust(1), illust(2), illust(1)), 0, 0))
+        assertEquals(listOf(1L, 2L), out.map { it.id })
+        assertEquals(0, SearchRules.appendFiltered(out, seen, listOf(illust(2)), 0, 0))
+    }
+
+    @Test
+    fun isLastPage_true_only_when_batch_smaller_than_20() {
+        assertEquals(20, SearchRules.MIN_PAGE_SIZE)
+        assertTrue(SearchRules.isLastPage(0))
+        assertTrue(SearchRules.isLastPage(19))
+        assertFalse(SearchRules.isLastPage(20))
+        assertFalse(SearchRules.isLastPage(30))
+        assertFalse(SearchRules.isLastPage(36))
+    }
+}

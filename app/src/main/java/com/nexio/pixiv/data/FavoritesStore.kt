@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
 /** 本地星标存储；登录后可与账号收藏双向同步。 */
@@ -13,7 +12,6 @@ class FavoritesStore(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE)
-    private val gson = Gson()
 
     var items by mutableStateOf(load())
         private set
@@ -21,12 +19,12 @@ class FavoritesStore(context: Context) {
     private fun load(): List<Illust> {
         val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
         return runCatching {
-            gson.fromJson<List<Illust>>(json, object : TypeToken<List<Illust>>() {}.type)
+            AppJson.gson.fromJson<List<Illust>>(json, object : TypeToken<List<Illust>>() {}.type)
         }.getOrDefault(emptyList())
     }
 
     private fun persist() {
-        prefs.edit().putString(PrefsKeys.ITEMS, gson.toJson(items)).apply()
+        prefs.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(items)).apply()
     }
 
     fun contains(id: Long): Boolean = items.any { it.id == id }
