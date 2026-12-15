@@ -3,18 +3,18 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -41,14 +43,12 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
@@ -168,7 +168,8 @@ fun DetailScreen(
                                     url = illust.masterUrl,
                                     fileName = "pixiv_${illust.id}_p0.jpg",
                                 )
-                                saveResult = if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
+                                saveResult =
+                                    if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
                                 saving = false
                             }
                         },

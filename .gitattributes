@@ -1,0 +1,15 @@
+# 统一 Git 行尾约定：仓库内一律 LF（.editorconfig 管编辑器，这里管 Git 检出）
+# Windows 开发机 core.autocrlf 可能是 true，没有这份文件 shell 脚本会被检出成 CRLF，
+# CI（ubuntu）上直接报 $'\r': command not found。
+* text=auto eol=lf
+
+# 二进制文件不做行尾转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.apk binary
+*.jar binary
+*.aar binary
+*.keystore binary
+*.jks binary

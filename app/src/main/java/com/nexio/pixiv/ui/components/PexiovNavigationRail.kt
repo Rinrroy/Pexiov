@@ -3,14 +3,14 @@ package com.nexio.pixiv.ui.components
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -35,8 +35,8 @@ import com.haooz.nexioui.tabletnav.TabletNavigation
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.PrefsKeys
-import kotlinx.coroutines.flow.drop
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 
 /** 展开侧栏占位宽度占屏宽比例（上游 TabletNavSideWidthFraction）。 */
 const val TabletNavSideWidthFraction = 0.22f
@@ -196,7 +196,7 @@ private class TabletNavRailTargetPaddingElement(
             constraints.copy(
                 minWidth = (constraints.minWidth - padInt).coerceAtLeast(0),
                 maxWidth = (constraints.maxWidth - padInt).coerceAtLeast(0),
-            )
+            ),
         )
         val width = (placeable.width + padInt).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -244,7 +244,7 @@ fun PexiovNavigationRail(
         backdrop = backdrop,
         state = TabletNavSideState,
         // 左缘安全区由窗口 insets 给（横屏摄像孔区）；侧栏本身的 12dp 边距库内已画
-        //（TabletNavDefaults.SideInset），这里不再额外叠加，否则左边距翻倍。
+        // （TabletNavDefaults.SideInset），这里不再额外叠加，否则左边距翻倍。
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Left)),

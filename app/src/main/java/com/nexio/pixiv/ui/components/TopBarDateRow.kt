@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Icon
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.daterangecalendar.CalendarMode
@@ -112,48 +112,48 @@ fun TopBarDateRow(
         onDismissRequest = { showCalendar = false },
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
     ) {
-      androidx.compose.foundation.layout.Column(
-        modifier = androidx.compose.ui.Modifier
-            .fillMaxWidth()
-            // 占屏高 54%：日历露全、不铺满，底部还能留出按钮的位置
-            .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.50f),
-      ) {
-        val kCurrent = remember(current) {
-            kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
-        }
-        val kLatest = remember(latest) {
-            kotlinx.datetime.LocalDate(latest.year, latest.monthValue, latest.dayOfMonth)
-        }
-        DateRangeCalendar(
-            selectedStart = kCurrent,
-            selectedEnd = kCurrent,
-            onRangeSelected = { start, _ ->
-                val picked = if (start > kLatest) kLatest else start
-                val javaPicked = LocalDate.of(picked.year, picked.monthNumber, picked.dayOfMonth)
-                onSelectDate(
-                    if (javaPicked == latest) null
-                    else javaPicked.format(DateTimeFormatter.BASIC_ISO_DATE),
-                )
-                showCalendar = false
-            },
-            modifier = androidx.compose.ui.Modifier.weight(1f),
-            mode = CalendarMode.Single,
-            yearRange = 2007..kLatest.year,
-            initialMonth = kCurrent,
-            showHeader = true,
-        )
-        // 回最新一期放最下方，留出底部间距保证在屏内
-        com.haooz.nexioui.button.FlatTextButton(
-            text = "回到最新一期",
-            onClick = {
-                onSelectDate(null)
-                showCalendar = false
-            },
-            modifier = Modifier
+        androidx.compose.foundation.layout.Column(
+            modifier = androidx.compose.ui.Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 56.dp),
-        )
-      }
+                // 占屏高 54%：日历露全、不铺满，底部还能留出按钮的位置
+                .height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.50f),
+        ) {
+            val kCurrent = remember(current) {
+                kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
+            }
+            val kLatest = remember(latest) {
+                kotlinx.datetime.LocalDate(latest.year, latest.monthValue, latest.dayOfMonth)
+            }
+            DateRangeCalendar(
+                selectedStart = kCurrent,
+                selectedEnd = kCurrent,
+                onRangeSelected = { start, _ ->
+                    val picked = if (start > kLatest) kLatest else start
+                    val javaPicked = LocalDate.of(picked.year, picked.monthNumber, picked.dayOfMonth)
+                    onSelectDate(
+                        if (javaPicked == latest) null
+                        else javaPicked.format(DateTimeFormatter.BASIC_ISO_DATE),
+                    )
+                    showCalendar = false
+                },
+                modifier = androidx.compose.ui.Modifier.weight(1f),
+                mode = CalendarMode.Single,
+                yearRange = 2007..kLatest.year,
+                initialMonth = kCurrent,
+                showHeader = true,
+            )
+            // 回最新一期放最下方，留出底部间距保证在屏内
+            com.haooz.nexioui.button.FlatTextButton(
+                text = "回到最新一期",
+                onClick = {
+                    onSelectDate(null)
+                    showCalendar = false
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 10.dp, bottom = 56.dp),
+            )
+        }
     }
 }

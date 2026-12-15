@@ -33,8 +33,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.IllustCard
@@ -68,7 +68,10 @@ fun RecommendScreen(
         error = null
         scope.launch {
             runCatching { repository.recommended() }
-                .onSuccess { items = it; loaded = true }
+                .onSuccess {
+                    items = it
+                    loaded = true
+                }
                 .onFailure { error = ErrorText.of(it) }
             loading = false
         }

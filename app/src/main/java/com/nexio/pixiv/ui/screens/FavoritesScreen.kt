@@ -40,7 +40,8 @@ fun FavoritesScreen(
             .scrollEdge(listState, scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(
-            start = 16.dp, end = 16.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = topBarContentTopPadding(scrollBehavior),
             bottom = bottomPadding,
         ),

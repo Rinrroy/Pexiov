@@ -18,6 +18,25 @@ indent_size = 4
 max_line_length = 140
 ij_kotlin_allow_trailing_comma = true
 ij_kotlin_allow_trailing_comma_on_call_site = true
+# ktlint 用 Android Studio（IntelliJ 官方 Kotlin 风格）规则集：
+# 与现有代码书写习惯兼容，不启用 ktlint_official 的强制换行类意见规则
+ktlint_code_style = android_studio
+#
+# 与现有代码 / Compose 约定冲突的规则显式关闭（关闭原因写明，便于复查）：
+# · function-naming / property-naming：Compose 组件就是 PascalCase；顶层 const 沿用 XxxPx 写法
+# · function-signature / class-signature：只影响换行排版，不改变语义，全部关闭避免大面积重排
+# · multiline-if-else：现有代码大量使用单行 if/else 表达式（? : 风格）
+# · spacing-between-declarations-with-comments：属性成组连写、注释紧跟声明
+# · blank-line-between-when-conditions / when-entry-bracing：when 分支保持紧凑
+# · string-template-indent：单测里的多行 JSON 字面量按内容缩进
+ktlint_standard_function-naming = disabled
+ktlint_standard_property-naming = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_spacing-between-declarations-with-comments = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_string-template-indent = disabled
 
 # 资源与配置文件
 [*.{xml,json,toml,yml,yaml}]

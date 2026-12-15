@@ -8,17 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.FormBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.Request
 
 /**
  * pixiv OAuth（WebView PKCE 登录 + refresh_token 续期）。
@@ -33,7 +32,7 @@ object AuthManager {
     private const val UA = "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)"
 
     private lateinit var prefs: SharedPreferences
-    private val client = OkHttpClient()
+    private val client = AppHttp.client
 
     var isLoggedIn by mutableStateOf(false)
         private set

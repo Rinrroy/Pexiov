@@ -37,6 +37,17 @@ export PEXIOV_STOREPASS=yourpass
 - AGP 9.5.3 / Kotlin 2.5 / Compose BOM 2026.12.00 / minSdk 33 / compileSdk 37.2
 - 依赖：NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette
 
+## 检查与测试
+
+```bash
+bash tools/check_rules.sh          # 规范护栏（prefs 键 / OkHttpClient / Gson 唯一出处 / 格式文件）
+./gradlew :app:ktlintCheck         # ktlint（.editorconfig，android_studio 规则集）
+./gradlew :app:ktlintFormat        # 自动修正格式与导入顺序
+./gradlew :app:testDebugUnitTest   # JVM 单测（解析 / URL / 搜索规则 / 模型）
+```
+
+CI：`.github/workflows/build-test.yml` 在 push / PR main 与手动触发时依次跑上述四项 + `assembleDebug`。
+
 ## 命令行抓取脚本
 
 `tools/pxfetch.py` 只依赖 Python 标准库：

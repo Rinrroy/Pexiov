@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import kotlin.math.max
 
-/**
+/*
  * 卡片底部的「倒影玻璃」—— 从 MGAide 近期上新卡片（HomeAudioRecommend +
  * RecentlyAddedReflection，最初移植自 Melox）搬过来的实现：
  *

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────
+# 工程约定自检脚本
+#
+# 依据：App制作规范要点 01-工程规范_开发者优化思维.md
+# 「显式约定要能被验证，否则只是更正式的口头约定」。
+#
+# 只报告违规并给退出码，不做自动修复。本地与 CI 共用。
+# 用法：  bash tools/check_rules.sh
+# 退出码：0 = 全部通过；1 = 有违规
+# ─────────────────────────────────────────────────────────────
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+SRC="app/src/main/java"
+FAIL=0
+
+red()  { printf '\033[31m%s\033[0m\n' "$1"; }
+grn()  { printf '\033[32m%s\033[0m\n' "$1"; }
+dim()  { printf '\033[2m%s\033[0m\n' "$1"; }
+
+section() { printf '\n── %s ──\n' "$1"; }
+
+# ── 规则 1：prefs 文件名与键名只能出现在 PrefsKeys.kt 里 ────────────────
+section "规则 1 · prefs 文件名与键名唯一出处（PrefsKeys）"
+HITS=$(grep -rnE '(getSharedPreferences|getString|getBoolean|getInt|getLong|putString|putBoolean|putInt|putLong)\(\s*"' "$SRC" --include=*.kt 2>/dev/null \
+    | grep -v "data/PrefsKeys\.kt:" \
+    | grep -vE ':[0-9]+:[[:space:]]*(//|\*)' || true)
+if [ -n "$HITS" ]; then
+    red "  ✗ 发现直接写死的 prefs 文件名 / 键名（应改用 PrefsKeys.*）："
+    echo "$HITS" | sed 's/^/      /'
+    FAIL=1
+else
+    grn "  ✓ 没有直接写死的 prefs 文件名 / 键名"
+fi
+
+# ── 规则 2：OkHttpClient 只能由 AppHttp 统一提供 ──────────────────────
+# 多实例会各自维护独立连接池与 Dispatcher 线程池，丢掉 HTTP/2 与 TLS 复用。
+section "规则 2 · OkHttpClient 唯一出处（AppHttp）"
+HTTP_HITS=$(grep -rnE "OkHttpClient(\.Builder)?\(\)" "$SRC" --include=*.kt 2>/dev/null \
+    | grep -v "data/AppHttp\.kt:" \
+    | grep -vE ':[0-9]+:[[:space:]]*(//|\*)' || true)
+if [ -n "$HTTP_HITS" ]; then
+    red "  ✗ 发现直接新建 OkHttpClient（应改用 AppHttp.client / AppHttp.newBuilder()）："
+    echo "$HTTP_HITS" | sed 's/^/      /'
+    FAIL=1
+else
+    grn "  ✓ 所有网络客户端均复用 AppHttp"
+fi
+
+# ── 规则 3：Gson 只能由 AppJson 统一提供 ────────────────────────────────
+# Gson 线程安全且内部缓存反射 TypeAdapter，重复构造会丢失缓存并增加 GC。
+section "规则 3 · Gson 唯一出处（AppJson）"
+GSON_HITS=$(grep -rnE "\bGson\(\)|\bGsonBuilder\(\)" "$SRC" --include=*.kt 2>/dev/null \
+    | grep -v "data/AppJson\.kt:" \
+    | grep -vE ':[0-9]+:[[:space:]]*(//|\*)' || true)
+if [ -n "$GSON_HITS" ]; then
+    red "  ✗ 发现直接新建 Gson（应改用 AppJson.gson）："
+    echo "$GSON_HITS" | sed 's/^/      /'
+    FAIL=1
+else
+    grn "  ✓ 所有序列化均复用 AppJson"
+fi
+
+# ── 规则 4：格式约定文件存在且未被清空 ─────────────────────────────────
+# .editorconfig 管编辑器与 ktlint 规则集；.gitattributes 管 Git 检出行为 ——
+# 本机 core.autocrlf = true，缺了 .gitattributes，shell 脚本会被检出成 CRLF，
+# CI 上直接报 $'\r': command not found。
+section "规则 4 · 格式约定文件存在（.editorconfig / .gitattributes / ktlint 配置）"
+if [ -s .editorconfig ] && grep -q 'ktlint_code_style' .editorconfig; then
+    grn "  ✓ .editorconfig 存在且带 ktlint 规则集（$(wc -l < .editorconfig) 行）"
+else
+    red "  ✗ .editorconfig 缺失、为空或缺少 ktlint_code_style"
+    FAIL=1
+fi
+if [ -s .gitattributes ]; then
+    grn "  ✓ .gitattributes 存在（$(wc -l < .gitattributes) 行）"
+else
+    red "  ✗ .gitattributes 缺失或为空（shell 脚本会被检出成 CRLF）"
+    FAIL=1
+fi
+if grep -q 'alias(libs.plugins.ktlint)' app/build.gradle.kts 2>/dev/null; then
+    grn "  ✓ app 模块已启用 ktlint 插件"
+else
+    red "  ✗ app/build.gradle.kts 没有启用 ktlint 插件（L1-3 被撤销了）"
+    FAIL=1
+fi
+
+printf '\n'
+if [ "$FAIL" -eq 0 ]; then
+    grn "全部规则通过。"
+else
+    red "存在违规，见上方 ✗ 项。"
+fi
+exit "$FAIL"

@@ -5,7 +5,6 @@ import android.content.Context
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** 把排行图片存进系统相册（Pictures/NexioPixiv）。API 29+ 分区存储，无需权限。 */
@@ -14,13 +13,12 @@ object ImageSaver {
     suspend fun saveToGallery(context: Context, url: String, fileName: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val client = OkHttpClient()
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", PixivRepository.UA)
                     .header("Referer", "https://www.pixiv.net/")
                     .build()
-                val bytes = client.newCall(request).execute().use { response ->
+                val bytes = AppHttp.client.newCall(request).execute().use { response ->
                     check(response.isSuccessful) { "HTTP ${response.code}" }
                     response.body?.bytes() ?: error("空响应")
                 }

@@ -1,0 +1,86 @@
+package com.nexio.pixiv.data
+
+import java.net.URLEncoder
+
+/**
+ * pixiv 请求地址的纯构建函数（无 Android 依赖，可直接 JVM 单测）。
+ * 只负责拼 URL；鉴权头、Cookie、解析仍由 PixivRepository 处理。
+ */
+internal object PixivUrls {
+
+    private const val WEB_BASE = "https://www.pixiv.net"
+    private const val APP_API_BASE = "https://app-api.pixiv.net"
+
+    private fun encode(query: String): String = URLEncoder.encode(query, "UTF-8")
+
+    /** 网页排行：date 为 YYYYMMDD，可翻历史。 */
+    fun ranking(mode: RankingMode, page: Int, date: String?): String {
+        val datePart = if (date != null) "&date=$date" else ""
+        return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=illust&p=$page$datePart&format=json"
+    }
+
+    /** R18 排行对应的 app-api 合法档位：day_r18 / week_r18 / day_male_r18 / day_female_r18。 */
+    fun r18ApiMode(mode: RankingMode): String = when (mode) {
+        RankingMode.WEEKLY_R18 -> "week_r18"
+        RankingMode.MALE_R18 -> "day_male_r18"
+        RankingMode.FEMALE_R18 -> "day_female_r18"
+        else -> "day_r18"
+    }
+
+    /** R18 排行（app-api）：date 为 YYYYMMDD 时转成 YYYY-MM-DD，其余忽略。 */
+    fun r18Ranking(mode: RankingMode, page: Int, date: String?): String {
+        val offset = (page - 1) * 30
+        val datePart = if (date != null && date.length == 8) {
+            "&date=${date.substring(0, 4)}-${date.substring(4, 6)}-${date.substring(6, 8)}"
+        } else {
+            ""
+        }
+        return "$APP_API_BASE/v1/illust/ranking?mode=${r18ApiMode(mode)}" +
+            "&filter=for_android&offset=$offset$datePart"
+    }
+
+    fun recommended(): String =
+        "$APP_API_BASE/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
+
+    fun bookmarks(userId: Long): String =
+        "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
+
+    fun related(illustId: Long): String =
+        "$APP_API_BASE/v2/illust/related?illust_id=$illustId&filter=for_android"
+
+    fun trendingTags(): String =
+        "$APP_API_BASE/v1/trending-tags/illust?filter=for_android"
+
+    fun popularPreview(query: String): String =
+        "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(query)}" +
+            "&search_target=partial_match_for_tags&filter=for_android"
+
+    fun searchUsers(query: String): String =
+        "$APP_API_BASE/v1/search/user?word=${encode(query)}&filter=for_android"
+
+    fun illustDetail(illustId: Long): String = "$WEB_BASE/ajax/illust/$illustId"
+
+    fun userInfo(userId: Long): String = "$WEB_BASE/ajax/user/$userId?full=1&lang=zh"
+
+    /**
+     * 登录态搜索接口。
+     * 第 1 页热度走 popular-preview；后续页只有会员才走 popular_desc 全量热度，
+     * 非会员请求 popular_desc 会被服务端静默退回日期序，混进无关图片，所以返回 null
+     * 表示「非会员热度已到底」。按最新走 date_desc。
+     */
+    fun appSearch(query: String, page: Int, popular: Boolean, isPremium: Boolean): String? {
+        if (popular && page == 1) return popularPreview(query)
+        if (popular && !isPremium) return null
+        val sort = if (popular) "popular_desc" else "date_desc"
+        val offset = (page - 1) * 30
+        return "$APP_API_BASE/v1/search/illust?word=${encode(query)}&sort=$sort" +
+            "&search_target=partial_match_for_tags&filter=for_android&offset=$offset"
+    }
+
+    /** 未登录网页搜索：order 只支持 date_d，每页约 36 条。 */
+    fun webSearch(query: String, page: Int): String {
+        val q = encode(query)
+        return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=date_d&mode=all" +
+            "&p=$page&s_mode=s_tag_full&type=all&lang=zh"
+    }
+}

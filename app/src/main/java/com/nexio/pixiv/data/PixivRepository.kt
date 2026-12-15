@@ -1,6 +1,5 @@
 package com.nexio.pixiv.data
 
-import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,21 +10,19 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /**
- * 走 pixiv 网页版排行榜接口（无需登录）。
- * 注意：图片域 i.pximg.net 必须带 Referer，见 [PIXIV_HEADERS]。
+ * 走 pixiv 网页版 / app-api 接口。
+ * 注意：图片域 i.pximg.net 必须带 Referer（由 NexioPixivApp 的 ImageLoader 注入）。
+ * JSON 解析、URL 构建、搜索筛选规则分别在 [PixivParsers] / [PixivUrls] / [SearchRules]（纯函数，有单测）。
  */
 class PixivRepository(
-    private val client: OkHttpClient = defaultClient(),
+    private val client: OkHttpClient = AppHttp.client,
 ) {
 
     suspend fun ranking(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
-        val datePart = if (date != null) "&date=$date" else ""
-        val url = "https://www.pixiv.net/ranking.php?mode=${mode.apiValue}&content=illust&p=$page$datePart&format=json"
         val request = Request.Builder()
-            .url(url)
+            .url(PixivUrls.ranking(mode, page, date))
             .header("User-Agent", UA)
             .header("Referer", "https://www.pixiv.net/")
             .header("Accept-Language", "ja,en;q=0.8")
@@ -34,27 +31,15 @@ class PixivRepository(
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body?.string().orEmpty()
-            parse(body)
+            PixivParsers.parseRankingWeb(body)
         }
     }
 
     /** R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。 */
     suspend fun rankingR18(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: error("R18 排行需要先登录")
-        // App API 的合法档位：day_r18 / week_r18 / day_male_r18 / day_female_r18
-        val apiMode = when (mode) {
-            RankingMode.WEEKLY_R18 -> "week_r18"
-            RankingMode.MALE_R18 -> "day_male_r18"
-            RankingMode.FEMALE_R18 -> "day_female_r18"
-            else -> "day_r18"
-        }
-        val offset = (page - 1) * 30
-        val datePart = if (date != null && date.length == 8) {
-            "&date=${date.substring(0, 4)}-${date.substring(4, 6)}-${date.substring(6, 8)}"
-        } else ""
-        val url = "https://app-api.pixiv.net/v1/illust/ranking?mode=$apiMode&filter=for_android&offset=$offset$datePart"
         val request = Request.Builder()
-            .url(url)
+            .url(PixivUrls.r18Ranking(mode, page, date))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
@@ -62,7 +47,7 @@ class PixivRepository(
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}（可能需要账号开启 R-18 显示）")
             val body = response.body?.string().orEmpty()
-            parseAppRanking(body)
+            PixivParsers.parseAppRanking(body)
         }
     }
 
@@ -109,31 +94,29 @@ class PixivRepository(
         val token = AuthManager.accessToken() ?: return@withContext emptyList()
         val uid = AuthManager.userId
         if (uid == 0L) return@withContext emptyList()
-        val url = "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=$uid&restrict=public&filter=for_android"
         val request = Request.Builder()
-            .url(url)
+            .url(PixivUrls.bookmarks(uid))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@withContext emptyList()
-            parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
         }
     }
 
     /** 首页推荐：v1/illust/recommended（按账号口味，需要登录）。 */
     suspend fun recommended(page: Int = 1): List<Illust> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext emptyList()
-        val url = "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
         val request = Request.Builder()
-            .url(url)
+            .url(PixivUrls.recommended())
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("推荐加载失败 HTTP ${response.code}")
-            parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
         }
     }
 
@@ -143,9 +126,8 @@ class PixivRepository(
      */
     suspend fun recommendedTags(limit: Int = 12): List<RecommendedTag> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext fallbackTags(limit)
-        val url = "https://app-api.pixiv.net/v1/trending-tags/illust?filter=for_android"
         val request = Request.Builder()
-            .url(url)
+            .url(PixivUrls.trendingTags())
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
@@ -153,27 +135,20 @@ class PixivRepository(
         val tags = runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching emptyList()
-                val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
-                root.getAsJsonArray("trend_tags")?.mapNotNull { el ->
-                    el.asJsonObject?.get("tag")?.takeIf { v -> !v.isJsonNull }?.asString
-                } ?: emptyList()
+                PixivParsers.parseTrendingTags(response.body?.string().orEmpty())
             }
         }.getOrDefault(emptyList()).take(limit)
 
         tags.map { tag ->
             val preview = runCatching {
-                val encoded = java.net.URLEncoder.encode(tag, "UTF-8")
                 val r = Request.Builder()
-                    .url(
-                        "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=$encoded" +
-                            "&search_target=partial_match_for_tags&filter=for_android",
-                    )
+                    .url(PixivUrls.popularPreview(tag))
                     .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
                     .header("Authorization", "Bearer $token")
                     .build()
                 client.newCall(r).execute().use { resp ->
                     if (!resp.isSuccessful) null
-                    else parseAppRanking(resp.body?.string().orEmpty()).firstOrNull()
+                    else PixivParsers.parseAppRanking(resp.body?.string().orEmpty()).firstOrNull()
                 }
             }.getOrNull()
             RecommendedTag(
@@ -186,15 +161,14 @@ class PixivRepository(
 
     /** 相关推荐：v2/illust/related，无需登录。 */
     suspend fun related(id: Long): List<Illust> = withContext(Dispatchers.IO) {
-        val url = "https://app-api.pixiv.net/v2/illust/related?illust_id=$id&filter=for_android"
         val builder = Request.Builder()
-            .url(url)
+            .url(PixivUrls.related(id))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Accept-Language", "zh-CN")
         AuthManager.accessToken()?.let { builder.header("Authorization", "Bearer $it") }
         client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) return@withContext emptyList()
-            parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
         }
     }
 
@@ -209,39 +183,27 @@ class PixivRepository(
         query: String,
         page: Int = 1,
         popular: Boolean = true,
-    ) : List<Illust> = withContext(Dispatchers.IO) {
+    ): List<Illust> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext searchWeb(query, page)
-        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-        val url = if (popular && token != null && page == 1) {
-            "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=$encoded" +
-                "&search_target=partial_match_for_tags&filter=for_android"
-        } else {
-            if (popular && token != null && !AuthManager.isPremium) {
-                // 非会员：热度只有前 30，不再翻页（避免日期序混入）
-                return@withContext emptyList()
-            }
-            val sort = if (popular && token != null) "popular_desc" else "date_desc"
-            val offset = (page - 1) * 30
-            "https://app-api.pixiv.net/v1/search/illust?word=$encoded&sort=$sort" +
-                "&search_target=partial_match_for_tags&filter=for_android&offset=$offset"
-        }
+        val url = PixivUrls.appSearch(query, page, popular, AuthManager.isPremium)
+            ?: return@withContext emptyList()
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Accept-Language", "zh-CN")
-        token?.let { builder.header("Authorization", "Bearer $it") }
+            .header("Authorization", "Bearer $token")
         client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
-                if (token != null && page > 1) return@withContext emptyList()
+                if (page > 1) return@withContext emptyList()
                 error("搜索失败 HTTP ${response.code}")
             }
-            parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
         }
     }
 
     /**
      * 搜索 + 本地收藏数过滤。一页里凑不够 target 条就继续往后翻，
-     * 最多翻 pageBudget 页，避免选了高门槛直接空白。
+     * 最多翻 pageBudget 页，避免选了高门槛直接空白。翻页与筛选规则见 [SearchRules]。
      */
     suspend fun searchFiltered(
         query: String,
@@ -257,25 +219,18 @@ class PixivRepository(
         var page = startPage
         var end = false
         var used = 0
-        val budget = if (minBookmarks > 0 || minViews > 0) pageBudget.coerceIn(1, 10) else 1
+        val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget)
         while (used < budget) {
             val batch = search(query, page, popular)
             if (batch.isEmpty()) {
                 end = true
                 break
             }
-            batch.forEach { item ->
-                if (item.bookmarkCount >= minBookmarks &&
-                    item.viewCount >= minViews &&
-                    seen.add(item.id)
-                ) {
-                    out.add(item)
-                }
-            }
+            SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews)
             page += 1
             used += 1
             // app-api 30 条一页、网页 36 条一页，不足 20 视为最后一页
-            if (batch.size < 20) end = true
+            if (SearchRules.isLastPage(batch.size)) end = true
             if (end || out.size >= target) break
         }
         SearchBatch(items = out, nextPage = page, endReached = end)
@@ -330,39 +285,26 @@ class PixivRepository(
 
     /** 网页搜索（未登录可用）：order 只支持 date_d，收藏数筛不了。 */
     suspend fun searchWeb(query: String, page: Int = 1): List<Illust> = withContext(Dispatchers.IO) {
-        val q = java.net.URLEncoder.encode(query, "UTF-8")
-        val url = "https://www.pixiv.net/ajax/search/artworks/$q?word=$q&order=date_d&mode=all" +
-            "&p=$page&s_mode=s_tag_full&type=all&lang=zh"
-        parseWebSearch(webGet(url))
+        PixivParsers.parseWebSearch(webGet(PixivUrls.webSearch(query, page)))
     }
 
     /** 作品详情（网页，未登录可用）。 */
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
-        runCatching { parseWebIllust(webGet("https://www.pixiv.net/ajax/illust/$id")) }.getOrNull()
+        runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id))) }.getOrNull()
     }
 
     /** 用户搜索：网页没有该接口，只能走 app-api（需登录）。 */
     suspend fun searchUsers(query: String): List<PixivUser> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext emptyList()
-        val q = java.net.URLEncoder.encode(query, "UTF-8")
         val request = Request.Builder()
-            .url("https://app-api.pixiv.net/v1/search/user?word=$q&filter=for_android")
+            .url(PixivUrls.searchUsers(query))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("用户搜索失败 HTTP ${response.code}")
-            val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
-            root.getAsJsonArray("user_previews")?.mapNotNull { el ->
-                val obj = el.asJsonObject ?: return@mapNotNull null
-                val user = obj.getAsJsonObject("user") ?: return@mapNotNull null
-                PixivUser(
-                    userId = user.longOrZero("id"),
-                    name = user.stringOrEmpty("name"),
-                    avatarUrl = user.getAsJsonObject("profile_image_urls")?.stringOrEmpty("px_170x170").orEmpty(),
-                )
-            } ?: emptyList()
+            PixivParsers.parseUserPreviews(response.body?.string().orEmpty())
         }
     }
 
@@ -370,10 +312,7 @@ class PixivRepository(
     suspend fun userAvatar(userId: Long): String = withContext(Dispatchers.IO) {
         if (userId <= 0L) return@withContext ""
         runCatching {
-            val root = JsonParser.parseString(
-                webGet("https://www.pixiv.net/ajax/user/$userId?full=1&lang=zh"),
-            ).asJsonObject
-            root.getAsJsonObject("body")?.stringOrEmpty("image").orEmpty()
+            PixivParsers.parseUserAvatar(webGet(PixivUrls.userInfo(userId)))
         }.getOrDefault("")
     }
 
@@ -406,107 +345,6 @@ class PixivRepository(
         }.awaitAll()
     }
 
-    private fun parseWebSearch(body: String): List<Illust> {
-        val root = JsonParser.parseString(body).asJsonObject
-        val data = root.getAsJsonObject("body")
-            ?.getAsJsonObject("illustManga")
-            ?.getAsJsonArray("data") ?: return emptyList()
-        return data.mapIndexed { index, element ->
-            val obj = element.asJsonObject
-            Illust(
-                rank = index + 1,
-                id = obj.stringOrEmpty("id").toLongOrNull() ?: 0L,
-                title = obj.stringOrEmpty("title"),
-                userName = obj.stringOrEmpty("userName"),
-                userId = obj.stringOrEmpty("userId").toLongOrNull() ?: 0L,
-                tags = obj.getAsJsonArray("tags")?.mapNotNull { it.takeIf { t -> !t.isJsonNull }?.asString }
-                    ?: emptyList(),
-                width = obj.intOrZero("width"),
-                height = obj.intOrZero("height"),
-                viewCount = 0,
-                thumbUrl = obj.stringOrEmpty("url"),
-                bookmarkCount = obj.intOrZero("bookmarkCount"),
-            )
-        }
-    }
-
-    private fun parseWebIllust(body: String): Illust? {
-        val root = JsonParser.parseString(body).asJsonObject
-        val b = root.getAsJsonObject("body") ?: return null
-        val id = b.stringOrEmpty("id").toLongOrNull() ?: return null
-        if (id == 0L) return null
-        return Illust(
-            rank = 1,
-            id = id,
-            title = b.stringOrEmpty("title"),
-            userName = b.stringOrEmpty("userName"),
-            userId = b.stringOrEmpty("userId").toLongOrNull() ?: 0L,
-            // /ajax/illust/{id} 的 tags 是对象：{ tags: [{ tag: "..." }] }
-            tags = b.getAsJsonObject("tags")?.getAsJsonArray("tags")?.mapNotNull {
-                it.asJsonObject?.stringOrEmpty("tag")?.takeIf { tag -> tag.isNotEmpty() }
-            } ?: emptyList(),
-            width = b.intOrZero("width"),
-            height = b.intOrZero("height"),
-            viewCount = b.intOrZero("viewCount"),
-            thumbUrl = b.getAsJsonObject("urls")?.stringOrEmpty("thumb").orEmpty(),
-            bookmarkCount = b.intOrZero("bookmarkCount"),
-        )
-    }
-
-    private fun parseAppRanking(body: String): List<Illust> {
-        val root = JsonParser.parseString(body).asJsonObject
-        val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
-        return illusts.mapIndexed { index, element ->
-            val obj = element.asJsonObject
-            val images = obj.getAsJsonObject("image_urls")
-            Illust(
-                rank = index + 1,
-                id = obj.longOrZero("id"),
-                title = obj.stringOrEmpty("title"),
-                userName = obj.getAsJsonObject("user")?.stringOrEmpty("name").orEmpty(),
-                userId = obj.getAsJsonObject("user")?.longOrZero("id") ?: 0L,
-                tags = obj.getAsJsonArray("tags")?.mapNotNull {
-                    it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
-                } ?: emptyList(),
-                width = obj.intOrZero("width"),
-                height = obj.intOrZero("height"),
-                viewCount = obj.intOrZero("total_view"),
-                thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
-                bookmarkCount = obj.intOrZero("total_bookmarks"),
-            )
-        }
-    }
-
-    private fun parse(body: String): List<Illust> {
-        val root = JsonParser.parseString(body).asJsonObject
-        val contents = root.getAsJsonArray("contents") ?: return emptyList()
-        return contents.map { element ->
-            val obj = element.asJsonObject
-            Illust(
-                rank = obj.intOrZero("rank"),
-                id = obj.longOrZero("illust_id"),
-                title = obj.stringOrEmpty("title"),
-                userName = obj.stringOrEmpty("user_name"),
-                userId = obj.longOrZero("user_id"),
-                tags = obj.getAsJsonArray("tags")?.map { it.asString } ?: emptyList(),
-                width = obj.intOrZero("width"),
-                height = obj.intOrZero("height"),
-                viewCount = obj.intOrZero("view_count"),
-                thumbUrl = obj.stringOrEmpty("url"),
-                bookmarkCount = obj.intOrZero("bookmark_count"),
-            )
-        }
-    }
-
-    private fun com.google.gson.JsonObject.intOrZero(key: String): Int =
-        get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
-
-    private fun com.google.gson.JsonObject.longOrZero(key: String): Long =
-        get(key)?.takeIf { !it.isJsonNull }?.asLong ?: 0L
-
-    private fun com.google.gson.JsonObject.stringOrEmpty(key: String): String =
-        get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-
     companion object {
         const val WEB_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -515,11 +353,5 @@ class PixivRepository(
         const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
     }
 }
