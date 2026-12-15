@@ -5,8 +5,8 @@
 ## 一、这是什么
 
 Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 排行、搜索、收藏，不启动 pixiv 官方 App。
-已发布过 v1.0.0 / v1.2.0 / v1.3.0 / v1.4.0 / **v1.4.1**，仓库 `https://github.com/Rinrroy/Pexiov`。
-v1.4.1 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.1/Pexiov-1.4.1.apk`
+已发布过 v1.0.0 / v1.2.0 / v1.3.0 / v1.4.0 / v1.4.1 / **v1.4.2**，仓库 `https://github.com/Rinrroy/Pexiov`。
+v1.4.2 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.2/Pexiov-1.4.2.apk`
 **规矩：成品没被主人确认前，不要发布 release。**
 
 ## 二、环境（都在本机 chroot 里，别记错）
