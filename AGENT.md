@@ -17,7 +17,7 @@ v1.4.2 附 APK：`https://github.com/Rinrroy/Pexiov/releases/download/v1.4.2/Pex
 | 项目目录（Android） | `/data/local/tmp/eta/nexiopixiv`（同一个 bind mount） |
 | Android SDK | `/workspace/android-sdk`（platform 37.1/37.2，build-tools 37） |
 | 签名 keystore | `/workspace/pexiov-keystore/pexiov-release.jks`，alias `pexiov`，**在仓库外，勿提交**；密码见同目录 `README.txt` |
-| 网络 | 沙箱 DNS 对 pixiv 被污染，必须走宿主机 FlClash 代理 `http://127.0.0.1:7890` |
+| 网络 | 沙箱 DNS 曾对 pixiv 污染；**现在直连可通**（实测 `www.pixiv.net` 200、ajax 搜索 200、i.pximg 200，无需代理）。若又被污染，可在 `/etc/hosts` 写：`104.18.42.239 www.pixiv.net app-api.pixiv.net accounts.pixiv.net`、`210.140.139.133 i.pximg.net`；代理 `http://127.0.0.1:7890` 仍可用作后备 |
 
 构建（debug 与 release 共用同一签名，可覆盖安装、保留登录态与收藏）：
 
