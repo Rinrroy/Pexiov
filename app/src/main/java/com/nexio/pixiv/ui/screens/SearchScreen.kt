@@ -129,12 +129,15 @@ private fun SearchContent(
     val listState = rememberLazyListState()
 
     val minBookmarks = AppSettings.minBookmarks
-    val byPopular = AppSettings.searchByPopular
+    val sortMode = AppSettings.searchSort
+    // 0 = 按收藏（服务端热度序），1 = 按最新
+    val byBookmarks = sortMode == 0
+    val byLatest = sortMode == 1
 
     // 收藏数在请求那侧就筛过了（searchFiltered），这里直接用
     val shown = results
-    // 未登录没有收藏数；按时间排序时筛收藏数也几乎筛不出东西，都不套筛选
-    val effectiveMin = if (AuthManager.isLoggedIn && byPopular) minBookmarks else 0
+    // 未登录没有收藏数；按最新排序时高收藏作品很稀疏，都不套筛选
+    val effectiveMin = if (AuthManager.isLoggedIn && !byLatest) minBookmarks else 0
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
@@ -182,7 +185,7 @@ private fun SearchContent(
                     repository.searchFiltered(
                         query = w,
                         startPage = 1,
-                        popular = AppSettings.searchByPopular,
+                        popular = byBookmarks,
                         minBookmarks = effectiveMin,
                     )
                 }.onSuccess { batch ->
@@ -207,7 +210,7 @@ private fun SearchContent(
                     repository.searchFiltered(
                         query = lastQuery,
                         startPage = page,
-                        popular = AppSettings.searchByPopular,
+                        popular = byBookmarks,
                         minBookmarks = effectiveMin,
                     )
                 }.onSuccess { batch ->
@@ -285,12 +288,12 @@ private fun SearchContent(
         }
 
         if (AuthManager.isLoggedIn && searchType == 0) {
-            // 排序开关：热度 / 最新
+            // 排序开关：按收藏 / 按最新
             SegmentedControl(
-                options = listOf("按热度", "按最新"),
-                selectedIndex = if (byPopular) 0 else 1,
-                onSelect = {
-                    AppSettings.updateSearchByPopular(it == 0)
+                options = listOf("按收藏", "按最新"),
+                selectedIndex = sortMode,
+                onSelect = { index ->
+                    AppSettings.updateSearchSort(index)
                     if (searched && lastQuery.isNotBlank()) doSearch(lastQuery)
                 },
                 backdrop = backdrop,
@@ -299,16 +302,16 @@ private fun SearchContent(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
-            // 收藏数筛选：只有按热度时才有意义
-            if (!byPopular) {
+            // 收藏数筛选：按收藏 / 按热度时都能用，按最新时太稀疏就不给
+            if (byLatest) {
                 NexioText(
-                    text = "按时间排序不筛收藏数，切回按热度可用",
+                    text = "按最新排序不筛收藏数，切到按收藏可用",
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 )
             }
-            if (byPopular) OptionDropdownMenu(
+            if (!byLatest) OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
                         items = BookmarkFilters.map { (value, label) ->
@@ -401,9 +404,9 @@ private fun SearchContent(
                         NexioText(
                             text = when {
                                 !AuthManager.isLoggedIn -> "到底啦"
-                                !byPopular -> "已按最新排序加载到底"
-                                AuthManager.isPremium -> "已加载全部热度结果"
-                                else -> "热度前 30 条已加载完 · 会员可看全部"
+                                byLatest -> "已按最新排序加载到底"
+                                AuthManager.isPremium -> "已加载全部收藏序结果"
+                                else -> "收藏最高的前 30 条 · 会员可看全部"
                             },
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
