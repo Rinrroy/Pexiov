@@ -393,8 +393,23 @@ private fun SearchContent(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
 
-            SearchSession.error != null -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                StateCard(text = SearchSession.error ?: "搜索失败")
+            SearchSession.error != null -> Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StateCard(text = SearchSession.error ?: "搜索失败")
+                    FlatTextButton(
+                        text = "再试一次",
+                        onClick = {
+                            val retry = SearchSession.lastQuery.ifBlank { SearchSession.query }
+                            if (retry.isNotBlank()) doSearch(retry)
+                        },
+                    )
+                }
             }
 
             !SearchSession.searched -> TagWall(

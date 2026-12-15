@@ -95,7 +95,10 @@ fun RecommendScreen(
             contentAlignment = Alignment.Center,
         ) { CircularProgressIndicator() }
 
-        error != null && items.isEmpty() -> Box(modifier = modifier.fillMaxSize().padding(20.dp)) {
+        error != null && items.isEmpty() -> Box(
+            modifier = modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Column2(title = error ?: "加载失败", action = "重试", onAction = { load() })
         }
 

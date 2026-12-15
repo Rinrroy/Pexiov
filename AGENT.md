@@ -216,3 +216,10 @@ app/src/main/java/com/nexio/pixiv/
 - 主人决定回滚「图片源 / 接口中转」：普通用户门槛太高。已删除 `ImageHost`、`ApiRelay`、设置页「图片源」组与两个弹窗，图片与接口恢复直连 pixiv。
 - **顺手修了 .gitignore**：原来写的 `data/` 把 `app/src/main/java/com/nexio/pixiv/data/` 整包排除了，仓库里一直缺这 8 个源码文件；改成 `/data/`（只忽略仓库根目录的 data）后已补进仓库。
 - 发布前记得把 versionName 提到 1.4.3（1.4.2 已被占用）。
+
+## 十六、失败提示居中与重试（2026-12-15 · v1.4.3）
+
+- 三个列表页（排行 / 推荐 / 搜索）的失败态统一改成 **`Box(fillMaxSize, contentAlignment = Center)` 垂直水平居中**，下面跟一个「再试一次」`FlatTextButton`。
+- 之前的问题：`Box` 没设 `contentAlignment`，`StateCard` 贴左上角，被浮层 `ProgressiveBlurTopBar`（大标题 + 搜索/刷新按钮）压住，文字和图标叠在一起。
+- 搜索页原来失败后只能退出重搜，现在重试按钮会取 `SearchSession.lastQuery`（回退 `SearchSession.query`）再跑一次 `doSearch`。
+- 版本 1.4.3（versionCode 143）。
