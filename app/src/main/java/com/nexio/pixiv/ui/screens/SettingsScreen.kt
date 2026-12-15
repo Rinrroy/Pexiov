@@ -39,12 +39,12 @@ import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 
 /**
- * 材质档入口（照搬 NexioSchedule）：
- * 玻璃两档（柔光 / 液态）收在「玻璃质感」二级菜单里，缺 AGSL 着色时不出现；
- * 清透磨砂与无材质平铺；本机只支持磨砂时 summary 给出原因；
+ * 材质档入口：柔光 / 液态 / 清透磨砂 / 无材质四项平铺（不收二级菜单）。
+ * 缺 AGSL 着色时玻璃两档不出现；本机只支持磨砂时 summary 给出原因；
  * 写盘走 [AppMaterialSettings.persistAndApply]（字符串键 + 能力降级 + NexioMaterial 同步）。
  */
 @Composable
@@ -69,17 +69,18 @@ private fun MaterialSettingsEntries(backdrop: GlassBackdrop) {
         listOfNotNull(
             if (softTierAvailable) {
                 DropdownItem(
-                    text = "玻璃质感",
-                    summary = listOf(AppMaterialSettings.BEST, AppMaterialSettings.LIQUID)
-                        .firstOrNull { it == effectiveLevel }
-                        ?.let { AppMaterialSettings.labelOf(it) },
-                    children = listOf(AppMaterialSettings.BEST, AppMaterialSettings.LIQUID).map { value ->
-                        DropdownItem(
-                            text = AppMaterialSettings.labelOf(value),
-                            selected = effectiveLevel == value,
-                            onClick = { selectAppMaterial(value) },
-                        )
-                    },
+                    text = AppMaterialSettings.labelOf(AppMaterialSettings.BEST),
+                    selected = effectiveLevel == AppMaterialSettings.BEST,
+                    onClick = { selectAppMaterial(AppMaterialSettings.BEST) },
+                )
+            } else {
+                null
+            },
+            if (softTierAvailable) {
+                DropdownItem(
+                    text = AppMaterialSettings.labelOf(AppMaterialSettings.LIQUID),
+                    selected = effectiveLevel == AppMaterialSettings.LIQUID,
+                    onClick = { selectAppMaterial(AppMaterialSettings.LIQUID) },
                 )
             } else {
                 null
@@ -157,6 +158,7 @@ fun SettingsScreen(
     var confirmLogout by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    val bottomPadding = bottomBarContentPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -164,7 +166,7 @@ fun SettingsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp)
-            .padding(top = topBarContentTopPadding(scrollBehavior), bottom = 110.dp),
+            .padding(top = topBarContentTopPadding(scrollBehavior), bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SettingsGroup(title = "账号") {
@@ -207,7 +209,7 @@ fun SettingsScreen(
                 summary = "拖动底栏与按压卡片时振动",
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
-            // 材质档：照搬 NexioSchedule——玻璃两档二级菜单 + 能力降级，写盘与生效走 AppMaterialSettings
+            // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
             MaterialSettingsEntries(backdrop = backdrop)
             // 排列：列数 + 行高，共同决定瀑布流的错落密度
             OptionDropdownMenu(

@@ -22,6 +22,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.bottomBarContentPadding
 
 @Composable
 fun FavoritesScreen(
@@ -31,6 +32,7 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val bottomPadding = bottomBarContentPadding()
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -40,7 +42,7 @@ fun FavoritesScreen(
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp,
             top = topBarContentTopPadding(scrollBehavior),
-            bottom = 110.dp,
+            bottom = bottomPadding,
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
