@@ -217,18 +217,11 @@ private fun RankingHeader(
                     )
                 }
             }
-            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
-                com.nexio.pixiv.ui.components.GlassCardBox(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    onClick = { r18Expanded = !r18Expanded },
-                ) { r18Body() }
-            } else {
-                Card(
-                    onClick = { r18Expanded = !r18Expanded },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
-                ) { r18Body() }
-            }
+            Card(
+                onClick = { r18Expanded = !r18Expanded },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                pressFeedbackType = PressFeedbackType.Sink,
+            ) { r18Body() }
         }
     }
 }
