@@ -135,7 +135,8 @@ app/src/main/java/com/nexio/pixiv/
 ### 第八轮（滑动切页 / 手势条 / 图标）
 
 - 主页四个 tab 换成 `HorizontalPager`，底栏点击与左右滑动共用 `tab`；`beyondViewportPageCount = 0`，避免两个列表同时挂同一个 `LazyListState`。
-- `MainActivity` 用 `enableEdgeToEdge(SystemBarStyle.auto(透明, 透明))` + `window.isNavigationBarContrastEnforced = false`，去掉手势条底色遮罩（留白高度由 insets 保持）。
+- `MainActivity` 用 `enableEdgeToEdge(SystemBarStyle.auto(透明, 透明))` + `window.isNavigationBarContrastEnforced = false` 关掉系统给手势条加的半透明底。
+- **真正的遮罩来源**：主页 `Scaffold` 没设 `contentWindowInsets`，内容被 `padding(bottom = padding.calculateBottomPadding())` 顶到手势条上方，底下露出白色背景层。改成 `contentWindowInsets = WindowInsets(0,0,0,0)` 并去掉那段 bottom padding，内容就会铺到屏幕底边、从手势条后面滑过。列表自身已有 96–110dp 的 bottom contentPadding，不会挡内容。
 - 应用图标（最终版）：**只用主人给的原图，不许改图/重绘**。原图存在 `/storage/emulated/0/Pictures/1797328174779.png`（1536px，其实是粉底白 P + 四周白边）。
   - 前景：`drawable-{mdpi..xxxhdpi}/ic_launcher_foreground.png`，108dp 画布上把原图等比缩到 72dp 居中（84dp 还是显大，主人又让缩了一次）（`/tmp/iconbuild/GenIcon.java` 生成，PIL 没装；用 JDK ImageIO）。
   - 背景：`drawable/ic_launcher_background.xml` 纯粉 #F78CB8。
