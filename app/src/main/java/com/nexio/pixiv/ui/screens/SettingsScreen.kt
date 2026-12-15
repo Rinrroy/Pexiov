@@ -61,6 +61,8 @@ fun SettingsScreen(
 ) {
     val haptic = AppSettings.haptic
     val masterImage = AppSettings.masterImage
+    val columns = AppSettings.gridColumns
+    val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var materialLevel by remember { mutableStateOf(NexioMaterial.level) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -136,6 +138,51 @@ fun SettingsScreen(
                 ),
                 title = "材质档",
                 summary = levelName,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            // 排列：列数 + 行高，共同决定瀑布流的错落密度
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            Triple(1, "单列大卡", "1"),
+                            Triple(2, "两列", "2"),
+                            Triple(3, "三列", "3"),
+                        ).map { (value, name, _) ->
+                            DropdownItem(
+                                text = name,
+                                selected = value == columns,
+                                onClick = { AppSettings.updateGridColumns(value) },
+                            )
+                        },
+                    ),
+                ),
+                title = "排列列数",
+                summary = when (columns) {
+                    1 -> "单列大卡"
+                    3 -> "三列"
+                    else -> "两列"
+                },
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(0 to "紧凑", 1 to "标准", 2 to "宽松").map { (value, name) ->
+                            DropdownItem(
+                                text = name,
+                                selected = value == rowScale,
+                                onClick = { AppSettings.updateGridRowScale(value) },
+                            )
+                        },
+                    ),
+                ),
+                title = "排列行高",
+                summary = when (rowScale) {
+                    0 -> "紧凑"
+                    2 -> "宽松"
+                    else -> "标准"
+                },
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }

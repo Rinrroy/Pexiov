@@ -36,12 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.ImageLoader
 import coil.compose.LocalImageLoader
-import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.Refresh
+import com.haooz.nexioui.icon.extended.FavoritesFill
+import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
@@ -64,6 +65,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.TopBarDateRow
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
@@ -71,6 +73,7 @@ import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
+import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -78,8 +81,9 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 private val Tabs = listOf(
+    BottomBarItem(icon = NexioIcons.Promotions, label = "推荐"),
     BottomBarItem(icon = NexioIcons.Sort, label = "排行"),
-    BottomBarItem(icon = NexioIcons.Favorites, label = "星标"),
+    BottomBarItem(icon = NexioIcons.FavoritesFill, label = "星标"),
     BottomBarItem(icon = NexioIcons.Settings, label = "设置"),
 )
 
@@ -178,8 +182,9 @@ fun NexioPixivApp() {
             }
 
             val title = when (tab) {
-                0 -> "排行榜"
-                1 -> "星标"
+                0 -> "推荐"
+                1 -> "排行"
+                2 -> "星标"
                 else -> "设置"
             }
 
@@ -261,7 +266,13 @@ fun NexioPixivApp() {
                                     label = "tab-pager",
                                 ) { current ->
                                     when (current) {
-                                        0 -> RankingScreen(
+                                        0 -> RecommendScreen(
+                                            listState = listState,
+                                            scrollBehavior = scrollBehavior,
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
+                                        1 -> RankingScreen(
                                             viewModel = rankingViewModel,
                                             listState = listState,
                                             scrollBehavior = scrollBehavior,
@@ -269,7 +280,7 @@ fun NexioPixivApp() {
                                             onOpenDetail = { push(Page.Detail(it)) },
                                             onDateSheetVisibilityChange = { dateSheetOpen = it },
                                         )
-                                        1 -> FavoritesScreen(
+                                        2 -> FavoritesScreen(
                                             favorites = favorites,
                                             scrollBehavior = scrollBehavior,
                                             onOpenDetail = { push(Page.Detail(it)) },
@@ -294,7 +305,7 @@ fun NexioPixivApp() {
                         }
 
                         // 库内玻璃底栏：胶囊居中，拖动滑块由 CapsuleSelector 驱动
-                        if (!dateSheetOpen) BottomBar(
+                        if (!dateSheetOpen) PexiovBottomBar(
                             items = Tabs,
                             selectedIndex = tab,
                             onSelect = { tab = it },
