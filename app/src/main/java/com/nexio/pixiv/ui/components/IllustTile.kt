@@ -1,10 +1,11 @@
 package com.nexio.pixiv.ui.components
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.util.LruCache
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,18 +21,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,24 +41,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
-import androidx.palette.graphics.Palette
-import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.LocalImageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.progressindicator.InfiniteProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 网格卡片：照搬 MGAide「近期上新」卡片的倒影玻璃口径，并按瀑布流改成「完整封面 + 下方倒影带」：
@@ -64,8 +58,12 @@ import kotlinx.coroutines.withContext
  * · 封面按作品自身比例完整铺满上方，不裁切；
  * · 封面 2/3 高度处起柔化淡入倒影（封面镜像 + mesh 扭曲 + 模糊），接缝处不硬切；
  * · 信息区底色 = 封面主色压暗 48%，倒影淡出后露出底色衬托文字；
- * · 文字（标题 / 名次 / 作者 / 收藏数）全部编排在倒影带内，不压在封面图上；
- * · 资源未就绪时显示灰色占位卡 + 无限旋转动画；图片、主色、倒影全部就绪后才整体淡入。
+ * · 文字（标题 / 名次 / 作者 / 收藏数）全部编排在倒影带内，不压在封面图上。
+ *
+ * 加载渐进（像戴眼镜一样从模糊到清晰）：
+ * 1. 占位：灰卡（高 = 宽 × 2）+ 脉冲；拿到作品比例后高度动画调到真实比例；
+ * 2. 预览：64px 极小图先回来 → 淡入一层模糊色块，信息带底色渐染成主色；
+ * 3. 完整：512px 封面 + 倒影 + 主色全部就绪后，整卡淡入清晰样式。
  */
 @Composable
 fun IllustTile(
@@ -74,7 +72,7 @@ fun IllustTile(
     onClick: () -> Unit = {},
 ) {
     // 封面比例：优先用作品原始宽高比，极端长图做适度收敛
-    val ratio = remember(illust.id) {
+    val targetRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
             (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.5f, 1.6f)
         } else {
@@ -96,54 +94,104 @@ fun IllustTile(
     val imageLoader = LocalImageLoader.current
     val url = if (AppSettings.masterImage) illust.masterUrl else illust.thumbUrl
 
-    val cached = remember(url) { CardCache.peek(url) }
-    val artwork by produceState<CardArtwork?>(initialValue = cached, key1 = url) {
-        if (value != null) return@produceState
-        value = CardCache.load(context, imageLoader, url)
+    val cachedArtwork = remember(url) { CardCache.peek(url) }
+    var artwork by remember(url) { mutableStateOf(cachedArtwork) }
+    var preview by remember(url) {
+        mutableStateOf(if (cachedArtwork != null) null else CardCache.peekPreview(url))
     }
-    val ready = artwork != null
+    // 高度：首次出现按占位格（宽 × 2）起，比例到手后动画落到真实比例；
+    // 滚出屏幕再滚回来的卡片直接用已记住的真实比例，不重置尺寸、不触发瀑布流重排
+    val ratioKey = illust.id.toString()
+    val knownRatio = remember(ratioKey) { CardCache.knownRatio(ratioKey) }
+    val ratio = remember(url, ratioKey) {
+        Animatable(
+            when {
+                knownRatio != null -> knownRatio
+                cachedArtwork != null || preview != null -> targetRatio
+                else -> TilePlaceholderRatio
+            },
+        )
+    }
+    LaunchedEffect(url, targetRatio) {
+        if (ratio.value != targetRatio) {
+            ratio.animateTo(targetRatio, tween(durationMillis = 340, easing = FastOutSlowInEasing))
+        }
+        CardCache.rememberRatio(ratioKey, targetRatio)
+    }
+    LaunchedEffect(url) {
+        if (artwork != null) return@LaunchedEffect
+        artwork = CardCache.load(context, imageLoader, url) { p -> preview = p }
+    }
+
+    val previewFade by animateFloatAsState(
+        targetValue = if (preview != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 300),
+        label = "tilePreviewFade",
+    )
     // 完整就绪（图片 + 主色 + 倒影 + 模糊都在）才整体淡入
     val fade by animateFloatAsState(
-        targetValue = if (ready) 1f else 0f,
+        targetValue = if (artwork != null) 1f else 0f,
         animationSpec = tween(durationMillis = 260),
         label = "tileFade",
     )
+    val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
+    val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
+    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡
+    val cardColor by animateColorAsState(
+        targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
+        animationSpec = tween(durationMillis = 360),
+        label = "tileCardColor",
+    )
+    val waiting = artwork == null && preview == null
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        // 占位卡：灰色 + 无限旋转；就绪后停转并垫在下面，淡入完成即被完全覆盖
-        TilePlaceholder(
-            ratio = ratio,
-            bandHeight = bandHeight,
-            showSpinner = !ready,
-        )
-        if (artwork != null) {
-            val card = artwork!!
-            Card(
-                onClick = onClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = fade },
-                insideMargin = PaddingValues(0.dp),
-                colors = CardDefaults.defaultColors(
-                    color = card.infoColor,
-                    contentColor = Color.White,
-                ),
-            ) {
-                Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-                    Column {
-                        // 封面：按作品原始比例完整显示
-                        Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
-                        // 倒影带占位
-                        Spacer(modifier = Modifier.fillMaxWidth().height(bandHeight))
-                    }
-                    // 封面 + 柔化倒影一体绘制
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
+        colors = CardDefaults.defaultColors(
+            color = cardColor,
+            contentColor = Color.White,
+        ),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
+            // 尺寸占位：封面按动画中的比例 + 底部倒影带
+            Column {
+                Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio.value))
+                Spacer(modifier = Modifier.fillMaxWidth().height(bandHeight))
+            }
+            // 1) 占位脉冲（预览还没回来时；脉冲动画只在等待期间存在，加载完即停，省电）
+            if (waiting) {
+                TilePulseOverlay(
+                    isDark = isDark,
+                    pulse = rememberTilePulse(),
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            // 2) 模糊预览：先回来的那点颜色像素，淡入铺在封面上
+            preview?.let { p ->
+                Image(
+                    bitmap = p.bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(ratio.value)
+                        .graphicsLayer { alpha = previewFade },
+                )
+            }
+            // 3) 完整卡片：封面 + 柔化倒影 + 信息区，整卡淡入
+            artwork?.let { card ->
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = fade },
+                ) {
                     IllustReflectionArtwork(
                         clearArtwork = card.bitmap,
                         reflectedArtwork = card.reflection,
                         bandHeight = bandHeight,
                         modifier = Modifier.matchParentSize(),
                     )
-
                     // 信息区：全部编排在底部倒影带内
                     Column(
                         modifier = Modifier

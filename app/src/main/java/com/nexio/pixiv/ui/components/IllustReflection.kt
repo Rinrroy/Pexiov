@@ -127,8 +127,8 @@ internal fun Bitmap.centerCropAndScale(sizePx: Int): Bitmap {
     return scaled
 }
 
-/** 三遍可分离盒式模糊，半径 [radius] 每遍，边缘 clamp 取样。 */
-private fun blurInPlace(bitmap: Bitmap, radius: Int) {
+/** 三遍可分离盒式模糊，半径 [radius] 每遍，边缘 clamp 取样。卡片预览图也复用这套。 */
+internal fun blurInPlace(bitmap: Bitmap, radius: Int) {
     if (radius <= 0) return
     val w = bitmap.width
     val h = bitmap.height

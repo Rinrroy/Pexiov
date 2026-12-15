@@ -248,7 +248,6 @@ fun NexioPixivApp() {
                                         contentBackdrop = contentBackdrop,
                                         resampleEpoch = topBarResampleEpoch.intValue,
                                         onSearch = { push(Page.Search) },
-                                        onRefresh = { rankingViewModel.refresh() },
                                         showActions = tab == 0 || tab == 1,
                                     )
                                 },
