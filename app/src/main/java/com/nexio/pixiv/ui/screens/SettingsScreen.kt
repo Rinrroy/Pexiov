@@ -22,6 +22,7 @@ import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import androidx.compose.ui.draw.clip
@@ -293,6 +294,8 @@ fun SettingsScreen(
         }
     }
 
+    // 弹窗内的按钮不再采内容层（弹窗本身已采过，嵌套采样会让录制层画进自己）
+    val dialogButtonBackdrop = rememberLayerBackdrop()
     OverlayDialog(
         show = confirmLogout,
         title = "退出登录？",
@@ -307,7 +310,7 @@ fun SettingsScreen(
             TextButton(
                 text = "取消",
                 onClick = { confirmLogout = false },
-                backdrop = backdrop,
+                backdrop = dialogButtonBackdrop,
                 primary = false,
                 modifier = Modifier.weight(1f),
             )
@@ -317,7 +320,7 @@ fun SettingsScreen(
                     confirmLogout = false
                     onLogout()
                 },
-                backdrop = backdrop,
+                backdrop = dialogButtonBackdrop,
                 primary = true,
                 modifier = Modifier.weight(1f),
             )

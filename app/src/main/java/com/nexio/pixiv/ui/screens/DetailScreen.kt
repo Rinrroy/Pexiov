@@ -44,6 +44,7 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textbutton.TextButton
@@ -96,6 +97,9 @@ fun DetailScreen(
     }
 
     val listState = rememberLazyListState()
+    // 页内按钮在采样层内，不能采 contentBackdrop（录制层画进自己 → RenderNode 无限递归闪退）；
+    // 给它一个永不录制的空采样层：玻璃采到纯色 = 实色观感
+    val chromeBackdrop = rememberLayerBackdrop()
 
     DetailPageBackdrop(
         modifier = modifier,
@@ -171,7 +175,7 @@ fun DetailScreen(
                                 saving = false
                             }
                         },
-                        backdrop = backdrop,
+                        backdrop = chromeBackdrop,
                         enabled = !saving,
                         modifier = Modifier.fillMaxWidth(),
                     )
