@@ -1,15 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 白色小写 p：竖笔向下伸出，右半边是圆弧碗，圆头收笔 -->
+    <!-- 白色 P：左上斜切角 + 圆弧碗 + 直竖笔，按参考图重绘 -->
     <path
-        android:pathData="M46,80 L46,40"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="15"
-        android:strokeLineCap="round" />
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M28,38 L38,23 H58 A21.5,21.5 0 0 1 58,66 H40 V38 Z
+            M53,33 H58 A11.5,11.5 0 0 1 58,56 H53 Z" />
     <path
-        android:pathData="M46,40 A17,17 0 1 1 46,74"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="15"
-        android:strokeLineCap="round" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M40,33 H53 V82 H40 Z" />
 </vector>

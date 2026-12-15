@@ -136,7 +136,7 @@ app/src/main/java/com/nexio/pixiv/
 
 - 主页四个 tab 换成 `HorizontalPager`，底栏点击与左右滑动共用 `tab`；`beyondViewportPageCount = 0`，避免两个列表同时挂同一个 `LazyListState`。
 - `MainActivity` 用 `enableEdgeToEdge(SystemBarStyle.auto(透明, 透明))` + `window.isNavigationBarContrastEnforced = false`，去掉手势条底色遮罩（留白高度由 insets 保持）。
-- 应用图标重绘（最终版）：蓝色渐变底（#3FA9F5→#1E7FE0）+ 白色圆头小写 p（竖笔向下伸出、右半圆碗），简约、神似 pixiv 但不雷同。Q 版初音方案已被主人否掉，不要再画角色。About 页与启动器共用同一套矢量。版本 1.4.1（141），未发 release，等主人确认。
+- 应用图标（最终版，按主人给的参考图重绘）：粉色底 #F88CB4 + 白色大写 P，左上带斜切尖角、圆弧碗、直竖笔（`ic_launcher_foreground.xml` 用 evenOdd 挖出碗心）。Q 版初音、Google 四色、蓝底白 p 三版都被换掉，别再改回去。About 页与启动器共用同一套矢量。版本 1.4.1（141），未发 release，等主人确认。
 
 ### 实测结论（虚拟屏 25/26/27/28/29/30/31/33）
 
