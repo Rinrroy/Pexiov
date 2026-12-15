@@ -210,3 +210,9 @@ app/src/main/java/com/nexio/pixiv/
 ## 十、写作规矩
 
 界面文案中文、句子短；不要自称 AI；不要替主人决定；发布类动作等确认。
+
+## 十五、回滚图源功能（2026-12-15）
+
+- 主人决定回滚「图片源 / 接口中转」：普通用户门槛太高。已删除 `ImageHost`、`ApiRelay`、设置页「图片源」组与两个弹窗，图片与接口恢复直连 pixiv。
+- **顺手修了 .gitignore**：原来写的 `data/` 把 `app/src/main/java/com/nexio/pixiv/data/` 整包排除了，仓库里一直缺这 8 个源码文件；改成 `/data/`（只忽略仓库根目录的 data）后已补进仓库。
+- 发布前记得把 versionName 提到 1.4.3（1.4.2 已被占用）。
