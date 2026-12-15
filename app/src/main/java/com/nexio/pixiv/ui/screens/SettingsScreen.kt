@@ -65,6 +65,8 @@ fun SettingsScreen(
     val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var confirmLogout by remember { mutableStateOf(false) }
+    var showHostDialog by remember { mutableStateOf(false) }
+    var hostDraft by remember { mutableStateOf("") }
 
     val materialLevel = AppSettings.materialLevel
     val levelName = MaterialLevels[materialLevel].second
@@ -189,6 +191,40 @@ fun SettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
+        SettingsGroup(title = "图片源") {
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            0 to "官方来源 · i.pximg.net",
+                            1 to "镜像来源 · i.pixiv.re",
+                            2 to "自定义来源",
+                        ).map { (value, name) ->
+                            DropdownItem(
+                                text = name,
+                                selected = value == AppSettings.imageSource,
+                                onClick = {
+                                    if (value == 2) {
+                                        hostDraft = AppSettings.imageHost
+                                        showHostDialog = true
+                                    } else {
+                                        AppSettings.updateImageSource(value)
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                ),
+                title = "图片来源",
+                summary = when (AppSettings.imageSource) {
+                    1 -> "镜像 i.pixiv.re"
+                    2 -> "自定义 ${AppSettings.imageHost}"
+                    else -> "官方 i.pximg.net"
+                },
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Single),
+            )
+        }
         SettingsGroup(title = "数据") {
             SwitchPreference(
                 checked = masterImage,
@@ -251,8 +287,53 @@ fun SettingsScreen(
             )
         }
     }
-}
 
+    OverlayDialog(
+        show = showHostDialog,
+        title = "自定义图片源",
+        summary = "填主机名即可，不要带 https://",
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+        onDismissRequest = { showHostDialog = false },
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            com.haooz.nexioui.textfield.TextField(
+                value = hostDraft,
+                onValueChange = { hostDraft = it },
+                label = "i.pixiv.re",
+                useLabelAsPlaceholder = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showHostDialog = false },
+                    backdrop = backdrop,
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "保存",
+                    onClick = {
+                        if (hostDraft.isNotBlank()) {
+                            AppSettings.updateImageHost(hostDraft)
+                            AppSettings.updateImageSource(2)
+                        }
+                        showHostDialog = false
+                    },
+                    backdrop = backdrop,
+                    primary = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
 
 /** 设置行圆角：组内首尾行裁成与卡片一致的 G2 圆角，中间行直角。 */
 @Composable
