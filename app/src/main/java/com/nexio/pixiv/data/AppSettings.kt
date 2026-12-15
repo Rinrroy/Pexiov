@@ -13,7 +13,7 @@ object AppSettings {
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
     var r18Enabled by mutableStateOf(false)
-    /** 1 = 单列大卡；2 / 3 = 非对称瀑布流列数。 */
+    /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
     var gridRowScale by mutableStateOf(1)
@@ -63,7 +63,7 @@ object AppSettings {
     }
 
     fun updateGridColumns(value: Int) {
-        gridColumns = value.coerceIn(1, 3)
+        gridColumns = value.coerceIn(1, 5)
         prefs.edit().putInt("grid_columns", gridColumns).apply()
     }
 

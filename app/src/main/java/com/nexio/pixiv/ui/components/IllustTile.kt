@@ -56,6 +56,8 @@ fun IllustTile(
         else -> 1f
     }
 
+    // 四列起格子收窄：压紧文字与角标留白，标题单行
+    val dense = AppSettings.gridColumns >= 4
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -83,17 +85,17 @@ fun IllustTile(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
                             ),
                         )
-                        .padding(8.dp),
+                        .padding(if (dense) 6.dp else 8.dp),
                 ) {
                     if (illust.bookmarkCount > 0) Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (dense) 2.dp else 4.dp),
                     ) {
                         Icon(
                             imageVector = NexioIcons.Favorites,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.size(12.dp),
+                            modifier = Modifier.size(if (dense) 10.dp else 12.dp),
                         )
                         NexioText(
                             text = formatCount(illust.bookmarkCount),
@@ -109,25 +111,32 @@ fun IllustTile(
                     color = Color.White,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .padding(if (dense) 6.dp else 8.dp)
                         .background(Color.Black.copy(alpha = 0.35f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = if (dense) 4.dp else 6.dp, vertical = 2.dp),
                 )
             }
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = if (dense) 6.dp else 10.dp,
+                    vertical = if (dense) 6.dp else 8.dp,
+                ),
+            ) {
                 NexioText(
                     text = illust.title,
-                    style = NexioTheme.textStyles.footnote1,
-                    maxLines = 2,
+                    style = if (dense) NexioTheme.textStyles.footnote2 else NexioTheme.textStyles.footnote1,
+                    maxLines = if (dense) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                NexioText(
-                    text = illust.userName,
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!dense) {
+                    NexioText(
+                        text = illust.userName,
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
-import com.haooz.nexioui.textbutton.TextButton
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import androidx.compose.ui.draw.clip
@@ -220,6 +220,8 @@ fun SettingsScreen(
                             Triple(1, "单列大卡", "1"),
                             Triple(2, "两列", "2"),
                             Triple(3, "三列", "3"),
+                            Triple(4, "四列", "4"),
+                            Triple(5, "五列", "5"),
                         ).map { (value, name, _) ->
                             DropdownItem(
                                 text = name,
@@ -232,8 +234,10 @@ fun SettingsScreen(
                 title = "排列列数",
                 summary = when (columns) {
                     1 -> "单列大卡"
+                    2 -> "两列"
                     3 -> "三列"
-                    else -> "两列"
+                    4 -> "四列"
+                    else -> "五列"
                 },
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
@@ -294,8 +298,6 @@ fun SettingsScreen(
         }
     }
 
-    // 弹窗内的按钮不再采内容层（弹窗本身已采过，嵌套采样会让录制层画进自己）
-    val dialogButtonBackdrop = rememberLayerBackdrop()
     OverlayDialog(
         show = confirmLogout,
         title = "退出登录？",
@@ -304,24 +306,23 @@ fun SettingsScreen(
         onDismissRequest = { confirmLogout = false },
     ) {
         androidx.compose.foundation.layout.Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
+            FlatTextButton(
                 text = "取消",
                 onClick = { confirmLogout = false },
-                backdrop = dialogButtonBackdrop,
-                primary = false,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            FlatTextButton(
                 text = "退出",
                 onClick = {
                     confirmLogout = false
                     onLogout()
                 },
-                backdrop = dialogButtonBackdrop,
-                primary = true,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
             )
         }
