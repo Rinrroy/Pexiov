@@ -68,6 +68,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
+import com.nexio.pixiv.ui.components.rememberTabletNavMustRecord
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
@@ -144,7 +145,6 @@ private fun MainPagerContent(
                 viewModel = rankingViewModel,
                 listState = listState,
                 scrollBehavior = scrollBehavior,
-                backdrop = contentBackdrop,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
             )
@@ -360,19 +360,22 @@ fun NexioPixivApp() {
                             // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
                             // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
                             // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
+                            // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
+                            val navMustRecord = rememberTabletNavMustRecord()
+                            // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
+                            // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .then(tabletNavRailStartPadding()),
+                                    .layerBackdrop(contentBackdrop, mustRecord = navMustRecord),
                             ) {
-                                // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容，
-                                // 底色必须挂在它内侧才会被录进去，玻璃控件才采得到页底色。
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .layerBackdrop(contentBackdrop),
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
+                                Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
+                                    // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(tabletNavRailStartPadding()),
+                                    ) {
                                     CompositionLocalProvider(
                                         com.nexio.pixiv.ui.components.LocalHasBottomBar provides !isTablet,
                                     ) {
@@ -395,12 +398,12 @@ fun NexioPixivApp() {
                                             },
                                         )
                                     }
-                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
 
                 // 二级页面栈：转场 / 预测性返回都由库接管
                 NexioNavStack(

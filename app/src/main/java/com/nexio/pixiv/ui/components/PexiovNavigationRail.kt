@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -108,6 +109,25 @@ fun rememberTabletNavStatePersistence() {
 /** 横移进度：不夹上界，保留弹簧过冲。 */
 private fun tabletNavSlideProgress(): Float =
     TabletNavSideState.morphProgress.floatValue.coerceAtLeast(0f)
+
+/**
+ * 主页采样层的补充录制判据：侧栏展开 / 折叠 morph 进度任一变化就重录。
+ * 切到折叠形态时内容在位移，不补录胶囊栏会采到旧帧（错位 + 残影）。
+ * 闭包自带上一帧比较，绘制期求值不触发重组。
+ */
+@Composable
+fun rememberTabletNavMustRecord(): () -> Boolean = remember {
+    var lastExpand = Float.NaN
+    var lastMorph = Float.NaN
+    {
+        val expand = TabletNavSideState.expandProgress.floatValue
+        val morph = TabletNavSideState.morphProgress.floatValue
+        val moved = expand != lastExpand || morph != lastMorph
+        lastExpand = expand
+        lastMorph = morph
+        moved
+    }
+}
 
 /**
  * 内容区左侧的避让宽度（上游 tabletNavRailStartPadding 口径）：

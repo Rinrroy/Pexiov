@@ -3,9 +3,13 @@ package com.nexio.pixiv.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -42,6 +47,10 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
  * @param recordKey 采样层结构指纹；变化时补录一帧（列表增删、弹层开关等）。
  * @param content 页面内容；收到 [SharedScrollBehavior] 与 [GlassBackdrop]，列表须用
  *   `scrollEdge(state, scrollBehavior)` 接入，顶栏材质与渐进模糊才由它驱动。
+ *   **层内控件不得采这层**（会把录制层画进它自己 → RenderNode 无限递归闪退），
+ *   页内的分段控件 / 搜索框等玻璃 chrome 一律放 [headerOverlay]。
+ * @param headerOverlay 标题下方的固定头部（Nexio `DocumentPageScaffold.headerOverlay` 同款）：
+ *   画在采样层之外、顶栏之下，随滚动折叠，采内容层。
  * @param overlay 顶栏等浮层，画在内容之上，采同一层内容。
  */
 @Composable
@@ -49,6 +58,9 @@ fun DetailPageBackdrop(
     modifier: Modifier = Modifier,
     recordKey: Any? = null,
     content: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
+    headerOverlay: (@Composable ColumnScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
+    /** overlay 槽是否渲染折叠顶栏；false 时 headerOverlay 直接顶到状态栏、不随滚动折叠。 */
+    overlayTopBar: Boolean = true,
     overlay: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
 ) {
     val contentBackdrop = rememberLayerBackdrop()
@@ -70,6 +82,27 @@ fun DetailPageBackdrop(
         ) {
             CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
                 content(scrollBehavior, contentBackdrop)
+            }
+        }
+        // 固定头部：层外，顶栏之下，随滚动折叠（PageHeaderContent 同款）
+        if (headerOverlay != null) {
+            val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val showTopBar = overlayTopBar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        // 没有折叠顶栏的页面（如搜索页）：头部直接顶到状态栏，不参与折叠
+                        if (showTopBar) {
+                            Modifier
+                                .padding(top = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                .collapsibleTopInset(scrollBehavior)
+                        } else {
+                            Modifier.padding(top = statusBar)
+                        },
+                    ),
+            ) {
+                headerOverlay(scrollBehavior, contentBackdrop)
             }
         }
         overlay(scrollBehavior, contentBackdrop)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -135,20 +134,24 @@ fun SearchScreen(
     onOpenDetail: (Illust) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 采样层只包页面内容；搜索栏 / 弹层采它（Nexio 二级页同构）
+    // 搜索页没有折叠顶栏，页内搜索框 / 分段控件 / 结果列表是一个整体；
+    // 整页放 headerOverlay（采样层外）采 content 层的页底色，控件不会采到自己所在的层
+    // （层内控件采这层 = 录制层画进自己 → RenderNode 无限递归闪退）。
     DetailPageBackdrop(
         modifier = modifier,
+        overlayTopBar = false,
+        content = { _, _ -> },
         overlay = { _, _ -> },
-        content = { _, backdrop ->
-        // 下拉 / 底部弹层要挂在 Scaffold 的弹层宿主里；二级页在根 Scaffold 之外，得自带一个。
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            popupHost = { NexioPopupHost() },
-        ) {
-            SearchContent(backdrop = backdrop, onBack = onBack, onOpenDetail = onOpenDetail)
-        }
+        headerOverlay = { _, backdrop ->
+            // 下拉 / 底部弹层要挂在 Scaffold 的弹层宿主里；二级页在根 Scaffold 之外，得自带一个。
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                popupHost = { NexioPopupHost() },
+            ) {
+                SearchContent(backdrop = backdrop, onBack = onBack, onOpenDetail = onOpenDetail)
+            }
         },
     )
 }
@@ -295,7 +298,7 @@ private fun SearchContent(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
