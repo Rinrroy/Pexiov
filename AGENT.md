@@ -136,7 +136,11 @@ app/src/main/java/com/nexio/pixiv/
 
 - 主页四个 tab 换成 `HorizontalPager`，底栏点击与左右滑动共用 `tab`；`beyondViewportPageCount = 0`，避免两个列表同时挂同一个 `LazyListState`。
 - `MainActivity` 用 `enableEdgeToEdge(SystemBarStyle.auto(透明, 透明))` + `window.isNavigationBarContrastEnforced = false`，去掉手势条底色遮罩（留白高度由 insets 保持）。
-- 应用图标（最终版，按主人给的参考图重绘）：粉色底 #F88CB4 + 白色大写 P，左上带斜切尖角、圆弧碗、直竖笔（`ic_launcher_foreground.xml` 用 evenOdd 挖出碗心）。Q 版初音、Google 四色、蓝底白 p 三版都被换掉，别再改回去。About 页与启动器共用同一套矢量。版本 1.4.1（141），未发 release，等主人确认。
+- 应用图标（最终版）：**只用主人给的原图，不许改图/重绘**。原图存在 `/storage/emulated/0/Pictures/1797328174779.png`（1536px，其实是粉底白 P + 四周白边）。
+  - 前景：`drawable-{mdpi..xxxhdpi}/ic_launcher_foreground.png`，108dp 画布上把原图等比缩到 84dp 居中（`/tmp/iconbuild/GenIcon.java` 生成，PIL 没装；用 JDK ImageIO）。
+  - 背景：`drawable/ic_launcher_background.xml` 纯粉 #F78CB8。
+  - 关于页 `AppIcon` 把前景放大 1.36 倍（原图里粉块只占画布 74%），并用 `continuousClip(28.dp)` 裁掉白边，否则会看到「白框套框」。
+  - 版本 1.4.1（141），未发 release，等主人确认。
 
 ### 实测结论（虚拟屏 25/26/27/28/29/30/31/33）
 
