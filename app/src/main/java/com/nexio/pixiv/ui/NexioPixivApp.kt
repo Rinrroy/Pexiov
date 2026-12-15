@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -153,6 +156,16 @@ fun NexioPixivApp() {
             val contentBackdrop = rememberLayerBackdrop()
             var tab by remember { mutableIntStateOf(0) }
             var dateSheetOpen by remember { mutableStateOf(false) }
+            // 左右滑动切页：点底栏和滑动手势共用同一个 tab
+            val pagerState = rememberPagerState(initialPage = tab) { 4 }
+            LaunchedEffect(tab) {
+                if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
+            }
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.currentPage }.collect { page ->
+                    if (page != tab) tab = page
+                }
+            }
 
             // 页面栈（NexioUI 契约：稳定 routeKey + 方向 + lastPopped）
             val stack = remember { mutableStateListOf<Page>() }
@@ -255,17 +268,10 @@ fun NexioPixivApp() {
                                     .padding(bottom = padding.calculateBottomPadding())
                                     .layerBackdrop(contentBackdrop),
                             ) {
-                                AnimatedContent(
-                                    targetState = tab,
+                                HorizontalPager(
+                                    state = pagerState,
                                     modifier = Modifier.fillMaxSize(),
-                                    transitionSpec = {
-                                        val forward = targetState >= initialState
-                                        (slideInHorizontally(tween(260)) { if (forward) it / 5 else -it / 5 } +
-                                            fadeIn(tween(220))) togetherWith
-                                            (slideOutHorizontally(tween(220)) { if (forward) -it / 7 else it / 7 } +
-                                                fadeOut(tween(160)))
-                                    },
-                                    label = "tab-pager",
+                                    beyondViewportPageCount = 0,
                                 ) { current ->
                                     when (current) {
                                         0 -> RecommendScreen(
