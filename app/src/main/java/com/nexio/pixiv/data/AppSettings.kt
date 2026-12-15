@@ -1,0 +1,94 @@
+package com.nexio.pixiv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** 全局开关（持久化）。 */
+object AppSettings {
+    private lateinit var prefs: SharedPreferences
+
+    var masterImage by mutableStateOf(false)
+    var haptic by mutableStateOf(true)
+    var r18Enabled by mutableStateOf(false)
+    /** 1 = 单列大卡；2 / 3 = 非对称瀑布流列数。 */
+    var gridColumns by mutableStateOf(2)
+    /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
+    var gridRowScale by mutableStateOf(1)
+    /** 搜索时的最低收藏数筛选，0 = 不限。 */
+    var minBookmarks by mutableStateOf(0)
+    /** 搜索时的最低浏览量筛选，0 = 不限。 */
+    var minViews by mutableStateOf(0)
+    /** 材质档：0 柔光 / 1 液态 / 2 磨砂 / 3 无材质（对应 NexioMaterialLevel 序数）。 */
+    var materialLevel by mutableStateOf(0)
+    /** 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新。 */
+    var searchSort by mutableStateOf(0)
+    /** 搜索是否按热度排序；关掉就退回日期序。 */
+    var popularSearch by mutableStateOf(true)
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        masterImage = prefs.getBoolean("master_image", false)
+        haptic = prefs.getBoolean("haptic", true)
+        r18Enabled = prefs.getBoolean("r18_enabled", false)
+        gridColumns = prefs.getInt("grid_columns", 2)
+        gridRowScale = prefs.getInt("grid_row_scale", 1)
+        minBookmarks = prefs.getInt("min_bookmarks", 0)
+        minViews = prefs.getInt("min_views", 0)
+        materialLevel = prefs.getInt("material_level", 0).coerceIn(0, 3)
+        searchSort = prefs.getInt("search_sort", 0).coerceIn(0, 1)
+        popularSearch = prefs.getBoolean("popular_search", true)
+    }
+
+    fun updateMasterImage(value: Boolean) {
+        masterImage = value
+        prefs.edit().putBoolean("master_image", value).apply()
+    }
+
+    fun updateHaptic(value: Boolean) {
+        haptic = value
+        prefs.edit().putBoolean("haptic", value).apply()
+    }
+
+    fun updateGridColumns(value: Int) {
+        gridColumns = value.coerceIn(1, 3)
+        prefs.edit().putInt("grid_columns", gridColumns).apply()
+    }
+
+    fun updateGridRowScale(value: Int) {
+        gridRowScale = value.coerceIn(0, 2)
+        prefs.edit().putInt("grid_row_scale", gridRowScale).apply()
+    }
+
+    fun updatePopularSearch(value: Boolean) {
+        popularSearch = value
+        prefs.edit().putBoolean("popular_search", value).apply()
+    }
+
+    fun updateSearchSort(value: Int) {
+        searchSort = value.coerceIn(0, 1)
+        prefs.edit().putInt("search_sort", searchSort).apply()
+    }
+
+    fun updateMinBookmarks(value: Int) {
+        minBookmarks = value.coerceAtLeast(0)
+        prefs.edit().putInt("min_bookmarks", minBookmarks).apply()
+    }
+
+    fun updateMaterialLevel(value: Int) {
+        materialLevel = value.coerceIn(0, 3)
+        prefs.edit().putInt("material_level", materialLevel).apply()
+    }
+
+    fun updateMinViews(value: Int) {
+        minViews = value.coerceAtLeast(0)
+        prefs.edit().putInt("min_views", minViews).apply()
+    }
+
+    fun updateR18Enabled(value: Boolean) {
+        r18Enabled = value
+        prefs.edit().putBoolean("r18_enabled", value).apply()
+    }
+}

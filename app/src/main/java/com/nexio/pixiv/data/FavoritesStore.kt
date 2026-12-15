@@ -1,0 +1,49 @@
+package com.nexio.pixiv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+
+/** 本地星标存储；登录后可与账号收藏双向同步。 */
+class FavoritesStore(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("pixiv_favorites", Context.MODE_PRIVATE)
+    private val gson = Gson()
+
+    var items by mutableStateOf(load())
+        private set
+
+    private fun load(): List<Illust> {
+        val json = prefs.getString("items", null) ?: return emptyList()
+        return runCatching {
+            gson.fromJson<List<Illust>>(json, object : TypeToken<List<Illust>>() {}.type)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persist() {
+        prefs.edit().putString("items", gson.toJson(items)).apply()
+    }
+
+    fun contains(id: Long): Boolean = items.any { it.id == id }
+
+    fun toggle(illust: Illust) {
+        items = if (contains(illust.id)) {
+            items.filterNot { it.id == illust.id }
+        } else {
+            listOf(illust) + items
+        }
+        persist()
+    }
+
+    /** 账号收藏合并进本地（按 id 去重，账号的在前）。 */
+    fun mergeFromAccount(remote: List<Illust>) {
+        val seen = HashSet<Long>()
+        items = (remote + items).filter { seen.add(it.id) }
+        persist()
+    }
+}
