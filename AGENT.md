@@ -163,7 +163,14 @@ app/src/main/java/com/nexio/pixiv/
 - 液态档底栏加强（对照主人发的 CZero 截图）：`LiquidLens(8dp, 36dp, chromaticAberration=1.2f)` + bodyDensity 0.32 + reflectionStrength 1.0 + lightIntensity 2.0；按压光斑由 InteractiveHighlight 跟手指，即「长按出现带光照折射的液态玻璃」。
 - **教训**：用 python 大段替换 SearchScreen 时差点把 TagWall 整段吞掉（git checkout 恢复后改用精确锚点替换）。改大文件前先确认锚点唯一。
 
-### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44）
+### 第十二轮（筛选面板高度 / 液态玻璃再调）
+
+- 筛选面板按钮跑出屏幕：`isAlwaysExpanded` 会让弹层高度失控。改成内容高度写死 `screenHeightDp * 0.72`，选项区 `weight(1f).verticalScroll`，按钮固定在面板底部。实测「重置 / 应用」已回到屏内。
+- 液态玻璃：读完 `refs/AndroidLiquidGlass`（Kyant0）确认 SoftGlass 的 `uLiquid` 分支已复刻其位移场 `circleMap` 与 7 次采样色散；`NexioMaterial.chromeGlassStyle` 在 Liquid 档会 `liquidRefraction = true + liquidClear()`。底栏再叠：edgeWidth 120f、bodyDensity 0.45、innerColorWhite 0.1、saturation 1.5、lens 14/52dp、色散 1.6，按压时随 `pressProgress` 放大到 20/78dp、色散 3.0。
+- **限制**：底栏下方往往是页面白色背景，没有可折射的内容，所以看起来只是「透明玻璃」；要看到彩边/扭曲必须让图片滑到底栏后面。已加顶部高光带 + 底缘反光，白底上也能读出一层玻璃。
+- 详情页星标：单击直切（`IconButton`），保存原图仍走页面大按钮。
+
+### 实测结论（虚拟屏 25/26/27/28/29/30/31/33/42/43/44/45）
 
 - 标签墙 8 个标签都带上了搜索结果首图缩略图。
 - 输入「初音ミク」出结果，不再 HTTP 400。
