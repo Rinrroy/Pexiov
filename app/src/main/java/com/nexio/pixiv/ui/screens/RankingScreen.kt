@@ -95,8 +95,21 @@ fun RankingScreen(
         }
 
         viewModel.error != null && viewModel.items.isEmpty() -> {
-            Box(modifier = modifier.fillMaxSize().padding(20.dp)) {
-                StateCard(text = viewModel.error ?: "加载失败")
+            // 失败提示放页面正中间，下面给一个重试
+            Box(
+                modifier = modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StateCard(text = viewModel.error ?: "加载失败")
+                    com.haooz.nexioui.button.FlatTextButton(
+                        text = "再试一次",
+                        onClick = { viewModel.refresh() },
+                    )
+                }
             }
         }
 
