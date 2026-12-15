@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -156,6 +157,14 @@ private fun SearchContent(
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
     val listState = rememberLazyListState()
 
+    // 退出搜索页就清空，回主页面后不需要保留搜索词
+    DisposableEffect(Unit) {
+        onDispose {
+            SearchSession.query = ""
+            SearchSession.resetResults()
+        }
+    }
+
     val sortMode = AppSettings.searchSort
     val activeFilters = (if (AppSettings.minBookmarks > 0) 1 else 0) +
         (if (AppSettings.minViews > 0) 1 else 0)
@@ -234,33 +243,39 @@ private fun SearchContent(
         }
     }
 
+    fun loadMore() {
+        if (loading || loadingMore || !SearchSession.searched ||
+            SearchSession.endReached || SearchSession.error != null
+        ) return
+        loadingMore = true
+        scope.launch {
+            runCatching {
+                repository.searchFiltered(
+                    query = SearchSession.lastQuery,
+                    startPage = SearchSession.page,
+                    popular = AppSettings.searchSort == 0,
+                    minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
+                    minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
+                )
+            }.onSuccess { batch ->
+                val seen = SearchSession.results.map { it.id }.toHashSet()
+                SearchSession.results =
+                    SearchSession.results + batch.items.filter { seen.add(it.id) }
+                SearchSession.page = batch.nextPage
+                // 筛选后一页可能全被滤掉：没新增又没到底就再往后挪一段
+                if (batch.endReached) SearchSession.endReached = true
+            }
+            loadingMore = false
+        }
+    }
+
     LaunchedEffect(listState, SearchSession.searched) {
         snapshotFlow {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = listState.layoutInfo.totalItemsCount
             total > 0 && last >= total - 3
         }.collect { nearEnd ->
-            if (nearEnd && SearchSession.searched && !loading && !loadingMore &&
-                !SearchSession.endReached && SearchSession.error == null
-            ) {
-                loadingMore = true
-                runCatching {
-                    repository.searchFiltered(
-                        query = SearchSession.lastQuery,
-                        startPage = SearchSession.page,
-                        popular = AppSettings.searchSort == 0,
-                        minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
-                        minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
-                    )
-                }.onSuccess { batch ->
-                    val seen = SearchSession.results.map { it.id }.toHashSet()
-                    SearchSession.results =
-                        SearchSession.results + batch.items.filter { seen.add(it.id) }
-                    SearchSession.page = batch.nextPage
-                    if (batch.endReached) SearchSession.endReached = true
-                }
-                loadingMore = false
-            }
+            if (nearEnd) loadMore()
         }
     }
 
@@ -402,7 +417,10 @@ private fun SearchContent(
                 }
             }
 
-            SearchSession.results.isEmpty() -> Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            SearchSession.results.isEmpty() -> Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 StateCard(
                     text = when {
                         AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
@@ -415,6 +433,12 @@ private fun SearchContent(
                         else -> "没有找到相关作品"
                     },
                 )
+                if (!SearchSession.endReached) {
+                    FlatTextButton(
+                        text = if (loadingMore) "继续查找中…" else "继续往后找",
+                        onClick = { loadMore() },
+                    )
+                }
             }
 
             else -> LazyColumn(
@@ -436,6 +460,15 @@ private fun SearchContent(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             contentAlignment = Alignment.Center,
                         ) { CircularProgressIndicator() }
+                    }
+                } else if (!SearchSession.endReached) {
+                    item(key = "load-more") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FlatTextButton(text = "加载更多", onClick = { loadMore() })
+                        }
                     }
                 } else if (SearchSession.endReached) {
                     item(key = "end") {
