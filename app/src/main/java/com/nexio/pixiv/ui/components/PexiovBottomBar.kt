@@ -57,9 +57,9 @@ import com.haooz.nexioui.capsuleslider.CapsuleSelector
 import com.haooz.nexioui.capsuleslider.CapsuleSlider
 import com.haooz.nexioui.capsuleslider.capsuleSliderPill
 import com.haooz.nexioui.interaction.InteractiveHighlight
-import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.GlassPreset
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.drawBackdrop
@@ -67,12 +67,10 @@ import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
 import com.haooz.softglass.glass.BarFill
 import com.haooz.softglass.glass.BrightLargeTone
-import com.haooz.softglass.glass.GlassLightDirection
-import com.haooz.softglass.glass.LiquidLens
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
-import com.haooz.softglass.glass.SoftGlassStyle
-import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.glass.applySoftGlassLive
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -85,46 +83,10 @@ import kotlinx.coroutines.launch
 private const val BOTTOM_BAR_SHADER_KEY = "PexiovBottomBarGlass"
 
 /**
- * 底栏专用玻璃参数：在库默认基础上单独调一档——玻璃体更薄、边光更亮、
- * 采样模糊收小，让底栏浮在内容上时不至于糊成一块。
- */
-private val BottomBarGlassBase = SoftGlassStyle(
-    cornerRadius = 28.dp,
-    edgeWidth = 60f,
-    edgePow = 4f,
-    thickness = 96f,
-    reflectOffset = 600f,
-    refractionScale = 1f,
-    refractIOR = 3f,
-    reflectionStrength = 0.8f,
-    reflectionLighten = 1f,
-    colorPow = 1.2f,
-    glassColorMix = 0.12f,
-    alpha = 1f,
-    innerBottom = 0.05f,
-    usePowGate = true,
-    lightDirection = GlassLightDirection,
-    lightAngleRange = 1f,
-    lightIntensity = 1.6f,
-    lightOppositeIntensity = 0.8f,
-    luminanceAmount = 0.12f,
-    saturation = 2.0f,
-    brightness = 0.05f,
-    innerColorWhite = 0.22f,
-    innerColorMix = 0.55f,
-    // 玻璃体浓度：比默认 0.85 薄一档，底栏更通透
-    bodyDensity = 0.9f,
-    darker = 0.12f,
-    edgeHighlight = true,
-    edgeLightFalloff = 1f,
-    smallBlurRadius = 24f,
-    bigBlurRadius = 500f,
-    backdropGain = 1.05f,
-)
-
-/**
- * 底栏：玻璃参数走上面的定制档，手势与滑块沿用库内 CapsuleSelector
- * （点按切换 / 抓住拖动 / 松手吸附 + 甩动补格）。
+ * 底栏：材质口径与 NexioSchedule 的 LiquidGlassBottomBar / 顶栏按钮 / 下拉面板完全同一套——
+ * 模糊半径 [AppMaterialSettings.glassBlurDp]、样式 [AppMaterialSettings.chromeGlassStyle]
+ * （base = GlassPreset.Default.style，fill = BarFill，tone = BrightLargeTone），
+ * 玻璃档由材质自己画、无材质档才铺实色底。手势与滑块沿用库内 CapsuleSelector。
  */
 @Composable
 fun PexiovBottomBar(
@@ -144,44 +106,19 @@ fun PexiovBottomBar(
     val animationScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
-    val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
-    val materialLevel = NexioMaterial.level
-    // 模糊跟材质档走：柔光 10dp、液态压到 6dp、磨砂/无材质另算
-    val glassBlurDp = if (NexioMaterial.isLiquid()) 6f else 10f
+    val glassEffectsOn = AppMaterialSettings.glassEffectsEnabled()
+    val materialLevel = AppMaterialSettings.level
+    // 模糊半径跟档位走：柔光 6dp / 液态 4dp / 磨砂 6dp / 无材质 0
+    val glassBlurDp = AppMaterialSettings.glassBlurDp()
     val glassStyle = remember(isLightTheme, materialLevel) {
-        val base = NexioMaterial.chromeGlassStyle(
-            base = BottomBarGlassBase,
+        // 与 NexioSchedule 底栏同一份：GlassPreset.Default.style + BarFill + BrightLargeTone
+        // （液态档的位移场与清透口径由 chromeGlassStyle 内部处理）
+        AppMaterialSettings.chromeGlassStyle(
+            base = GlassPreset.Default.style,
             isDark = !isLightTheme,
             fill = BarFill,
             tone = BrightLargeTone,
         )
-        if (NexioMaterial.isLiquid()) {
-            // 液态档：参考 CZero 底栏——大色散出彩边、折射带加宽、玻璃体更透，
-            // 按压时由下面的 pillEffects 按 pressProgress 再放大折射与色散
-            base.copy(
-                liquidLens = LiquidLens(
-                    refractionHeight = 14.dp,
-                    refractionAmount = 52.dp,
-                    chromaticAberration = 1.6f,
-                ),
-                // 液态玻璃：压掉乳白让它看得穿，但保留玻璃体和边缘折射带
-                edgeWidth = 120f,
-                bodyDensity = 0.45f,
-                innerColorWhite = 0.1f,
-                innerColorMix = 0.22f,
-                luminanceAmount = 0.05f,
-                saturation = 1.5f,
-                brightness = 0.03f,
-                darker = 0.06f,
-                glassColorMix = 0.06f,
-                alpha = 1f,
-                reflectionStrength = 1.0f,
-                lightIntensity = 2.0f,
-                lightOppositeIntensity = 1.0f,
-            )
-        } else {
-            base
-        }
     }
     val pillHighlight = remember(animationScope) {
         InteractiveHighlight(animationScope = animationScope, isDark = { !isLightTheme })
@@ -190,89 +127,30 @@ fun PexiovBottomBar(
     val pillEffects: GlassEffectScope.() -> Unit = remember(glassEffectsOn, glassStyle, glassBlurDp) {
         {
             if (glassEffectsOn) {
-                blur(glassBlurDp.dp.toPx(), TileMode.Mirror)
-                padding = 0f
-                // 长按 / 拖动时把折射和色散推上去，做出「液态被光照到」的观感
-                val press = pillHighlight.pressProgress.coerceIn(0f, 1f)
-                val drawStyle = if (NexioMaterial.isLiquid()) {
-                    glassStyle.copy(
-                        liquidLens = LiquidLens(
-                            refractionHeight = (14 + 6 * press).dp,
-                            refractionAmount = (52 + 26 * press).dp,
-                            chromaticAberration = 1.6f + 1.4f * press,
-                        ),
-                    )
-                } else {
-                    glassStyle
-                }
+                blur(glassBlurDp.dp.toPx())
                 runtimeShaderEffect(
-                    key = BOTTOM_BAR_SHADER_KEY,
+                    // 可见栏与录制副本尺寸差一圈，key 必须带尺寸，否则两边 uniform 互相覆盖
+                    key = "${BOTTOM_BAR_SHADER_KEY}_${size.width.toInt()}x${size.height.toInt()}_p${padding.toInt()}",
                     shaderString = SOFT_GLASS_LIVE_SHADER,
                     uniformShaderName = "content",
                 ) {
-                    applySoftGlass(style = drawStyle, width = size.width, height = size.height)
+                    applySoftGlassLive(
+                        style = glassStyle,
+                        panelWidth = size.width,
+                        panelHeight = size.height,
+                        padding = padding,
+                    )
                 }
             }
         }
     }
-    // 底色：玻璃生效时也淡淡压一层，底栏在任何背景上都看得出轮廓
-    val surfaceTint: DrawScope.() -> Unit = remember(isLightTheme, materialLevel) {
-        {
-            val liquid = NexioMaterial.isLiquid()
-            val base = if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF242424)
-            val alpha = when {
-                !glassEffectsOn -> if (isLightTheme) 0.96f else 0.94f
-                liquid -> if (isLightTheme) 0.06f else 0.05f
-                else -> if (isLightTheme) 0.62f else 0.55f
-            }
-            drawRect(base.copy(alpha = alpha))
-            if (liquid && glassEffectsOn) {
-                // 液态档：顶部一道高光、底缘一道反光——白底上没有可折射的内容时，
-                // 靠这两条边光也能读出「液态玻璃」，同时贴合 CZero 的观感
-                val h = size.height
-                val w = size.width
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.06f),
-                            Color.Transparent,
-                        ),
-                        startY = 0f,
-                        endY = h * 0.55f,
-                    ),
-                    size = androidx.compose.ui.geometry.Size(w, h),
-                )
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.18f),
-                        ),
-                        startY = h * 0.72f,
-                        endY = h,
-                    ),
-                    size = androidx.compose.ui.geometry.Size(w, h),
-                )
-                // 边缘一圈很淡的色散彩边：参考 CZero 的液态玻璃轮廓，
-                // 有图垫底时会和真实折射叠在一起，白底上也能看出「液态」的质感
-                drawRoundRect(
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0x66FF7A7A),
-                            Color(0x66FFD37A),
-                            Color(0x667AFF9E),
-                            Color(0x667AC8FF),
-                            Color(0x66C77AFF),
-                        ),
-                    ),
-                    size = androidx.compose.ui.geometry.Size(w, h),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
-                )
-            }
-        }
+    // 无材质档才需要实色底；玻璃档由材质自己画（与上游一致：0.4 alpha 的浅色 / 深色底）
+    val surfaceColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = 0.4f)
+    } else {
+        Color(0xFF121212).copy(alpha = 0.4f)
     }
+    val surfaceTint: DrawScope.() -> Unit = remember(surfaceColor) { { drawRect(surfaceColor) } }
     // 形变对齐 NexioUI BottomBar：按压 2dp 放大 + 沿力向轻微拉伸 + tanh 阻尼位移，
     // 不再额外叠一层整条果冻，拖动时手感由库内同一套参数决定。
     val jellyLayer: GraphicsLayerScope.() -> Unit = remember {
@@ -362,7 +240,9 @@ fun PexiovBottomBar(
                     backdrop = backdrop,
                     shape = capsuleShape,
                     effects = pillEffects,
-                    onDrawSurface = surfaceTint,
+                    shadow = null,
+                    // 玻璃档由材质自己画底（softglass 会叠一层表面色），无材质才铺实色
+                    onDrawSurface = if (glassEffectsOn) null else surfaceTint,
                 ),
         ) {
             Box(

@@ -49,6 +49,8 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.ImageSaver
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.GlassCardBox
+import com.nexio.pixiv.ui.components.isCardGlassActive
 import kotlinx.coroutines.launch
 
 /** 糊条高度：有状态栏 64dp+状态栏，无状态栏（虚拟屏）120dp。 */
@@ -96,94 +98,102 @@ fun DetailScreen(
         }
     }
 
-    DetailPageBackdrop(
-        modifier = modifier,
-        content = { whiteBackdrop ->
-            Column(
+    val detailContent: @Composable (GlassBackdrop) -> Unit = { whiteBackdrop ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = detailTopPadding()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AsyncImage(
+                model = illust.masterUrl,
+                contentDescription = illust.title,
+                contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = detailTopPadding()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AsyncImage(
-                    model = illust.masterUrl,
-                    contentDescription = illust.title,
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .continuousClip(20.dp)
-                        .clickable { onOpenViewer(illust.masterUrl) },
-                )
+                    .fillMaxWidth()
+                    .continuousClip(20.dp)
+                    .clickable { onOpenViewer(illust.masterUrl) },
+            )
 
-                Card {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
-                        NexioText(
-                            text = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                        NexioText(
-                            text = illust.tags.joinToString("  ") { "#$it" },
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                        NexioText(
-                            text = "${illust.width}×${illust.height} · 点击图片可放大",
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                TextButton(
-                    text = if (saving) "保存中…" else "保存原图到相册",
-                    onClick = {
-                        if (saving) return@TextButton
-                        saving = true
-                        saveResult = null
-                        scope.launch {
-                            val result = ImageSaver.saveToGallery(
-                                context = context,
-                                url = illust.masterUrl,
-                                fileName = "pixiv_${illust.id}_p0.jpg",
-                            )
-                            saveResult = if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
-                            saving = false
-                        }
-                    },
-                    backdrop = whiteBackdrop,
-                    enabled = !saving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                saveResult?.let {
+            val infoBody: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
                     NexioText(
-                        text = it,
+                        text = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    NexioText(
+                        text = illust.tags.joinToString("  ") { "#$it" },
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                    )
+                    NexioText(
+                        text = "${illust.width}×${illust.height} · 点击图片可放大",
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-
-                if (related.isNotEmpty()) {
-                    com.haooz.nexioui.smalltitle.SmallTitle(text = "相关推荐")
-                    related.forEach { item ->
-                        com.nexio.pixiv.ui.components.IllustCard(
-                            illust = item,
-                            onClick = { onOpenDetail(item) },
-                        )
-                    }
-                }
-
-                Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp))
             }
-        },
+            if (isCardGlassActive()) {
+                GlassCardBox(modifier = Modifier.fillMaxWidth()) { infoBody() }
+            } else {
+                Card { infoBody() }
+            }
+
+            TextButton(
+                text = if (saving) "保存中…" else "保存原图到相册",
+                onClick = {
+                    if (saving) return@TextButton
+                    saving = true
+                    saveResult = null
+                    scope.launch {
+                        val result = ImageSaver.saveToGallery(
+                            context = context,
+                            url = illust.masterUrl,
+                            fileName = "pixiv_${illust.id}_p0.jpg",
+                        )
+                        saveResult = if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
+                        saving = false
+                    }
+                },
+                backdrop = whiteBackdrop,
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            saveResult?.let {
+                NexioText(
+                    text = it,
+                    style = NexioTheme.textStyles.footnote1,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (related.isNotEmpty()) {
+                com.haooz.nexioui.smalltitle.SmallTitle(text = "相关推荐")
+                related.forEach { item ->
+                    com.nexio.pixiv.ui.components.IllustCard(
+                        illust = item,
+                        onClick = { onOpenDetail(item) },
+                    )
+                }
+            }
+
+            Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp))
+        }
+    }
+
+    DetailPageBackdrop(
+        modifier = modifier,
+        content = { whiteBackdrop, _ -> detailContent(whiteBackdrop) },
+        interactive = { whiteBackdrop, _ -> detailContent(whiteBackdrop) },
         overlay = { contentBackdrop, whiteBackdrop ->
             // 顶栏：渐进模糊 + 居中标题（采内容层，滚动时图片在标题下虚化）
             ProgressiveBlurTopBar(

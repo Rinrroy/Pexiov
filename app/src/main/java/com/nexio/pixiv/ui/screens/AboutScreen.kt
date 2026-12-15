@@ -66,6 +66,10 @@ fun AboutScreen(
         isDark = NexioTheme.isDark,
     ) {}
 
+        // 关于页卡片也吃柔光玻璃：采样层 = 动态流光背景（录制层之外的卡片才采得到它）
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.nexio.pixiv.ui.components.LocalCardGlassBackdrop provides pageBackdrop,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -100,7 +104,7 @@ fun AboutScreen(
 
             Spacer(Modifier.height(56.dp))
 
-            Card {
+            val repoBody: @Composable () -> Unit = {
                 Column {
                     ArrowPreference(
                         title = "项目仓库",
@@ -118,10 +122,15 @@ fun AboutScreen(
                     )
                 }
             }
+            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
+                com.nexio.pixiv.ui.components.GlassCardBox(modifier = Modifier.fillMaxWidth()) { repoBody() }
+            } else {
+                Card { repoBody() }
+            }
 
             Spacer(Modifier.height(12.dp))
 
-            Card {
+            val thanksBody: @Composable () -> Unit = {
                 Column {
                     com.haooz.nexioui.basiccomponent.BasicComponent(
                         title = "特别致谢",
@@ -155,8 +164,14 @@ fun AboutScreen(
                     }
                 }
             }
+            if (com.nexio.pixiv.ui.components.isCardGlassActive()) {
+                com.nexio.pixiv.ui.components.GlassCardBox(modifier = Modifier.fillMaxWidth()) { thanksBody() }
+            } else {
+                Card { thanksBody() }
+            }
 
             Spacer(Modifier.height(32.dp))
+        }
         }
 
         // 返回：无玻璃圆底，直接用扁平图标按钮
