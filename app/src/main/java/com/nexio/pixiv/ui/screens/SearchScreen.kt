@@ -500,7 +500,7 @@ private fun SearchContent(
         var pendingBookmarks by remember { mutableIntStateOf(AppSettings.minBookmarks) }
         var pendingViews by remember { mutableIntStateOf(AppSettings.minViews) }
         // 面板高度写死成屏高的 72%：弹层按内容自适应，按钮永远在屏幕内
-        val panelHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.72f
+        val panelHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.56f
         BlurBottomSheet(
             show = showFilter,
             title = "筛选",
@@ -511,7 +511,7 @@ private fun SearchContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(panelHeight)
-                    .padding(top = 52.dp)
+                    .padding(top = 44.dp)
                     .padding(horizontal = 20.dp),
             ) {
                 Column(
@@ -538,7 +538,7 @@ private fun SearchContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 20.dp),
+                        .padding(top = 10.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
