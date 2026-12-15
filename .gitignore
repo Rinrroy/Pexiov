@@ -1,0 +1,26 @@
+# 构建产物
+build/
+app/build/
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# 参考仓库与反编译产物（体积大，不入库）
+refs/
+data/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# 密钥与凭据
+keystore.properties
+*.jks
+*.keystore
+
+# 参考仓库（旧目录名）与缓存
+ref/
+__pycache__/
+*.pyc

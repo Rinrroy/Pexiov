@@ -1,0 +1,361 @@
+package com.nexio.pixiv.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.ImageLoader
+import coil.compose.LocalImageLoader
+import com.haooz.nexioui.bottombar.BottomBar
+import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Search
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.Refresh
+import com.haooz.nexioui.icon.extended.Settings
+import com.haooz.nexioui.icon.extended.Sort
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.MainLayerTransition
+import com.haooz.nexioui.navstack.NavStackDirection
+import com.haooz.nexioui.navstack.NexioNavStack
+import com.haooz.nexioui.navstack.rememberNavTransitionState
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.TopBarDateRow
+import com.nexio.pixiv.ui.screens.AboutScreen
+import com.nexio.pixiv.ui.screens.DetailScreen
+import com.nexio.pixiv.ui.screens.FavoritesScreen
+import com.nexio.pixiv.ui.screens.ImageViewerScreen
+import com.nexio.pixiv.ui.screens.LoginScreen
+import com.nexio.pixiv.ui.screens.RankingScreen
+import com.nexio.pixiv.ui.screens.SearchScreen
+import com.nexio.pixiv.ui.screens.SettingsScreen
+import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+private val Tabs = listOf(
+    BottomBarItem(icon = NexioIcons.Sort, label = "排行"),
+    BottomBarItem(icon = NexioIcons.Favorites, label = "星标"),
+    BottomBarItem(icon = NexioIcons.Settings, label = "设置"),
+)
+
+/** 二级页面栈条目。 */
+sealed interface Page {
+    val key: String
+
+    data class Detail(val illust: Illust) : Page {
+        override val key get() = "detail-${illust.id}"
+    }
+
+    data class Viewer(val url: String) : Page {
+        override val key get() = "viewer-${url.hashCode()}"
+    }
+
+    data object Login : Page {
+        override val key get() = "login"
+    }
+
+    data object About : Page {
+        override val key get() = "about"
+    }
+
+    data object Search : Page {
+        override val key get() = "search"
+    }
+}
+
+@Composable
+fun NexioPixivApp() {
+    val isDark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+                AuthManager.init(context.applicationContext)
+                com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
+            }
+    val favorites = remember { FavoritesStore(context.applicationContext) }
+    val repository = remember { PixivRepository() }
+
+    val imageLoader = remember {
+        ImageLoader.Builder(context)
+            .okHttpClient {
+                OkHttpClient.Builder()
+                    .addInterceptor { chain ->
+                        chain.proceed(
+                            chain.request().newBuilder()
+                                .header("User-Agent", PixivRepository.UA)
+                                .header("Referer", "https://www.pixiv.net/")
+                                .build(),
+                        )
+                    }
+                    .build()
+            }
+            .crossfade(true)
+            .build()
+    }
+
+    NexioPixivTheme(isDark = isDark) {
+        CompositionLocalProvider(LocalImageLoader provides imageLoader) {
+          val pageBackdropForDialogs = rememberLayerBackdrop()
+          CompositionLocalProvider(LocalOverlayDialogBackdrop provides pageBackdropForDialogs) {
+            val rankingViewModel: RankingViewModel = viewModel()
+            val listState = rememberLazyListState()
+            val scrollBehavior = rememberSharedScrollBehavior()
+            val whiteBackdrop = rememberLayerBackdrop()
+            val contentBackdrop = rememberLayerBackdrop()
+            var tab by remember { mutableIntStateOf(0) }
+            var dateSheetOpen by remember { mutableStateOf(false) }
+
+            // 页面栈（NexioUI 契约：稳定 routeKey + 方向 + lastPopped）
+            val stack = remember { mutableStateListOf<Page>() }
+            var direction by remember { mutableStateOf(NavStackDirection.Push) }
+            var lastPopped by remember { mutableStateOf<Page?>(null) }
+            val mainTransition = rememberNavTransitionState()
+            val cornerRadii = with(LocalDensity.current) {
+                ScreenCornerRadiiPx.uniform(28.dp.toPx())
+            }
+
+            fun push(page: Page) {
+                direction = NavStackDirection.Push
+                stack.add(page)
+            }
+
+            fun pop() {
+                if (stack.isEmpty()) return
+                direction = NavStackDirection.Pop
+                lastPopped = stack.removeAt(stack.lastIndex)
+            }
+
+            LaunchedEffect(AuthManager.isLoggedIn) {
+                if (AuthManager.isLoggedIn) {
+                    val remote = runCatching { repository.bookmarks() }.getOrDefault(emptyList())
+                    if (remote.isNotEmpty()) favorites.mergeFromAccount(remote)
+                }
+            }
+
+            val title = when (tab) {
+                0 -> "排行榜"
+                1 -> "星标"
+                else -> "设置"
+            }
+
+            val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
+            LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 白底采样层：内容区玻璃控件用（不能采样内容自身）
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(whiteBackdrop)
+                        .layerBackdrop(pageBackdropForDialogs)
+                        .background(NexioTheme.colorScheme.background),
+                )
+
+                // 主界面：常驻底座，被二级页推开时做视差
+                MainLayerTransition(state = mainTransition) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // 顶栏遮罩：渐进模糊，出现/消失与顶栏材质同一条弹簧
+                        ProgressiveBlurTopBar(
+                            backdrop = contentBackdrop,
+                            tintIntensity = 0.2f,
+                            blurAlpha = topBarMaterial.alpha(),
+                            maskAlpha = { topBarMaterial.alpha() },
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        ) {}
+
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = Color.Transparent,
+                            topBar = {
+                                CollapsibleTopAppBar(
+                                    title = title,
+                                    largeTitle = title,
+                                    scrollBehavior = scrollBehavior,
+                                    materialState = topBarMaterial,
+                                    endAction = { backdropAlpha, shadowAlpha ->
+                                        if (tab == 0) {
+                                            androidx.compose.foundation.layout.Row {
+                                                IconButton(
+                                                    onClick = { push(Page.Search) },
+                                                    backdrop = whiteBackdrop,
+                                                    icon = NexioIcons.Basic.Search,
+                                                    contentDescription = "搜索",
+                                                    backdropAlpha = backdropAlpha,
+                                                    shadowAlpha = shadowAlpha,
+                                                )
+                                                IconButton(
+                                                    onClick = { rankingViewModel.refresh() },
+                                                    backdrop = whiteBackdrop,
+                                                    icon = NexioIcons.Refresh,
+                                                    contentDescription = "刷新",
+                                                    backdropAlpha = backdropAlpha,
+                                                    shadowAlpha = shadowAlpha,
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            },
+                        ) { padding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = padding.calculateBottomPadding())
+                                    .layerBackdrop(contentBackdrop),
+                            ) {
+                                AnimatedContent(
+                                    targetState = tab,
+                                    modifier = Modifier.fillMaxSize(),
+                                    transitionSpec = {
+                                        val forward = targetState >= initialState
+                                        (slideInHorizontally(tween(260)) { if (forward) it / 5 else -it / 5 } +
+                                            fadeIn(tween(220))) togetherWith
+                                            (slideOutHorizontally(tween(220)) { if (forward) -it / 7 else it / 7 } +
+                                                fadeOut(tween(160)))
+                                    },
+                                    label = "tab-pager",
+                                ) { current ->
+                                    when (current) {
+                                        0 -> RankingScreen(
+                                            viewModel = rankingViewModel,
+                                            listState = listState,
+                                            scrollBehavior = scrollBehavior,
+                                            backdrop = whiteBackdrop,
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                            onDateSheetVisibilityChange = { dateSheetOpen = it },
+                                        )
+                                        1 -> FavoritesScreen(
+                                            favorites = favorites,
+                                            scrollBehavior = scrollBehavior,
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                        )
+                                        else -> SettingsScreen(
+                                            backdrop = whiteBackdrop,
+                                            scrollBehavior = scrollBehavior,
+                                            onOpenAbout = { push(Page.About) },
+                                            onLogin = { push(Page.Login) },
+                                            onLogout = { AuthManager.logout() },
+                                            onSyncFavorites = {
+                                                scope.launch {
+                                                    val remote = runCatching { repository.bookmarks() }
+                                                        .getOrDefault(emptyList())
+                                                    favorites.mergeFromAccount(remote)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 库内玻璃底栏：胶囊居中，拖动滑块由 CapsuleSelector 驱动
+                        if (!dateSheetOpen) BottomBar(
+                            items = Tabs,
+                            selectedIndex = tab,
+                            onSelect = { tab = it },
+                            backdrop = contentBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 8.dp),
+                        )
+                    }
+                }
+
+                // 二级页面栈：转场 / 预测性返回都由库接管
+                NexioNavStack(
+                    routes = stack,
+                    current = stack.lastOrNull(),
+                    direction = direction,
+                    lastPopped = lastPopped,
+                    routeKey = { it.key },
+                    mainTransition = mainTransition,
+                    screenCornerRadii = cornerRadii,
+                    onBack = { pop() },
+                ) { _, page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                if (page is Page.Viewer) Color.Black else NexioTheme.colorScheme.background,
+                            ),
+                    ) {
+                        when (page) {
+                            is Page.Detail -> DetailScreen(
+                                illust = page.illust,
+                                favorites = favorites,
+                                backdrop = whiteBackdrop,
+                                onBack = { pop() },
+                                onOpenViewer = { push(Page.Viewer(it)) },
+                                onOpenDetail = { push(Page.Detail(it)) },
+                            )
+                            Page.Search -> SearchScreen(
+                                backdrop = whiteBackdrop,
+                                onBack = { pop() },
+                                onOpenDetail = { push(Page.Detail(it)) },
+                            )
+                            is Page.Viewer -> ImageViewerScreen(
+                                url = page.url,
+                                onDismiss = { pop() },
+                            )
+                            Page.Login -> LoginScreen(
+                                onDone = { pop() },
+                                onClose = { pop() },
+                            )
+                            Page.About -> AboutScreen(
+                                backdrop = whiteBackdrop,
+                                onBack = { pop() },
+                            )
+                        }
+                    }
+                }
+            }
+          }
+        }
+    }
+}
