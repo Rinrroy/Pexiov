@@ -342,3 +342,11 @@ app/src/main/java/com/nexio/pixiv/
 - 根因：信息卡右上角的「复制」用了 NexioUI 的玻璃 `IconButton`（要 backdrop 采样），而卡片位于 `DetailPageBackdrop` 的 **content 采样子树内** → 玻璃采到自己 → 无限递归。
 - 修法：采样层内的按钮一律用普通控件（material3 `Icon` + 自绘圆钮），玻璃只放在 overlay 顶栏。
 - 加了护栏：`tools/check_glass_in_backdrop.py` + `check_rules.sh` 规则 5，扫描 `DetailPageBackdrop` 的 content 块里是否出现 `IconButton(` / `MorphDropdownMenu(`，有就报错。
+
+## 二十一、小说保存“点了没反应”排查（2026-12-16）
+
+- 现状：保存/复制的结果只写到 LazyColumn 末尾的 `hint` 文本里，正文很长时根本看不到，体感就是“没反应”。
+- 已加：`Toast` + `Log.d("PexiovNovel", ...)`，点击、开始保存、保存结果三处都打点。
+  复现时 `logcat -s PexiovNovel` 能分清是「按钮没触发」还是「触发了但写盘失败」。
+- 保存走 `NovelSaver`（MediaStore.Downloads，Download/NexioPixiv），API 29+ 无需权限。
+- 参考项目 ruijitian/video-parser-android 的下载做法（OkHttp 下载 + 媒体库 + 进度/记录）可作为后续“下载管理”的方向，当前单文件 txt 用 MediaStore 足够。
