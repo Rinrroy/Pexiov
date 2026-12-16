@@ -497,3 +497,11 @@ app/src/main/java/com/nexio/pixiv/
 - `stickyHeader` 是 `LazyListScope` 的成员，**不要**额外 import（写了会有 Unresolved reference）。
 - 代价：标签区高度占满首屏，搜索历史要往下滚才看得到。
 - 实测截图确认：滚动后标签完整贴顶栏，无叠字。
+
+## 四十、新图标：小果冻素材（2026-12-16）
+
+- 素材来自 `/storage/emulated/0/CZero/Archives/小果冻的素材.zip`：192×192 的 SVG（青底 `#80E3E0` + 白色 P）+ 3 张 PNG 副本。
+- 直接**矢量化**：`drawable/ic_launcher_foreground.xml` 用素材的 pathData（viewport 192 → 108dp），
+  `ic_launcher_background.xml` 纯青底；删掉旧的 5 个 `drawable-*/ic_launcher_foreground.png`（粉色原图，会与矢量同名冲突）。
+- `AppIcon`（关于页）去掉 1.59 倍放大与裁白边的逻辑，矢量本身铺满即可。
+- 实机截图确认：关于页图标为青底白 P，正常。
