@@ -1,57 +1,62 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.launch
 
 /**
- * 小说阅读页：进来后拉一次详情拿正文（`body.content`），按段落流式排版。
- * 底部可保存为 txt（Download/NexioPixiv）或复制全文。
+ * 小说阅读页（NexioUI 二级页规范，与作品详情同构）：
+ * 顶栏 = ProgressiveBlurTopBar 渐进模糊 + 折叠大标题 + 玻璃返回圆钮 + 保存 MorphDropdownMenu；
+ * 内容 = LazyColumn 段落流式排版，滚动时内容从玻璃顶栏下穿过。
  */
 @Composable
 fun NovelScreen(
@@ -68,13 +73,9 @@ fun NovelScreen(
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(novel.id) {
+    LaunchedEffect(novel.id) {
         val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
-        if (loaded == null) {
-            error = ErrorText.of("加载失败")
-        } else {
-            detail = loaded
-        }
+        if (loaded == null) error = ErrorText.of("加载失败") else detail = loaded
     }
 
     val shown = detail ?: novel
@@ -114,179 +115,179 @@ fun NovelScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexioTheme.colorScheme.surface),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 96.dp,
-                bottom = 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
-                        NexioText(
-                            text = buildString {
-                                append(shown.userName)
-                                if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
-                                if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
-                                append(" · PID ${shown.id}")
-                            },
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                        shown.seriesTitle?.let { series ->
+    val listState = rememberLazyListState()
+    // 顶栏模糊的采样重录指纹：滚动开始/结束、正文到达、提示变化时自增
+    val resampleEpoch = remember { mutableIntStateOf(0) }
+    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
+    LaunchedEffect(paragraphs.size, hint) { resampleEpoch.intValue++ }
+
+    DetailPageBackdrop(
+        modifier = modifier,
+        recordKey = remember(paragraphs.size, hint) { listOf(paragraphs.size, hint) },
+        content = { scrollBehavior, _ ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(listState, scrollBehavior)
+                    .collapsibleTopInset(scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(
+                    top = topBarContentTopPadding(scrollBehavior),
+                    bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
                             NexioText(
-                                text = "系列：$series" + (shown.seriesOrder?.let { " · 第 $it 话" } ?: ""),
-                                style = NexioTheme.textStyles.footnote2,
+                                text = buildString {
+                                    append(shown.userName)
+                                    if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
+                                    if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
+                                    append(" · PID ${shown.id}")
+                                },
+                                style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        if (shown.tags.isNotEmpty()) {
-                            NexioText(
-                                text = shown.tags.joinToString("  ") { "#$it" },
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
+                            shown.seriesTitle?.let { series ->
+                                NexioText(
+                                    text = "系列：$series" + (shown.seriesOrder?.let { " · 第 $it 话" } ?: ""),
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (shown.tags.isNotEmpty()) {
+                                NexioText(
+                                    text = shown.tags.joinToString("  ") { "#$it" },
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (detail == null && error == null) {
-                item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                if (detail == null && error == null) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { CircularProgressIndicator() }
+                    }
                 }
-            }
-            error?.let { message ->
-                item {
-                    NexioText(
-                        text = message,
-                        style = NexioTheme.textStyles.body2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
 
-            itemsIndexed(paragraphs) { index, paragraph ->
-                Text(
-                    text = paragraph,
-                    color = NexioTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    lineHeight = 28.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (index == paragraphs.lastIndex) {
+                error?.let { message ->
+                    item {
+                        NexioText(
+                            text = message,
+                            style = NexioTheme.textStyles.body2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                itemsIndexed(paragraphs) { index, paragraph ->
                     Text(
-                        text = "— 完 —",
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        text = paragraph,
+                        color = NexioTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        lineHeight = 28.sp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    if (index == paragraphs.lastIndex) {
+                        Text(
+                            text = "— 完 —",
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        )
+                    }
                 }
-            }
 
-            hint?.let { text ->
-                item {
-                    NexioText(
-                        text = text,
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
+                hint?.let { text ->
+                    item {
+                        NexioText(
+                            text = text,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+
+                item { Box(modifier = Modifier.navigationBarsPadding()) }
             }
-
-            item { Box(modifier = Modifier.navigationBarsPadding()) }
-        }
-
-        // 顶栏：返回 + 标题（长标题截断）
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(NexioTheme.colorScheme.surface.copy(alpha = 0.92f))
-                .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
+        },
+        overlay = { scrollBehavior, backdrop ->
+            val material = rememberTopBarMaterialState(scrollBehavior)
+            val blurAlpha = material.alpha()
+            ProgressiveBlurTopBar(
+                backdrop = backdrop,
+                height = documentTopBarBlurHeight(),
+                tintIntensity = 0.12f,
+                blurAlpha = blurAlpha,
+                maskAlpha = { blurAlpha },
+                resampleKey = resampleEpoch.intValue,
+                sampleTrack = {
+                    scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
+                        scrollBehavior.edge.overScrollPx
+                },
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Icon(
-                    imageVector = NexioIcons.ChevronBackward,
-                    contentDescription = "返回",
-                    tint = NexioTheme.colorScheme.onSurface,
+                CollapsibleTopAppBar(
+                    title = shown.title,
+                    largeTitle = shown.title,
+                    titleModifier = Modifier.padding(horizontal = 14.dp),
+                    scrollBehavior = scrollBehavior,
+                    materialState = material,
+                    startAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            performHapticFeedback = false,
+                            iconSize = 25.dp,
+                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                    endAction = { backdropAlpha, _ ->
+                        MorphDropdownMenu(
+                            show = menuOpen,
+                            backdrop = backdrop,
+                            triggerIcon = NexioIcons.Download,
+                            triggerContentDescription = "保存",
+                            onDismiss = { menuOpen = false },
+                            onExpand = { menuOpen = true },
+                            materialAlpha = backdropAlpha,
+                        ) {
+                            MorphDropdownMenuItem(
+                                text = "保存为 txt",
+                                onClick = {
+                                    menuOpen = false
+                                    saveTxt()
+                                },
+                            )
+                            MorphDropdownMenuItem(
+                                text = "复制全文",
+                                onClick = {
+                                    menuOpen = false
+                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                    hint = "已复制到剪贴板"
+                                },
+                            )
+                        }
+                    },
                 )
             }
-            NexioText(
-                text = shown.title,
-                style = NexioTheme.textStyles.headline2,
-                maxLines = 1,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp, end = 4.dp),
-            )
-            // 保存：和插画详情页的星标同位置（右上角圆钮），点开是菜单
-            Box {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { menuOpen = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = "保存",
-                        tint = NexioTheme.colorScheme.onSurface,
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("保存为 txt") },
-                        onClick = {
-                            menuOpen = false
-                            saveTxt()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("复制全文") },
-                        onClick = {
-                            menuOpen = false
-                            clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                            hint = "已复制到剪贴板"
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 极简空态（搜索页还没有小说结果时用）。 */
-@Composable
-internal fun NovelEmptyHint(text: String) {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, color = Color.Gray, fontSize = 13.sp)
-    }
+        },
+    )
 }
