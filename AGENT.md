@@ -335,3 +335,10 @@ app/src/main/java/com/nexio/pixiv/
 - MorphDropdownMenu 默认 TopEnd 展开即可，**不要 offset/padding 下移**（压标题或被裁）。点空白收回=透明全屏点击层。
 - 等比图：masterUrl 换 _master1200 + img-master；coverUrl=/c/540x540_70/；卡片按真实比例不裁。
 - 漫画：侧翻+竖读可选（readMode）；缩略图跳页；保存当前/全部；详情缩略图切主图、点主图才全屏。
+
+## 二十、小说页崩溃复盘（2026-12-16）
+
+- 症状：点开小说直接闪退。`logcat -b crash` 里 RenderThread 栈有 **500+ 层 `RenderNode::prepareTreeImpl` 递归**，最终 SIGSEGV。
+- 根因：信息卡右上角的「复制」用了 NexioUI 的玻璃 `IconButton`（要 backdrop 采样），而卡片位于 `DetailPageBackdrop` 的 **content 采样子树内** → 玻璃采到自己 → 无限递归。
+- 修法：采样层内的按钮一律用普通控件（material3 `Icon` + 自绘圆钮），玻璃只放在 overlay 顶栏。
+- 加了护栏：`tools/check_glass_in_backdrop.py` + `check_rules.sh` 规则 5，扫描 `DetailPageBackdrop` 的 content 块里是否出现 `IconButton(` / `MorphDropdownMenu(`，有就报错。

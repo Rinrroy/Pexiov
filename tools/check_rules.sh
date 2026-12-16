@@ -87,6 +87,19 @@ else
     FAIL=1
 fi
 
+# ── 规则 5：玻璃控件不得写进采样子树 ──────────────────────────────────
+# DetailPageBackdrop 的 content 会被 layerBackdrop 录进采样层；在里面放 NexioUI
+# 玻璃控件会让它采到自己，RenderThread prepareTreeImpl 递归到栈溢出 SIGSEGV。
+# 检查逻辑见 tools/check_glass_in_backdrop.py（小说页复制按钮踩过这个坑）。
+section "规则 5 · 玻璃控件不得写进采样子树（DetailPageBackdrop content）"
+if GLASS_HITS=$(python3 tools/check_glass_in_backdrop.py); then
+    grn "  ✓ 采样层内容区没有玻璃控件"
+else
+    red "  ✗ 采样层内容区里出现了玻璃控件（会 RenderThread 递归崩溃）："
+    echo "$GLASS_HITS" | sed 's/^/      /'
+    FAIL=1
+fi
+
 printf '\n'
 if [ "$FAIL" -eq 0 ]; then
     grn "全部规则通过。"

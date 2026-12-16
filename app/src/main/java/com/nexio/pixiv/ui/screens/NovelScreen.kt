@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -37,7 +42,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
@@ -173,19 +177,28 @@ fun NovelScreen(
                                     )
                                 }
                             }
-                            // 卡片右上角：复制全文
-                            IconButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                    hint = "已复制到剪贴板"
-                                },
-                                backdrop = backdrop,
-                                icon = Icons.Filled.ContentCopy,
-                                contentDescription = "复制全文",
-                                backdropAlpha = 1f,
-                                shadowAlpha = 1f,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-                            )
+                            // 卡片右上角：复制全文。
+                            // 注意：这里在 DetailPageBackdrop 的采样子树内，**不能用玻璃 IconButton**，
+                            // 否则玻璃采到自己所在层会 RenderThread 递归栈溢出（SIGSEGV），所以用普通圆钮。
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                        hint = "已复制到剪贴板"
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "复制全文",
+                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
