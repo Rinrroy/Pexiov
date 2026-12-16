@@ -7,6 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -101,26 +106,39 @@ object AiTranslator {
 
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
+    /** 纯文本分隔符：模型很乐意原样保留这种标记，比 \\u0000 稳。 */
+    private const val MARKER = "[[P]]"
+
     /**
-     * 把 [text] 翻成 [AiSettings.targetLang]。
-     * 长文按空行切块后分批请求，每批尽量控制在 [maxCharsPerBatch] 以内；
-     * 每批之间用 `\u0000` 占位保持段落数不变。
+     * 把 [text] 翻成 [AiSettings.targetLang]，返回**逐段**译文。
+     *
+     * 段落之间用 [MARKER] 占位（纯文本，模型会原样保留），回来按它切分；
+     * 批次并发 2 路，长文不会一条一条排队等。
      */
     suspend fun translateNovel(
         text: String,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             check(AiSettings.isReady()) { "AI 翻译还没配置" }
             val blocks = splitBlocks(text)
             check(blocks.isNotEmpty()) { "没有可翻译的正文" }
             val batches = batch(blocks)
-            val pieces = ArrayList<String>(batches.size)
-            batches.forEachIndexed { index, chunk ->
-                pieces += translateChunk(chunk.joinToString("\n\u0000\n"))
-                onProgress(index + 1, batches.size)
+            var done = 0
+            val semaphore = Semaphore(2)
+            coroutineScope {
+                val jobs = batches.mapIndexed { index, chunk ->
+                    async {
+                        semaphore.withPermit {
+                            val pieces = translateBatch(chunk)
+                            done++
+                            onProgress(done, batches.size)
+                            index to pieces
+                        }
+                    }
+                }
+                jobs.awaitAll().sortedBy { it.first }.flatMap { it.second }
             }
-            pieces.joinToString("\n\u0000\n")
         }
     }
 
@@ -144,7 +162,8 @@ object AiTranslator {
         return result
     }
 
-    private fun translateChunk(chunk: String): String {
+    private fun translateBatch(blocks: List<String>): List<String> {
+        val chunk = blocks.joinToString("\n$MARKER\n")
         val client = AppHttp.newBuilder()
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
@@ -153,10 +172,11 @@ object AiTranslator {
             append("你是专业小说翻译。把下面的原文翻译成")
             append(AiSettings.targetLang)
             append("。\n要求：\n")
-            append("1. 只输出译文本身，不要解释、不要前言后语、不要加代码块或引号；\n")
-            append("2. 段落之间保留一个 \\u0000 分隔符，数量与原文一致；\n")
-            append("3. 人名、地名、专有名词用常见译法，必要时保留原文；\n")
-            append("4. 语气贴近原文，不扩写、不删减、不合并段落。\n\n原文：\n")
+            append("1. 只输出译文本身，不要解释、不要前言后语、不要代码块或引号；\n")
+            append("2. 原文用 $MARKER 分隔段落，译文也要逐段对应，段与段之间只放一个 $MARKER（独占一行），不要多也不要少；\n")
+            append("3. 每段开头不要加空格或缩进，段落内部也不要插入多余空白；\n")
+            append("4. 人名、地名、专有名词用常见译法，必要时保留原文；\n")
+            append("5. 语气贴近原文，不扩写、不删减、不合并段落。\n\n原文：\n")
             append(chunk)
         }
         var payload = buildJson(prompt)
@@ -184,7 +204,7 @@ object AiTranslator {
                 if (attempt >= 2) error("翻译中断：${io.message}")
                 continue
             }
-            if (code in 200..299) return extractContent(body)
+            if (code in 200..299) return splitTranslation(extractContent(body))
             // 有的服务端不认 enable_thinking：去掉该字段再试一次
             if (code == 400 && body.contains("enable_thinking") && payload.contains("enable_thinking")) {
                 payload = buildJson(prompt, noThinking = false)
@@ -196,6 +216,14 @@ object AiTranslator {
         }
         error(lastError ?: "翻译失败")
     }
+
+    /** 按 MARKER 切回段落；顺手清掉模型可能吐出的 \\u0000 字面量。 */
+    internal fun splitTranslation(content: String): List<String> =
+        content.split(MARKER)
+            .map { piece ->
+                piece.replace("\u0000", "").replace("\\u0000", "").trim()
+            }
+            .filter { it.isNotBlank() }
 
     /**
      * 请求体交给 Gson 序列化。

@@ -49,4 +49,18 @@ class AiTranslatorTest {
         val content = root.getAsJsonArray("messages")[0].asJsonObject.get("content").asString
         assertEquals(prompt, content)
     }
+
+    @Test
+    fun splitTranslation_splits_on_marker_and_cleans_marker_leftovers() {
+        val content = "第一段[[P]]第二段\\u0000第三段[[P]]  第四段  "
+        assertEquals(
+            listOf("第一段", "第二段第三段", "第四段"),
+            AiTranslator.splitTranslation(content),
+        )
+    }
+
+    @Test
+    fun splitTranslation_drops_blank_pieces() {
+        assertEquals(listOf("只有一段"), AiTranslator.splitTranslation("[[P]]只有一段[[P]]"))
+    }
 }
