@@ -32,7 +32,19 @@ internal object PixivParsers {
     }
 
     /** app-api 通用 `illusts` 数组（排行 / 推荐 / 相关 / 收藏 / 搜索）。 */
-    fun parseAppRanking(body: String): List<Illust> {
+    fun parseAppRanking(body: String): List<Illust> = parseAppIllusts(body)
+
+    /** 推荐接口响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
+    fun parseRecommendBatch(body: String): RecommendBatch {
+        val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
+        val next = root.get("next_url")
+            ?.takeIf { !it.isJsonNull }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
+        return RecommendBatch(items = parseAppIllusts(body), nextUrl = next)
+    }
+
+    private fun parseAppIllusts(body: String): List<Illust> {
         val root = parseObject(body) ?: return emptyList()
         val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
         return illusts.mapIndexed { index, element ->

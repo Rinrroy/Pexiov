@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 首页推荐：登录后按账号口味取 v1/illust/recommended
+- 首页推荐：登录后按账号口味取 v1/illust/recommended，上滑触底自动按 next_url 续接下一页（去重追加、序号续编）
 - 日 / 周 / 月 / 原创排行，按天翻榜 + 日历选日期
 - 排列可调：1~5 列（单列大卡 / 两列至五列瀑布流，高度跟原始宽高比走，天然非对称），行高紧凑 / 标准 / 宽松
 - 网格卡片：完整封面 + 底部倒影玻璃模糊带（标题 / 作者 / 收藏数 / 名次信息全部编排在带内），加载中灰卡 + 无限旋转，资源齐了整体淡入
@@ -46,7 +46,7 @@ bash tools/check_rules.sh          # 规范护栏（prefs 键 / OkHttpClient / G
 ./gradlew :app:testDebugUnitTest   # JVM 单测（解析 / URL / 搜索规则 / 模型）
 ```
 
-CI：`.github/workflows/build-test.yml` 在 push / PR main 与手动触发时依次跑上述四项 + `assembleDebug`。
+本地手动执行上述四项检查；仓库不再配置 GitHub Actions 自动构建，发布走本地打包。
 
 ## 命令行抓取脚本
 

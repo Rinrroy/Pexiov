@@ -84,6 +84,29 @@ class PixivParsersTest {
         assertTrue(PixivParsers.parseAppRanking("{}").isEmpty())
     }
 
+    @Test
+    fun parseRecommendBatch_extracts_next_url_and_illusts() {
+        val body = """
+            {"illusts":[{"id":11,"title":"R1","image_urls":{"medium":"https://i.pximg.net/r.jpg"}}],
+             "next_url":"https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&offset=30"}
+        """.trimIndent()
+        val batch = PixivParsers.parseRecommendBatch(body)
+        assertEquals(1, batch.items.size)
+        assertEquals(11L, batch.items[0].id)
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&offset=30",
+            batch.nextUrl,
+        )
+    }
+
+    @Test
+    fun parseRecommendBatch_missing_or_blank_next_url_means_end() {
+        assertNull(PixivParsers.parseRecommendBatch("""{"illusts":[]}""").nextUrl)
+        assertNull(PixivParsers.parseRecommendBatch("""{"illusts":[],"next_url":null}""").nextUrl)
+        assertNull(PixivParsers.parseRecommendBatch("""{"illusts":[],"next_url":""}""").nextUrl)
+        assertNull(PixivParsers.parseRecommendBatch("").nextUrl)
+    }
+
     // ── parseWebSearch ────────────────────────────────────────────────────
 
     @Test

@@ -105,18 +105,21 @@ class PixivRepository(
         }
     }
 
-    /** 首页推荐：v1/illust/recommended（按账号口味，需要登录）。 */
-    suspend fun recommended(page: Int = 1): List<Illust> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext emptyList()
+    /**
+     * 首页推荐：v1/illust/recommended（按账号口味，需要登录）。
+     * 首屏传 null；后续续接传上一批响应里的 `next_url`（含翻页游标）。
+     */
+    suspend fun recommended(nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
         val request = Request.Builder()
-            .url(PixivUrls.recommended())
+            .url(PixivUrls.recommended(nextUrl))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("推荐加载失败 HTTP ${response.code}")
-            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseRecommendBatch(response.body?.string().orEmpty())
         }
     }
 

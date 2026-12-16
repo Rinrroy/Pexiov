@@ -39,8 +39,13 @@ internal object PixivUrls {
             "&filter=for_android&offset=$offset$datePart"
     }
 
-    fun recommended(): String =
-        "$APP_API_BASE/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
+    /**
+     * 推荐首屏固定入口；[nextUrl] 为响应里的 `next_url`（带翻页游标参数），
+     * 只接受 app-api 推荐端点，其余一律忽略回落到首屏，避免误请求外部地址。
+     */
+    fun recommended(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/illust/recommended") }
+            ?: "$APP_API_BASE/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
 
     fun bookmarks(userId: Long): String =
         "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"

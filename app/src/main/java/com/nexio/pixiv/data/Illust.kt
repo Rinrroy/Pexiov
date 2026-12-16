@@ -26,6 +26,12 @@ data class Illust(
         }
 }
 
+/** 一次推荐批量：本页作品 + 下一页地址（响应 next_url，为空/缺失表示到底）。 */
+data class RecommendBatch(
+    val items: List<Illust>,
+    val nextUrl: String?,
+)
+
 /** 一次搜索批量：结果 + 下一批起始页 + 是否到底。 */
 data class SearchBatch(
     val items: List<Illust>,

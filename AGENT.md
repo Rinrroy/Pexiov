@@ -24,13 +24,14 @@ Android 客户端 **Pexiov**（包名 `com.nexio.pixiv`），用来浏览 pixiv 
 构建与检查（先 `unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY`）：
 
 ```sh
-gradle :app:assembleDebug -I /tmp/aliyun.init.gradle --console=plain   # 或 assembleRelease
-gradle :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug -I /tmp/aliyun.init.gradle --console=plain
-gradle :app:ktlintFormat -I /tmp/aliyun.init.gradle --console=plain   # 自动修格式 / 导入顺序
+gradle :app:assembleDebug --console=plain   # 或 assembleRelease
+gradle :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --console=plain
+gradle :app:ktlintFormat --console=plain   # 自动修格式 / 导入顺序
 bash tools/check_rules.sh                                             # 规范护栏（prefs / HttpClient / Gson / 格式文件）
 ```
 
-规范验收口径：`ktlintCheck` 通过、单测 28/0/0/0、`check_rules.sh` 全过、release APK 约 3,093,193 B。
+规范验收口径：`ktlintCheck` 通过、单测 30/0/0/0、`check_rules.sh` 全过、release APK 约 3,093,193 B。
+仓库不配置 GitHub Actions 自动构建（已取消 `build-test.yml`），全部检查本地手动执行。
 
 装包（debug 与 release 共用同一签名，`-r` 覆盖安装保留登录态与收藏）：
 
@@ -48,7 +49,6 @@ AGP 9.5.3 / Kotlin 2.5.0 / Compose BOM 2026.12.00 / compileSdk 37.2 / minSdk 33 
 UI 全部用 **NexioUI 0.1.11**（JitPack，源码在 `refs/NexioUI/` 可查）+ **SoftGlass 0.1.9**。
 OkHttp、Gson、Coil、Palette、kotlinx-datetime。
 测试：JUnit 4.13.2（JVM 单测）。格式：ktlint Gradle 插件 15.0.1 + CLI 1.8.0，规则集 `ktlint_code_style = android_studio`（见 `.editorconfig`）。
-CI：`.github/workflows/build-test.yml`（push/PR main 与手动触发：`check_rules.sh` → `ktlintCheck` → `testDebugUnitTest` → `assembleDebug`）。
 Release：`isMinifyEnabled = true` + `isShrinkResources = true`（R8），规则见 `app/proguard-rules.pro`。
 
 ## 四、代码结构
@@ -79,7 +79,7 @@ app/src/main/java/com/nexio/pixiv/
     ├── RankingViewModel.kt
     ├── components/          IllustTile（近期上新卡外壳）、IllustTileArtwork（CardCache / 倒影素材 / 占位卡 / 主色取色）、
     │                        IllustReflection（倒影玻璃算法）、IllustCard、PexiovBottomBar + PexiovLiquidBottomBar（液态档底栏）、
-    │                        PexiovNavigationRail、TopBarDateRow、AppIcon、CardGlass、DetailPageBackdrop
+    │                        PexiovNavigationRail、TopBarDateRow、AppIcon、DetailPageBackdrop
     ├── glass/               AppMaterialSettings（材质档）、LiquidGlass
     ├── theme/               Theme.kt
     └── screens/             Ranking / Recommend / Search（SearchWidgets：筛选行 / 标签墙 / 画师行）/ Detail / ImageViewer /
@@ -93,7 +93,7 @@ app/src/main/java/com/nexio/pixiv/
 
 - 排行（网页 JSON，无需登录）：`https://www.pixiv.net/ranking.php?mode=day|week|month|day_original&date=YYYYMMDD&format=json`
 - R18 排行（app-api，需登录）：`app-api.pixiv.net/v1/illust/ranking?mode=day_r18|week_r18|day_male_r18|day_female_r18`
-- 推荐：`v1/illust/recommended`（需登录）
+- 推荐：`v1/illust/recommended`（需登录；响应带 `next_url`，上滑触底按 next_url 续接下一页）
 - 相关：`v2/illust/related`
 - 热度：`v1/search/popular-preview/illust`（非会员只有前 30，不能翻页）
 - 搜索（登录）：`v1/search/illust?sort=date_desc|popular_desc&offset=`
@@ -264,7 +264,7 @@ app/src/main/java/com/nexio/pixiv/
 ## 十八、规范优化第二三批（2026-12-16）
 
 - **L2 纯逻辑抽离 + 单测**：`PixivRepository` 只剩编排，解析 / URL / 搜索规则分别进 `PixivParsers`、`PixivUrls`、`SearchRules`（均 `internal object`），`PixivRepository` 全部委托调用。JVM 单测 4 个文件 28 条，`testDebugUnitTest` 28/0/0/0。
-- **L1-4 CI**：`.github/workflows/build-test.yml`，单 job 顺序 `check_rules.sh` → `ktlintCheck` → `testDebugUnitTest` → `assembleDebug`，`concurrency` 同 ref 取消旧跑。
+- **L1-4 CI**（现已取消，见第二十一节）：`.github/workflows/build-test.yml`，单 job 顺序 `check_rules.sh` → `ktlintCheck` → `testDebugUnitTest` → `assembleDebug`，`concurrency` 同 ref 取消旧跑。
 - **L1-3 ktlint**：插件 `org.jlleitschuh.gradle.ktlint` 15.0.1，CLI 1.8.0。`.editorconfig` 设 `ktlint_code_style = android_studio` 并显式 disabled 8 条与现有代码 / Compose 冲突的规则（每条带原因注释）；`ktlintFormat` 自动修了约 20 个文件的缩进与导入顺序。
 - **AppHttp / AppJson 收口**：所有 `OkHttpClient()` / `Gson()` 只允许出现在 `AppHttp.kt` / `AppJson.kt`；`NexioPixivApp` 图片加载器用 `AppHttp.newBuilder()`，`AuthManager` / `ImageSaver` / `FavoritesStore` / `SearchHistory` 全部改走单例。
 - **护栏 `tools/check_rules.sh`**：4 条规则（prefs 键唯一出处、OkHttpClient 唯一出处、Gson 唯一出处、格式约定文件与 ktlint 插件存在），配合 `.gitattributes`（`* text=auto eol=lf`，防止 CRLF 把 shell 脚本弄坏）。
@@ -300,3 +300,20 @@ app/src/main/java/com/nexio/pixiv/
   - `previewFade` / `fade` 同样改成 draw 阶段读 `.value`；`fade` 完成后 `finishedListener` 置空 `preview`，撤掉底下那层预览图少画一层。`previewFade` 目标值改为 `preview != null || artwork != null`（缓存命中时不再缺一帧预热）。
   - `IllustReflectionArtwork` 从 `Canvas` 改为 `Spacer(modifier.drawWithCache)`：Paint / 渐变遮罩 / Xfermode / 目标矩形只在尺寸或位图变化时重建，绘制只做 drawBitmap + saveLayer。
 - 验收：`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、`check_rules.sh` 全过；平板 197 验证：滚动顶栏模糊正常、切 tab 回来模糊正常、侧栏↔顶栏胶囊来回切换后侧栏/顶栏模糊正常、卡片圆角底色倒影正常、滑动 gfxinfo 90th 17ms。
+
+## 二十一、推荐触底续载 + 搜索页顶栏模糊 + 筛选弹层修正（2026-12-16）
+
+- **推荐触底自动加载**：
+  - `Illust.kt` 新增 `RecommendBatch(items, nextUrl)`；`PixivParsers.parseRecommendBatch(body)` 解析 `illusts` + `next_url`（空/缺/null 视为到底），`parseAppRanking` 复用内部 `parseAppIllusts`。
+  - `PixivUrls.recommended(nextUrl: String? = null)`：只接受 `https://app-api.pixiv.net/v1/illust/recommended` 前缀的 `next_url`，其余回落首屏固定 URL（防误请求外部地址）。
+  - `PixivRepository.recommended(nextUrl)` 返回 `RecommendBatch`。
+  - `RecommendViewModel` 增 `loadingMore / endReached` 与 `nextUrl` 游标、`loadMore()`：按 id 去重追加并续编 `rank`（跨页不从 1 重排），失败静默保留游标；`load()` 重置游标与 `endReached`。
+  - `RecommendScreen` 单列与多列瀑布流分别用 `snapshotFlow { (lastVisibleIndex, total) }` 触发 `loadMore()`（单列距底 3 项、多列距底 `columns*2` 项），尾部 `RecommendFooter`（加载中转圈 / 到底「没有更多推荐了」）。
+- **搜索页顶栏模糊**：
+  - `DetailPageBackdrop` 新增 `headerBlur` 槽位：画在内容采样层之上、`headerOverlay` 控件之下（对齐 Nexio `DocumentPageScaffold`）；并 `CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop)` 把二级页弹层采样层指向本页内容层。
+  - `SearchScreen` 在 `headerBlur` 挂 `ProgressiveBlurTopBar(height = statusBar + headerHeight + 20.dp, tintIntensity = 0.14f, resampleKey, sampleTrack, edgeFadeStart = 0.86f)`，`resampleEpoch` 随滚动/搜索结果/类型/标签变化自增。
+- **筛选弹层渲染修正**：
+  - 弹层宿主 `Scaffold + NexioPopupHost` 从 `headerOverlay` 内（受状态栏内边距影响）提到 `SearchScreen` 最外层全屏；玻璃采样层直接用搜索页 `backdrop`，不再经 `overlayDialogBackdrop` 误采根部主页旧采样层。
+  - 平板走 `BlurBottomSheetTablet(dimBackground = true, isBottomAligned = true, contentRecordKey, contentMustRecord)`，手机走 `BlurBottomSheet(dimBackground = true, …)`；筛选内容抽成 `FilterSheetBody`（选项区 240dp 限高内部滚动，重置/应用固定下方）。
+- **工程清理**：删除 GitHub Actions 工作流 `.github/workflows/build-test.yml`（取消自动构建）；删除未引用的死文件 `ui/components/CardGlass.kt`；`.gitignore` 增 `.tmp/`。
+- 验收：`ktlintFormat` / `ktlintCheck` 通过、单测 30/0/0/0、`assembleDebug` 通过、`check_rules.sh` 全过；平板 197 实测推荐上滑触底续载（#序延续）、搜索页滚动顶栏模糊出现、平板筛选弹层居中且无残影错位。

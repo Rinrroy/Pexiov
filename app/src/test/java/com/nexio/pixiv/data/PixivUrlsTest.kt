@@ -98,6 +98,14 @@ class PixivUrlsTest {
             "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
             PixivUrls.recommended(),
         )
+        // 翻页游标：只认 app-api 推荐端点，外部地址回落首屏
+        val cursor = "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&offset=30" +
+            "&max_bookmark_id_for_recommend=123"
+        assertEquals(cursor, PixivUrls.recommended(cursor))
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
+            PixivUrls.recommended("https://evil.example.com/v1/illust/recommended?x=1"),
+        )
         assertEquals(
             "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_android",
             PixivUrls.bookmarks(42L),
