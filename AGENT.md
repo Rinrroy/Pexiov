@@ -481,3 +481,11 @@ app/src/main/java/com/nexio/pixiv/
 - 原因：`headerOverlay` 的 Column 只有玻璃控件没有底色，内容是「从控件下方穿过」的设计，一旦滚动就透出。
 - 修法：给 headerOverlay 的 Column 加 `background(surface.copy(alpha = 0.94f))`，实底挡住穿过的内容；
   `topInset` 仍按 header 实测高度走，玻璃控件继续采内容层。
+
+## 三十八、搜索页顶栏叠字（二次修复，2026-12-16）
+
+- 主人明确不要实底，所以撤掉 `background(surface)`，改成在 headerOverlay 里垫一层 **ProgressiveBlurTopBar**：
+  高度取 header 实测高度，`blurAlpha/maskAlpha = 1f`，穿过的标签墙会被模糊掉，不会和「热度 / 最新 / 筛选」叠字。
+- 结构：`Box { ProgressiveBlurTopBar(matchParentSize) ; Column(控件) }`，`headerHeightPx > 0` 才画模糊层。
+- 实测确认：`热门标签` 标题在 y≈519、第一行卡片 y≈649，静态布局本来就不重叠；叠字只发生在**滚动后**，
+  所以靠模糊/实底这类遮盖解决，而不是继续加 padding。

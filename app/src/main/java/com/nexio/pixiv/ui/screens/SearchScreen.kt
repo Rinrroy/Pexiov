@@ -565,114 +565,126 @@ fun SearchScreen(
             },
             overlay = { _, _ -> },
             headerOverlay = { _, backdrop ->
-                // 顶栏必须有实底：搜索历史一多、页面能滚动时，标签墙会从玻璃控件下面穿上来，
-                // 没有底色就会和「热度 / 最新 / 筛选」叠字。
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(NexioTheme.colorScheme.surface.copy(alpha = 0.94f))
-                        .onSizeChanged { headerHeightPx = it.height },
-                ) {
-                    Row(
+                // 顶栏不加实底：用一条渐进模糊垫在控件后面，穿过的内容被糊掉，就不会和
+                // 「热度 / 最新 / 筛选」叠字；模糊高度跟着 header 实测高度走。
+                val headerDp = with(density) { headerHeightPx.toDp() }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (headerHeightPx > 0) {
+                        ProgressiveBlurTopBar(
+                            backdrop = backdrop,
+                            height = headerDp,
+                            tintIntensity = 0.06f,
+                            blurAlpha = 1f,
+                            maskAlpha = { 1f },
+                            modifier = Modifier.matchParentSize(),
+                        ) {}
+                    }
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .onSizeChanged { headerHeightPx = it.height },
                     ) {
-                        FlatIconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
-                                tint = NexioTheme.colorScheme.onSurface,
-                            )
-                        }
-                        SearchBar(
-                            inputField = {
-                                InputField(
-                                    query = SearchSession.query,
-                                    onQueryChange = { text ->
-                                        // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
-                                        if (!(text.isEmpty() && !expanded)) {
-                                            SearchSession.query = text
-                                        }
-                                    },
-                                    onSearch = { doSearch(it) },
-                                    expanded = expanded,
-                                    onExpandedChange = { expanded = it },
-                                    label = "标签 / PID / 画师名",
-                                    backdrop = backdrop,
-                                )
-                            },
-                            onExpandedChange = { expanded = it },
-                            expanded = expanded,
-                            actionIcon = NexioIcons.Basic.Close,
-                            onActionClick = {
-                                SearchSession.query = ""
-                                SearchSession.resetResults()
-                                focus.clearFocus()
-                            },
-                            backdrop = backdrop,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    run {
-                        // 搜索类型：作品 / 画师 / 小说（小说搜索网页即可用，不需要登录）
-                        SegmentedControl(
-                            options = listOf("作品", "画师", "小说"),
-                            selectedIndex = SearchSession.searchType,
-                            selectOnPress = true,
-                            onSelect = { index ->
-                                if (index != SearchSession.searchType) {
-                                    SearchSession.searchType = index
-                                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                        doSearch(SearchSession.lastQuery)
-                                    }
-                                }
-                            },
-                            backdrop = backdrop,
-                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    if (AuthManager.isLoggedIn && SearchSession.searchType == 0) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            FlatIconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = NexioIcons.ChevronBackward,
+                                    contentDescription = "返回",
+                                    tint = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
+                            SearchBar(
+                                inputField = {
+                                    InputField(
+                                        query = SearchSession.query,
+                                        onQueryChange = { text ->
+                                            // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
+                                            if (!(text.isEmpty() && !expanded)) {
+                                                SearchSession.query = text
+                                            }
+                                        },
+                                        onSearch = { doSearch(it) },
+                                        expanded = expanded,
+                                        onExpandedChange = { expanded = it },
+                                        label = "标签 / PID / 画师名",
+                                        backdrop = backdrop,
+                                    )
+                                },
+                                onExpandedChange = { expanded = it },
+                                expanded = expanded,
+                                actionIcon = NexioIcons.Basic.Close,
+                                onActionClick = {
+                                    SearchSession.query = ""
+                                    SearchSession.resetResults()
+                                    focus.clearFocus()
+                                },
+                                backdrop = backdrop,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        run {
+                            // 搜索类型：作品 / 画师 / 小说（小说搜索网页即可用，不需要登录）
                             SegmentedControl(
-                                options = listOf("热度", "最新"),
-                                selectedIndex = sortMode,
+                                options = listOf("作品", "画师", "小说"),
+                                selectedIndex = SearchSession.searchType,
                                 selectOnPress = true,
                                 onSelect = { index ->
-                                    AppSettings.updateSearchSort(index)
-                                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                        doSearch(SearchSession.lastQuery)
+                                    if (index != SearchSession.searchType) {
+                                        SearchSession.searchType = index
+                                        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                                            doSearch(SearchSession.lastQuery)
+                                        }
                                     }
                                 },
                                 backdrop = backdrop,
                                 surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                                modifier = Modifier.weight(1f),
-                            )
-                            FlatTextButton(
-                                text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
-                                onClick = { showFilter = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }
-                    } else if (!AuthManager.isLoggedIn) {
-                        NexioText(
-                            text = "未登录 · 网页接口只按最新排序，登录后可筛选",
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        )
+
+                        if (AuthManager.isLoggedIn && SearchSession.searchType == 0) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SegmentedControl(
+                                    options = listOf("热度", "最新"),
+                                    selectedIndex = sortMode,
+                                    selectOnPress = true,
+                                    onSelect = { index ->
+                                        AppSettings.updateSearchSort(index)
+                                        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                                            doSearch(SearchSession.lastQuery)
+                                        }
+                                    },
+                                    backdrop = backdrop,
+                                    surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FlatTextButton(
+                                    text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
+                                    onClick = { showFilter = true },
+                                )
+                            }
+                        } else if (!AuthManager.isLoggedIn) {
+                            NexioText(
+                                text = "未登录 · 网页接口只按最新排序，登录后可筛选",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
 
