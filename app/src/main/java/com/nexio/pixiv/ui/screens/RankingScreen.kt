@@ -77,8 +77,12 @@ fun RankingScreen(
     val selectedIndex = if (directIndex >= 0) directIndex else lastNormalIndex
     val columns = AppSettings.gridColumns
 
-    LaunchedEffect(viewModel.mode, viewModel.date) {
-        listState.scrollToItem(0)
+    // 只在切模式 / 切日期后滚顶；切 tab 回来页面重新组合时不重置滚动位置
+    LaunchedEffect(viewModel.pendingScrollReset) {
+        if (viewModel.pendingScrollReset) {
+            listState.scrollToItem(0)
+            viewModel.consumeScrollReset()
+        }
     }
 
     val header: @Composable () -> Unit = {

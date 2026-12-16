@@ -15,11 +15,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -35,15 +30,13 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
@@ -56,37 +49,17 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
  */
 @Composable
 fun RecommendScreen(
+    viewModel: RecommendViewModel,
     listState: LazyListState,
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val repository = remember { PixivRepository() }
-    var items by remember { mutableStateOf<List<Illust>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-
-    fun load(isRefresh: Boolean = false) {
-        if (!AuthManager.isLoggedIn) return
-        error = null
-        if (isRefresh) refreshing = true else loading = true
-        scope.launch {
-            runCatching { repository.recommended() }
-                .onSuccess {
-                    items = it
-                    loaded = true
-                }
-                .onFailure { if (items.isEmpty()) error = ErrorText.of(it) }
-            loading = false
-            refreshing = false
-        }
+    // 数据在 ViewModel 里跨页面切换存活：切 tab / 从二级页回来直接复用，不重新请求
+    LaunchedEffect(AuthManager.isLoggedIn) {
+        if (AuthManager.isLoggedIn) viewModel.ensureLoaded() else viewModel.clear()
     }
-
-    LaunchedEffect(AuthManager.isLoggedIn) { if (AuthManager.isLoggedIn) load() }
 
     val columns = AppSettings.gridColumns
     val topPadding = topBarContentTopPadding(scrollBehavior)
@@ -104,19 +77,23 @@ fun RecommendScreen(
             )
         }
 
-        error != null && items.isEmpty() -> Box(
+        viewModel.error != null && viewModel.items.isEmpty() -> Box(
             modifier = modifier.fillMaxSize().padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column2(title = error ?: "加载失败", action = "重试", onAction = { load() })
+            Column2(
+                title = viewModel.error ?: "加载失败",
+                action = "重试",
+                onAction = { viewModel.load() },
+            )
         }
 
         else -> {
             val pullState = rememberPullToRefreshState()
             val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
             PullToRefresh(
-                isRefreshing = refreshing,
-                onRefresh = { if (!loading && !refreshing) load(isRefresh = true) },
+                isRefreshing = viewModel.refreshing,
+                onRefresh = { viewModel.refresh() },
                 modifier = modifier.fillMaxSize(),
                 pullToRefreshState = pullState,
                 // 刷新头落点只由 contentPadding.top 决定：落在折叠顶栏下方
@@ -126,7 +103,7 @@ fun RecommendScreen(
                 refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
             ) {
                 when {
-                    items.isEmpty() && loaded -> Box(
+                    viewModel.items.isEmpty() && viewModel.loaded -> Box(
                         modifier = Modifier.fillMaxSize().padding(20.dp),
                     ) {
                         StateCard(text = "暂时没有推荐，待会儿再来看看")
@@ -146,10 +123,10 @@ fun RecommendScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (items.isEmpty()) {
+                        if (viewModel.items.isEmpty()) {
                             items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                         } else {
-                            items(items, key = { it.id }) { illust ->
+                            items(viewModel.items, key = { it.id }) { illust ->
                                 IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                             }
                         }
@@ -173,11 +150,11 @@ fun RecommendScreen(
                             verticalItemSpacing = 10.dp,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (items.isEmpty()) {
+                            if (viewModel.items.isEmpty()) {
                                 // 首屏未回来：直接铺占位格（高 = 宽 × 2）+ 脉冲
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
-                                items(items, key = { it.id }) { illust ->
+                                items(viewModel.items, key = { it.id }) { illust ->
                                     IllustTile(illust = illust, onClick = { onOpenDetail(illust) })
                                 }
                             }
