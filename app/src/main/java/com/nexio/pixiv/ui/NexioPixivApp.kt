@@ -102,8 +102,9 @@ sealed interface Page {
         override val key get() = "detail-${illust.id}"
     }
 
-    data class Viewer(val url: String) : Page {
-        override val key get() = "viewer-${url.hashCode()}"
+    /** 看图 \/ 漫画阅读：一页或多页，[startIndex] 为打开的起始页。 */
+    data class Viewer(val urls: List<String>, val startIndex: Int = 0) : Page {
+        override val key get() = "viewer-${urls.hashCode()}-$startIndex"
     }
 
     data object Login : Page {
@@ -368,7 +369,7 @@ fun NexioPixivApp() {
                                     illust = page.illust,
                                     favorites = favorites,
                                     onBack = { pop() },
-                                    onOpenViewer = { push(Page.Viewer(it)) },
+                                    onOpenViewer = { urls, index -> push(Page.Viewer(urls, index)) },
                                     onOpenDetail = { push(Page.Detail(it)) },
                                 )
                                 Page.Search -> SearchScreen(
@@ -376,7 +377,8 @@ fun NexioPixivApp() {
                                     onOpenDetail = { push(Page.Detail(it)) },
                                 )
                                 is Page.Viewer -> ImageViewerScreen(
-                                    url = page.url,
+                                    urls = page.urls,
+                                    startIndex = page.startIndex,
                                     onDismiss = { pop() },
                                 )
                                 Page.Login -> LoginScreen(

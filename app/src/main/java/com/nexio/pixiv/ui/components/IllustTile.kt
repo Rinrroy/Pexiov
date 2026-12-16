@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -254,6 +256,26 @@ fun IllustTile(
                             }
                         }
                     }
+                }
+            }
+
+            // 多页作品角标（漫画 6P \/ 12P）：画在卡片最上层，加载中也显示
+            illust.pageLabel?.let { label ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    NexioText(
+                        text = label,
+                        style = NexioTheme.textStyles.footnote2,
+                        color = Color.White,
+                        lineHeight = 13.sp,
+                        maxLines = 1,
+                    )
                 }
             }
         }

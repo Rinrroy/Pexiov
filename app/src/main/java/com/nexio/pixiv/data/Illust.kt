@@ -24,6 +24,21 @@ data class Illust(
     /** 多页作品角标文案（`3P` / `12P`），单页返回 null。 */
     val pageLabel: String? get() = pageCount.takeIf { it > 1 }?.let { "${it}P" }
 
+    /**
+     * 多页作品第 [index] 页（0 起）的地址。
+     * pixiv 的多页文件按 `_p0_` / `_p1_` 递增命名，直接替换文件名里的页码段即可；
+     * [thumb] 为 true 时取 540px 缩略图（做页码缩略条用）。
+     */
+    fun pageUrl(index: Int, thumb: Boolean = false): String {
+        val base = if (thumb) thumbUrl else masterUrl
+        if (index <= 0 || base.isEmpty()) return base
+        return base.replaceFirst(Regex("_p\\d+_"), "_p${index}_")
+    }
+
+    /** 所有页的地址（单页作品只有一个元素）。 */
+    val pageUrls: List<String>
+        get() = (0 until pageCount.coerceAtLeast(1)).map { pageUrl(it) }
+
     /** 去掉 `/c/480x960` 裁剪段后的 1200px 长边原图。 */
     val masterUrl: String
         get() {

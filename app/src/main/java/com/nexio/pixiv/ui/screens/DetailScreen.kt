@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,7 +72,7 @@ fun DetailScreen(
     illust: Illust,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (String) -> Unit,
+    onOpenViewer: (List<String>, Int) -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -137,8 +140,25 @@ fun DetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .continuousClip(20.dp)
-                            .clickable { onOpenViewer(illust.masterUrl) },
+                            .clickable { onOpenViewer(illust.pageUrls, 0) },
                     )
+                }
+                if (illust.pageCount > 1) {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(illust.pageUrls) { index, _ ->
+                                AsyncImage(
+                                    model = illust.pageUrl(index, thumb = true),
+                                    contentDescription = "第 ${index + 1} 页",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .continuousClip(12.dp)
+                                        .clickable { onOpenViewer(illust.pageUrls, index) },
+                                )
+                            }
+                        }
+                    }
                 }
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -158,7 +178,11 @@ fun DetailScreen(
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             NexioText(
-                                text = "${illust.width}×${illust.height} · 点击图片可放大",
+                                text = if (illust.pageCount > 1) {
+                                    "${illust.width}×${illust.height} · 共 ${illust.pageCount} 页 · 点击翻页阅读"
+                                } else {
+                                    "${illust.width}×${illust.height} · 点击图片可放大"
+                                },
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )

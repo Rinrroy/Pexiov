@@ -1,6 +1,8 @@
 package com.nexio.pixiv.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [Illust.masterUrl] 的纯 JVM 单测：去掉 `/c/宽x高` 裁剪段还原原图地址。 */
@@ -48,5 +50,39 @@ class IllustTest {
             "https://i.pximg.net/c/thumb/img/a.jpg",
             illustWithUrl("https://i.pximg.net/c/thumb/img/a.jpg").masterUrl,
         )
+    }
+
+    @Test
+    fun pageUrl_replaces_page_index_and_keeps_suffix() {
+        val thumb = "https://i.pximg.net/c/540x540/img-master/img/2026/12/15/00/00/00/123456_p0_master1200.jpg"
+        val illust = illustWithUrl(thumb)
+        // 第 0 页就是原图地址（masterUrl 已去掉 /c/ 裁剪段）
+        assertEquals(illust.masterUrl, illust.pageUrl(0))
+        // 缩略模式下第 0 页保留 540px 裁剪段
+        assertEquals(thumb, illust.pageUrl(0, thumb = true))
+        assertEquals(
+            "https://i.pximg.net/img-master/img/2026/12/15/00/00/00/123456_p3_master1200.jpg",
+            illust.pageUrl(3),
+        )
+        assertEquals(
+            "https://i.pximg.net/c/540x540/img-master/img/2026/12/15/00/00/00/123456_p3_master1200.jpg",
+            illust.pageUrl(3, thumb = true),
+        )
+    }
+
+    @Test
+    fun pageUrls_covers_all_pages() {
+        val thumb = "https://i.pximg.net/c/540x540/img-master/img/2026/12/15/00/00/00/123456_p0_master1200.jpg"
+        val illust = illustWithUrl(thumb).copy(pageCount = 3)
+        assertEquals(3, illust.pageUrls.size)
+        assertTrue(illust.pageUrls[2].endsWith("_p2_master1200.jpg"))
+    }
+
+    @Test
+    fun pageLabel_only_for_multi_page() {
+        val thumb = "https://i.pximg.net/a_p0_b.jpg"
+        assertNull(illustWithUrl(thumb).pageLabel)
+        assertNull(illustWithUrl(thumb).copy(pageCount = 1).pageLabel)
+        assertEquals("6P", illustWithUrl(thumb).copy(pageCount = 6).pageLabel)
     }
 }
