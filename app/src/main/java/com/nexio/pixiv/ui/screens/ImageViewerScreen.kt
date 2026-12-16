@@ -3,33 +3,45 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,20 +62,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.ImageSaver
+import kotlinx.coroutines.launch
 
 /**
  * 全屏看图 / 漫画阅读。
  *
  * 两种阅读方向（[AppSettings.readMode]，顶栏按钮可切换，选择会记住）：
- * - 0 侧翻：HorizontalPager 左右翻页，单指横滑且未放大时**不消费事件**，交给 pager；
- *   只有双指捏合或放大后的单指拖动才消费，用来平移（之前用 transformable 会无条件拦下拖动，翻不动）。
+ * - 0 侧翻：HorizontalPager 左右翻页；单指横滑且未放大时**不消费事件**，交给 pager。
  * - 1 竖读：纵向连续滚动，一屏接一屏往下看。
  *
- * 交互：单击 = 显隐顶栏 / 页码，双击 = 1x ↔ 2.5x（侧翻模式），顶栏关闭按钮或系统返回退出。
+ * 顶栏：关闭 / 保存（当前页、全部）/ 方向切换 / 缩略图条；底部一行页码 + 方向提示。
+ * 单击切换顶栏与底部条显隐，双击在侧翻模式里 1x ↔ 2.5x。
  */
 @Composable
 fun ImageViewerScreen(
@@ -70,13 +86,56 @@ fun ImageViewerScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
-    /** 单页宽高比（宽 / 高），预留给竖读加载占位。 */
     @Suppress("UNUSED_PARAMETER") aspectRatio: Float = 0f,
+    /** 每页缩略图（与 [urls] 等长）；缺省时退回原图。 */
+    thumbs: List<String> = emptyList(),
+    /** 保存文件名前缀，一般传作品 id。 */
+    illustId: Long = 0L,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pages = urls.ifEmpty { listOf("") }
+    val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
     val vertical = AppSettings.readMode == 1
     var chromeVisible by remember { mutableStateOf(true) }
+    var showThumbs by remember { mutableStateOf(false) }
+    var saveMenuOpen by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveState by remember { mutableStateOf<String?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
+
+    val pagerState = rememberPagerState(
+        initialPage = startIndex.coerceIn(0, pages.lastIndex),
+        pageCount = { pages.size },
+    )
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = startIndex.coerceIn(0, pages.lastIndex),
+    )
+    val current: Int = if (vertical) listState.firstVisibleItemIndex else pagerState.currentPage
+
+    fun goTo(index: Int) {
+        val target = index.coerceIn(0, pages.lastIndex)
+        scope.launch {
+            if (vertical) listState.animateScrollToItem(target) else pagerState.animateScrollToPage(target)
+        }
+    }
+
+    fun savePages(indices: List<Int>) {
+        if (saving || indices.isEmpty()) return
+        saving = true
+        saveState = null
+        scope.launch {
+            var ok = 0
+            indices.forEachIndexed { i, index ->
+                saveState = "保存中 ${i + 1} / ${indices.size}"
+                val name = if (illustId > 0) "pixiv_${illustId}_p$index.jpg" else "pixiv_p$index.jpg"
+                val result = ImageSaver.saveToGallery(context, pages[index], name)
+                if (result.isSuccess) ok++
+            }
+            saveState = "已保存 $ok / ${indices.size} 到 Pictures/NexioPixiv"
+            saving = false
+        }
+    }
 
     Box(
         modifier = modifier
@@ -84,9 +143,6 @@ fun ImageViewerScreen(
             .background(Color.Black),
     ) {
         if (vertical) {
-            val listState = rememberLazyListState(
-                initialFirstVisibleItemIndex = startIndex.coerceIn(0, pages.lastIndex),
-            )
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -96,7 +152,7 @@ fun ImageViewerScreen(
                     },
             ) {
                 itemsIndexed(pages) { index, url ->
-                    // 竖读：宽度铺满，高度按每页真实比例自适应（各页比例不一定相同）
+                    // 竖读：宽度铺满，高度按每页真实比例自适应
                     AsyncImage(
                         model = url,
                         contentDescription = "${index + 1} / ${pages.size}",
@@ -110,11 +166,12 @@ fun ImageViewerScreen(
         } else {
             PagerReader(
                 pages = pages,
-                startIndex = startIndex,
+                pagerState = pagerState,
                 onToggleChrome = { chromeVisible = !chromeVisible },
             )
         }
 
+        // 顶栏
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -127,6 +184,7 @@ fun ImageViewerScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RoundIconButton(onClick = { dismiss() }) {
                     Icon(
@@ -137,6 +195,37 @@ fun ImageViewerScreen(
                     )
                 }
                 Box(modifier = Modifier.weight(1f))
+                Box {
+                    RoundIconButton(onClick = { saveMenuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "保存",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = saveMenuOpen,
+                        onDismissRequest = { saveMenuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("保存当前页（第 ${current + 1} 页）") },
+                            onClick = {
+                                saveMenuOpen = false
+                                savePages(listOf(current))
+                            },
+                        )
+                        if (pages.size > 1) {
+                            DropdownMenuItem(
+                                text = { Text("保存全部（${pages.size} 页）") },
+                                onClick = {
+                                    saveMenuOpen = false
+                                    savePages(pages.indices.toList())
+                                },
+                            )
+                        }
+                    }
+                }
                 RoundIconButton(
                     onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
                 ) {
@@ -147,119 +236,70 @@ fun ImageViewerScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-            }
-        }
-
-        if (pages.size > 1 && !vertical) {
-            AnimatedVisibility(
-                visible = chromeVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                Text(
-                    text = "${pages.size}P · 左右翻页",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 24.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PagerReader(
-    pages: List<String>,
-    startIndex: Int,
-    onToggleChrome: () -> Unit,
-) {
-    val pagerState = rememberPagerState(
-        initialPage = startIndex.coerceIn(0, pages.lastIndex),
-        pageCount = { pages.size },
-    )
-    val scale = remember { mutableFloatStateOf(1f) }
-    val offset = remember { mutableStateOf(Offset.Zero) }
-
-    // 换页把缩放与位移收回，避免带着上一页的放大状态看下一页
-    LaunchedEffect(pagerState.currentPage) {
-        scale.floatValue = 1f
-        offset.value = Offset.Zero
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = scale.floatValue <= 1.01f,
-            beyondViewportPageCount = 1,
-        ) { index ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.count { it.pressed }
-                                val zoom = event.calculateZoom()
-                                val pan = event.calculatePan()
-                                val zoomed = scale.floatValue > 1.01f
-                                if (pressed > 1 || zoomed) {
-                                    if (zoom != 1f) {
-                                        scale.floatValue = (scale.floatValue * zoom).coerceIn(1f, 6f)
-                                    }
-                                    offset.value = if (scale.floatValue > 1f) {
-                                        offset.value + pan
-                                    } else {
-                                        Offset.Zero
-                                    }
-                                    event.changes.forEach { change ->
-                                        if (change.positionChanged()) change.consume()
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { onToggleChrome() },
-                            onDoubleTap = {
-                                if (scale.floatValue > 1.01f) {
-                                    scale.floatValue = 1f
-                                    offset.value = Offset.Zero
-                                } else {
-                                    scale.floatValue = 2.5f
-                                }
-                            },
+                if (pages.size > 1) {
+                    RoundIconButton(onClick = { showThumbs = !showThumbs }) {
+                        Icon(
+                            imageVector = Icons.Filled.GridView,
+                            contentDescription = if (showThumbs) "收起缩略图" else "展开缩略图",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
                         )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = pages[index],
-                    contentDescription = "${index + 1} / ${pages.size}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale.floatValue
-                            scaleY = scale.floatValue
-                            translationX = offset.value.x
-                            translationY = offset.value.y
-                        },
-                )
+                    }
+                }
             }
         }
 
-        if (pages.size > 1) {
+        // 缩略图条：点哪页跳哪页
+        AnimatedVisibility(
+            visible = showThumbs && pages.size > 1,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column2 {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .navigationBarsPadding()
+                        .padding(vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(thumbsResolved) { index, url ->
+                        val selected = index == current
+                        AsyncImage(
+                            model = url,
+                            contentDescription = "第 ${index + 1} 页",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(60.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp))
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .clickable {
+                                    goTo(index)
+                                    showThumbs = false
+                                },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 底部状态：保存进度优先，其次页码 + 方向
+        val bottomText = saveState ?: run {
+            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) " · 竖读" else " · 左右翻页"
+        }
+        if (bottomText != null && (chromeVisible || saveState != null)) {
             Text(
-                text = "${pagerState.currentPage + 1} / ${pages.size}",
+                text = bottomText,
                 color = Color.White.copy(alpha = 0.92f),
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -269,6 +309,91 @@ private fun PagerReader(
                     .clip(RoundedCornerShape(50))
                     .background(Color.Black.copy(alpha = 0.42f))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Column2(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Column { content() }
+}
+
+@Composable
+private fun PagerReader(
+    pages: List<String>,
+    pagerState: PagerState,
+    onToggleChrome: () -> Unit,
+) {
+    val scale = remember { mutableFloatStateOf(1f) }
+    val offset = remember { mutableStateOf(Offset.Zero) }
+
+    // 换页把缩放与位移收回，避免带着上一页的放大状态看下一页
+    LaunchedEffect(pagerState.currentPage) {
+        scale.floatValue = 1f
+        offset.value = Offset.Zero
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+        userScrollEnabled = scale.floatValue <= 1.01f,
+        beyondViewportPageCount = 1,
+    ) { index ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val zoomed = scale.floatValue > 1.01f
+                            if (pressed > 1 || zoomed) {
+                                if (zoom != 1f) {
+                                    scale.floatValue = (scale.floatValue * zoom).coerceIn(1f, 6f)
+                                }
+                                offset.value = if (scale.floatValue > 1f) {
+                                    offset.value + pan
+                                } else {
+                                    Offset.Zero
+                                }
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { onToggleChrome() },
+                        onDoubleTap = {
+                            if (scale.floatValue > 1.01f) {
+                                scale.floatValue = 1f
+                                offset.value = Offset.Zero
+                            } else {
+                                scale.floatValue = 2.5f
+                            }
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = pages[index],
+                contentDescription = "${index + 1} / ${pages.size}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale.floatValue
+                        scaleY = scale.floatValue
+                        translationX = offset.value.x
+                        translationY = offset.value.y
+                    },
             )
         }
     }

@@ -107,6 +107,8 @@ sealed interface Page {
         val urls: List<String>,
         val startIndex: Int = 0,
         val aspectRatio: Float = 0f,
+        val thumbs: List<String> = emptyList(),
+        val illustId: Long = 0L,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
     }
@@ -383,6 +385,10 @@ fun NexioPixivApp() {
                                                 } else {
                                                     0f
                                                 },
+                                                thumbs = art.pageUrls.indices.map {
+                                                    art.pageUrl(it, thumb = true)
+                                                },
+                                                illustId = art.id,
                                             ),
                                         )
                                     },
@@ -396,6 +402,8 @@ fun NexioPixivApp() {
                                     urls = page.urls,
                                     startIndex = page.startIndex,
                                     aspectRatio = page.aspectRatio,
+                                    thumbs = page.thumbs,
+                                    illustId = page.illustId,
                                     onDismiss = { pop() },
                                 )
                                 Page.Login -> LoginScreen(

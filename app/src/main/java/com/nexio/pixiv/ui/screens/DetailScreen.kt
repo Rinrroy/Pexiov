@@ -193,9 +193,9 @@ fun DetailScreen(
                             )
                             NexioText(
                                 text = if (detail.pageCount > 1) {
-                                    "${detail.width}×${detail.height} · 共 ${detail.pageCount} 页 · 点击翻页阅读"
+                                    "${detail.width}×${detail.height} · 共 ${detail.pageCount} 页 · PID ${detail.id}"
                                 } else {
-                                    "${detail.width}×${detail.height} · 点击图片可放大"
+                                    "${detail.width}×${detail.height} · PID ${detail.id}"
                                 },
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -214,20 +214,34 @@ fun DetailScreen(
                     }
                 }
                 item {
+                    val multi = detail.pageCount > 1
                     FlatTextButton(
-                        text = if (saving) "保存中…" else "保存原图到相册",
+                        text = when {
+                            saving -> saveResult ?: "保存中…"
+                            multi -> "保存全部 · 共 ${detail.pageCount} 页"
+                            else -> "保存原图到相册"
+                        },
                         onClick = {
                             if (saving) return@FlatTextButton
                             saving = true
                             saveResult = null
                             scope.launch {
-                                val result = ImageSaver.saveToGallery(
-                                    context = context,
-                                    url = illust.masterUrl,
-                                    fileName = "pixiv_${illust.id}_p0.jpg",
-                                )
-                                saveResult =
-                                    if (result.isSuccess) "已保存到相册 Pictures/NexioPixiv" else "保存失败：${result.exceptionOrNull()?.message}"
+                                val targets = if (multi) detail.pageUrls else listOf(detail.masterUrl)
+                                var ok = 0
+                                targets.forEachIndexed { index, url ->
+                                    saveResult = "保存中 ${index + 1} / ${targets.size}"
+                                    val result = ImageSaver.saveToGallery(
+                                        context = context,
+                                        url = url,
+                                        fileName = "pixiv_${detail.id}_p$index.jpg",
+                                    )
+                                    if (result.isSuccess) ok++
+                                }
+                                saveResult = if (ok == targets.size) {
+                                    "已保存 $ok 张到相册 Pictures/NexioPixiv"
+                                } else {
+                                    "保存了 $ok / ${targets.size} 张，其余失败"
+                                }
                                 saving = false
                             }
                         },
@@ -235,6 +249,33 @@ fun DetailScreen(
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+                if (detail.pageCount > 1) {
+                    item {
+                        FlatTextButton(
+                            text = "只保存第 1 页",
+                            onClick = {
+                                if (saving) return@FlatTextButton
+                                saving = true
+                                saveResult = null
+                                scope.launch {
+                                    val result = ImageSaver.saveToGallery(
+                                        context = context,
+                                        url = detail.masterUrl,
+                                        fileName = "pixiv_${detail.id}_p0.jpg",
+                                    )
+                                    saveResult = if (result.isSuccess) {
+                                        "已保存第 1 页到相册 Pictures/NexioPixiv"
+                                    } else {
+                                        "保存失败：${result.exceptionOrNull()?.message}"
+                                    }
+                                    saving = false
+                                }
+                            },
+                            enabled = !saving,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 saveResult?.let { text ->
                     item {
