@@ -349,37 +349,11 @@ app/src/main/java/com/nexio/pixiv/
 - 已加：`Toast` + `Log.d("PexiovNovel", ...)`，点击、开始保存、保存结果三处都打点。
   复现时 `logcat -s PexiovNovel` 能分清是「按钮没触发」还是「触发了但写盘失败」。
 - 保存走 `NovelSaver`（MediaStore.Downloads，Download/NexioPixiv），API 29+ 无需权限。
-- 参考项目 ruijitian/video-parser-android 的下载做法（OkHttp 下载 + 媒体库 + 进度/记录）可作为后续“下载管理”的方向，当前单文件 txt 用 MediaStore 足够。
 
 ## 二十二、阶段 4/5 进度（2026-12-16）
 
-### 阶段 4：免代理直连（已完成）
-- `data/PixivNet.kt`：固定 IP 解析（Cloudflare 104.18.42.239 / 104.18.10.118 / 104.18.11.118，
-  i.pximg.net 210.140.139.133）+ `X-Client-Time`/`X-Client-Hash`（MD5(time+salt)）+ 连接失败重试一次。
-- `AppHttp` 统一挂上；开关 `AppSettings.directConnection`（设置 → 数据 → 免代理直连，默认关）。
-- 实测（沙箱）：`curl --resolve app-api.pixiv.net:443:104.18.42.239` 返回 400、`i.pximg.net → 210.140.139.133` 返回 403
-  —— 都是应用层响应，说明 IP 直连 + SNI 可行，不是超时。
-- 注意：OkHttp 关不掉 SNI，pixez 的 compat 档（关 SNI+关证书）没法照搬；这里只做「DNS 覆写」，最安全。
-
 ### 阶段 5：人气标签（已完成一项）
 - 标签墙点标签时强制切到「热度」排序再搜（`AppSettings.updateSearchSort(0)`），点进去就是高人气作品。
-- 待办：底栏 tab 拖动排序（要动 `MainPagerContent` 的 page↔tab 映射，风险较高）、MaterialKolor 取色。
-
-## 二十三、免代理直连的实测结论（2026-12-16，重要）
-
-在主人当前网络（WiFi）上实测，pixiv 是 **SNI 阻断**，不是 DNS 污染：
-
-| 方式 | 结果 |
-| --- | --- |
-| TCP 443 到 104.18.x / 210.140.139.x | 全部 open（能建连） |
-| `--resolve app-api.pixiv.net:443:104.18.42.239`（保留 SNI） | 0.12s 000（TLS 被重置） |
-| `https://104.18.42.239` + Host 头（SNI=IP） | 000（Cloudflare 拒绝未知 SNI） |
-| `https://210.140.139.155` + Host 头（源站、无 SNI） | 403 nginx（源站按 SNI 分流，没 SNI 一律拒） |
-| 系统 DNS 直连 | 12s 超时 |
-
-结论：**只靠 OkHttp 的 DNS 覆写救不了**（SNI 仍是 pixiv.net，照样被掐）；pixez 能过是因为它用 rustls 自带 ECH / HTTP3 + 可关 SNI。
-OkHttp 做不到关 SNI，源站也不接受无 SNI。要真免代理只能引入 Cronet（HTTP3，包体 +~10MB），或继续用用户代理。
-`AppSettings.directConnection` 开关保留（切到 ECH/HTTP3 环境仍可能有用），但默认关，不要宣称“开了就不用代理”。
 
 ## 二十四、莫奈取色（2026-12-16）
 
@@ -388,20 +362,8 @@ OkHttp 做不到关 SNI，源站也不接受无 SNI。要真免代理只能引�
   这样 NexioUI 的弹层 / 底栏容器会走容器色而不是固定色。
 - 深色仍跟随系统（`isSystemInDarkTheme`），没有单独的深色开关。
 
-## 二十五、HTTP/3（Cronet）实测失败，已回滚（2026-12-16）
+## 二十五、保存改为真·原图（2026-12-16）
 
-- 引入 `org.chromium.net:cronet-embedded:143.7445.0`，写 `DirectProbe` 用 Cronet 开 QUIC 打 app-api。
-- 实测（主人手机、当前网络、代理关闭）：**40 秒无响应**。结论：UDP 443 的 QUIC 也被阻断，
-  回落 TCP 后又撞上 SNI 阻断。
-- APK 体积代价：debug 80MB → 107MB（release 预计 +10MB）。
-- 处理：**回滚 cronet 依赖与探针**，保留 `PixivNet` 的 DNS 覆写（无害），设置里那一行文案改成
-  「实测本网络仍被 SNI 阻断，多数情况要配合代理」。
-- 结论写在这里，别再重复试：本网络下纯 OkHttp / Cronet 都绕不开，除非第三方反代或用户自备代理。
-
-## 二十六、回滚免代理 + 保存改为真·原图（2026-12-16）
-
-- 免代理按主人要求整体回滚：删 `PixivNet.kt`、`AppHttp` 摘掉 dns/拦截器、删 `directConnection` 与设置项。
-  保留 git 历史与本节记录即可，不再在 app 里留半成品开关。
 - 新 bug：保存原图存的是 1200px 的 `_master1200`（压缩版）。
 - 修法：`PixivOriginal.candidates(masterUrl, index)` 反推 `img-original/img/年/月/日/时/分/秒/{id}_p{页}.{ext}`，
   扩展名按 **jpg → png → gif** 逐个试（jpg 最常见，少一次 404）；`ImageSaver.saveOriginal()` 命中即停，文件名按实际扩展名。

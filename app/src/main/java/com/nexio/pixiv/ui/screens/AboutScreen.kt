@@ -149,24 +149,6 @@ fun AboutScreen(
                             ThanksRow("Coil", "Coil-kt") {
                                 uriHandler.openUri("https://github.com/coil-kt/coil")
                             }
-                            ThanksRow("pixez-flutter", "Notsfsssf") {
-                                uriHandler.openUri("https://github.com/Notsfsssf/pixez-flutter")
-                            }
-                            ThanksRow("VideoParser", "ruijitian") {
-                                uriHandler.openUri("https://github.com/ruijitian/video-parser-android")
-                            }
-                            ThanksRow("MaterialKolor", "jordond") {
-                                uriHandler.openUri("https://github.com/jordond/MaterialKolor")
-                            }
-                            ThanksRow("AndroidLiquidGlass", "Kyant0") {
-                                uriHandler.openUri("https://github.com/Kyant0/AndroidLiquidGlass")
-                            }
-                            ThanksRow("Komikku", "komikku-app") {
-                                uriHandler.openUri("https://github.com/komikku-app/komikku")
-                            }
-                            ThanksRow("Gramophone", "FoedusProgramme") {
-                                uriHandler.openUri("https://github.com/FoedusProgramme/Gramophone")
-                            }
                         }
                     }
                 }
