@@ -353,6 +353,7 @@ fun NexioPixivApp() {
                                                     contentBackdrop = contentBackdrop,
                                                     onPush = { push(it) },
                                                     onDateSheetOpen = { dateSheetOpen = it },
+                                                    onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                                     onLogout = { AuthManager.logout() },
                                                     onSyncFavorites = {
                                                         scope.launch {
@@ -434,6 +435,7 @@ fun NexioPixivApp() {
                                     novel = page.novel,
                                     onBack = { pop() },
                                     onOpenUser = { push(Page.User(it)) },
+                                    onOpenAi = { push(Page.AiSettingsPage) },
                                 )
                                 Page.AiSettingsPage -> AiScreen(onBack = { pop() })
                                 is Page.User -> UserScreen(

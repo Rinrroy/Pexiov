@@ -28,6 +28,7 @@ internal fun MainPagerContent(
     onDateSheetOpen: (Boolean) -> Unit,
     onLogout: () -> Unit,
     onSyncFavorites: () -> Unit,
+    onOpenAiTranslate: () -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -61,6 +62,7 @@ internal fun MainPagerContent(
                 onLogin = { onPush(Page.Login) },
                 onLogout = onLogout,
                 onSyncFavorites = onSyncFavorites,
+                onOpenAiTranslate = onOpenAiTranslate,
             )
         }
     }

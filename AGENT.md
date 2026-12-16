@@ -411,3 +411,12 @@ app/src/main/java/com/nexio/pixiv/
   `modelsUrl()` = chat 地址去掉 `/chat/completions` 再拼 `/models`。
 - 「获取模型」调 `/models` 解析 `data[].id`，列出前 40 个点击填入。
 - 画师页空列表文案区分两种情况：未登录 → 提示 + 「去登录」按钮；已登录 → 「可能只发小说」。
+
+## 三十、AI 入口点不动的原因（2026-12-16）
+
+- 症状：设置里点「AI 翻译」没反应；小说页点翻译也像没生效。
+- 原因 1：`SettingsScreen` 不是在 `NexioPixivApp` 里调用的，而是在 **`MainPagerContent`** 里；
+  回调只加在 App 侧没传下去，`onOpenAiTranslate` 用的是默认空 lambda → 点了什么也不发生。
+- 原因 2：小说页在 `AiSettings.isReady()` 为 false 时只写一行 hint（在正文末尾，看不见），体感就是“点了没用”。
+  现在改成 Toast + 直接跳 AI 设置页。
+- 教训：**加页面级回调要顺着 `NexioPixivApp → MainPagerContent → 具体页面` 这条链逐层加**，只在 App 里改不生效。

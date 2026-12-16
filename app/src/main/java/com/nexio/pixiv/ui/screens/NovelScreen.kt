@@ -77,6 +77,7 @@ fun NovelScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenUser: (Long) -> Unit = {},
+    onOpenAi: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -255,7 +256,9 @@ fun NovelScreen(
                                     when {
                                         translated != null -> showingTranslation = !showingTranslation
                                         !AiSettings.isReady() -> {
-                                            hint = "先到「设置 → AI 翻译」里填接口和 Key"
+                                            hint = "先到 AI 翻译页里启用并填 Key"
+                                            toast("先配置 AI 翻译")
+                                            onOpenAi()
                                         }
                                         else -> {
                                             translating = true
