@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,8 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.Hide
+import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -160,6 +164,8 @@ fun AiScreen(
                                     text = "POST ${AiSettings.chatUrl()}",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    // 和输入框里的文字同一条左基线（输入框自身有 16dp 内边距）
+                                    modifier = Modifier.padding(start = 16.dp),
                                 )
                                 TextField(
                                     value = if (showKey) {
@@ -172,13 +178,15 @@ fun AiScreen(
                                     label = "API Key",
                                     singleLine = true,
                                     trailingIcon = {
-                                        NexioText(
-                                            text = if (showKey) "隐藏" else "显示",
-                                            style = NexioTheme.textStyles.footnote1,
-                                            color = NexioTheme.colorScheme.primary,
+                                        // 小眼睛：掩码态是划掉的眼（当前隐藏），明文态是睁开的眼
+                                        Icon(
+                                            imageVector = if (showKey) NexioIcons.Show else NexioIcons.Hide,
+                                            contentDescription = if (showKey) "隐藏 Key" else "显示 Key",
+                                            tint = NexioTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier
                                                 .clickable { showKey = !showKey }
-                                                .padding(horizontal = 4.dp),
+                                                .padding(6.dp)
+                                                .size(22.dp),
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
