@@ -20,15 +20,27 @@
     <td align="center">星标：本地 + 账号同步</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/06-search-filter.jpg" width="240" alt="搜索与筛选"></td>
+    <td><img src="docs/screenshots/06-search-artist.jpg" width="240" alt="搜索画师"></td>
+    <td><img src="docs/screenshots/09-user.jpg" width="240" alt="画师主页"></td>
+    <td><img src="docs/screenshots/10-ai.jpg" width="240" alt="AI 翻译配置"></td>
     <td><img src="docs/screenshots/07-settings.jpg" width="240" alt="设置与材质档"></td>
+  </tr>
+  <tr>
+    <td align="center">搜索：作品 / 画师 / 小说 + 筛选</td>
+    <td align="center">画师主页：资料卡 + 作品</td>
+    <td align="center">AI 翻译：配置 / 模型</td>
+    <td align="center">设置：四档材质（液态玻璃）</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/08-about.jpg" width="240" alt="关于"></td>
+    <td></td>
+    <td></td>
     <td></td>
   </tr>
   <tr>
-    <td align="center">搜索：作品 / 画师 + 筛选</td>
-    <td align="center">设置：四档材质（液态玻璃）</td>
     <td align="center">关于</td>
+    <td></td>
+    <td></td>
     <td></td>
   </tr>
 </table>
@@ -49,6 +61,10 @@
 - 筛选面板：最低收藏数 6 档 + 最低浏览量 5 档，搜索页支持作品 / 画师搜索、PID 直开详情
 - 作品详情 + 全屏看图（双击 / 捏合缩放）+ 相关推荐多级返回
 - 星标本地收藏，登录后可与账号收藏同步；保存原图到相册
+- 原图保存：反推 `img-original` 地址，jpg / png / gif 依次尝试，命中即停
+- 漫画多页阅读：详情页缩略条切页、全屏左右翻页或竖读、页码角标、保存当前 / 全部
+- 小说：搜索 / 阅读 / 保存 txt，支持 AI 整篇翻译（OpenAI 兼容接口，Key 只存本机并做 Keystore 加密）
+- 画师主页：资料卡 + 作品流，可关注 / 取关；搜索页画师结果与详情页作者行同一套
 - 液态玻璃底栏（SoftGlass 定制参数，拖动带果冻拉伸回弹）、折叠大标题、渐进模糊顶栏、页面栈转场
 
 ## 构建
