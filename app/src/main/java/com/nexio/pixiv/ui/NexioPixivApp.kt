@@ -84,6 +84,7 @@ import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsScreen
+import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,6 +113,11 @@ sealed interface Page {
         val illustId: Long = 0L,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
+    }
+
+    /** 画师主页。 */
+    data class User(val userId: Long) : Page {
+        override val key get() = "user-$userId"
     }
 
     /** 小说阅读页。 */
@@ -399,6 +405,7 @@ fun NexioPixivApp() {
                                         )
                                     },
                                     onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenUser = { push(Page.User(it)) },
                                 )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
@@ -420,6 +427,12 @@ fun NexioPixivApp() {
                                 is Page.Novel -> NovelScreen(
                                     novel = page.novel,
                                     onBack = { pop() },
+                                    onOpenUser = { push(Page.User(it)) },
+                                )
+                                is Page.User -> UserScreen(
+                                    userId = page.userId,
+                                    onBack = { pop() },
+                                    onOpenDetail = { push(Page.Detail(it)) },
                                 )
                                 Page.About -> AboutScreen(
                                     onBack = { pop() },

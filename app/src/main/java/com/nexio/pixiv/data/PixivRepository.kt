@@ -366,6 +366,27 @@ class PixivRepository(
         }
     }
 
+    /** 画师主页资料（网页，未登录可用）。 */
+    suspend fun userProfile(userId: Long): UserProfile? = withContext(Dispatchers.IO) {
+        runCatching { PixivParsers.parseUserProfile(webGet(PixivUrls.userInfo(userId))) }.getOrNull()
+    }
+
+    /** 画师的作品列表（app-api，需登录；未登录返回空）。 */
+    suspend fun userIllusts(userId: Long): List<Illust> = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext emptyList()
+        runCatching {
+            val request = Request.Builder()
+                .url("https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android&type=illust")
+                .header("User-Agent", UA)
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching emptyList()
+                PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** 单独取画师头像（网页 ajax/user，未登录也能用）。 */
     suspend fun userAvatar(userId: Long): String = withContext(Dispatchers.IO) {
         if (userId <= 0L) return@withContext ""

@@ -71,6 +71,7 @@ fun NovelScreen(
     novel: Novel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenUser: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,13 +165,14 @@ fun NovelScreen(
                             ) {
                                 NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
                                 com.nexio.pixiv.ui.components.AuthorRow(
-                                    userName = buildString {
-                                        append(shown.userName)
-                                        if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
-                                        if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
-                                        append(" · PID ${shown.id}")
-                                    },
+                                    userName = shown.userName,
                                     userId = shown.userId,
+                                    meta = buildString {
+                                        if (shown.charLabel.isNotEmpty()) append("${shown.charLabel} · ")
+                                        if (shown.readMinutes > 0) append("约 ${shown.readMinutes} 分钟 · ")
+                                        append("PID ${shown.id}")
+                                    },
+                                    onOpenUser = onOpenUser,
                                 )
                                 shown.seriesTitle?.let { series ->
                                     NexioText(

@@ -80,6 +80,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenViewer: (Illust, Int) -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
+    onOpenUser: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -216,8 +217,10 @@ fun DetailScreen(
                         ) {
                             NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
                             com.nexio.pixiv.ui.components.AuthorRow(
-                                userName = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
+                                userName = illust.userName,
                                 userId = illust.userId,
+                                meta = "#${illust.rank} · ${illust.viewCount} 浏览",
+                                onOpenUser = onOpenUser,
                             )
                             NexioText(
                                 text = illust.tags.joinToString("  ") { "#$it" },

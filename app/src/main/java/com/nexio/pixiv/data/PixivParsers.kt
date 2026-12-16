@@ -146,6 +146,22 @@ internal object PixivParsers {
         } ?: emptyList()
     }
 
+    /** 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。 */
+    fun parseUserProfile(body: String): UserProfile? {
+        val root = parseObject(body)?.getAsJsonObject("body") ?: return null
+        val id = root.stringOrEmpty("userId").toLongOrNull() ?: return null
+        if (id == 0L) return null
+        return UserProfile(
+            userId = id,
+            name = root.stringOrEmpty("name"),
+            avatarUrl = root.stringOrEmpty("image"),
+            comment = root.stringOrEmpty("comment").replace("\r\n", "\n").trim(),
+            isFollowed = root.get("isFollowed")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
+            following = root.intOrZero("following"),
+            illustCount = root.intOrZero("illusts"),
+        )
+    }
+
     /** 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。 */
     fun parseUserAvatar(body: String): String {
         val root = parseObject(body) ?: return ""

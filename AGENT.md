@@ -380,3 +380,14 @@ app/src/main/java/com/nexio/pixiv/
   - 取关：`POST /v1/user/follow/delete`（form：`user_id`）
   - ⚠️ `POST /v2/user/follow`（pixivpy 里的写法）现在返回「指定的端点不存在」，别再用。
 - 未登录时按钮显示「登录后关注」，点击只提示，不跳转；已登录先查一次关注态再切换。
+
+## 二十七、作者行与画师主页（2026-12-16）
+
+- 详情页（插画 / 小说）的作者信息换成 `AuthorRow`：**圆形头像 + 名字 + UID（可带名次 / 字数）**，
+  右侧是关注按钮；点整行进画师主页。
+- 画师主页 `UserScreen`：`DetailPageBackdrop` + 固定顶栏（不显示折叠大标题），
+  内容 = 作者卡（头像 56dp、名字、UID / 关注数 / 作品数、简介、关注按钮）+ 两列作品。
+- 数据：
+  - 资料：`ajax/user/{id}?full=1`（网页，未登录可用）→ `userId/name/image/comment/isFollowed/following`
+  - 作品：`/v1/user/illusts?user_id=&filter=for_android&type=illust`（app-api，**需登录**；未登录时页面提示去登录）
+  - ⚠️ 网页的 `ajax/user/{id}/illusts?p=1` 会返回「不正なリクエストです」，别用。
