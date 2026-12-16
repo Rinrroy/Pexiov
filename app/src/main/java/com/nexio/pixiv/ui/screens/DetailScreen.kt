@@ -165,7 +165,8 @@ fun DetailScreen(
                     AsyncImage(
                         model = detail.pageUrl(pageIndex),
                         contentDescription = illust.title,
-                        contentScale = ContentScale.FillWidth,
+                        // Fit：比例对不上时宁可留一点边，也不裁掉画面
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
                             // 已知比例先占位：加载前就把高度撑住，图片回来不再顶动下面的缩略条与正文

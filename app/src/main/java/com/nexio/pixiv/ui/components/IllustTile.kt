@@ -73,10 +73,12 @@ fun IllustTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
-    // 封面比例：优先用作品原始宽高比，极端长图做适度收敛
+    // 封面比例：严格用作品原始宽高比。
+    // 以前收窄到 0.5~1.6，长图/宽图会被 ContentScale.Crop 裁掉两头；现在只在极端值时兜底，
+    // 卡片本身跟着图片比例走（瀑布流本来就是非对称的），画面完整不裁切。
     val targetRatio = remember(illust.id, illust.width, illust.height) {
         if (illust.width > 0 && illust.height > 0) {
-            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.5f, 1.6f)
+            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.2f, 5f)
         } else {
             0.75f
         }
