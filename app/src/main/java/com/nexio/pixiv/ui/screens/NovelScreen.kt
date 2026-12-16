@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -225,6 +227,17 @@ fun NovelScreen(
             }
         },
         overlay = { scrollBehavior, backdrop ->
+            // 菜单展开时，点空白（非菜单区域）收回
+            if (menuOpen) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { menuOpen = false },
+                )
+            }
             val material = rememberTopBarMaterialState(scrollBehavior)
             val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
@@ -263,6 +276,8 @@ fun NovelScreen(
                         MorphDropdownMenu(
                             show = menuOpen,
                             backdrop = backdrop,
+                            // 展开态整体下移一个按钮高度：面板从按钮正下方展开（左下方向），不压住标题
+                            modifier = Modifier.padding(top = 48.dp),
                             triggerIcon = NexioIcons.Download,
                             triggerContentDescription = "保存",
                             onDismiss = { menuOpen = false },
