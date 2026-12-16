@@ -49,6 +49,19 @@ object AppMaterialSettings {
         else -> GlassMaterialLevel.FROSTED
     }
 
+    /**
+     * 分段胶囊（NexioUI SegmentedControl）的玻璃权重。
+     * 档位越「液态」玻璃越强，无材质档直接把玻璃层关掉、退成实色胶囊 ——
+     * 这样切档时页面上所有胶囊切换件都跟着变，而不是只有底栏在变。
+     */
+    fun segmentedGlassAlpha(): Float = when (level) {
+        LIQUID -> 1f
+        BEST -> 0.9f
+        BALANCED -> 0.6f
+        NONE -> 0f
+        else -> 1f
+    }
+
     /** 当前档位对应的 softglass 材质档，供主题一次下发。 */
     fun glassLevel(): GlassMaterialLevel = materialLevel()
 

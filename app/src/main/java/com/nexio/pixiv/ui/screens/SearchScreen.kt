@@ -72,6 +72,7 @@ import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
 
 private val BookmarkFilters = listOf(
@@ -613,6 +614,7 @@ fun SearchScreen(
                                 }
                             },
                             backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -638,6 +640,7 @@ fun SearchScreen(
                                     }
                                 },
                                 backdrop = backdrop,
+                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
                                 modifier = Modifier.weight(1f),
                             )
                             FlatTextButton(

@@ -50,6 +50,7 @@ import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 
 @Composable
 fun RankingScreen(
@@ -189,6 +190,7 @@ private fun RankingHeader(
             selectedIndex = selectedIndex,
             onSelect = { viewModel.selectMode(normalModes[it]) },
             backdrop = backdrop,
+            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 6.dp),
@@ -225,6 +227,7 @@ private fun RankingHeader(
                             r18Expanded = false
                         },
                         backdrop = backdrop,
+                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
