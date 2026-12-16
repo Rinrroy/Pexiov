@@ -291,6 +291,16 @@ class PixivRepository(
         PixivParsers.parseWebSearch(webGet(PixivUrls.webSearch(query, page)))
     }
 
+    /** 小说搜索（网页，未登录可用）。 */
+    suspend fun searchNovels(query: String, page: Int = 1): List<Novel> = withContext(Dispatchers.IO) {
+        NovelParsers.parseSearch(webGet(PixivUrls.novelSearch(query, page)))
+    }
+
+    /** 小说详情 + 正文（网页，未登录可用）。 */
+    suspend fun novelDetail(id: Long): Novel? = withContext(Dispatchers.IO) {
+        runCatching { NovelParsers.parseDetail(webGet(PixivUrls.novelDetail(id))) }.getOrNull()
+    }
+
     /** 作品详情（网页，未登录可用）。 */
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
         runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id))) }.getOrNull()

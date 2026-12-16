@@ -63,12 +63,14 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import kotlinx.coroutines.launch
 
@@ -110,6 +112,8 @@ private object SearchSession {
     var searched by mutableStateOf(false)
     var results by mutableStateOf<List<Illust>>(emptyList())
     var users by mutableStateOf<List<PixivUser>>(emptyList())
+    /** 小说搜索结果（searchType == 2）。 */
+    var novels by mutableStateOf<List<Novel>>(emptyList())
     var page by mutableIntStateOf(1)
     var endReached by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -121,6 +125,7 @@ private object SearchSession {
         lastQuery = ""
         results = emptyList()
         users = emptyList()
+        novels = emptyList()
         error = null
         page = 1
         endReached = false
@@ -140,6 +145,7 @@ private object SearchSession {
 fun SearchScreen(
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
+    onOpenNovel: (Novel) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -158,6 +164,7 @@ fun SearchScreen(
     val listState = rememberLazyListState()
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
+    val novelListState = rememberLazyListState()
 
     // 退出搜索页就清空，回主页面后不需要保留搜索词
     DisposableEffect(Unit) {
@@ -189,8 +196,9 @@ fun SearchScreen(
         SearchSession.query = word
         SearchSession.error = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
+        val wantNovel = SearchSession.searchType == 2
         // 纯数字且够长：当作作品 PID，直接开详情页（画师模式不拦）
-        if (!wantUser && w.length >= 6 && w.all { it.isDigit() }) {
+        if (!wantUser && !wantNovel && w.length >= 6 && w.all { it.isDigit() }) {
             loading = true
             scope.launch {
                 val illust = repository.illustDetail(w.toLongOrNull() ?: 0L)
@@ -207,7 +215,16 @@ fun SearchScreen(
         SearchSession.endReached = false
         SearchSession.users = emptyList()
         SearchSession.results = emptyList()
+        SearchSession.novels = emptyList()
         scope.launch {
+            // 小说走独立接口，没有排序 / 收藏数筛选
+            if (wantNovel) {
+                runCatching { repository.searchNovels(w) }
+                    .onSuccess { SearchSession.novels = it }
+                    .onFailure { SearchSession.error = ErrorText.of(it) }
+                loading = false
+                return@launch
+            }
             // 现读设置：刚点完排序时组合还没重组，读旧值会导致要点两下
             val popular = AppSettings.searchSort == 0
             val minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0
@@ -422,6 +439,34 @@ fun SearchScreen(
                         }
                     }
 
+                    SearchSession.searchType == 2 -> {
+                        if (SearchSession.novels.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
+                            ) {
+                                StateCard(text = "没有找到相关小说")
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scrollEdge(novelListState, scrollBehavior)
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = topInset + 8.dp,
+                                    bottom = 32.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(SearchSession.novels, key = { "n-${it.id}" }) { novel ->
+                                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                                }
+                            }
+                        }
+                    }
+
                     SearchSession.results.isEmpty() -> Column(
                         modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -553,10 +598,10 @@ fun SearchScreen(
                         )
                     }
 
-                    if (AuthManager.isLoggedIn) {
-                        // 搜索类型：作品 / 画师
+                    run {
+                        // 搜索类型：作品 / 画师 / 小说（小说搜索网页即可用，不需要登录）
                         SegmentedControl(
-                            options = listOf("作品", "画师"),
+                            options = listOf("作品", "画师", "小说"),
                             selectedIndex = SearchSession.searchType,
                             selectOnPress = true,
                             onSelect = { index ->

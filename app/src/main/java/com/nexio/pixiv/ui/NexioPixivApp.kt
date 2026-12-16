@@ -79,6 +79,7 @@ import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
+import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
@@ -111,6 +112,11 @@ sealed interface Page {
         val illustId: Long = 0L,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
+    }
+
+    /** 小说阅读页。 */
+    data class Novel(val novel: com.nexio.pixiv.data.Novel) : Page {
+        override val key get() = "novel-${novel.id}"
     }
 
     data object Login : Page {
@@ -397,6 +403,7 @@ fun NexioPixivApp() {
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenNovel = { push(Page.Novel(it)) },
                                 )
                                 is Page.Viewer -> ImageViewerScreen(
                                     urls = page.urls,
@@ -409,6 +416,10 @@ fun NexioPixivApp() {
                                 Page.Login -> LoginScreen(
                                     onDone = { pop() },
                                     onClose = { pop() },
+                                )
+                                is Page.Novel -> NovelScreen(
+                                    novel = page.novel,
+                                    onBack = { pop() },
                                 )
                                 Page.About -> AboutScreen(
                                     onBack = { pop() },

@@ -88,4 +88,13 @@ internal object PixivUrls {
         return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=date_d&mode=all" +
             "&p=$page&s_mode=s_tag_full&type=all&lang=zh"
     }
+
+    /** 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。 */
+    fun novelSearch(query: String, page: Int = 1): String {
+        val q = encode(query)
+        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=date_d&mode=all&p=$page&s_mode=s_tag"
+    }
+
+    /** 小说详情（网页）：正文在 body.content。 */
+    fun novelDetail(id: Long): String = "$WEB_BASE/ajax/novel/$id"
 }
