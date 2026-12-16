@@ -30,24 +30,45 @@ data class Illust(
      * [thumb] 为 true 时取 540px 缩略图（做页码缩略条用）。
      */
     fun pageUrl(index: Int, thumb: Boolean = false): String {
-        val base = if (thumb) thumbUrl else masterUrl
+        val base = if (thumb) coverUrl else masterUrl
         if (index <= 0 || base.isEmpty()) return base
         return base.replaceFirst(Regex("_p\\d+_"), "_p${index}_")
     }
+
+    /**
+     * 列表 / 缩略条用的等比小图：540 长边由服务端缩放，不做裁切。
+     * 接口给的 `thumbUrl` 多半是方形裁切版（`_p0_square1200`），直接拿来当封面会把画面切掉。
+     */
+    val coverUrl: String
+        get() = if (masterUrl.isEmpty()) {
+            thumbUrl
+        } else {
+            masterUrl.replace("/img-master/", "/c/540x540_70/img-master/")
+        }
 
     /** 所有页的地址（单页作品只有一个元素）。 */
     val pageUrls: List<String>
         get() = (0 until pageCount.coerceAtLeast(1)).map { pageUrl(it) }
 
-    /** 去掉 `/c/480x960` 裁剪段后的 1200px 长边原图。 */
+    /**
+     * 等比完整图（1200px 长边）。
+     *
+     * 处理三件事，缺一张都会「被裁」：
+     * 1. 去掉 `/c/480x960` 之类的裁剪段（接口返回的是裁好的方图）；
+     * 2. `custom-thumb/` 换成 `img-master/`（自定义缩略图不是标准尺寸）；
+     * 3. `_square1200` / `_custom1200` 换成 `_master1200` —— 前者是方形裁切版，只有后者是等比缩放。
+     */
     val masterUrl: String
         get() {
             val parts = thumbUrl.split("/")
-            return if (parts.size > 5 && parts[3] == "c" && parts[4].contains("x")) {
+            val noCrop = if (parts.size > 5 && parts[3] == "c" && parts[4].contains("x")) {
                 (parts.subList(0, 3) + parts.subList(5, parts.size)).joinToString("/")
             } else {
                 thumbUrl
             }
+            return noCrop
+                .replace("/custom-thumb/", "/img-master/")
+                .replace(Regex("_(square|custom)1200(\\.\\w+)$"), "_master1200$2")
         }
 }
 

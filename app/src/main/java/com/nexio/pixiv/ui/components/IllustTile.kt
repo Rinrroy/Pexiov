@@ -96,7 +96,8 @@ fun IllustTile(
     val context = LocalContext.current
     // 必须用应用注入的 ImageLoader（带 Referer）：全局单例取 i.pximg.net 会 403
     val imageLoader = LocalImageLoader.current
-    val url = if (AppSettings.masterImage) illust.masterUrl else illust.thumbUrl
+    // 缩略图用等比版：thumbUrl 常是方形裁切图，会切掉画面
+    val url = if (AppSettings.masterImage) illust.masterUrl else illust.coverUrl
 
     val cachedArtwork = remember(url) { CardCache.peek(url) }
     var artwork by remember(url) { mutableStateOf(cachedArtwork) }

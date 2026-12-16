@@ -58,14 +58,17 @@ class IllustTest {
         val illust = illustWithUrl(thumb)
         // 第 0 页就是原图地址（masterUrl 已去掉 /c/ 裁剪段）
         assertEquals(illust.masterUrl, illust.pageUrl(0))
-        // 缩略模式下第 0 页保留 540px 裁剪段
-        assertEquals(thumb, illust.pageUrl(0, thumb = true))
+        // 缩略模式第 0 页走等比小图（540 长边），不是接口给的方形裁切图
+        assertEquals(
+            "https://i.pximg.net/c/540x540_70/img-master/img/2026/12/15/00/00/00/123456_p0_master1200.jpg",
+            illust.pageUrl(0, thumb = true),
+        )
         assertEquals(
             "https://i.pximg.net/img-master/img/2026/12/15/00/00/00/123456_p3_master1200.jpg",
             illust.pageUrl(3),
         )
         assertEquals(
-            "https://i.pximg.net/c/540x540/img-master/img/2026/12/15/00/00/00/123456_p3_master1200.jpg",
+            "https://i.pximg.net/c/540x540_70/img-master/img/2026/12/15/00/00/00/123456_p3_master1200.jpg",
             illust.pageUrl(3, thumb = true),
         )
     }
@@ -84,5 +87,24 @@ class IllustTest {
         assertNull(illustWithUrl(thumb).pageLabel)
         assertNull(illustWithUrl(thumb).copy(pageCount = 1).pageLabel)
         assertEquals("6P", illustWithUrl(thumb).copy(pageCount = 6).pageLabel)
+    }
+
+    @Test
+    fun masterUrl_upgrades_square_thumb_to_full_master() {
+        // 搜索/详情接口会给方形裁切版，直接去裁剪段仍然是被裁的图，必须换成 _master1200
+        val square = "https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/02/08/09/04/02/140911578_p0_square1200.jpg"
+        assertEquals(
+            "https://i.pximg.net/img-master/img/2026/02/08/09/04/02/140911578_p0_master1200.jpg",
+            illustWithUrl(square).masterUrl,
+        )
+    }
+
+    @Test
+    fun masterUrl_rewrites_custom_thumb_path() {
+        val custom = "https://i.pximg.net/c/250x250_80_a2/custom-thumb/img/2026/12/13/00/01/27/153163658_p0_custom1200.jpg"
+        assertEquals(
+            "https://i.pximg.net/img-master/img/2026/12/13/00/01/27/153163658_p0_master1200.jpg",
+            illustWithUrl(custom).masterUrl,
+        )
     }
 }
