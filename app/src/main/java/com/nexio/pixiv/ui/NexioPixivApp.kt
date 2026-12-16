@@ -354,6 +354,12 @@ fun NexioPixivApp() {
                                                     onPush = { push(it) },
                                                     onDateSheetOpen = { dateSheetOpen = it },
                                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                                                    onOpenTag = { tag ->
+                                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                                        AppSettings.updateSearchSort(0)
+                                                        push(Page.Search)
+                                                    },
                                                     onLogout = { AuthManager.logout() },
                                                     onSyncFavorites = {
                                                         scope.launch {

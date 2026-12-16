@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -42,7 +43,9 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
+import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
@@ -60,6 +63,7 @@ fun RankingScreen(
     onOpenDetail: (Illust) -> Unit,
     modifier: Modifier = Modifier,
     onDateSheetVisibilityChange: (Boolean) -> Unit = {},
+    onOpenTag: (String) -> Unit = {},
 ) {
     // 页内的日期下拉 / 分段控件在主页采样层内，不能采 contentBackdrop
     // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
@@ -177,6 +181,7 @@ private fun RankingHeader(
     selectedIndex: Int,
     backdrop: GlassBackdrop,
     onDateSheetVisibilityChange: (Boolean) -> Unit,
+    onOpenTag: (String) -> Unit = {},
 ) {
     Column {
         TopBarDateRow(
@@ -195,6 +200,8 @@ private fun RankingHeader(
                 .fillMaxWidth()
                 .padding(vertical = 6.dp),
         )
+        HotTagRow(onOpenTag = onOpenTag)
+
         if (AuthManager.isLoggedIn && AppSettings.r18Enabled) {
             var r18Expanded by remember { mutableStateOf(viewModel.mode.r18) }
             val r18Body: @Composable () -> Unit = {
@@ -239,6 +246,38 @@ private fun RankingHeader(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 pressFeedbackType = PressFeedbackType.Sink,
             ) { r18Body() }
+        }
+    }
+}
+
+/** 排行页顶部的热门标签横条：点一下按该标签 + 热度看高人气作品。 */
+@Composable
+private fun HotTagRow(onOpenTag: (String) -> Unit) {
+    val repository = remember { PixivRepository() }
+    var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        tags = runCatching { repository.recommendedTags(10) }.getOrDefault(emptyList())
+    }
+    if (tags.isEmpty()) return
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 6.dp),
+    ) {
+        items(tags.size) { index ->
+            val tag = tags[index]
+            Card(
+                onClick = { onOpenTag(tag.tag) },
+                insideMargin = PaddingValues(0.dp),
+            ) {
+                NexioText(
+                    text = "#${tag.tag}",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

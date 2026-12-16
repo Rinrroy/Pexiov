@@ -98,7 +98,8 @@ fun ImageViewerScreen(
     val scope = rememberCoroutineScope()
     val pages = urls.ifEmpty { listOf("") }
     val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
-    val vertical = AppSettings.readMode == 1
+    // 单页不竖读：横向 pager 里 Fit 才是居中的；多页才按用户设置（竖读 / 侧翻）
+    val vertical = pages.size > 1 && AppSettings.readMode == 1
     // 竖读时按作品比例先占位，避免图片逐张加载把滚动位置顶得乱跳
     val pageRatio = if (aspectRatio > 0.05f) aspectRatio else 0.7f
     var chromeVisible by remember { mutableStateOf(true) }
@@ -234,15 +235,17 @@ fun ImageViewerScreen(
                         }
                     }
                 }
-                RoundIconButton(
-                    onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
-                ) {
-                    Icon(
-                        imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
-                        contentDescription = if (vertical) "切换为侧翻" else "切换为竖读",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
+                if (pages.size > 1) {
+                    RoundIconButton(
+                        onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+                    ) {
+                        Icon(
+                            imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
+                            contentDescription = if (vertical) "切换为侧翻" else "切换为竖读",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 if (pages.size > 1) {
                     RoundIconButton(onClick = { showThumbs = !showThumbs }) {

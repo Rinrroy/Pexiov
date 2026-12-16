@@ -107,8 +107,11 @@ private val FallbackTags = listOf(
  * 搜索页状态放在外面：详情页会把二级页盖住，回来时页面会重建，
  * 用 remember 存的话搜索词和结果都会丢。
  */
-private object SearchSession {
+internal object SearchSession {
     var query by mutableStateOf("")
+
+    /** 从其它页面带过来的待搜索词（如排行页点了热门标签），进页面后自动执行。 */
+    var pendingQuery by mutableStateOf<String?>(null)
     var lastQuery by mutableStateOf("")
     var searched by mutableStateOf(false)
     var results by mutableStateOf<List<Illust>>(emptyList())
@@ -252,6 +255,15 @@ fun SearchScreen(
                 }.onFailure { SearchSession.error = ErrorText.of(it) }
             }
             loading = false
+        }
+    }
+
+    // 从排行页点热门标签进来：自动按这个标签搜（热度已在跳转前切好）
+    LaunchedEffect(Unit) {
+        SearchSession.pendingQuery?.let { pending ->
+            SearchSession.pendingQuery = null
+            SearchSession.query = pending
+            doSearch(pending)
         }
     }
 

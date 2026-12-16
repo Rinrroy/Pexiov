@@ -29,6 +29,7 @@ internal fun MainPagerContent(
     onLogout: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenAiTranslate: () -> Unit,
+    onOpenTag: (String) -> Unit,
 ) {
     HorizontalPager(
         state = pagerState,
@@ -49,6 +50,7 @@ internal fun MainPagerContent(
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
+                onOpenTag = onOpenTag,
             )
             2 -> FavoritesScreen(
                 favorites = favorites,

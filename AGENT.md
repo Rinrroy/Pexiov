@@ -465,3 +465,12 @@ app/src/main/java/com/nexio/pixiv/
 - 「获取模型」拉到的列表用 `AnimatedVisibility(fadeIn + expandVertically)` 展开，收起时 shrink；
   状态提示（保存/测试结果）淡入，不再突然出现。
 - 二级页转场本身由 `NexioNavStack` 负责（含预测性返回），不需要在页面里再加位移动画。
+
+## 三十六、单页居中 + 排行页热门标签（2026-12-16）
+
+- 单页作品进全屏时**强制横向 pager**（`vertical = pages.size > 1 && readMode == 1`），
+  这样 `ContentScale.Fit` 才会居中；多页仍按用户设置（侧翻 / 竖读），单页里方向切换按钮隐藏。
+- 排行页顶部加了一行**热门标签**（`HotTagRow`，取 `recommendedTags(10)`），
+  点标签 → `SearchSession.pendingQuery = tag`、`searchType = 0`、`searchSort = 0` → 跳搜索页自动按热度搜。
+  `SearchSession` 由 private 改成 internal，App 侧才能预置搜索词。
+- 搜索页新增 `LaunchedEffect(Unit)` 消费 `pendingQuery`，只触发一次。
