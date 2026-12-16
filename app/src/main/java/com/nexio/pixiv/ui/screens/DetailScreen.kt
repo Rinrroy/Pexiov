@@ -63,6 +63,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.ImageSaver
+import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -256,21 +257,22 @@ fun DetailScreen(
                             saving = true
                             saveResult = null
                             scope.launch {
-                                val targets = if (multi) detail.pageUrls else listOf(detail.masterUrl)
+                                // 存的是 img-original 原图（不是 1200px 的 master）
+                                val count = if (multi) detail.pageCount else 1
                                 var ok = 0
-                                targets.forEachIndexed { index, url ->
-                                    saveResult = "保存中 ${index + 1} / ${targets.size}"
-                                    val result = ImageSaver.saveToGallery(
+                                repeat(count) { index ->
+                                    saveResult = "保存中 ${index + 1} / $count"
+                                    val result = ImageSaver.saveOriginal(
                                         context = context,
-                                        url = url,
-                                        fileName = "pixiv_${detail.id}_p$index.jpg",
+                                        candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
+                                        fileNameBase = "pixiv_${detail.id}_p$index",
                                     )
                                     if (result.isSuccess) ok++
                                 }
-                                saveResult = if (ok == targets.size) {
-                                    "已保存 $ok 张到相册 Pictures/NexioPixiv"
+                                saveResult = if (ok == count) {
+                                    "已保存 $ok 张原图到相册 Pictures/NexioPixiv"
                                 } else {
-                                    "保存了 $ok / ${targets.size} 张，其余失败"
+                                    "保存了 $ok / $count 张原图，其余失败"
                                 }
                                 saving = false
                             }
@@ -289,10 +291,10 @@ fun DetailScreen(
                                 saving = true
                                 saveResult = null
                                 scope.launch {
-                                    val result = ImageSaver.saveToGallery(
+                                    val result = ImageSaver.saveOriginal(
                                         context = context,
-                                        url = detail.masterUrl,
-                                        fileName = "pixiv_${detail.id}_p0.jpg",
+                                        candidates = PixivOriginal.candidates(detail.pageUrl(0), 0),
+                                        fileNameBase = "pixiv_${detail.id}_p0",
                                     )
                                     saveResult = if (result.isSuccess) {
                                         "已保存第 1 页到相册 Pictures/NexioPixiv"

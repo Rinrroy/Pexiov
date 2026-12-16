@@ -397,3 +397,13 @@ OkHttp 做不到关 SNI，源站也不接受无 SNI。要真免代理只能引�
 - 处理：**回滚 cronet 依赖与探针**，保留 `PixivNet` 的 DNS 覆写（无害），设置里那一行文案改成
   「实测本网络仍被 SNI 阻断，多数情况要配合代理」。
 - 结论写在这里，别再重复试：本网络下纯 OkHttp / Cronet 都绕不开，除非第三方反代或用户自备代理。
+
+## 二十六、回滚免代理 + 保存改为真·原图（2026-12-16）
+
+- 免代理按主人要求整体回滚：删 `PixivNet.kt`、`AppHttp` 摘掉 dns/拦截器、删 `directConnection` 与设置项。
+  保留 git 历史与本节记录即可，不再在 app 里留半成品开关。
+- 新 bug：保存原图存的是 1200px 的 `_master1200`（压缩版）。
+- 修法：`PixivOriginal.candidates(masterUrl, index)` 反推 `img-original/img/年/月/日/时/分/秒/{id}_p{页}.{ext}`，
+  扩展名按 **jpg → png → gif** 逐个试（jpg 最常见，少一次 404）；`ImageSaver.saveOriginal()` 命中即停，文件名按实际扩展名。
+- 实测：PID 140911578 的 `_p0.jpg` 原图 200、**17.5MB**（master1200 只有几百 KB），确认拿到的是原图。
+- 单测：`PixivOriginalTest`（三种格式候选、页序号、解析失败兜底）。

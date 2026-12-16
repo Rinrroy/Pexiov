@@ -27,8 +27,6 @@ object AppSettings {
     var popularSearch by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableStateOf(0)
-    /** 免代理直连：pixiv 域名解析到固定 IP，不走系统 DNS。 */
-    var directConnection by mutableStateOf(false)
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
     var monetColor by mutableStateOf(false)
 
@@ -55,7 +53,6 @@ object AppSettings {
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 1)
         popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
-        directConnection = prefs.getBoolean(PrefsKeys.DIRECT_CONNECTION, false)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
@@ -84,11 +81,6 @@ object AppSettings {
     fun updateMonetColor(value: Boolean) {
         monetColor = value
         prefs.edit().putBoolean(PrefsKeys.MONET_COLOR, value).apply()
-    }
-
-    fun updateDirectConnection(value: Boolean) {
-        directConnection = value
-        prefs.edit().putBoolean(PrefsKeys.DIRECT_CONNECTION, value).apply()
     }
 
     fun updateReadMode(value: Int) {

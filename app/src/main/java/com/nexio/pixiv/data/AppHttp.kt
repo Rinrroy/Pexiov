@@ -16,10 +16,6 @@ object AppHttp {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
-            // 免代理直连：固定 IP 解析 + pixiv 风控头 + 连接失败重试（见 PixivNet）
-            .dns(PixivNet.dns)
-            .addInterceptor(PixivNet.RetryInterceptor())
-            .addInterceptor(PixivNet.ClientHeaderInterceptor())
             .build()
     }
 

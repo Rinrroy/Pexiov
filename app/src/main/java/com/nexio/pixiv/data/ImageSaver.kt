@@ -44,4 +44,24 @@ object ImageSaver {
                 Unit
             }
         }
+
+    /**
+     * 保存**原图**：依次尝试 [candidates] 里的地址（原图扩展名不确定），第一个成功的就留下。
+     * 文件名后缀按命中的扩展名走。
+     */
+    suspend fun saveOriginal(
+        context: Context,
+        candidates: List<String>,
+        fileNameBase: String,
+    ): Result<Unit> {
+        if (candidates.isEmpty()) return Result.failure(IllegalStateException("没有可用的原图地址"))
+        var last: Throwable? = null
+        for (url in candidates) {
+            val ext = PixivOriginal.guessedExtension(url)
+            val result = saveToGallery(context, url, "$fileNameBase.$ext")
+            if (result.isSuccess) return result
+            last = result.exceptionOrNull()
+        }
+        return Result.failure(last ?: IllegalStateException("原图下载失败"))
+    }
 }

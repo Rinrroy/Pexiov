@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ImageSaver
+import com.nexio.pixiv.data.PixivOriginal
 import kotlinx.coroutines.launch
 
 /**
@@ -131,8 +132,12 @@ fun ImageViewerScreen(
             var ok = 0
             indices.forEachIndexed { i, index ->
                 saveState = "保存中 ${i + 1} / ${indices.size}"
-                val name = if (illustId > 0) "pixiv_${illustId}_p$index.jpg" else "pixiv_p$index.jpg"
-                val result = ImageSaver.saveToGallery(context, pages[index], name)
+                val base = if (illustId > 0) "pixiv_${illustId}_p$index" else "pixiv_p$index"
+                val result = ImageSaver.saveOriginal(
+                    context = context,
+                    candidates = PixivOriginal.candidates(pages[index], index),
+                    fileNameBase = base,
+                )
                 if (result.isSuccess) ok++
             }
             saveState = "已保存 $ok / ${indices.size} 到 Pictures/NexioPixiv"
