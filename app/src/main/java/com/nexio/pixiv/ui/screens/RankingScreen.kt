@@ -98,6 +98,8 @@ fun RankingScreen(
             selectedIndex = selectedIndex,
             backdrop = chromeBackdrop,
             onDateSheetVisibilityChange = onDateSheetVisibilityChange,
+            // 少传这个，热门标签点了就像没反应（RankingHeader 里的默认值是空实现）
+            onOpenTag = onOpenTag,
         )
     }
 
@@ -181,7 +183,7 @@ private fun RankingHeader(
     selectedIndex: Int,
     backdrop: GlassBackdrop,
     onDateSheetVisibilityChange: (Boolean) -> Unit,
-    onOpenTag: (String) -> Unit = {},
+    onOpenTag: (String) -> Unit,
 ) {
     Column {
         TopBarDateRow(
