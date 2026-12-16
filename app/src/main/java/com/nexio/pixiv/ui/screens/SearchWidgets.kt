@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +14,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -36,7 +31,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.TagTile
@@ -186,57 +180,4 @@ private fun tagTopFraction(column: Int): Float = when (column % 4) {
     1 -> 0.94f
     2 -> 0.82f
     else -> 0.90f
-}
-
-/** 画师行：头像 + 名字 + UID，点击去 pixiv 主页。 */
-@Composable
-internal fun UserRow(user: PixivUser, modifier: Modifier = Modifier) {
-    val uriHandler = LocalUriHandler.current
-    Card(
-        onClick = { runCatching { uriHandler.openUri(user.profileUrl) } },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                NexioText(
-                    text = user.name.take(1),
-                    fontSize = 16.sp,
-                    color = NexioTheme.colorScheme.primary,
-                )
-                if (user.avatarUrl.isNotEmpty()) {
-                    AsyncImage(
-                        model = user.avatarUrl,
-                        contentDescription = user.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                NexioText(
-                    text = user.name,
-                    style = NexioTheme.textStyles.footnote1,
-                    maxLines = 1,
-                )
-                NexioText(
-                    text = "UID ${user.userId}",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
 }

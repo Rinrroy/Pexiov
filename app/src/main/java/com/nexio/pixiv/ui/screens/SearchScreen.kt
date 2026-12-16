@@ -45,6 +45,7 @@ import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheetTablet
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -69,6 +70,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
+import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.NovelCard
@@ -134,6 +136,8 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
     onOpenNovel: (Novel) -> Unit = {},
+    /** 点画师行进应用内画师主页（不再甩到浏览器）。 */
+    onOpenUser: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -432,7 +436,15 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(SearchSession.users, key = { "u-${it.userId}" }) { user ->
-                                    UserRow(user = user)
+                                    // 和插画详情 / 小说页同一套画师行：头像 + 名称 + UID + 关注，整行进画师主页
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        AuthorRow(
+                                            userName = user.name,
+                                            userId = user.userId,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            onOpenUser = onOpenUser,
+                                        )
+                                    }
                                 }
                             }
                         }
