@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -265,55 +265,50 @@ fun NovelScreen(
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    },
-                    endAction = { backdropAlpha, shadowAlpha ->
-                        // 与左侧返回键同尺寸同款：触发钮用 IconButton 保证左右对称，
-                        // 菜单面板单独挂在同一位置，show 恒为 true（收起态不画圆钮，避免重复）
-                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        // MorphDropdownMenu 收起态占 42dp 圆钮 + 上下左右 24dp 阴影内边距 = 90dp，
+                        // 左侧补同样的槽宽，两个按钮中点才对称
+                        Box(
+                            modifier = Modifier.width(90.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             IconButton(
-                                onClick = { menuOpen = true },
+                                onClick = onBack,
                                 backdrop = backdrop,
-                                icon = NexioIcons.Download,
-                                contentDescription = "保存",
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "返回",
+                                performHapticFeedback = false,
+                                iconSize = 25.dp,
+                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
                                 backdropAlpha = backdropAlpha,
                                 shadowAlpha = shadowAlpha,
                             )
-                            if (menuOpen) {
-                                MorphDropdownMenu(
-                                    show = true,
-                                    backdrop = backdrop,
-                                    onDismiss = { menuOpen = false },
-                                    materialAlpha = backdropAlpha,
-                                    modifier = Modifier.offset(y = 12.dp),
-                                ) {
-                                    MorphDropdownMenuItem(
-                                        text = "保存为 txt",
-                                        onClick = {
-                                            menuOpen = false
-                                            saveTxt()
-                                        },
-                                    )
-                                    MorphDropdownMenuItem(
-                                        text = "复制全文",
-                                        onClick = {
-                                            menuOpen = false
-                                            clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                            hint = "已复制到剪贴板"
-                                        },
-                                    )
-                                }
-                            }
+                        }
+                    },
+                    endAction = { backdropAlpha, _ ->
+                        MorphDropdownMenu(
+                            show = menuOpen,
+                            backdrop = backdrop,
+                            triggerIcon = NexioIcons.Download,
+                            triggerContentDescription = "保存",
+                            onDismiss = { menuOpen = false },
+                            onExpand = { menuOpen = true },
+                            materialAlpha = backdropAlpha,
+                        ) {
+                            MorphDropdownMenuItem(
+                                text = "保存为 txt",
+                                onClick = {
+                                    menuOpen = false
+                                    saveTxt()
+                                },
+                            )
+                            MorphDropdownMenuItem(
+                                text = "复制全文",
+                                onClick = {
+                                    menuOpen = false
+                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                    hint = "已复制到剪贴板"
+                                },
+                            )
                         }
                     },
                 )
