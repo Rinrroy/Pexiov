@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -63,6 +66,7 @@ fun NovelScreen(
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(novel.id) {
         val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
@@ -79,6 +83,35 @@ fun NovelScreen(
             ?.map { it.trimEnd() }
             ?.filter { it.isNotBlank() }
             ?: emptyList()
+    }
+
+    fun saveTxt() {
+        val content = detail?.content
+        if (content.isNullOrBlank()) {
+            hint = "正文还没加载好"
+            return
+        }
+        hint = "保存中…"
+        scope.launch {
+            val text = buildString {
+                appendLine(shown.title)
+                appendLine(shown.userName)
+                shown.seriesTitle?.let { appendLine("系列：$it") }
+                appendLine("PID ${shown.id}")
+                appendLine()
+                append(content)
+            }
+            val result = NovelSaver.saveText(
+                context = context,
+                fileName = "pixiv_novel_${shown.id}.txt",
+                text = text,
+            )
+            hint = if (result.isSuccess) {
+                "已保存到 Download/NexioPixiv"
+            } else {
+                "保存失败：${result.exceptionOrNull()?.message}"
+            }
+        }
     }
 
     Box(
@@ -167,48 +200,6 @@ fun NovelScreen(
                 }
             }
 
-            if (paragraphs.isNotEmpty()) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FlatTextButton(
-                            text = "保存为 txt",
-                            onClick = {
-                                hint = "保存中…"
-                                scope.launch {
-                                    val text = buildString {
-                                        appendLine(shown.title)
-                                        appendLine(shown.userName)
-                                        shown.seriesTitle?.let { appendLine("系列：$it") }
-                                        appendLine("PID ${shown.id}")
-                                        appendLine()
-                                        append(detail?.content.orEmpty())
-                                    }
-                                    val result = NovelSaver.saveText(
-                                        context = context,
-                                        fileName = "pixiv_novel_${shown.id}.txt",
-                                        text = text,
-                                    )
-                                    hint = if (result.isSuccess) {
-                                        "已保存到 Download/NexioPixiv"
-                                    } else {
-                                        "保存失败：${result.exceptionOrNull()?.message}"
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = "复制全文",
-                            onClick = {
-                                clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                hint = "已复制到剪贴板"
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
             hint?.let { text ->
                 item {
                     NexioText(
@@ -250,8 +241,41 @@ fun NovelScreen(
                 maxLines = 1,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 8.dp, end = 12.dp),
+                    .padding(start = 8.dp, end = 4.dp),
             )
+            // 保存：和插画详情页的星标同位置（右上角圆钮），点开是菜单
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { menuOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = "保存",
+                        tint = NexioTheme.colorScheme.onSurface,
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("保存为 txt") },
+                        onClick = {
+                            menuOpen = false
+                            saveTxt()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("复制全文") },
+                        onClick = {
+                            menuOpen = false
+                            clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                            hint = "已复制到剪贴板"
+                        },
+                    )
+                }
+            }
         }
     }
 }
