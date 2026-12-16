@@ -26,6 +26,16 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
 
+/** 卡片缩略图宽度（dp）。 */
+private const val THUMB_WIDTH = 76f
+
+/** 缩略图高度上下限：夹住极端长条，卡片高度别失控。 */
+private const val THUMB_MIN_HEIGHT = 84f
+private const val THUMB_MAX_HEIGHT = 132f
+
+/** 宽高缺失时的兜底比例（常见竖图 3:4）。 */
+private const val DEFAULT_RATIO = 0.75f
+
 /** 列表卡片：照搬 Nexio 课卡口径——NexioUI 实色 Card（连续曲率圆角 + 投影），不自绘玻璃。 */
 @Composable
 fun IllustCard(
@@ -53,6 +63,14 @@ private fun IllustCardBody(
     showRank: Boolean,
     showBookmarks: Boolean,
 ) {
+    // 缩略图按作品真实宽高算框，别用固定 76×102 把竖长图切成方块；
+    // 极端长条（比如 1:6 的条漫）夹在上下限里，免得一张卡占满整屏。
+    val ratio = if (illust.width > 0 && illust.height > 0) {
+        illust.width.toFloat() / illust.height.toFloat()
+    } else {
+        DEFAULT_RATIO
+    }
+    val thumbHeight = (THUMB_WIDTH / ratio).coerceIn(THUMB_MIN_HEIGHT, THUMB_MAX_HEIGHT)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -62,8 +80,8 @@ private fun IllustCardBody(
             contentDescription = illust.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .width(76.dp)
-                .height(102.dp)
+                .width(THUMB_WIDTH.dp)
+                .height(thumbHeight.dp)
                 .continuousClip(14.dp),
         )
         Column(

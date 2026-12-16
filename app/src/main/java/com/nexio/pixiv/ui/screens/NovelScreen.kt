@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +92,8 @@ fun NovelScreen(
     // AI 翻译：整篇译文（段落用 \u0000 对齐原文），以及当前显示原文还是译文
     var translating by remember(novel.id) { mutableStateOf(false) }
     var translateProgress by remember(novel.id) { mutableStateOf("") }
+    /** 翻译进度（0–1），给进度条用；批次完成几路就往前挪几格。 */
+    var translateRatio by remember(novel.id) { mutableStateOf(0f) }
     var translated by remember(novel.id) { mutableStateOf<List<String>?>(null) }
     var showingTranslation by remember(novel.id) { mutableStateOf(false) }
 
@@ -268,11 +272,17 @@ fun NovelScreen(
                                             else -> {
                                                 translating = true
                                                 translateProgress = "翻译中…"
+                                                translateRatio = 0f
                                                 scope.launch {
                                                     val result = AiTranslator.translateNovel(
                                                         detail?.content.orEmpty(),
                                                     ) { done, total ->
                                                         translateProgress = "翻译中 $done/$total"
+                                                        translateRatio = if (total > 0) {
+                                                            done.toFloat() / total
+                                                        } else {
+                                                            0f
+                                                        }
                                                     }
                                                     translating = false
                                                     val paragraphs = result.getOrNull()
@@ -311,6 +321,19 @@ fun NovelScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // 长篇要翻十几批，光一行「翻译中 3/12」看不出还剩多久，配一条细进度
+                if (translating) {
+                    item {
+                        LinearProgressIndicator(
+                            progress = { translateRatio },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                        )
                     }
                 }
 

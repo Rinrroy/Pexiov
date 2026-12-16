@@ -31,6 +31,7 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.UserAgents
 import kotlinx.coroutines.launch
 
 /** WebView 登录页：截获 pixiv:// 回调里的 code 换令牌。白底 + 加载指示，避免黑屏闪烁。 */
@@ -86,9 +87,7 @@ fun LoginScreen(
                         setBackgroundColor(android.graphics.Color.WHITE)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                        settings.userAgentString = UserAgents.MOBILE
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView, url: String) {
                                 pageLoaded = true

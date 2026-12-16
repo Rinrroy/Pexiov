@@ -76,23 +76,6 @@ import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
 
-private val BookmarkFilters = listOf(
-    0 to "不限",
-    500 to "500+",
-    1000 to "1000+",
-    5000 to "5000+",
-    10000 to "1万+",
-    50000 to "5万+",
-)
-
-private val ViewFilters = listOf(
-    0 to "不限",
-    1000 to "1000+",
-    5000 to "5000+",
-    10000 to "1万+",
-    100000 to "10万+",
-)
-
 private val FallbackTags = listOf(
     "初音ミク",
     "オリジナル",
@@ -760,64 +743,5 @@ fun SearchScreen(
                 }
             },
         )
-    }
-}
-
-/** 筛选弹层内容：选项区限高内部滚动，按钮固定在下方（玻璃弹层内只放 Nexio 控件）。 */
-@Composable
-private fun FilterSheetBody(
-    pendingBookmarks: Int,
-    pendingViews: Int,
-    onBookmarks: (Int) -> Unit,
-    onViews: (Int) -> Unit,
-    onReset: () -> Unit,
-    onApply: () -> Unit,
-    scrollState: ScrollState,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(top = 40.dp, bottom = 40.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // 选项区最多占 240dp，多了内部滚动；按钮永远在它下面
-                .heightIn(max = 240.dp)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SmallTitle(text = "最低收藏数")
-            FilterChipRows(
-                options = BookmarkFilters,
-                selected = pendingBookmarks,
-                onSelect = onBookmarks,
-            )
-            Spacer(Modifier.size(4.dp))
-            SmallTitle(text = "最低浏览量")
-            FilterChipRows(
-                options = ViewFilters,
-                selected = pendingViews,
-                onSelect = onViews,
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FlatTextButton(
-                text = "重置",
-                onClick = onReset,
-                modifier = Modifier.weight(1f),
-            )
-            FlatTextButton(
-                text = "应用",
-                onClick = onApply,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }

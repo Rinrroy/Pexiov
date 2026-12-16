@@ -425,12 +425,10 @@ class PixivRepository(
     }
 
     companion object {
-        const val WEB_UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        /** 网页接口 UA：口径收在 [UserAgents]，这里留别名给既有调用点。 */
+        const val WEB_UA = UserAgents.DESKTOP
 
-        const val UA =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        /** App 接口与图片下载沿用同一份桌面 UA。 */
+        const val UA = UserAgents.DESKTOP
     }
 }

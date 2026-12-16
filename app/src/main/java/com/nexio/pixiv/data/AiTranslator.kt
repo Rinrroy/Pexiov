@@ -50,7 +50,12 @@ object AiSettings {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
         enabled = prefs.getBoolean(KEY_ENABLED, false)
         endpoint = prefs.getString(KEY_ENDPOINT, DEFAULT_ENDPOINT).orEmpty().ifBlank { DEFAULT_ENDPOINT }
-        apiKey = prefs.getString(KEY_API_KEY, "").orEmpty()
+        val storedKey = prefs.getString(KEY_API_KEY, "").orEmpty()
+        apiKey = SecurePrefs.decrypt(storedKey)
+        // 老版本把 Key 明文放在 prefs 里，读到就顺手加密写回，用户不用重填
+        if (storedKey.isNotEmpty() && !SecurePrefs.isEncrypted(storedKey)) {
+            prefs.edit().putString(KEY_API_KEY, SecurePrefs.encrypt(storedKey)).apply()
+        }
         model = prefs.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL }
         targetLang = prefs.getString(KEY_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
         noThinking = prefs.getBoolean(KEY_NO_THINKING, true)
@@ -93,7 +98,7 @@ object AiSettings {
         prefs.edit()
             .putBoolean(KEY_ENABLED, this.enabled)
             .putString(KEY_ENDPOINT, this.endpoint)
-            .putString(KEY_API_KEY, this.apiKey)
+            .putString(KEY_API_KEY, SecurePrefs.encrypt(this.apiKey))
             .putString(KEY_MODEL, this.model)
             .putString(KEY_TARGET, this.targetLang)
             .putBoolean(KEY_NO_THINKING, this.noThinking)
@@ -109,11 +114,14 @@ object AiTranslator {
     /** 纯文本分隔符：模型很乐意原样保留这种标记，比 \\u0000 稳。 */
     private const val MARKER = "[[P]]"
 
+    /** 批次并发数：翻译几乎全是 I/O 等待，3 路比 2 路明显快，又不至于把接口顶到限流。 */
+    private const val CONCURRENCY = 3
+
     /**
      * 把 [text] 翻成 [AiSettings.targetLang]，返回**逐段**译文。
      *
      * 段落之间用 [MARKER] 占位（纯文本，模型会原样保留），回来按它切分；
-     * 批次并发 2 路，长文不会一条一条排队等。
+     * 批次并发 [CONCURRENCY] 路，长文不必一条一条排队等。
      */
     suspend fun translateNovel(
         text: String,
@@ -125,7 +133,7 @@ object AiTranslator {
             check(blocks.isNotEmpty()) { "没有可翻译的正文" }
             val batches = batch(blocks)
             var done = 0
-            val semaphore = Semaphore(2)
+            val semaphore = Semaphore(CONCURRENCY)
             coroutineScope {
                 val jobs = batches.mapIndexed { index, chunk ->
                     async {
