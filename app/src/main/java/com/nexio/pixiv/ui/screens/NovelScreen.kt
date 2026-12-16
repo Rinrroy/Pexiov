@@ -277,38 +277,42 @@ fun NovelScreen(
                             shadowAlpha = shadowAlpha,
                         )
                     },
-                    endAction = { backdropAlpha, _ ->
-                        // 与左侧 IconButton 同为 48dp 槽位，左右边距才对称
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            MorphDropdownMenu(
-                                show = menuOpen,
+                    endAction = { backdropAlpha, shadowAlpha ->
+                        // 与左侧返回键同尺寸同款：触发钮用 IconButton 保证左右对称，
+                        // 菜单面板单独挂在同一位置，show 恒为 true（收起态不画圆钮，避免重复）
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = { menuOpen = true },
                                 backdrop = backdrop,
-                                triggerIcon = NexioIcons.Download,
-                                triggerContentDescription = "保存",
-                                onDismiss = { menuOpen = false },
-                                onExpand = { menuOpen = true },
-                                materialAlpha = backdropAlpha,
-                                // 展开态下移一点，别顶到状态栏 / 摄像头
-                                modifier = Modifier.offset(y = 12.dp),
-                            ) {
-                                MorphDropdownMenuItem(
-                                    text = "保存为 txt",
-                                    onClick = {
-                                        menuOpen = false
-                                        saveTxt()
-                                    },
-                                )
-                                MorphDropdownMenuItem(
-                                    text = "复制全文",
-                                    onClick = {
-                                        menuOpen = false
-                                        clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                        hint = "已复制到剪贴板"
-                                    },
-                                )
+                                icon = NexioIcons.Download,
+                                contentDescription = "保存",
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                            if (menuOpen) {
+                                MorphDropdownMenu(
+                                    show = true,
+                                    backdrop = backdrop,
+                                    onDismiss = { menuOpen = false },
+                                    materialAlpha = backdropAlpha,
+                                    modifier = Modifier.offset(y = 12.dp),
+                                ) {
+                                    MorphDropdownMenuItem(
+                                        text = "保存为 txt",
+                                        onClick = {
+                                            menuOpen = false
+                                            saveTxt()
+                                        },
+                                    )
+                                    MorphDropdownMenuItem(
+                                        text = "复制全文",
+                                        onClick = {
+                                            menuOpen = false
+                                            clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                            hint = "已复制到剪贴板"
+                                        },
+                                    )
+                                }
                             }
                         }
                     },
