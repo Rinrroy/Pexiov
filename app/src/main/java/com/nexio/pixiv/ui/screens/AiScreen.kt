@@ -37,16 +37,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.anim.folmeSpring
+import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.dropdown.DropdownEntry
-import com.haooz.nexioui.dropdown.DropdownItem
-import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.switchpreference.SwitchPreference
@@ -57,7 +58,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
@@ -96,6 +97,8 @@ fun AiScreen(
     var showKey by remember { mutableStateOf(false) }
     /** 0 = 配置，1 = 模型。 */
     var tab by remember { mutableIntStateOf(0) }
+    /** 目标语言列表是否展开（行内展开，不走玻璃下拉）。 */
+    var langExpanded by remember { mutableStateOf(false) }
 
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
@@ -105,9 +108,6 @@ fun AiScreen(
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-
-    /** 页内玻璃控件的采样层：从不录制，玻璃退化成实色，也不会把自己录进去。 */
-    val chromeBackdrop = rememberLayerBackdrop()
 
     fun persist() {
         AiSettings.update(
@@ -122,7 +122,7 @@ fun AiScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(tab, showModels, models.size) { listOf(tab, showModels, models.size) },
+        recordKey = remember(tab, showModels, models.size, langExpanded) { listOf(tab, showModels, models.size, langExpanded) },
         content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
@@ -200,32 +200,15 @@ fun AiScreen(
                                     // 和输入框里的文字同一条左基线（输入框自身有 16dp 内边距）
                                     modifier = Modifier.padding(start = 16.dp),
                                 )
-                                TextField(
-                                    value = if (showKey) {
-                                        apiKey
-                                    } else {
-                                        "•".repeat(apiKey.length.coerceAtMost(24))
-                                    },
-                                    onValueChange = { if (showKey) apiKey = it },
-                                    readOnly = !showKey,
-                                    label = "API Key",
-                                    singleLine = true,
-                                    trailingIcon = {
-                                        // 小眼睛：掩码态是划掉的眼（当前隐藏），明文态是睁开的眼
-                                        Icon(
-                                            imageVector = if (showKey) NexioIcons.Show else NexioIcons.Hide,
-                                            contentDescription = if (showKey) "隐藏 Key" else "显示 Key",
-                                            tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                // 不要按压高亮：点一下只切换明文/掩码，不要在框里糊一层灰罩
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null,
-                                                ) { showKey = !showKey }
-                                                .padding(6.dp)
-                                                .size(22.dp),
-                                        )
-                                    },
+                                // NexioUI TextField 没有密码掩码参数，之前拿 readOnly 硬糊了一串圆点，
+                                // 结果整个输入框点不进去、也没法改。改用库里的 NativeTextField：
+                                // 原生 EditText 支持 PasswordTransformationMethod，随时可点可编辑，
+                                // 小眼睛只切 password 开关。
+                                ApiKeyField(
+                                    value = apiKey,
+                                    onValueChange = { apiKey = it },
+                                    visible = showKey,
+                                    onToggleVisible = { showKey = !showKey },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -273,21 +256,67 @@ fun AiScreen(
                                 summary = "给推理模型带 enable_thinking=false，只输出译文",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
-                            OptionDropdownMenu(
-                                entries = listOf(
-                                    DropdownEntry(
-                                        items = TargetLangs.map { lang ->
-                                            DropdownItem(
-                                                text = lang,
-                                                selected = lang == targetLang,
-                                                onClick = { targetLang = lang },
-                                            )
-                                        },
-                                    ),
-                                ),
+                            // 不用 OptionDropdownMenu：它带玻璃、会采 backdrop，放在采样子树里会让
+                            // RenderThread 递归到栈溢出（tombstone 12/13 就是这么崩的）。
+                            // 改成行内展开的纯实色选项列表，不碰任何采样层。
+                            BasicComponent(
                                 title = "目标语言",
                                 summary = "译文使用的语言",
-                                liquidGlassBackdrop = chromeBackdrop,
+                                endActions = {
+                                    NexioText(
+                                        text = targetLang,
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Icon(
+                                        imageVector = NexioIcons.ExpandMore,
+                                        contentDescription = if (langExpanded) "收起" else "展开",
+                                        tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                onClick = { langExpanded = !langExpanded },
+                                bottomAction = {
+                                    AnimatedVisibility(
+                                        visible = langExpanded,
+                                        enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
+                                        exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            TargetLangs.forEach { lang ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            targetLang = lang
+                                                            langExpanded = false
+                                                        }
+                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    NexioText(
+                                                        text = lang,
+                                                        style = NexioTheme.textStyles.body2,
+                                                        color = if (lang == targetLang) {
+                                                            NexioTheme.colorScheme.primary
+                                                        } else {
+                                                            NexioTheme.colorScheme.onSurface
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    if (lang == targetLang) {
+                                                        Icon(
+                                                            imageVector = NexioIcons.Basic.Check,
+                                                            contentDescription = "已选",
+                                                            tint = NexioTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
@@ -441,4 +470,55 @@ fun AiScreen(
             }
         },
     )
+}
+
+/**
+ * API Key 输入框：外观照 NexioUI TextField（连续圆角底 + 浮动小标签），
+ * 内部用 [NativeTextField]——原生 EditText 支持密码掩码，点进去就能输入，
+ * 小眼睛只切换掩码开关，不锁输入。
+ */
+@Composable
+private fun ApiKeyField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    visible: Boolean,
+    onToggleVisible: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .continuousBackground(NexioTheme.colorScheme.secondaryContainer, 20.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        NexioText(
+            text = "API Key",
+            fontSize = 10.sp,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NativeTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = NexioTheme.textStyles.main,
+                singleLine = true,
+                password = !visible,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (visible) NexioIcons.Show else NexioIcons.Hide,
+                contentDescription = if (visible) "隐藏 Key" else "显示 Key",
+                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    // 不要按压高亮：点一下只切明文/掩码
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleVisible,
+                    )
+                    .padding(6.dp)
+                    .size(22.dp),
+            )
+        }
+    }
 }
