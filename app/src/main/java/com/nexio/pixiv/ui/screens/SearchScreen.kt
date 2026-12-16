@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -564,9 +565,12 @@ fun SearchScreen(
             },
             overlay = { _, _ -> },
             headerOverlay = { _, backdrop ->
+                // 顶栏必须有实底：搜索历史一多、页面能滚动时，标签墙会从玻璃控件下面穿上来，
+                // 没有底色就会和「热度 / 最新 / 筛选」叠字。
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(NexioTheme.colorScheme.surface.copy(alpha = 0.94f))
                         .onSizeChanged { headerHeightPx = it.height },
                 ) {
                     Row(

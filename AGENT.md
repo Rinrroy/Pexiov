@@ -474,3 +474,10 @@ app/src/main/java/com/nexio/pixiv/
   点标签 → `SearchSession.pendingQuery = tag`、`searchType = 0`、`searchSort = 0` → 跳搜索页自动按热度搜。
   `SearchSession` 由 private 改成 internal，App 侧才能预置搜索词。
 - 搜索页新增 `LaunchedEffect(Unit)` 消费 `pendingQuery`，只触发一次。
+
+## 三十七、搜索页顶栏叠字（2026-12-16）
+
+- 现象：搜索历史多、页面能滚动之后，标签墙会从「热度 / 最新 / 筛选」这一行下面穿上来叠字。
+- 原因：`headerOverlay` 的 Column 只有玻璃控件没有底色，内容是「从控件下方穿过」的设计，一旦滚动就透出。
+- 修法：给 headerOverlay 的 Column 加 `background(surface.copy(alpha = 0.94f))`，实底挡住穿过的内容；
+  `topInset` 仍按 header 实测高度走，玻璃控件继续采内容层。
