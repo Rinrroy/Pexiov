@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,5 +199,42 @@ class PixivParsersTest {
         )
         assertEquals("", PixivParsers.parseUserAvatar("""{"body":{}}"""))
         assertEquals("", PixivParsers.parseUserAvatar("{}"))
+    }
+
+    @Test
+    fun parseAppIllusts_keeps_manga_type_and_page_count() {
+        val body = """
+            {"illusts":[
+              {"id":1,"title":"manga","illustType":1,"pageCount":6,"width":800,"height":1200,
+               "total_view":10,"total_bookmarks":20,"user":{"id":9,"name":"u"},
+               "image_urls":{"medium":"https://i.pximg.net/c/540x540/img-master/a_p0_master1200.jpg"}},
+              {"id":2,"title":"illust","illustType":0,"pageCount":1,"width":800,"height":1200,
+               "total_view":1,"total_bookmarks":2,"user":{"id":9,"name":"u"},
+               "image_urls":{"medium":"https://i.pximg.net/c/540x540/img-master/b_p0_master1200.jpg"}}
+            ]}
+        """.trimIndent()
+        val items = PixivParsers.parseAppRanking(body)
+        assertEquals(2, items.size)
+        assertTrue(items[0].isManga)
+        assertEquals(6, items[0].pageCount)
+        assertEquals("6P", items[0].pageLabel)
+        assertFalse(items[1].isManga)
+        assertNull(items[1].pageLabel)
+    }
+
+    @Test
+    fun parseRankingWeb_accepts_string_page_count() {
+        val body = """
+            {"contents":[
+              {"rank":1,"illust_id":3,"title":"t","user_name":"u","user_id":1,"tags":[],
+               "width":800,"height":1200,"view_count":0,"illust_type":1,"illust_page_count":"12",
+               "url":"https://i.pximg.net/c/240x480/img-master/c_p0_master1200.jpg","bookmark_count":5}
+            ]}
+        """.trimIndent()
+        val items = PixivParsers.parseRankingWeb(body)
+        assertEquals(1, items.size)
+        assertEquals(1, items[0].type)
+        assertEquals(12, items[0].pageCount)
+        assertEquals("12P", items[0].pageLabel)
     }
 }

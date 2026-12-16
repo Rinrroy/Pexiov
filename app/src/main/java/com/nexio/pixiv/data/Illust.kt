@@ -13,7 +13,17 @@ data class Illust(
     val viewCount: Int,
     val thumbUrl: String,
     val bookmarkCount: Int = 0,
+    /** 作品类型：0 插画、1 漫画、2 动图（app-api `illustType`）。 */
+    val type: Int = 0,
+    /** 总页数，多页漫画 > 1。 */
+    val pageCount: Int = 1,
 ) {
+    val isManga: Boolean get() = type == 1
+    val isUgoira: Boolean get() = type == 2
+
+    /** 多页作品角标文案（`3P` / `12P`），单页返回 null。 */
+    val pageLabel: String? get() = pageCount.takeIf { it > 1 }?.let { "${it}P" }
+
     /** 去掉 `/c/480x960` 裁剪段后的 1200px 长边原图。 */
     val masterUrl: String
         get() {

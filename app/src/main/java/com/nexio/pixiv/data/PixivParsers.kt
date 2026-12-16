@@ -27,6 +27,8 @@ internal object PixivParsers {
                 viewCount = obj.intOrZero("view_count"),
                 thumbUrl = obj.stringOrEmpty("url"),
                 bookmarkCount = obj.intOrZero("bookmark_count"),
+                type = obj.intOrZero("illust_type"),
+                pageCount = obj.flexIntOr("illust_page_count", 1).coerceAtLeast(1),
             )
         }
     }
@@ -64,6 +66,8 @@ internal object PixivParsers {
                 viewCount = obj.intOrZero("total_view"),
                 thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
                 bookmarkCount = obj.intOrZero("total_bookmarks"),
+                type = obj.intOrZero("illustType"),
+                pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
             )
         }
     }
@@ -89,6 +93,8 @@ internal object PixivParsers {
                 viewCount = 0,
                 thumbUrl = obj.stringOrEmpty("url"),
                 bookmarkCount = obj.intOrZero("bookmarkCount"),
+                type = obj.intOrZero("illustType"),
+                pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
             )
         }
     }
@@ -113,6 +119,8 @@ internal object PixivParsers {
             viewCount = b.intOrZero("viewCount"),
             thumbUrl = b.getAsJsonObject("urls")?.stringOrEmpty("thumb").orEmpty(),
             bookmarkCount = b.intOrZero("bookmarkCount"),
+            type = b.intOrZero("illustType"),
+            pageCount = b.flexIntOr("pageCount", 1).coerceAtLeast(1),
         )
     }
 
@@ -146,6 +154,14 @@ internal object PixivParsers {
 
     private fun parseObject(body: String): JsonObject? =
         body.takeIf { it.isNotBlank() }?.let { JsonParser.parseString(it).asJsonObject }
+
+    /** 数字字段可能是 `3`，也可能是 `"3"`（网页接口常见），两种都认。 */
+    private fun JsonObject.flexIntOr(key: String, fallback: Int): Int {
+        val value = get(key)?.takeIf { !it.isJsonNull } ?: return fallback
+        return runCatching { value.asInt }.getOrNull()
+            ?: value.asString.toIntOrNull()
+            ?: fallback
+    }
 
     private fun JsonObject.intOrZero(key: String): Int =
         get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
