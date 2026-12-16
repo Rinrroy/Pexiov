@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -299,7 +300,7 @@ fun SettingsScreen(
                 checked = AppSettings.directConnection,
                 onCheckedChange = { AppSettings.updateDirectConnection(it) },
                 title = "免代理直连",
-                summary = "pixiv 域名解析到固定 IP，绕开被污染的网络；不稳定时关掉",
+                summary = "pixiv 域名解析到固定 IP；实测本网络仍被 SNI 阻断，多数情况要配合代理",
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             com.haooz.nexioui.basiccomponent.BasicComponent(

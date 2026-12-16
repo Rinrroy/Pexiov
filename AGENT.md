@@ -387,3 +387,13 @@ OkHttp 做不到关 SNI，源站也不接受无 SNI。要真免代理只能引�
 - `Theme.kt` 里 `NexioColorScheme.fromMaterial()` 把 Material You 语板映射到 NexioUI 语板，并给 `NexioTheme(isDynamicColor = true)`，
   这样 NexioUI 的弹层 / 底栏容器会走容器色而不是固定色。
 - 深色仍跟随系统（`isSystemInDarkTheme`），没有单独的深色开关。
+
+## 二十五、HTTP/3（Cronet）实测失败，已回滚（2026-12-16）
+
+- 引入 `org.chromium.net:cronet-embedded:143.7445.0`，写 `DirectProbe` 用 Cronet 开 QUIC 打 app-api。
+- 实测（主人手机、当前网络、代理关闭）：**40 秒无响应**。结论：UDP 443 的 QUIC 也被阻断，
+  回落 TCP 后又撞上 SNI 阻断。
+- APK 体积代价：debug 80MB → 107MB（release 预计 +10MB）。
+- 处理：**回滚 cronet 依赖与探针**，保留 `PixivNet` 的 DNS 覆写（无害），设置里那一行文案改成
+  「实测本网络仍被 SNI 阻断，多数情况要配合代理」。
+- 结论写在这里，别再重复试：本网络下纯 OkHttp / Cronet 都绕不开，除非第三方反代或用户自备代理。
