@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
@@ -114,12 +113,13 @@ fun NovelScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 背景（动态流光）录进采样层；玻璃控件画在录层之外，才采得到它
-        BgEffectBackground(
-            dynamicBackground = true,
-            modifier = Modifier.fillMaxSize().layerBackdrop(pageBackdrop),
-            isDark = NexioTheme.isDark,
-        ) {}
+        // 纯白底（跟随主题 surface）录进采样层；玻璃控件画在录层之外，才采得到它
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop)
+                .background(NexioTheme.colorScheme.surface),
+        )
 
         Column(modifier = Modifier.fillMaxSize()) {
             // 固定顶栏：返回 / 标题 / 保存菜单
@@ -148,9 +148,7 @@ fun NovelScreen(
                 MorphDropdownMenu(
                     show = menuOpen,
                     backdrop = pageBackdrop,
-                    // 只在展开态生效（收起态组件忽略这个 modifier）：面板整体下移到按钮下方，
-                    // 向左下展开、不压标题；用 offset 而不是 padding，避免撑开顶栏把标题挤走
-                    modifier = Modifier.offset(y = 52.dp),
+
                     triggerIcon = NexioIcons.Download,
                     triggerContentDescription = "保存",
                     onDismiss = { menuOpen = false },
