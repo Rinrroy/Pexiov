@@ -327,3 +327,11 @@ app/src/main/java/com/nexio/pixiv/
 - 版本 1.4.5（versionCode 145），release 开 R8 full mode + 资源裁剪，APK 约 3 MB。
 - 冒烟：推荐 / 排行 / 搜索（标签墙、热门标签）加载正常，12-16 无新增崩溃（历史三次 SIGSEGV 都在 12-15 旧版本）。
 - [x] 版本 1.4.5 已发布（Pexiov-1.4.5.apk，3.0 MB），旧 release/tag 已清理。
+
+## 十九、小说页与主人偏好（2026-12-16）
+
+- 小说页**白底**（surface），不用 BgEffectBackground 流光（主人明确不要）。
+- 顶栏固定一行：返回 IconButton / 标题 / 保存 MorphDropdownMenu；不用折叠大标题（正文会压标题）。
+- MorphDropdownMenu 默认 TopEnd 展开即可，**不要 offset/padding 下移**（压标题或被裁）。点空白收回=透明全屏点击层。
+- 等比图：masterUrl 换 _master1200 + img-master；coverUrl=/c/540x540_70/；卡片按真实比例不裁。
+- 漫画：侧翻+竖读可选（readMode）；缩略图跳页；保存当前/全部；详情缩略图切主图、点主图才全屏。
