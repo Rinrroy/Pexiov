@@ -102,8 +102,12 @@ sealed interface Page {
         override val key get() = "detail-${illust.id}"
     }
 
-    /** 看图 \/ 漫画阅读：一页或多页，[startIndex] 为打开的起始页。 */
-    data class Viewer(val urls: List<String>, val startIndex: Int = 0) : Page {
+    /** 看图 \/ 漫画阅读：一页或多页，[startIndex] 为打开的起始页，[aspectRatio] 供竖读占位。 */
+    data class Viewer(
+        val urls: List<String>,
+        val startIndex: Int = 0,
+        val aspectRatio: Float = 0f,
+    ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
     }
 
@@ -369,7 +373,19 @@ fun NexioPixivApp() {
                                     illust = page.illust,
                                     favorites = favorites,
                                     onBack = { pop() },
-                                    onOpenViewer = { urls, index -> push(Page.Viewer(urls, index)) },
+                                    onOpenViewer = { art, index ->
+                                        push(
+                                            Page.Viewer(
+                                                urls = art.pageUrls,
+                                                startIndex = index,
+                                                aspectRatio = if (art.height > 0) {
+                                                    art.width.toFloat() / art.height
+                                                } else {
+                                                    0f
+                                                },
+                                            ),
+                                        )
+                                    },
                                     onOpenDetail = { push(Page.Detail(it)) },
                                 )
                                 Page.Search -> SearchScreen(
@@ -379,6 +395,7 @@ fun NexioPixivApp() {
                                 is Page.Viewer -> ImageViewerScreen(
                                     urls = page.urls,
                                     startIndex = page.startIndex,
+                                    aspectRatio = page.aspectRatio,
                                     onDismiss = { pop() },
                                 )
                                 Page.Login -> LoginScreen(

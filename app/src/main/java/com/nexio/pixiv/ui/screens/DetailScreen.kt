@@ -72,7 +72,7 @@ fun DetailScreen(
     illust: Illust,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (List<String>, Int) -> Unit,
+    onOpenViewer: (Illust, Int) -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -82,6 +82,20 @@ fun DetailScreen(
     var saving by remember { mutableStateOf(false) }
     var saveResult by remember { mutableStateOf<String?>(null) }
     val starred = favorites.contains(illust.id)
+    // 列表里的 pageCount 可能缺失（搜索接口不给），进页后按详情补一次，漫画才能被识别成多页
+    var detail by remember(illust.id) { mutableStateOf(illust) }
+    androidx.compose.runtime.LaunchedEffect(illust.id) {
+        runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
+            detail = illust.copy(
+                pageCount = d.pageCount.coerceAtLeast(1),
+                type = d.type,
+                width = d.width.takeIf { it > 0 } ?: illust.width,
+                height = d.height.takeIf { it > 0 } ?: illust.height,
+                // 详情返回的是 custom-thumb，命名规则一致（_p0_）；不认识的格式就沿用列表图，免得页码替换失效
+                thumbUrl = d.thumbUrl.takeIf { it.contains("_p0_") } ?: illust.thumbUrl,
+            )
+        }
+    }
     var related by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
     androidx.compose.runtime.LaunchedEffect(illust.id) {
         related = runCatching { repository.related(illust.id) }.getOrDefault(emptyList()).take(12)
@@ -140,21 +154,21 @@ fun DetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .continuousClip(20.dp)
-                            .clickable { onOpenViewer(illust.pageUrls, 0) },
+                            .clickable { onOpenViewer(detail, 0) },
                     )
                 }
-                if (illust.pageCount > 1) {
+                if (detail.pageCount > 1) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            itemsIndexed(illust.pageUrls) { index, _ ->
+                            itemsIndexed(detail.pageUrls) { index, _ ->
                                 AsyncImage(
-                                    model = illust.pageUrl(index, thumb = true),
+                                    model = detail.pageUrl(index, thumb = true),
                                     contentDescription = "第 ${index + 1} 页",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(64.dp)
                                         .continuousClip(12.dp)
-                                        .clickable { onOpenViewer(illust.pageUrls, index) },
+                                        .clickable { onOpenViewer(detail, index) },
                                 )
                             }
                         }
@@ -178,10 +192,10 @@ fun DetailScreen(
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             NexioText(
-                                text = if (illust.pageCount > 1) {
-                                    "${illust.width}×${illust.height} · 共 ${illust.pageCount} 页 · 点击翻页阅读"
+                                text = if (detail.pageCount > 1) {
+                                    "${detail.width}×${detail.height} · 共 ${detail.pageCount} 页 · 点击翻页阅读"
                                 } else {
-                                    "${illust.width}×${illust.height} · 点击图片可放大"
+                                    "${detail.width}×${detail.height} · 点击图片可放大"
                                 },
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -189,11 +203,11 @@ fun DetailScreen(
                         }
                     }
                 }
-                if (illust.pageCount > 1) {
+                if (detail.pageCount > 1) {
                     item {
                         FlatTextButton(
-                            text = "开始阅读 · 共 ${illust.pageCount} 页",
-                            onClick = { onOpenViewer(illust.pageUrls, 0) },
+                            text = "开始阅读 · 共 ${detail.pageCount} 页",
+                            onClick = { onOpenViewer(detail, 0) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -267,6 +281,7 @@ fun DetailScreen(
                 CollapsibleTopAppBar(
                     title = illust.title,
                     largeTitle = illust.title,
+                    titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->

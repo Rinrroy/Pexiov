@@ -25,6 +25,9 @@ object PrefsKeys {
     const val POPULAR_SEARCH = "popular_search"
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
+
+    /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
+    const val READ_MODE = "read_mode"
     /** 旧版材质档序号键（仅迁移读取用）。 */
     const val LEGACY_MATERIAL_LEVEL = "material_level"
     const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"

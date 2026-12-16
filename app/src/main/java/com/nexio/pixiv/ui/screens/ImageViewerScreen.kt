@@ -11,18 +11,25 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,15 +52,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.nexio.pixiv.data.AppSettings
 
 /**
  * 全屏看图 / 漫画阅读。
  *
- * 手势分工（关键）：单指横滑且未放大时**不消费事件**，交给 [HorizontalPager] 翻页；
- * 只有双指（捏合缩放）或已放大后的单指拖动才消费，用来平移。之前用 `transformable`
- * 会无条件拦下所有拖动，导致多页作品翻不动。
+ * 两种阅读方向（[AppSettings.readMode]，顶栏按钮可切换，选择会记住）：
+ * - 0 侧翻：HorizontalPager 左右翻页，单指横滑且未放大时**不消费事件**，交给 pager；
+ *   只有双指捏合或放大后的单指拖动才消费，用来平移（之前用 transformable 会无条件拦下拖动，翻不动）。
+ * - 1 竖读：纵向连续滚动，一屏接一屏往下看。
  *
- * 交互：单击 = 显隐顶栏 / 页码（沉浸阅读），双击 = 1x ↔ 2.5x，顶栏关闭按钮或系统返回退出。
+ * 交互：单击 = 显隐顶栏 / 页码，双击 = 1x ↔ 2.5x（侧翻模式），顶栏关闭按钮或系统返回退出。
  */
 @Composable
 fun ImageViewerScreen(
@@ -61,16 +70,121 @@ fun ImageViewerScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
+    /** 单页宽高比（宽 / 高），预留给竖读加载占位。 */
+    @Suppress("UNUSED_PARAMETER") aspectRatio: Float = 0f,
 ) {
     val pages = urls.ifEmpty { listOf("") }
+    val vertical = AppSettings.readMode == 1
+    var chromeVisible by remember { mutableStateOf(true) }
+    val dismiss by rememberUpdatedState(onDismiss)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        if (vertical) {
+            val listState = rememberLazyListState(
+                initialFirstVisibleItemIndex = startIndex.coerceIn(0, pages.lastIndex),
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { chromeVisible = !chromeVisible })
+                    },
+            ) {
+                itemsIndexed(pages) { index, url ->
+                    // 竖读：宽度铺满，高度按每页真实比例自适应（各页比例不一定相同）
+                    AsyncImage(
+                        model = url,
+                        contentDescription = "${index + 1} / ${pages.size}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight(),
+                    )
+                }
+            }
+        } else {
+            PagerReader(
+                pages = pages,
+                startIndex = startIndex,
+                onToggleChrome = { chromeVisible = !chromeVisible },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RoundIconButton(onClick = { dismiss() }) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "关闭",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(modifier = Modifier.weight(1f))
+                RoundIconButton(
+                    onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+                ) {
+                    Icon(
+                        imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
+                        contentDescription = if (vertical) "切换为侧翻" else "切换为竖读",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        if (pages.size > 1 && !vertical) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Text(
+                    text = "${pages.size}P · 左右翻页",
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PagerReader(
+    pages: List<String>,
+    startIndex: Int,
+    onToggleChrome: () -> Unit,
+) {
     val pagerState = rememberPagerState(
         initialPage = startIndex.coerceIn(0, pages.lastIndex),
         pageCount = { pages.size },
     )
     val scale = remember { mutableFloatStateOf(1f) }
     val offset = remember { mutableStateOf(Offset.Zero) }
-    var chromeVisible by remember { mutableStateOf(true) }
-    val dismiss by rememberUpdatedState(onDismiss)
 
     // 换页把缩放与位移收回，避免带着上一页的放大状态看下一页
     LaunchedEffect(pagerState.currentPage) {
@@ -78,11 +192,7 @@ fun ImageViewerScreen(
         offset.value = Offset.Zero
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -118,7 +228,7 @@ fun ImageViewerScreen(
                     }
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onTap = { chromeVisible = !chromeVisible },
+                            onTap = { onToggleChrome() },
                             onDoubleTap = {
                                 if (scale.floatValue > 1.01f) {
                                     scale.floatValue = 1f
@@ -133,7 +243,7 @@ fun ImageViewerScreen(
             ) {
                 AsyncImage(
                     model = pages[index],
-                    contentDescription = null,
+                    contentDescription = "${index + 1} / ${pages.size}",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -147,56 +257,36 @@ fun ImageViewerScreen(
             }
         }
 
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .clickable { dismiss() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-
         if (pages.size > 1) {
-            AnimatedVisibility(
-                visible = chromeVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${pages.size}",
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 24.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
+            Text(
+                text = "${pagerState.currentPage + 1} / ${pages.size}",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun RoundIconButton(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.42f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
