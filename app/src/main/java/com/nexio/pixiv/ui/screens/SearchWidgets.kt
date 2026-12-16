@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +76,7 @@ internal fun FilterChipRows(
 
 /** 标签墙：四列两行，每列上下两格高度互补，整块上下边缘齐平但仍不对称。 */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun TagWall(
     tags: List<RecommendedTag>,
     history: SearchHistory,
@@ -90,39 +92,41 @@ internal fun TagWall(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (tags.isNotEmpty()) {
-            item(key = "tag-head") {
-                SmallTitle(
-                    text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-            tags.chunked(8).forEachIndexed { band, chunk ->
-                item(key = "tag-band-$band") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(4) { col ->
-                            val top = chunk.getOrNull(col)
-                            val bottom = chunk.getOrNull(col + 4)
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                top?.let { tag ->
-                                    TagTile(
-                                        tag = tag.tag,
-                                        thumbUrl = tag.thumbUrl,
-                                        bookmarkCount = tag.bookmarkCount,
-                                        aspectRatio = 1f / tagTopFraction(col),
-                                        onClick = { onPickTag(tag.tag) },
-                                    )
-                                }
-                                bottom?.let { tag ->
-                                    TagTile(
-                                        tag = tag.tag,
-                                        thumbUrl = tag.thumbUrl,
-                                        bookmarkCount = tag.bookmarkCount,
-                                        aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
-                                        onClick = { onPickTag(tag.tag) },
-                                    )
+            // 整个热门标签区做成 sticky：滚动时贴在顶栏下方不动，历史列表在它下面滚，
+            // 这样标签永远不会被顶到「热度 / 最新 / 筛选」下面去叠字。
+            stickyHeader(key = "tag-block") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallTitle(
+                        text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    tags.chunked(8).forEachIndexed { band, chunk ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            repeat(4) { col ->
+                                val top = chunk.getOrNull(col)
+                                val bottom = chunk.getOrNull(col + 4)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    top?.let { tag ->
+                                        TagTile(
+                                            tag = tag.tag,
+                                            thumbUrl = tag.thumbUrl,
+                                            bookmarkCount = tag.bookmarkCount,
+                                            aspectRatio = 1f / tagTopFraction(col),
+                                            onClick = { onPickTag(tag.tag) },
+                                        )
+                                    }
+                                    bottom?.let { tag ->
+                                        TagTile(
+                                            tag = tag.tag,
+                                            thumbUrl = tag.thumbUrl,
+                                            bookmarkCount = tag.bookmarkCount,
+                                            aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
+                                            onClick = { onPickTag(tag.tag) },
+                                        )
+                                    }
                                 }
                             }
                         }

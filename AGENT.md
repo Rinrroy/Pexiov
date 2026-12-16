@@ -489,3 +489,11 @@ app/src/main/java/com/nexio/pixiv/
 - 结构：`Box { ProgressiveBlurTopBar(matchParentSize) ; Column(控件) }`，`headerHeightPx > 0` 才画模糊层。
 - 实测确认：`热门标签` 标题在 y≈519、第一行卡片 y≈649，静态布局本来就不重叠；叠字只发生在**滚动后**，
   所以靠模糊/实底这类遮盖解决，而不是继续加 padding。
+
+## 三十九、热门标签整体 sticky（2026-12-16）
+
+- 主人要求「把热门标签完全固定住」：`TagWall` 里把「标题 + 全部标签带」合成一个 `stickyHeader`，
+  滚动时整块贴在顶栏下方不动，搜索历史在它下面滚 —— 从结构上就不可能再顶到「热度 / 最新 / 筛选」下面叠字。
+- `stickyHeader` 是 `LazyListScope` 的成员，**不要**额外 import（写了会有 Unresolved reference）。
+- 代价：标签区高度占满首屏，搜索历史要往下滚才看得到。
+- 实测截图确认：滚动后标签完整贴顶栏，无叠字。
