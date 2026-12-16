@@ -437,3 +437,12 @@ app/src/main/java/com/nexio/pixiv/
 - 修法：`AiTranslator.buildJson()` 改用 Gson（`AppJson.gson`）构造 `{model, temperature, messages[]}`。
 - 单测：`buildJson_keeps_prompt_intact` —— 含 `\u0000`、引号、反斜杠的 prompt 序列化后能原样解析回来。
 - 结论：**任何要发给服务器的 JSON 都不要手拼**，一律走 Gson。
+
+## 三十三、翻译太慢 / 连接中断（2026-12-16）
+
+- `Software caused connection abort`：单批太大（1800 字）＋推理模型先思考，请求时长顶到 socket 超时。
+  处理：批次降到 **900 字**；连接异常自动重试一次。
+- 默认「不思考」：`AiSettings.noThinking = true`，请求体带 `enable_thinking=false`（DashScope/vLLM 认这个）；
+  若服务端不认（HTTP 400 且 body 提到 enable_thinking），自动去掉该字段重试一次。
+- 提示词改写：明确「只输出译文、不要前后缀、不要代码块」；保留 `\u0000` 段落分隔；专有名词按常见译法；不扩写不合并。
+- 小说页翻译状态挪到按钮同一行（`翻译中 2/5`、`当前显示译文`、`未配置 AI 翻译`），不再只在正文末尾显示。

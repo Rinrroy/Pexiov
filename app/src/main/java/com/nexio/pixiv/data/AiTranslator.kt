@@ -28,6 +28,9 @@ object AiSettings {
     var model by mutableStateOf(DEFAULT_MODEL)
     var targetLang by mutableStateOf("简体中文")
 
+    /** 不思考：给推理模型带 `enable_thinking=false`，翻译只输出结果、少等一大段推理。 */
+    var noThinking by mutableStateOf(true)
+
     const val DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
     const val DEFAULT_MODEL = "gpt-4o-mini"
 
@@ -36,6 +39,7 @@ object AiSettings {
     private const val KEY_API_KEY = "ai_translate_key"
     private const val KEY_MODEL = "ai_translate_model"
     private const val KEY_TARGET = "ai_translate_target"
+    private const val KEY_NO_THINKING = "ai_translate_no_thinking"
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
@@ -44,6 +48,7 @@ object AiSettings {
         apiKey = prefs.getString(KEY_API_KEY, "").orEmpty()
         model = prefs.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL }
         targetLang = prefs.getString(KEY_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
+        noThinking = prefs.getBoolean(KEY_NO_THINKING, true)
     }
 
     /**
@@ -72,18 +77,21 @@ object AiSettings {
         apiKey: String = this.apiKey,
         model: String = this.model,
         targetLang: String = this.targetLang,
+        noThinking: Boolean = this.noThinking,
     ) {
         this.enabled = enabled
         this.endpoint = endpoint.ifBlank { DEFAULT_ENDPOINT }
         this.apiKey = apiKey
         this.model = model.ifBlank { DEFAULT_MODEL }
         this.targetLang = targetLang.ifBlank { "简体中文" }
+        this.noThinking = noThinking
         prefs.edit()
             .putBoolean(KEY_ENABLED, this.enabled)
             .putString(KEY_ENDPOINT, this.endpoint)
             .putString(KEY_API_KEY, this.apiKey)
             .putString(KEY_MODEL, this.model)
             .putString(KEY_TARGET, this.targetLang)
+            .putBoolean(KEY_NO_THINKING, this.noThinking)
             .apply()
     }
 }
@@ -119,7 +127,7 @@ object AiTranslator {
     private fun splitBlocks(text: String): List<String> =
         text.split("\n").map { it.trimEnd() }.filter { it.isNotBlank() }
 
-    private fun batch(blocks: List<String>, maxCharsPerBatch: Int = 1800): List<List<String>> {
+    private fun batch(blocks: List<String>, maxCharsPerBatch: Int = 900): List<List<String>> {
         val result = ArrayList<List<String>>()
         var current = ArrayList<String>()
         var size = 0
@@ -142,28 +150,51 @@ object AiTranslator {
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
         val prompt = buildString {
-            append("把下面的小说片段翻译成")
+            append("你是专业小说翻译。把下面的原文翻译成")
             append(AiSettings.targetLang)
-            append("。要求：\n")
-            append("1. 只输出译文，不要解释、不要加标题；\n")
-            append("2. 段落之间用一个 \\u0000 分隔符原样保留（我用来对齐段落）；\n")
-            append("3. 人名、专有名词保持原有写法。\n\n")
+            append("。\n要求：\n")
+            append("1. 只输出译文本身，不要解释、不要前言后语、不要加代码块或引号；\n")
+            append("2. 段落之间保留一个 \\u0000 分隔符，数量与原文一致；\n")
+            append("3. 人名、地名、专有名词用常见译法，必要时保留原文；\n")
+            append("4. 语气贴近原文，不扩写、不删减、不合并段落。\n\n原文：\n")
             append(chunk)
         }
-        val payload = buildJson(prompt)
-        val request = Request.Builder()
-            .url(AiSettings.chatUrl())
-            .header("Authorization", "Bearer ${AiSettings.apiKey}")
-            .header("Content-Type", "application/json")
-            .post(payload.toRequestBody(JSON))
-            .build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                error("翻译失败 HTTP ${response.code}：${body.take(160)}")
+        var payload = buildJson(prompt)
+        fun post(body: String): Pair<Int, String> {
+            val request = Request.Builder()
+                .url(AiSettings.chatUrl())
+                .header("Authorization", "Bearer ${AiSettings.apiKey}")
+                .header("Content-Type", "application/json")
+                .post(body.toRequestBody(JSON))
+                .build()
+            client.newCall(request).execute().use { response ->
+                return response.code to response.body?.string().orEmpty()
             }
-            return extractContent(body)
         }
+
+        var attempt = 0
+        var lastError: String? = null
+        while (attempt < 2) {
+            val (code, body) = try {
+                post(payload)
+            } catch (io: java.io.IOException) {
+                // 连接被中途掐断（Software caused connection abort）时重试一次
+                lastError = io.message
+                attempt++
+                if (attempt >= 2) error("翻译中断：${io.message}")
+                continue
+            }
+            if (code in 200..299) return extractContent(body)
+            // 有的服务端不认 enable_thinking：去掉该字段再试一次
+            if (code == 400 && body.contains("enable_thinking") && payload.contains("enable_thinking")) {
+                payload = buildJson(prompt, noThinking = false)
+                attempt++
+                lastError = body.take(160)
+                continue
+            }
+            error("翻译失败 HTTP $code：${body.take(160)}")
+        }
+        error(lastError ?: "翻译失败")
     }
 
     /**
@@ -171,10 +202,16 @@ object AiTranslator {
      * 手写字符串拼 JSON 时，prompt 里的 `\u0000`（段落分隔符）没被转义，服务端会直接报
      * 「请求体不是合法的 JSON 对象」—— 这是之前翻译失败的真正原因。
      */
-    internal fun buildJson(prompt: String, model: String = AiSettings.model): String {
+    internal fun buildJson(
+        prompt: String,
+        model: String = AiSettings.model,
+        noThinking: Boolean = AiSettings.noThinking,
+    ): String {
         val root = com.google.gson.JsonObject()
         root.addProperty("model", model)
         root.addProperty("temperature", 0.3)
+        // 推理模型默认会先“思考”一大段，翻译只要结果；服务端不认这个字段时会自动去掉重试
+        if (noThinking) root.addProperty("enable_thinking", false)
         val messages = com.google.gson.JsonArray()
         messages.add(
             com.google.gson.JsonObject().apply {

@@ -64,6 +64,7 @@ fun AiScreen(
     var apiKey by remember { mutableStateOf(AiSettings.apiKey) }
     var model by remember { mutableStateOf(AiSettings.model) }
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
+    var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
 
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
@@ -208,6 +209,23 @@ fun AiScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    NexioText(
+                                        text = "不思考（更快）",
+                                        style = NexioTheme.textStyles.body1,
+                                    )
+                                    NexioText(
+                                        text = "给推理模型带 enable_thinking=false，只输出译文",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = noThinking, onCheckedChange = { noThinking = it })
+                            }
                         }
                     }
                 }
@@ -234,6 +252,7 @@ fun AiScreen(
                                     apiKey = apiKey,
                                     model = model,
                                     targetLang = targetLang,
+                                    noThinking = noThinking,
                                 )
                                 message = "已保存"
                             },
@@ -247,6 +266,7 @@ fun AiScreen(
                                     apiKey = apiKey,
                                     model = model,
                                     targetLang = targetLang,
+                                    noThinking = noThinking,
                                 )
                                 message = "测试中…"
                                 scope.launch {

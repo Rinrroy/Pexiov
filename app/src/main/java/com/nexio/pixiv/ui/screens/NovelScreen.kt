@@ -283,9 +283,15 @@ fun NovelScreen(
                                 },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
-                            if (translated != null) {
+                            val status = when {
+                                translating -> translateProgress.ifBlank { "翻译中…" }
+                                translated != null -> if (showingTranslation) "当前显示译文" else "当前显示原文"
+                                !AiSettings.isReady() -> "未配置 AI 翻译"
+                                else -> null
+                            }
+                            status?.let {
                                 NexioText(
-                                    text = if (showingTranslation) "当前显示译文" else "当前显示原文",
+                                    text = it,
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
