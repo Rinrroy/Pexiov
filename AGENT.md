@@ -317,3 +317,12 @@ app/src/main/java/com/nexio/pixiv/
   - 平板走 `BlurBottomSheetTablet(dimBackground = true, isBottomAligned = true, contentRecordKey, contentMustRecord)`，手机走 `BlurBottomSheet(dimBackground = true, …)`；筛选内容抽成 `FilterSheetBody`（选项区 240dp 限高内部滚动，重置/应用固定下方）。
 - **工程清理**：删除 GitHub Actions 工作流 `.github/workflows/build-test.yml`（取消自动构建）；删除未引用的死文件 `ui/components/CardGlass.kt`；`.gitignore` 增 `.tmp/`。
 - 验收：`ktlintFormat` / `ktlintCheck` 通过、单测 30/0/0/0、`assembleDebug` 通过、`check_rules.sh` 全过；平板 197 实测推荐上滑触底续载（#序延续）、搜索页滚动顶栏模糊出现、平板筛选弹层居中且无残影错位。
+
+## 十八、合并 PR #1 与 main 修复（2026-12-16 · v1.4.5）
+
+- 远端 main 曾被覆盖成一条**孤儿提交** `bfe4383`（LingLuoYi 的 v0.10.2 快照，1072 文件）：把整个 `ref/` 参考仓库（1028 个文件）和 `__pycache__/*.pyc` 一起提交，`.gitignore` 又退回 `data/` 导致 9 个 `data/` 源码丢失、无法编译，版本号还是 0.1.0。
+- 真正的 PR 在 `refs/pull/1/head`（作者 Sennagi，基于 1.4.4 的 21 个提交）：推荐页、`PexiovNavigationRail` 侧栏、`RecommendViewModel`、倒影玻璃卡片、单测、ktlint、护栏脚本、`tools/pxfetch.py` 全部在此。
+- 处理：以 pr1 为基线（`merge/pr1` 分支），main 强制恢复到 pr1；`fix/pr-cleanup` 分支保留了「清理孤儿快照」的备选方案。
+- 备份：`backup/v1.4.4-local` 存旧 1.4.4 全史（已推远端）。
+- 版本 1.4.5（versionCode 145），release 开 R8 full mode + 资源裁剪，APK 约 3 MB。
+- 冒烟：推荐 / 排行 / 搜索（标签墙、热门标签）加载正常，12-16 无新增崩溃（历史三次 SIGSEGV 都在 12-15 旧版本）。
