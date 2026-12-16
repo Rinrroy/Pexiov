@@ -4,6 +4,39 @@
 
 > 本项目与 pixiv 官方无关。排行数据来自 pixiv 公开网页接口；登录走官方 WebView PKCE，不经过任何第三方服务器。请遵守 pixiv 服务条款，控制请求频率。
 
+## 截图
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/01-recommend.jpg" width="240" alt="推荐"></td>
+    <td><img src="docs/screenshots/03-ranking.jpg" width="240" alt="排行"></td>
+    <td><img src="docs/screenshots/04-ranking-calendar.jpg" width="240" alt="按日历翻榜"></td>
+    <td><img src="docs/screenshots/05-favorites.jpg" width="240" alt="星标"></td>
+  </tr>
+  <tr>
+    <td align="center">推荐：倒影玻璃卡片</td>
+    <td align="center">排行：日 / 周 / 月 / 原创</td>
+    <td align="center">按日历翻到任意一期</td>
+    <td align="center">星标：本地 + 账号同步</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/06-search-filter.jpg" width="240" alt="搜索与筛选"></td>
+    <td><img src="docs/screenshots/07-settings.jpg" width="240" alt="设置与材质档"></td>
+    <td><img src="docs/screenshots/08-about.jpg" width="240" alt="关于"></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td align="center">搜索：作品 / 画师 + 筛选</td>
+    <td align="center">设置：四档材质（液态玻璃）</td>
+    <td align="center">关于</td>
+    <td></td>
+  </tr>
+</table>
+
+宽屏 / 平板下顶栏避让侧栏，导航收进左侧导航栏：
+
+<img src="docs/screenshots/02-recommend-wide.jpg" width="720" alt="宽屏下的推荐页与侧栏导航">
+
 ## 功能
 
 - 首页推荐：登录后按账号口味取 v1/illust/recommended，上滑触底自动按 next_url 续接下一页（去重追加、序号续编）
