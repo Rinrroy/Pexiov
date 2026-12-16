@@ -75,6 +75,7 @@ import com.nexio.pixiv.ui.components.tabletNavExpandSampleTrack
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
+import com.nexio.pixiv.ui.screens.AiScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
@@ -113,6 +114,11 @@ sealed interface Page {
         val illustId: Long = 0L,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
+    }
+
+    /** AI 翻译设置页。 */
+    data object AiSettingsPage : Page {
+        override val key get() = "ai-settings"
     }
 
     /** 画师主页。 */
@@ -429,10 +435,12 @@ fun NexioPixivApp() {
                                     onBack = { pop() },
                                     onOpenUser = { push(Page.User(it)) },
                                 )
+                                Page.AiSettingsPage -> AiScreen(onBack = { pop() })
                                 is Page.User -> UserScreen(
                                     userId = page.userId,
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenLogin = { push(Page.Login) },
                                 )
                                 Page.About -> AboutScreen(
                                     onBack = { pop() },

@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -44,6 +46,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
@@ -61,6 +64,7 @@ fun UserScreen(
     userId: Long,
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
+    onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val repository = remember { PixivRepository() }
@@ -172,11 +176,24 @@ fun UserScreen(
 
                 if (!loading && works.isEmpty() && error == null) {
                     item {
-                        NexioText(
-                            text = "看不到作品列表：画师作品接口需要登录；登录后会显示在这里",
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioText(
+                                text = if (AuthManager.isLoggedIn) {
+                                    "这位画师没有公开的插画作品（可能只发小说）"
+                                } else {
+                                    "登录后才能拉取画师的作品列表"
+                                },
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!AuthManager.isLoggedIn) {
+                                FlatTextButton(
+                                    text = "去登录",
+                                    onClick = onOpenLogin,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
+                        }
                     }
                 }
 

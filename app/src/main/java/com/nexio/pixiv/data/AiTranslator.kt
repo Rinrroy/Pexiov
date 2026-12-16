@@ -46,6 +46,23 @@ object AiSettings {
         targetLang = prefs.getString(KEY_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
     }
 
+    /**
+     * 规范化成完整的 chat/completions 地址：
+     * 用户常常只填 `http://host:port/v1` 或者 base 地址，直接拼上后缀才不会 404。
+     */
+    fun chatUrl(): String {
+        val base = endpoint.trim().trimEnd('/')
+        if (base.isEmpty()) return DEFAULT_ENDPOINT
+        return when {
+            base.contains("/chat/completions") -> base
+            base.endsWith("/v1") -> "$base/chat/completions"
+            else -> "$base/v1/chat/completions"
+        }
+    }
+
+    /** 模型列表地址（`/models`）。 */
+    fun modelsUrl(): String = chatUrl().substringBefore("/chat/completions") + "/models"
+
     /** 配置补齐了吗（地址 + key + 模型）。 */
     fun isReady(): Boolean = enabled && endpoint.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 
@@ -135,7 +152,7 @@ object AiTranslator {
         }
         val payload = buildJson(prompt)
         val request = Request.Builder()
-            .url(AiSettings.endpoint)
+            .url(AiSettings.chatUrl())
             .header("Authorization", "Bearer ${AiSettings.apiKey}")
             .header("Content-Type", "application/json")
             .post(payload.toRequestBody(JSON))
@@ -156,6 +173,35 @@ object AiTranslator {
             .replace("\n", "\\n")
         val escapedModel = AiSettings.model.replace("\"", "\\\"")
         return """{"model":"$escapedModel","temperature":0.3,"messages":[{"role":"user","content":"$escapedPrompt"}]}"""
+    }
+
+    /** 拉取可用模型（OpenAI 兼容的 `/models`），给设置页手动选。 */
+    suspend fun fetchModels(): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(AiSettings.apiKey.isNotBlank()) { "先填 API Key" }
+            val request = Request.Builder()
+                .url(AiSettings.modelsUrl())
+                .header("Authorization", "Bearer ${AiSettings.apiKey}")
+                .build()
+            AppHttp.newBuilder()
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build()
+                .newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    check(response.isSuccessful) { "HTTP ${response.code}：${body.take(120)}" }
+                    parseModels(body)
+                }
+        }
+    }
+
+    /** 解析 `/models` 响应里的 `data[].id`。 */
+    internal fun parseModels(body: String): List<String> {
+        val root = runCatching { com.google.gson.JsonParser.parseString(body).asJsonObject }.getOrNull()
+            ?: error("响应不是 JSON")
+        val data = root.getAsJsonArray("data") ?: return emptyList()
+        return data.mapNotNull { element ->
+            element.asJsonObject?.get("id")?.takeIf { !it.isJsonNull }?.asString
+        }.filter { it.isNotBlank() }.sorted()
     }
 
     /** 从 chat/completions 响应里取 `choices[0].message.content`。 */

@@ -401,3 +401,13 @@ app/src/main/java/com/nexio/pixiv/
 - 小说页信息卡下面多了「AI 翻译」按钮：翻译中显示 `翻译中 2/5`，完成后变「看原文/看译文」可来回切。
 - 设置 → AI 翻译：启用开关 + 接口地址 / API Key / 模型 / 目标语言，点哪行就地编辑（OutlinedTextField）。
 - 单测：`AiTranslatorTest` 覆盖响应解析与错误透出。
+
+## 二十九、AI 翻译二级页 + 模型列表（2026-12-16）
+
+- 设置里只剩一行「AI 翻译」入口，点开是独立二级页 `AiScreen`（DetailPageBackdrop + 固定顶栏，和小说 / 画师页同构）：
+  开关、接口地址、API Key（密码遮罩）、模型（旁边「获取模型」）、目标语言、保存 / 测试一下。
+- **翻译失败的根因**：用户填的是 base 地址（`http://host:port/v1`），旧代码直接拿它当 chat/completions 用 → 404。
+  现在 `AiSettings.chatUrl()` 规范化：含 `/chat/completions` 原样；以 `/v1` 结尾补 `/chat/completions`；其余补 `/v1/chat/completions`。
+  `modelsUrl()` = chat 地址去掉 `/chat/completions` 再拼 `/models`。
+- 「获取模型」调 `/models` 解析 `data[].id`，列出前 40 个点击填入。
+- 画师页空列表文案区分两种情况：未登录 → 提示 + 「去登录」按钮；已登录 → 「可能只发小说」。

@@ -26,4 +26,16 @@ class AiTranslatorTest {
     fun extractContent_rejects_non_json() {
         assertTrue(runCatching { AiTranslator.extractContent("<html>502</html>") }.isFailure)
     }
+
+    @Test
+    fun parseModels_reads_ids() {
+        val body = """{"data":[{"id":"gpt-4o-mini"},{"id":"deepseek-chat"}]}"""
+        assertEquals(listOf("deepseek-chat", "gpt-4o-mini"), AiTranslator.parseModels(body))
+    }
+
+    @Test
+    fun parseModels_returns_empty_for_unexpected_shape() {
+        assertEquals(emptyList<String>(), AiTranslator.parseModels("""{"object":"list"}"""))
+        assertTrue(runCatching { AiTranslator.parseModels("nope") }.isFailure)
+    }
 }
