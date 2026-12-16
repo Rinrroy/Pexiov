@@ -1,7 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +33,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.dropdown.MorphDropdownMenu
-import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
@@ -76,7 +73,6 @@ fun NovelScreen(
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
-    var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(novel.id) {
         val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
@@ -129,7 +125,7 @@ fun NovelScreen(
     DetailPageBackdrop(
         modifier = modifier,
         recordKey = remember(paragraphs.size, hint) { listOf(paragraphs.size, hint) },
-        content = { scrollBehavior, _ ->
+        content = { scrollBehavior, backdrop ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -146,35 +142,50 @@ fun NovelScreen(
             ) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
-                            NexioText(
-                                text = buildString {
-                                    append(shown.userName)
-                                    if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
-                                    if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
-                                    append(" · PID ${shown.id}")
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp).padding(end = 44.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
+                                NexioText(
+                                    text = buildString {
+                                        append(shown.userName)
+                                        if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
+                                        if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
+                                        append(" · PID ${shown.id}")
+                                    },
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                                shown.seriesTitle?.let { series ->
+                                    NexioText(
+                                        text = "系列：$series" + (shown.seriesOrder?.let { " · 第 $it 话" } ?: ""),
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (shown.tags.isNotEmpty()) {
+                                    NexioText(
+                                        text = shown.tags.joinToString("  ") { "#$it" },
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            // 卡片右上角：复制全文
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                    hint = "已复制到剪贴板"
                                 },
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                backdrop = backdrop,
+                                icon = Icons.Filled.ContentCopy,
+                                contentDescription = "复制全文",
+                                backdropAlpha = 1f,
+                                shadowAlpha = 1f,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
                             )
-                            shown.seriesTitle?.let { series ->
-                                NexioText(
-                                    text = "系列：$series" + (shown.seriesOrder?.let { " · 第 $it 话" } ?: ""),
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (shown.tags.isNotEmpty()) {
-                                NexioText(
-                                    text = shown.tags.joinToString("  ") { "#$it" },
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }
@@ -230,17 +241,6 @@ fun NovelScreen(
             }
         },
         overlay = { scrollBehavior, backdrop ->
-            // 菜单展开时点空白收回（画在顶栏之下，不挡顶栏按钮）
-            if (menuOpen) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { menuOpen = false },
-                )
-            }
             val material = rememberTopBarMaterialState(scrollBehavior)
             val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
@@ -265,51 +265,27 @@ fun NovelScreen(
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->
-                        // MorphDropdownMenu 收起态占 42dp 圆钮 + 上下左右 24dp 阴影内边距 = 90dp，
-                        // 左侧补同样的槽宽，两个按钮中点才对称
-                        Box(
-                            modifier = Modifier.width(90.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            IconButton(
-                                onClick = onBack,
-                                backdrop = backdrop,
-                                icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
-                                performHapticFeedback = false,
-                                iconSize = 25.dp,
-                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                        }
-                    },
-                    endAction = { backdropAlpha, _ ->
-                        MorphDropdownMenu(
-                            show = menuOpen,
+                        IconButton(
+                            onClick = onBack,
                             backdrop = backdrop,
-                            triggerIcon = NexioIcons.Download,
-                            triggerContentDescription = "保存",
-                            onDismiss = { menuOpen = false },
-                            onExpand = { menuOpen = true },
-                            materialAlpha = backdropAlpha,
-                        ) {
-                            MorphDropdownMenuItem(
-                                text = "保存为 txt",
-                                onClick = {
-                                    menuOpen = false
-                                    saveTxt()
-                                },
-                            )
-                            MorphDropdownMenuItem(
-                                text = "复制全文",
-                                onClick = {
-                                    menuOpen = false
-                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                    hint = "已复制到剪贴板"
-                                },
-                            )
-                        }
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            performHapticFeedback = false,
+                            iconSize = 25.dp,
+                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                    endAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = { saveTxt() },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Download,
+                            contentDescription = "保存为 txt",
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
                     },
                 )
             }
