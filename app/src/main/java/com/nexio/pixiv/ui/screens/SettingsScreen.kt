@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -204,11 +205,23 @@ fun SettingsScreen(
         }
         SettingsGroup(title = "外观") {
             SwitchPreference(
+                checked = AppSettings.monetColor,
+                onCheckedChange = { AppSettings.updateMonetColor(it) },
+                title = "莫奈取色",
+                summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "跟随系统壁纸对应用配色"
+                } else {
+                    "需要 Android 12 及以上"
+                },
+                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
                 checked = haptic,
                 onCheckedChange = { AppSettings.updateHaptic(it) },
                 title = "触感反馈",
                 summary = "拖动底栏与按压卡片时振动",
-                modifier = Modifier.preferenceClip(RowPosition.First),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
             MaterialSettingsEntries(backdrop = backdrop)

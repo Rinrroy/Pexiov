@@ -26,6 +26,9 @@ object PrefsKeys {
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
 
+    /** 莫奈取色：跟随系统壁纸给应用配色（Android 12+）。 */
+    const val MONET_COLOR = "monet_color"
+
     /** 免代理直连：pixiv 域名用固定 IP 解析，绕开被污染的本地 DNS。 */
     const val DIRECT_CONNECTION = "direct_connection"
 
