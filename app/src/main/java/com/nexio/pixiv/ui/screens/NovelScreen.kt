@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.ClipData
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -36,9 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,7 +86,7 @@ fun NovelScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
@@ -230,7 +231,16 @@ fun NovelScreen(
                                     .size(36.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                        scope.launch {
+                                            clipboard.setClipEntry(
+                                                ClipEntry(
+                                                    ClipData.newPlainText(
+                                                        "novel",
+                                                        detail?.content.orEmpty(),
+                                                    ),
+                                                ),
+                                            )
+                                        }
                                         hint = "已复制到剪贴板"
                                         toast("已复制全文")
                                     },

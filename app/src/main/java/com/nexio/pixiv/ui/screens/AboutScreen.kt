@@ -134,6 +134,12 @@ fun AboutScreen(
                     )
                     CardExpand(visible = thanksOpen) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            ThanksRow("图标设计", "Alittlejelly") {
+                                uriHandler.openUri("https://github.com/Alittlejelly")
+                            }
+                            ThanksRow("UI 修改与横屏适配", "Sennagi") {
+                                uriHandler.openUri("https://github.com/Sennagi")
+                            }
                             ThanksRow("NexioUI", "HaoZai000") {
                                 uriHandler.openUri("https://github.com/HaoZai000/NexioUI")
                             }

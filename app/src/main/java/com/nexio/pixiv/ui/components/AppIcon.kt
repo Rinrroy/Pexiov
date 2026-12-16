@@ -10,8 +10,8 @@ import com.nexio.pixiv.R
 
 /**
  * 应用图标：关于页与启动器同稿。
- * 背景是纯青底、前景是白色 P 的矢量（素材来自「小果冻的素材」），矢量没有留白，
- * 直接铺满即可，不再需要放大裁白边。
+ * 背景是纯青底、前景是白色 P 的矢量（素材来自「小果冻的素材」，作者 Alittlejelly）；
+ * 前景矢量自身已按 0.84 内缩，这里直接铺满即可，不再额外放大。
  */
 @Composable
 fun AppIcon(size: Dp, modifier: Modifier = Modifier) {

@@ -307,10 +307,13 @@ class PixivRepository(
         if (webWarmed) return
         synchronized(this) {
             if (webWarmed) return
-            runCatching {
+            // 预热只求提前握手，连不上就算了，正式请求会自己重连
+            try {
                 webClient.newCall(
                     Request.Builder().url("https://www.pixiv.net/").header("User-Agent", WEB_UA).build(),
                 ).execute().close()
+            } catch (_: java.io.IOException) {
+                // 忽略：离线或代理未起时不该影响主流程
             }
             webWarmed = true
         }
