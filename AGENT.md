@@ -364,3 +364,26 @@ app/src/main/java/com/nexio/pixiv/
 ### 阶段 5：人气标签（已完成一项）
 - 标签墙点标签时强制切到「热度」排序再搜（`AppSettings.updateSearchSort(0)`），点进去就是高人气作品。
 - 待办：底栏 tab 拖动排序（要动 `MainPagerContent` 的 page↔tab 映射，风险较高）、MaterialKolor 取色。
+
+## 二十三、免代理直连的实测结论（2026-12-16，重要）
+
+在主人当前网络（WiFi）上实测，pixiv 是 **SNI 阻断**，不是 DNS 污染：
+
+| 方式 | 结果 |
+| --- | --- |
+| TCP 443 到 104.18.x / 210.140.139.x | 全部 open（能建连） |
+| `--resolve app-api.pixiv.net:443:104.18.42.239`（保留 SNI） | 0.12s 000（TLS 被重置） |
+| `https://104.18.42.239` + Host 头（SNI=IP） | 000（Cloudflare 拒绝未知 SNI） |
+| `https://210.140.139.155` + Host 头（源站、无 SNI） | 403 nginx（源站按 SNI 分流，没 SNI 一律拒） |
+| 系统 DNS 直连 | 12s 超时 |
+
+结论：**只靠 OkHttp 的 DNS 覆写救不了**（SNI 仍是 pixiv.net，照样被掐）；pixez 能过是因为它用 rustls 自带 ECH / HTTP3 + 可关 SNI。
+OkHttp 做不到关 SNI，源站也不接受无 SNI。要真免代理只能引入 Cronet（HTTP3，包体 +~10MB），或继续用用户代理。
+`AppSettings.directConnection` 开关保留（切到 ECH/HTTP3 环境仍可能有用），但默认关，不要宣称“开了就不用代理”。
+
+## 二十四、莫奈取色（2026-12-16）
+
+- `AppSettings.monetColor`（默认开）+ 设置 → 外观 → 莫奈取色；Android 12+ 用 `dynamicLight/DarkColorScheme`。
+- `Theme.kt` 里 `NexioColorScheme.fromMaterial()` 把 Material You 语板映射到 NexioUI 语板，并给 `NexioTheme(isDynamicColor = true)`，
+  这样 NexioUI 的弹层 / 底栏容器会走容器色而不是固定色。
+- 深色仍跟随系统（`isSystemInDarkTheme`），没有单独的深色开关。
