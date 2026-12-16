@@ -5,8 +5,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -45,7 +48,6 @@ import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -55,6 +57,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
@@ -135,15 +138,44 @@ fun AiScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    SegmentedControl(
-                        options = listOf("配置", "模型"),
-                        selectedIndex = tab,
-                        onSelect = { tab = it },
-                        backdrop = chromeBackdrop,
+                    // 自己画的两档胶囊：不采样任何 backdrop，所以不会在外面浮一层白罩
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 4.dp),
-                    )
+                            .padding(top = 8.dp, bottom = 4.dp)
+                            .continuousClip(20.dp)
+                            .background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            .padding(4.dp),
+                    ) {
+                        listOf("配置", "模型").forEachIndexed { index, label ->
+                            val selected = tab == index
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .continuousClip(16.dp)
+                                    .background(
+                                        if (selected) {
+                                            NexioTheme.colorScheme.surface
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    )
+                                    .clickable { tab = index }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = label,
+                                    style = NexioTheme.textStyles.body2,
+                                    color = if (selected) {
+                                        NexioTheme.colorScheme.onSurface
+                                    } else {
+                                        NexioTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (tab == 0) {
