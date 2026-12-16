@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,10 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -42,7 +40,9 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -53,6 +53,10 @@ import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.launch
+
+/** 淡入淡出与展开收起统一走库里的 folme 弹簧（阻尼 1.0、响应 0.3s）。 */
+private val FadeSpring = folmeSpring<Float>(damping = 1.0f, response = 0.3f)
+private val SizeSpring = folmeSpring<IntSize>(damping = 1.0f, response = 0.3f)
 
 /**
  * AI 翻译设置（二级页，结构与小说 / 画师页同构）：
@@ -70,6 +74,8 @@ fun AiScreen(
     var model by remember { mutableStateOf(AiSettings.model) }
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
     var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
+    /** Key 默认掩码显示，点「显示」才可编辑（NexioUI TextField 没有 transformation 参数）。 */
+    var showKey by remember { mutableStateOf(false) }
 
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
@@ -104,43 +110,48 @@ fun AiScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    NexioText(
-                                        text = "启用 AI 翻译",
-                                        style = NexioTheme.textStyles.body1,
-                                    )
-                                    NexioText(
-                                        text = "小说页可整篇翻译；Key 只存本机",
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = enabled,
-                                    onCheckedChange = { enabled = it },
-                                    colors = switchColors(),
-                                )
-                            }
+                            // 用 NexioUI 的 SwitchPreference：COUI 手感（44/48dp 轨道、跟手拖拽、甩动吸附、thumb 拉伸），
+                            // 整行可点，与设置页同款。别再拿 Material3 的方轨道开关凑数。
+                            SwitchPreference(
+                                checked = enabled,
+                                onCheckedChange = { enabled = it },
+                                title = "启用 AI 翻译",
+                                summary = "小说页可整篇翻译；Key 只存本机",
+                                insideMargin = PaddingValues(0.dp),
+                            )
 
-                            OutlinedTextField(
+                            TextField(
                                 value = endpoint,
                                 onValueChange = { endpoint = it },
-                                label = { Text("接口地址（base 或完整 /chat/completions，支持 http）") },
-                                colors = fieldColors(),
+                                label = "接口地址",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            OutlinedTextField(
-                                value = apiKey,
-                                onValueChange = { apiKey = it },
-                                label = { Text("API Key") },
-                                colors = fieldColors(),
+                            NexioText(
+                                text = "填 base（如 http://host:port/v1）即可，会自动补 /chat/completions",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextField(
+                                value = if (showKey) {
+                                    apiKey
+                                } else {
+                                    "•".repeat(apiKey.length.coerceAtMost(24))
+                                },
+                                onValueChange = { if (showKey) apiKey = it },
+                                readOnly = !showKey,
+                                label = "API Key",
                                 singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    NexioText(
+                                        text = if (showKey) "隐藏" else "显示",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clickable { showKey = !showKey }
+                                            .padding(horizontal = 4.dp),
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Row(
@@ -148,11 +159,10 @@ fun AiScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                OutlinedTextField(
+                                TextField(
                                     value = model,
                                     onValueChange = { model = it },
-                                    label = { Text("模型（别把 Key 粘这里）") },
-                                    colors = fieldColors(),
+                                    label = "模型",
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -183,10 +193,11 @@ fun AiScreen(
                                 )
                             }
 
+                            // 展开/淡入统一用 NexioUI 的 folme 弹簧（阻尼 1.0 / 响应 0.3s），与库内顶栏同一手感
                             AnimatedVisibility(
                                 visible = showModels && models.isNotEmpty(),
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically(),
+                                enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
+                                exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
                             ) {
                                 NexioText(
                                     text = "点一个填进去（共 ${models.size} 个）",
@@ -218,42 +229,27 @@ fun AiScreen(
                                 }
                             }
 
-                            OutlinedTextField(
+                            TextField(
                                 value = targetLang,
                                 onValueChange = { targetLang = it },
-                                label = { Text("目标语言") },
-                                colors = fieldColors(),
+                                label = "目标语言",
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    NexioText(
-                                        text = "不思考（更快）",
-                                        style = NexioTheme.textStyles.body1,
-                                    )
-                                    NexioText(
-                                        text = "给推理模型带 enable_thinking=false，只输出译文",
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = noThinking,
-                                    onCheckedChange = { noThinking = it },
-                                    colors = switchColors(),
-                                )
-                            }
+                            SwitchPreference(
+                                checked = noThinking,
+                                onCheckedChange = { noThinking = it },
+                                title = "不思考（更快）",
+                                summary = "给推理模型带 enable_thinking=false，只输出译文",
+                                insideMargin = PaddingValues(0.dp),
+                            )
                         }
                     }
                 }
 
                 message?.let { text ->
                     item {
-                        AnimatedVisibility(visible = true, enter = fadeIn()) {
+                        AnimatedVisibility(visible = true, enter = fadeIn(FadeSpring)) {
                             NexioText(
                                 text = text,
                                 style = NexioTheme.textStyles.footnote1,
@@ -356,19 +352,3 @@ fun AiScreen(
         },
     )
 }
-
-/** 开关配色跟随应用主题（Material 默认的紫色和整体不搭）。 */
-@Composable
-private fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(
-    checkedThumbColor = NexioTheme.colorScheme.onPrimary,
-    checkedTrackColor = NexioTheme.colorScheme.primary,
-    checkedBorderColor = NexioTheme.colorScheme.primary,
-)
-
-/** 输入框聚焦态跟着主题走，避免出现 Material 默认色。 */
-@Composable
-private fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = NexioTheme.colorScheme.primary,
-    focusedLabelColor = NexioTheme.colorScheme.primary,
-    cursorColor = NexioTheme.colorScheme.primary,
-)
