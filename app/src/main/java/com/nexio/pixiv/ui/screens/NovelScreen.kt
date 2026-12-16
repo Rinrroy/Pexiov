@@ -6,31 +6,31 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
@@ -39,26 +39,20 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
-import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
-import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.PixivRepository
-import com.nexio.pixiv.ui.components.DetailPageBackdrop
-import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.launch
 
 /**
- * 小说阅读页（NexioUI 二级页规范，与作品详情同构）：
- * 顶栏 = ProgressiveBlurTopBar 渐进模糊 + 折叠大标题 + 玻璃返回圆钮 + 保存 MorphDropdownMenu；
- * 内容 = LazyColumn 段落流式排版，滚动时内容从玻璃顶栏下穿过。
+ * 小说阅读页（NexioUI 规范）：
+ * 背景层录进采样层，顶栏是固定一行玻璃控件（返回 / 标题 / 保存菜单），
+ * 正文在顶栏下方独立滚动 —— 不用折叠大标题，正文从第一行起就不与顶栏重叠。
  */
 @Composable
 fun NovelScreen(
@@ -70,6 +64,8 @@ fun NovelScreen(
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
     val clipboard = LocalClipboardManager.current
+    val pageBackdrop = rememberLayerBackdrop()
+
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
@@ -117,26 +113,73 @@ fun NovelScreen(
         }
     }
 
-    val listState = rememberLazyListState()
-    // 顶栏模糊的采样重录指纹：滚动开始/结束、正文到达、提示变化时自增
-    val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(paragraphs.size, hint) { resampleEpoch.intValue++ }
+    Box(modifier = modifier.fillMaxSize()) {
+        // 背景（动态流光）录进采样层；玻璃控件画在录层之外，才采得到它
+        BgEffectBackground(
+            dynamicBackground = true,
+            modifier = Modifier.fillMaxSize().layerBackdrop(pageBackdrop),
+            isDark = NexioTheme.isDark,
+        ) {}
 
-    DetailPageBackdrop(
-        modifier = modifier,
-        recordKey = remember(paragraphs.size, hint) { listOf(paragraphs.size, hint) },
-        content = { scrollBehavior, _ ->
-            LazyColumn(
-                state = listState,
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 固定顶栏：返回 / 标题 / 保存菜单
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(listState, scrollBehavior)
-                    .collapsibleTopInset(scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .padding(horizontal = 20.dp),
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    backdrop = pageBackdrop,
+                    icon = NexioIcons.ChevronBackward,
+                    contentDescription = "返回",
+                    performHapticFeedback = false,
+                )
+                NexioText(
+                    text = shown.title,
+                    style = NexioTheme.textStyles.headline2,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+                MorphDropdownMenu(
+                    show = menuOpen,
+                    backdrop = pageBackdrop,
+                    // 只在展开态生效（收起态组件忽略这个 modifier）：面板整体下移到按钮下方，
+                    // 向左下展开、不压标题；用 offset 而不是 padding，避免撑开顶栏把标题挤走
+                    modifier = Modifier.offset(y = 52.dp),
+                    triggerIcon = NexioIcons.Download,
+                    triggerContentDescription = "保存",
+                    onDismiss = { menuOpen = false },
+                    onExpand = { menuOpen = true },
+                ) {
+                    MorphDropdownMenuItem(
+                        text = "保存为 txt",
+                        onClick = {
+                            menuOpen = false
+                            saveTxt()
+                        },
+                    )
+                    MorphDropdownMenuItem(
+                        text = "复制全文",
+                        onClick = {
+                            menuOpen = false
+                            clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                            hint = "已复制到剪贴板"
+                        },
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = topBarContentTopPadding(scrollBehavior),
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 8.dp,
                     bottom = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -225,84 +268,18 @@ fun NovelScreen(
 
                 item { Box(modifier = Modifier.navigationBarsPadding()) }
             }
-        },
-        overlay = { scrollBehavior, backdrop ->
-            // 菜单展开时，点空白（非菜单区域）收回
-            if (menuOpen) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { menuOpen = false },
-                )
-            }
-            val material = rememberTopBarMaterialState(scrollBehavior)
-            val blurAlpha = material.alpha()
-            ProgressiveBlurTopBar(
-                backdrop = backdrop,
-                height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
-                resampleKey = resampleEpoch.intValue,
-                sampleTrack = {
-                    scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
-                        scrollBehavior.edge.overScrollPx
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                CollapsibleTopAppBar(
-                    title = shown.title,
-                    largeTitle = shown.title,
-                    titleModifier = Modifier.padding(horizontal = 14.dp),
-                    scrollBehavior = scrollBehavior,
-                    materialState = material,
-                    startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    },
-                    endAction = { backdropAlpha, _ ->
-                        MorphDropdownMenu(
-                            show = menuOpen,
-                            backdrop = backdrop,
-                            // 展开态整体下移一个按钮高度：面板从按钮正下方展开（左下方向），不压住标题
-                            modifier = Modifier.padding(top = 48.dp),
-                            triggerIcon = NexioIcons.Download,
-                            triggerContentDescription = "保存",
-                            onDismiss = { menuOpen = false },
-                            onExpand = { menuOpen = true },
-                            materialAlpha = backdropAlpha,
-                        ) {
-                            MorphDropdownMenuItem(
-                                text = "保存为 txt",
-                                onClick = {
-                                    menuOpen = false
-                                    saveTxt()
-                                },
-                            )
-                            MorphDropdownMenuItem(
-                                text = "复制全文",
-                                onClick = {
-                                    menuOpen = false
-                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                    hint = "已复制到剪贴板"
-                                },
-                            )
-                        }
-                    },
-                )
-            }
-        },
-    )
+        }
+
+        // 菜单展开时，点空白收回
+        if (menuOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { menuOpen = false },
+            )
+        }
+    }
 }
