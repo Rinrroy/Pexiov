@@ -38,4 +38,15 @@ class AiTranslatorTest {
         assertEquals(emptyList<String>(), AiTranslator.parseModels("""{"object":"list"}"""))
         assertTrue(runCatching { AiTranslator.parseModels("nope") }.isFailure)
     }
+
+    @Test
+    fun buildJson_keeps_prompt_intact() {
+        // 段落分隔符 \u0000 和引号、反斜杠都要能原样还原，否则服务端会报「非法 JSON」
+        val prompt = "第一段\u0000第二段 \"引号\" \\ 反斜杠"
+        val json = AiTranslator.buildJson(prompt, "test-model")
+        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
+        assertEquals("test-model", root.get("model").asString)
+        val content = root.getAsJsonArray("messages")[0].asJsonObject.get("content").asString
+        assertEquals(prompt, content)
+    }
 }

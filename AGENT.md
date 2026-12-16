@@ -428,3 +428,12 @@ app/src/main/java/com/nexio/pixiv/
   已在 `AndroidManifest.xml` 的 `<application>` 加 `android:usesCleartextTraffic="true"`。
 - `HTTP 401 Authentication Fails, Your api key is invalid`：Key 贴错了（截图里那串被粘进了「模型」框）。
   模型框标签改成「模型（别把 Key 粘这里）」，地址标签注明支持 http。
+
+## 三十二、翻译报「请求体不是合法的 JSON 对象」（2026-12-16）
+
+- 现象：AI 返回 HTTP 400 `invalid_request_error / 请求体不是合法的 JSON 对象`。
+- 根因：**手写字符串拼 JSON**。prompt 里带段落分隔符 `\u0000`，手写的 `buildJson` 只转义了 `\ "` 和换行，
+  没处理 `\u0000`，拼出来的 body 在 JSON 层面就是非法的。
+- 修法：`AiTranslator.buildJson()` 改用 Gson（`AppJson.gson`）构造 `{model, temperature, messages[]}`。
+- 单测：`buildJson_keeps_prompt_intact` —— 含 `\u0000`、引号、反斜杠的 prompt 序列化后能原样解析回来。
+- 结论：**任何要发给服务器的 JSON 都不要手拼**，一律走 Gson。

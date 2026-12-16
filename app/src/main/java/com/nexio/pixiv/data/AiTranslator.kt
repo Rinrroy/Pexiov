@@ -166,13 +166,24 @@ object AiTranslator {
         }
     }
 
-    private fun buildJson(prompt: String): String {
-        val escapedPrompt = prompt
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-        val escapedModel = AiSettings.model.replace("\"", "\\\"")
-        return """{"model":"$escapedModel","temperature":0.3,"messages":[{"role":"user","content":"$escapedPrompt"}]}"""
+    /**
+     * 请求体交给 Gson 序列化。
+     * 手写字符串拼 JSON 时，prompt 里的 `\u0000`（段落分隔符）没被转义，服务端会直接报
+     * 「请求体不是合法的 JSON 对象」—— 这是之前翻译失败的真正原因。
+     */
+    internal fun buildJson(prompt: String, model: String = AiSettings.model): String {
+        val root = com.google.gson.JsonObject()
+        root.addProperty("model", model)
+        root.addProperty("temperature", 0.3)
+        val messages = com.google.gson.JsonArray()
+        messages.add(
+            com.google.gson.JsonObject().apply {
+                addProperty("role", "user")
+                addProperty("content", prompt)
+            },
+        )
+        root.add("messages", messages)
+        return AppJson.gson.toJson(root)
     }
 
     /** 拉取可用模型（OpenAI 兼容的 `/models`），给设置页手动选。 */
