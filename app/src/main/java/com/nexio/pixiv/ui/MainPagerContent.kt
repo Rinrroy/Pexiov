@@ -19,6 +19,7 @@ internal fun MainPagerContent(
     pagerState: PagerState,
     listState: androidx.compose.foundation.lazy.LazyListState,
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
+    recommendViewModel: RecommendViewModel,
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
@@ -35,6 +36,7 @@ internal fun MainPagerContent(
     ) { current ->
         when (current) {
             0 -> RecommendScreen(
+                viewModel = recommendViewModel,
                 listState = listState,
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },

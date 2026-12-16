@@ -154,6 +154,7 @@ fun NexioPixivApp() {
             LaunchedEffect(Unit) {
                 AppMaterialSettings.load()
             }
+            val recommendViewModel: RecommendViewModel = viewModel()
             val rankingViewModel: RankingViewModel = viewModel()
             val listState = rememberLazyListState()
             val scrollBehavior = rememberSharedScrollBehavior()
@@ -299,6 +300,7 @@ fun NexioPixivApp() {
                                                     pagerState = pagerState,
                                                     listState = listState,
                                                     scrollBehavior = scrollBehavior,
+                                                    recommendViewModel = recommendViewModel,
                                                     rankingViewModel = rankingViewModel,
                                                     favorites = favorites,
                                                     contentBackdrop = contentBackdrop,

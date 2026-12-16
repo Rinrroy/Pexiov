@@ -30,6 +30,17 @@ class RankingViewModel(
 
     private var job: Job? = null
 
+    /**
+     * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
+     * 切 tab 回来时页面会重新组合，不能每次都滚顶，否则看起来像刷新了。
+     */
+    var pendingScrollReset by mutableStateOf(false)
+        private set
+
+    fun consumeScrollReset() {
+        pendingScrollReset = false
+    }
+
     init {
         refresh()
     }
@@ -37,12 +48,14 @@ class RankingViewModel(
     fun selectMode(mode: RankingMode) {
         if (mode == this.mode) return
         this.mode = mode
+        pendingScrollReset = true
         refresh()
     }
 
     fun selectDate(date: String?) {
         if (date == this.date) return
         this.date = date
+        pendingScrollReset = true
         refresh()
     }
 
