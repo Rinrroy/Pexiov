@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -216,7 +217,11 @@ fun AiScreen(
                                             contentDescription = if (showKey) "隐藏 Key" else "显示 Key",
                                             tint = NexioTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier
-                                                .clickable { showKey = !showKey }
+                                                // 不要按压高亮：点一下只切换明文/掩码，不要在框里糊一层灰罩
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                ) { showKey = !showKey }
                                                 .padding(6.dp)
                                                 .size(22.dp),
                                         )
