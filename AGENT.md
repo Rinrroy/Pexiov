@@ -420,3 +420,11 @@ app/src/main/java/com/nexio/pixiv/
 - 原因 2：小说页在 `AiSettings.isReady()` 为 false 时只写一行 hint（在正文末尾，看不见），体感就是“点了没用”。
   现在改成 Toast + 直接跳 AI 设置页。
 - 教训：**加页面级回调要顺着 `NexioPixivApp → MainPagerContent → 具体页面` 这条链逐层加**，只在 App 里改不生效。
+
+## 三十一、AI 接口的两种报错（2026-12-16）
+
+- `CLEARTEXT communication to ... not permitted by network security policy`：
+  Android 9+ 默认禁明文 HTTP。AI 接口常是局域网 http（如 `http://10.232.x.x:8345/v1`），
+  已在 `AndroidManifest.xml` 的 `<application>` 加 `android:usesCleartextTraffic="true"`。
+- `HTTP 401 Authentication Fails, Your api key is invalid`：Key 贴错了（截图里那串被粘进了「模型」框）。
+  模型框标签改成「模型（别把 Key 粘这里）」，地址标签注明支持 http。

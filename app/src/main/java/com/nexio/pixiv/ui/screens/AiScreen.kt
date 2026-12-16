@@ -119,7 +119,7 @@ fun AiScreen(
                             OutlinedTextField(
                                 value = endpoint,
                                 onValueChange = { endpoint = it },
-                                label = { Text("接口地址（base 或完整 /chat/completions）") },
+                                label = { Text("接口地址（base 或完整 /chat/completions，支持 http）") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -139,7 +139,7 @@ fun AiScreen(
                                 OutlinedTextField(
                                     value = model,
                                     onValueChange = { model = it },
-                                    label = { Text("模型") },
+                                    label = { Text("模型（别把 Key 粘这里）") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
