@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,13 +93,20 @@ fun NovelScreen(
             ?: emptyList()
     }
 
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
     fun saveTxt() {
         val content = detail?.content
+        android.util.Log.d("PexiovNovel", "saveTxt: id=${shown.id} content=${content?.length ?: 0}")
         if (content.isNullOrBlank()) {
             hint = "正文还没加载好"
+            toast("正文还没加载好")
             return
         }
         hint = "保存中…"
+        toast("开始保存…")
         scope.launch {
             val text = buildString {
                 appendLine(shown.title)
@@ -117,6 +126,8 @@ fun NovelScreen(
             } else {
                 "保存失败：${result.exceptionOrNull()?.message}"
             }
+            android.util.Log.d("PexiovNovel", "saveTxt result=${result.isSuccess} err=${result.exceptionOrNull()?.message}")
+            toast(hint ?: "")
         }
     }
 
@@ -189,6 +200,7 @@ fun NovelScreen(
                                     .clickable {
                                         clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
                                         hint = "已复制到剪贴板"
+                                        toast("已复制全文")
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -292,7 +304,10 @@ fun NovelScreen(
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
                         IconButton(
-                            onClick = { saveTxt() },
+                            onClick = {
+                                android.util.Log.d("PexiovNovel", "save button clicked")
+                                saveTxt()
+                            },
                             backdrop = backdrop,
                             icon = NexioIcons.Download,
                             contentDescription = "保存为 txt",
