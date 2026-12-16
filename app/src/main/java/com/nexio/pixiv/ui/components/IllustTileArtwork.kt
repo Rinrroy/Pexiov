@@ -125,21 +125,7 @@ internal object CardCache {
 
     private val loadDispatcher = Dispatchers.IO.limitedParallelism(4)
 
-    /**
-     * 已知封面比例（key = illust.id）：滚出屏幕再滚回来时不必从占位比例重新长一遍，
-     * 瀑布流不会因为尺寸被清掉而整体重排。只存 Float，条目上限远大于列表长度。
-     */
-    private val ratioCache = object : LruCache<String, Float>(4096) {
-        override fun sizeOf(key: String, value: Float): Int = 1
-    }
-
     fun peek(url: String): CardArtwork? = cache.get(url)
-
-    fun knownRatio(key: String): Float? = ratioCache.get(key)
-
-    fun rememberRatio(key: String, ratio: Float) {
-        ratioCache.put(key, ratio)
-    }
 
     fun peekPreview(url: String): CardPreview? = previewCache.get(url)
 

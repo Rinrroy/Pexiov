@@ -1,8 +1,6 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -29,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -61,7 +61,7 @@ import com.nexio.pixiv.data.Illust
  * · 文字（标题 / 名次 / 作者 / 收藏数）全部编排在倒影带内，不压在封面图上。
  *
  * 加载渐进（像戴眼镜一样从模糊到清晰）：
- * 1. 占位：灰卡（高 = 宽 × 2）+ 脉冲；拿到作品比例后高度动画调到真实比例；
+ * 1. 占位：直接按作品自身比例占位，加载完成前为灰卡 + 脉冲；
  * 2. 预览：64px 极小图先回来 → 淡入一层模糊色块，信息带底色渐染成主色；
  * 3. 完整：512px 封面 + 倒影 + 主色全部就绪后，整卡淡入清晰样式。
  */
@@ -99,64 +99,56 @@ fun IllustTile(
     var preview by remember(url) {
         mutableStateOf(if (cachedArtwork != null) null else CardCache.peekPreview(url))
     }
-    // 高度：首次出现按占位格（宽 × 2）起，比例到手后动画落到真实比例；
-    // 滚出屏幕再滚回来的卡片直接用已记住的真实比例，不重置尺寸、不触发瀑布流重排
-    val ratioKey = illust.id.toString()
-    val knownRatio = remember(ratioKey) { CardCache.knownRatio(ratioKey) }
-    val ratio = remember(url, ratioKey) {
-        Animatable(
-            when {
-                knownRatio != null -> knownRatio
-                cachedArtwork != null || preview != null -> targetRatio
-                else -> TilePlaceholderRatio
-            },
-        )
-    }
-    LaunchedEffect(url, targetRatio) {
-        if (ratio.value != targetRatio) {
-            ratio.animateTo(targetRatio, tween(durationMillis = 340, easing = FastOutSlowInEasing))
-        }
-        CardCache.rememberRatio(ratioKey, targetRatio)
-    }
+    // 尺寸直接按作品比例固定（不做占位比例 → 真实比例的变形动画）
+    val ratio = targetRatio
     LaunchedEffect(url) {
         if (artwork != null) return@LaunchedEffect
         artwork = CardCache.load(context, imageLoader, url) { p -> preview = p }
     }
 
-    val previewFade by animateFloatAsState(
-        targetValue = if (preview != null) 1f else 0f,
+    val previewFade = animateFloatAsState(
+        targetValue = if (preview != null || artwork != null) 1f else 0f,
         animationSpec = tween(durationMillis = 300),
         label = "tilePreviewFade",
     )
-    // 完整就绪（图片 + 主色 + 倒影 + 模糊都在）才整体淡入
-    val fade by animateFloatAsState(
+    // 完整就绪（图片 + 主色 + 倒影 + 模糊都在）才整体淡入；
+    // 淡入结束后撤掉底下那层预览图，少画一层（外观不变）
+    val fade = animateFloatAsState(
         targetValue = if (artwork != null) 1f else 0f,
         animationSpec = tween(durationMillis = 260),
+        finishedListener = { alpha -> if (alpha >= 1f && preview != null) preview = null },
         label = "tileFade",
     )
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
     val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
-    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡
-    val cardColor by animateColorAsState(
+    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡。
+    // 不做 by 解包：颜色只在 drawBehind 阶段读 .value，渐变期间不触发卡片重组
+    // （否则每帧重建 Card / 圆角裁切 / 倒影画布，一屏十几张同时渐变就掉帧、费电）。
+    val cardColor = animateColorAsState(
         targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
         animationSpec = tween(durationMillis = 360),
         label = "tileCardColor",
     )
     val waiting = artwork == null && preview == null
+    // Card 自身只给静态占位色，动画底色由下方独立绘制节点盖在上面（同色不透明，观感一致）
+    val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
 
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = cardColor,
-            contentColor = Color.White,
-        ),
+        colors = cardColors,
     ) {
         Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-            // 尺寸占位：封面按动画中的比例 + 底部倒影带
+            // 动画底色：独立节点 + 绘制期读值，颜色渐变只失效这一层的绘制，不牵连内容与倒影重绘
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind { drawRect(color = cardColor.value) },
+            )
+            // 尺寸占位：封面按作品比例 + 底部倒影带
             Column {
-                Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio.value))
+                Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
                 Spacer(modifier = Modifier.fillMaxWidth().height(bandHeight))
             }
             // 1) 占位脉冲（预览还没回来时；脉冲动画只在等待期间存在，加载完即停，省电）
@@ -175,8 +167,8 @@ fun IllustTile(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(ratio.value)
-                        .graphicsLayer { alpha = previewFade },
+                        .aspectRatio(ratio)
+                        .graphicsLayer { alpha = previewFade.value },
                 )
             }
             // 3) 完整卡片：封面 + 柔化倒影 + 信息区，整卡淡入
@@ -184,7 +176,7 @@ fun IllustTile(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer { alpha = fade },
+                        .graphicsLayer { alpha = fade.value },
                 ) {
                     IllustReflectionArtwork(
                         clearArtwork = card.bitmap,
@@ -192,7 +184,9 @@ fun IllustTile(
                         bandHeight = bandHeight,
                         modifier = Modifier.matchParentSize(),
                     )
-                    // 信息区：全部编排在底部倒影带内
+                    // 信息区：全部编排在底部倒影带内。
+                    // 4/5 列（dense）带子矮、卡片底部圆角 20dp 会切到第二行：文字贴带上沿排（整体上移），
+                    // 行高收紧，第二行落在圆角上方；2/3 列带宽裕，保持垂直居中。
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -201,16 +195,17 @@ fun IllustTile(
                             .padding(
                                 start = if (dense) 8.dp else 12.dp,
                                 end = if (dense) 8.dp else 12.dp,
-                                top = 4.dp,
-                                bottom = if (dense) 6.dp else 8.dp,
+                                top = if (dense) 2.dp else 4.dp,
+                                bottom = if (dense) 0.dp else 8.dp,
                             ),
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = if (dense) Arrangement.Top else Arrangement.Center,
                     ) {
                         NexioText(
                             text = illust.title,
                             style = if (dense) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
+                            lineHeight = if (dense) 15.sp else TextUnit.Unspecified,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -223,6 +218,7 @@ fun IllustTile(
                                     text = "#${illust.rank}",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = Color.White.copy(alpha = 0.68f),
+                                    lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                     maxLines = 1,
                                 )
                             }
@@ -251,6 +247,7 @@ fun IllustTile(
                                         text = formatCount(illust.bookmarkCount),
                                         style = NexioTheme.textStyles.footnote2,
                                         color = Color.White.copy(alpha = 0.68f),
+                                        lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                         maxLines = 1,
                                     )
                                 }

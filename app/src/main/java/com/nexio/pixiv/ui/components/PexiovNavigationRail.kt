@@ -8,9 +8,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.tabletnav.TabletNavItem
 import com.haooz.nexioui.tabletnav.TabletNavState
 import com.haooz.nexioui.tabletnav.TabletNavigation
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.PrefsKeys
@@ -117,21 +122,67 @@ private fun tabletNavSlideProgress(): Float =
     TabletNavSideState.morphProgress.floatValue.coerceAtLeast(0f)
 
 /**
- * 主页采样层的补充录制判据：侧栏展开 / 折叠 morph 进度任一变化就重录。
- * 切到折叠形态时内容在位移，不补录胶囊栏会采到旧帧（错位 + 残影）。
- * 闭包自带上一帧比较，绘制期求值不触发重组。
+ * 顶栏糊层的采样轨道（侧栏展开 / 形变进度之和，单调量）。
+ * 传给 ProgressiveBlurTopBar.sampleTrack：侧栏形态变化过程中糊层逐帧失效重绘，跟手重采样。
+ * 只在绘制期调用，不进组合。
+ */
+val tabletNavExpandSampleTrack: () -> Float = {
+    TabletNavSideState.expandProgress.floatValue + TabletNavSideState.morphProgress.floatValue
+}
+
+/**
+ * 主页采样层的录制判据：下列任一变化就补录一帧（闭包自带上一帧比较，绘制期求值不触发重组）。
+ * - 侧栏展开 / 折叠 morph 进度变化（内容随形态横移）；
+ * - 列表滚动、折叠顶栏位移、过滚动回弹；
+ * - 切页转场（pager 滑动中）、滚动进行中；
+ * - 续录帧（[forceRecordFrames]）与采样指纹变化（[resampleEpoch]）。
  */
 @Composable
-fun rememberTabletNavMustRecord(): () -> Boolean = remember {
-    var lastExpand = Float.NaN
-    var lastMorph = Float.NaN
-    {
-        val expand = TabletNavSideState.expandProgress.floatValue
-        val morph = TabletNavSideState.morphProgress.floatValue
-        val moved = expand != lastExpand || morph != lastMorph
-        lastExpand = expand
-        lastMorph = morph
-        moved
+fun rememberMainContentMustRecord(
+    scrollBehavior: SharedScrollBehavior,
+    listState: LazyListState,
+    pagerState: PagerState,
+    forceRecordFrames: IntArray,
+    resampleEpoch: IntState,
+): () -> Boolean {
+    val latestScroll = rememberUpdatedState(scrollBehavior)
+    val latestEpoch = rememberUpdatedState(resampleEpoch)
+    return remember(scrollBehavior, listState, pagerState, forceRecordFrames) {
+        var lastExpand = Float.NaN
+        var lastMorph = Float.NaN
+        var lastHeightOffset = Float.NaN
+        var lastScrolled = Float.NaN
+        var lastOverScroll = Float.NaN
+        var lastEpoch = -1
+        {
+            val expand = TabletNavSideState.expandProgress.floatValue
+            val morph = TabletNavSideState.morphProgress.floatValue
+            val navMoved = expand != lastExpand || morph != lastMorph
+            lastExpand = expand
+            lastMorph = morph
+
+            val sb = latestScroll.value
+            val heightOffset = sb.state.heightOffset
+            val scrolled = sb.edge.scrolledPx
+            val overScroll = sb.edge.overScrollPx
+            val scrollMoved = heightOffset != lastHeightOffset || scrolled != lastScrolled ||
+                overScroll != lastOverScroll || overScroll != 0f
+            lastHeightOffset = heightOffset
+            lastScrolled = scrolled
+            lastOverScroll = overScroll
+
+            val epoch = latestEpoch.value.intValue
+            val epochBumped = epoch != lastEpoch
+            lastEpoch = epoch
+
+            val force = forceRecordFrames[0] > 0
+            if (force) forceRecordFrames[0] -= 1
+
+            navMoved || scrollMoved || epochBumped || force ||
+                listState.isScrollInProgress ||
+                pagerState.isScrollInProgress ||
+                pagerState.currentPage != pagerState.settledPage
+        }
     }
 }
 

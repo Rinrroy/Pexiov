@@ -223,6 +223,11 @@ fun DetailScreen(
                 maskAlpha = { blurAlpha },
                 // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
                 resampleKey = resampleEpoch.intValue,
+                // 折叠进度 / 滚动位移在 draw 阶段跟手重采样
+                sampleTrack = {
+                    scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
+                        scrollBehavior.edge.overScrollPx
+                },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
