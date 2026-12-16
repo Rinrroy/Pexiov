@@ -350,3 +350,17 @@ app/src/main/java/com/nexio/pixiv/
   复现时 `logcat -s PexiovNovel` 能分清是「按钮没触发」还是「触发了但写盘失败」。
 - 保存走 `NovelSaver`（MediaStore.Downloads，Download/NexioPixiv），API 29+ 无需权限。
 - 参考项目 ruijitian/video-parser-android 的下载做法（OkHttp 下载 + 媒体库 + 进度/记录）可作为后续“下载管理”的方向，当前单文件 txt 用 MediaStore 足够。
+
+## 二十二、阶段 4/5 进度（2026-12-16）
+
+### 阶段 4：免代理直连（已完成）
+- `data/PixivNet.kt`：固定 IP 解析（Cloudflare 104.18.42.239 / 104.18.10.118 / 104.18.11.118，
+  i.pximg.net 210.140.139.133）+ `X-Client-Time`/`X-Client-Hash`（MD5(time+salt)）+ 连接失败重试一次。
+- `AppHttp` 统一挂上；开关 `AppSettings.directConnection`（设置 → 数据 → 免代理直连，默认关）。
+- 实测（沙箱）：`curl --resolve app-api.pixiv.net:443:104.18.42.239` 返回 400、`i.pximg.net → 210.140.139.133` 返回 403
+  —— 都是应用层响应，说明 IP 直连 + SNI 可行，不是超时。
+- 注意：OkHttp 关不掉 SNI，pixez 的 compat 档（关 SNI+关证书）没法照搬；这里只做「DNS 覆写」，最安全。
+
+### 阶段 5：人气标签（已完成一项）
+- 标签墙点标签时强制切到「热度」排序再搜（`AppSettings.updateSearchSort(0)`），点进去就是高人气作品。
+- 待办：底栏 tab 拖动排序（要动 `MainPagerContent` 的 page↔tab 映射，风险较高）、MaterialKolor 取色。
