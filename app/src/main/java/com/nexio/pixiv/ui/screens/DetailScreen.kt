@@ -215,10 +215,9 @@ fun DetailScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
-                            NexioText(
-                                text = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            com.nexio.pixiv.ui.components.AuthorRow(
+                                userName = "${illust.userName} · #${illust.rank} · ${illust.viewCount} 浏览",
+                                userId = illust.userId,
                             )
                             NexioText(
                                 text = illust.tags.joinToString("  ") { "#$it" },

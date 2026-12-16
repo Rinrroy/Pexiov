@@ -89,6 +89,51 @@ class PixivRepository(
         }
     }
 
+    /** 是否已关注该画师；未登录或失败返回 null。 */
+    suspend fun isFollowing(userId: Long): Boolean? = withContext(Dispatchers.IO) {
+        if (userId <= 0) return@withContext null
+        val token = AuthManager.accessToken() ?: return@withContext null
+        runCatching {
+            val request = Request.Builder()
+                .url("https://app-api.pixiv.net/v1/user/follow/detail?user_id=$userId")
+                .header("User-Agent", UA)
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                val text = response.body?.string().orEmpty()
+                Regex("\"is_followed\"\\s*:\\s*(true|false)")
+                    .find(text)?.groupValues?.get(1)?.toBoolean()
+            }
+        }.getOrNull()
+    }
+
+    /** 关注 / 取关画师（需要登录）。 */
+    suspend fun setFollowing(userId: Long, follow: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = AuthManager.accessToken() ?: error("未登录")
+            val form = okhttp3.FormBody.Builder()
+                .add("user_id", userId.toString())
+                .add("restrict", "public")
+                .build()
+            // 实测：v2/user/follow 返回「端点不存在」，关注用 v1/user/follow/add
+            val url = if (follow) {
+                "https://app-api.pixiv.net/v1/user/follow/add"
+            } else {
+                "https://app-api.pixiv.net/v1/user/follow/delete"
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Authorization", "Bearer $token")
+                .post(form)
+                .build()
+            client.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "HTTP ${response.code}" }
+            }
+        }
+    }
+
     /** 拉取账号公开收藏（最多前 90 条，够本地合并）。 */
     suspend fun bookmarks(): List<Illust> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext emptyList()

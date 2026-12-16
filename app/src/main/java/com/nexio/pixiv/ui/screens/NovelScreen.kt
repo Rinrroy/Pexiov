@@ -163,15 +163,14 @@ fun NovelScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
-                                NexioText(
-                                    text = buildString {
+                                com.nexio.pixiv.ui.components.AuthorRow(
+                                    userName = buildString {
                                         append(shown.userName)
                                         if (shown.charLabel.isNotEmpty()) append(" · ${shown.charLabel}")
                                         if (shown.readMinutes > 0) append(" · 约 ${shown.readMinutes} 分钟")
                                         append(" · PID ${shown.id}")
                                     },
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    userId = shown.userId,
                                 )
                                 shown.seriesTitle?.let { series ->
                                     NexioText(

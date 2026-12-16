@@ -369,3 +369,14 @@ app/src/main/java/com/nexio/pixiv/
   扩展名按 **jpg → png → gif** 逐个试（jpg 最常见，少一次 404）；`ImageSaver.saveOriginal()` 命中即停，文件名按实际扩展名。
 - 实测：PID 140911578 的 `_p0.jpg` 原图 200、**17.5MB**（master1200 只有几百 KB），确认拿到的是原图。
 - 单测：`PixivOriginalTest`（三种格式候选、页序号、解析失败兜底）。
+
+## 二十六、作者行 + 关注功能（2026-12-16）
+
+- 插画详情页与小说详情页的信息卡都换成 `AuthorRow`（作者名在左、关注按钮在右），
+  小说页那行同时带字数 / 阅读时长 / PID。
+- 关注走 app-api，**实测端点**：
+  - 查询：`GET /v1/user/follow/detail?user_id=` → `follow_detail.is_followed`
+  - 关注：`POST /v1/user/follow/add`（form：`user_id`、`restrict=public`）
+  - 取关：`POST /v1/user/follow/delete`（form：`user_id`）
+  - ⚠️ `POST /v2/user/follow`（pixivpy 里的写法）现在返回「指定的端点不存在」，别再用。
+- 未登录时按钮显示「登录后关注」，点击只提示，不跳转；已登录先查一次关注态再切换。
