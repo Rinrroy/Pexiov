@@ -391,3 +391,13 @@ app/src/main/java/com/nexio/pixiv/
   - 资料：`ajax/user/{id}?full=1`（网页，未登录可用）→ `userId/name/image/comment/isFollowed/following`
   - 作品：`/v1/user/illusts?user_id=&filter=for_android&type=illust`（app-api，**需登录**；未登录时页面提示去登录）
   - ⚠️ 网页的 `ajax/user/{id}/illusts?p=1` 会返回「不正なリクエストです」，别用。
+
+## 二十八、AI 翻译（2026-12-16）
+
+- 思路照 NexioSchedule 的云端接入：地址 / 密钥 / 模型全放本地 prefs（`AiSettings`），应用不内置 key、不经中转。
+  实际调用走 **OpenAI 兼容的 `/v1/chat/completions`**（NexioSchedule 那套是 MCP 协议，用来让它控日程，不适合做翻译）。
+- `AiTranslator.translateNovel()`：正文按空行切段 → 每批 ≤1800 字 → 段落之间用 `\u0000` 占位，
+  译文按 `\u0000` 还原段落，保证原文/译文段落一一对应。
+- 小说页信息卡下面多了「AI 翻译」按钮：翻译中显示 `翻译中 2/5`，完成后变「看原文/看译文」可来回切。
+- 设置 → AI 翻译：启用开关 + 接口地址 / API Key / 模型 / 目标语言，点哪行就地编辑（OutlinedTextField）。
+- 单测：`AiTranslatorTest` 覆盖响应解析与错误透出。

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,6 +40,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
@@ -52,6 +55,8 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.nexio.pixiv.data.AiSettings
+import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
@@ -80,6 +85,11 @@ fun NovelScreen(
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
+    // AI 翻译：整篇译文（段落用 \u0000 对齐原文），以及当前显示原文还是译文
+    var translating by remember(novel.id) { mutableStateOf(false) }
+    var translateProgress by remember(novel.id) { mutableStateOf("") }
+    var translated by remember(novel.id) { mutableStateOf<String?>(null) }
+    var showingTranslation by remember(novel.id) { mutableStateOf(false) }
 
     LaunchedEffect(novel.id) {
         val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
@@ -92,6 +102,17 @@ fun NovelScreen(
             ?.map { it.trimEnd() }
             ?.filter { it.isNotBlank() }
             ?: emptyList()
+    }
+    val translatedParagraphs = remember(translated) {
+        translated?.split("\u0000")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+    }
+    val shownParagraphs = if (showingTranslation && translatedParagraphs.isNotEmpty()) {
+        translatedParagraphs
+    } else {
+        paragraphs
     }
 
     fun toast(message: String) {
@@ -216,6 +237,60 @@ fun NovelScreen(
                     }
                 }
 
+                if (detail != null) {
+                    item {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FlatTextButton(
+                                text = when {
+                                    translating -> translateProgress.ifBlank { "翻译中…" }
+                                    translated == null -> "AI 翻译"
+                                    showingTranslation -> "看原文"
+                                    else -> "看译文"
+                                },
+                                enabled = !translating,
+                                onClick = {
+                                    when {
+                                        translated != null -> showingTranslation = !showingTranslation
+                                        !AiSettings.isReady() -> {
+                                            hint = "先到「设置 → AI 翻译」里填接口和 Key"
+                                        }
+                                        else -> {
+                                            translating = true
+                                            translateProgress = "翻译中…"
+                                            scope.launch {
+                                                val result = AiTranslator.translateNovel(
+                                                    detail?.content.orEmpty(),
+                                                ) { done, total ->
+                                                    translateProgress = "翻译中 $done/$total"
+                                                }
+                                                translating = false
+                                                if (result.isSuccess) {
+                                                    translated = result.getOrNull()
+                                                    showingTranslation = true
+                                                    hint = "已翻译 · 可点「看原文」切回"
+                                                } else {
+                                                    hint = "翻译失败：${result.exceptionOrNull()?.message}"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            )
+                            if (translated != null) {
+                                NexioText(
+                                    text = if (showingTranslation) "当前显示译文" else "当前显示原文",
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (detail == null && error == null) {
                     item {
                         Box(
@@ -235,7 +310,7 @@ fun NovelScreen(
                     }
                 }
 
-                itemsIndexed(paragraphs) { index, paragraph ->
+                itemsIndexed(shownParagraphs) { index, paragraph ->
                     Text(
                         text = paragraph,
                         color = NexioTheme.colorScheme.onSurface,
@@ -243,7 +318,7 @@ fun NovelScreen(
                         lineHeight = 28.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (index == paragraphs.lastIndex) {
+                    if (index == shownParagraphs.lastIndex) {
                         Text(
                             text = "— 完 —",
                             color = NexioTheme.colorScheme.onSurfaceVariant,

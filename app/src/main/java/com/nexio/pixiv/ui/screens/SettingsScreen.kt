@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -159,6 +161,9 @@ fun SettingsScreen(
     val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var confirmLogout by remember { mutableStateOf(false) }
+    // AI 翻译配置：点哪一项就编辑哪一项
+    var editingAi by remember { mutableStateOf<String?>(null) }
+    var editingAiValue by remember { mutableStateOf("") }
 
     val scrollState = rememberScrollState()
     val bottomPadding = bottomBarContentPadding()
@@ -302,6 +307,87 @@ fun SettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
+        SettingsGroup(title = "AI 翻译") {
+            SwitchPreference(
+                checked = AiSettings.enabled,
+                onCheckedChange = { AiSettings.update(enabled = it) },
+                title = "启用 AI 翻译",
+                summary = "小说页可以整篇翻译；Key 只存在本机",
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "接口地址",
+                summary = AiSettings.endpoint,
+                modifier = Modifier.preferenceClip(RowPosition.Middle).clickable {
+                    editingAi = "接口地址"
+                    editingAiValue = AiSettings.endpoint
+                },
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "API Key",
+                summary = if (AiSettings.apiKey.isBlank()) "未填写" else "已填写（${AiSettings.apiKey.take(4)}…）",
+                modifier = Modifier.preferenceClip(RowPosition.Middle).clickable {
+                    editingAi = "API Key"
+                    editingAiValue = AiSettings.apiKey
+                },
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "模型",
+                summary = AiSettings.model,
+                modifier = Modifier.preferenceClip(RowPosition.Middle).clickable {
+                    editingAi = "模型"
+                    editingAiValue = AiSettings.model
+                },
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "目标语言",
+                summary = AiSettings.targetLang,
+                modifier = Modifier.preferenceClip(RowPosition.Last).clickable {
+                    editingAi = "目标语言"
+                    editingAiValue = AiSettings.targetLang
+                },
+            )
+        }
+
+        editingAi?.let { field ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "编辑$field",
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = editingAiValue,
+                        onValueChange = { editingAiValue = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.haooz.nexioui.button.FlatTextButton(
+                            text = "取消",
+                            onClick = { editingAi = null },
+                        )
+                        com.haooz.nexioui.button.FlatTextButton(
+                            text = "保存",
+                            onClick = {
+                                when (field) {
+                                    "接口地址" -> AiSettings.update(endpoint = editingAiValue.trim())
+                                    "API Key" -> AiSettings.update(apiKey = editingAiValue.trim())
+                                    "模型" -> AiSettings.update(model = editingAiValue.trim())
+                                    else -> AiSettings.update(targetLang = editingAiValue.trim())
+                                }
+                                editingAi = null
+                            },
+                            colors = com.haooz.nexioui.button.ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
+            }
+        }
+
         SettingsGroup(title = "关于") {
             ArrowPreference(
                 title = "关于 Pexiov",

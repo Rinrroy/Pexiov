@@ -56,6 +56,7 @@ object AppSettings {
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
+        AiSettings.init(context)
     }
 
     fun updateMasterImage(value: Boolean) {
