@@ -285,3 +285,18 @@ app/src/main/java/com/nexio/pixiv/
 - **`DetailScreen`**：`ProgressiveBlurTopBar` 补 `blurAlpha = material.alpha()`（真机 RenderEffect 分支只认 blurAlpha，maskAlpha 只管渐变遮罩）与 `resampleKey = resampleEpoch`（随 `listState.isScrollInProgress`、`related.size`、`saveResult` 自增）。
 - **`SearchScreen` 重构**：内容（结果 / 标签墙 / 用户列表 / 空态）移入 `DetailPageBackdrop.content` 并接 `scrollEdge` + `nestedScroll`，`contentPadding.top = statusBar + 实测 headerOverlay 高度`；搜索框 / 分段控件 / 筛选弹层等玻璃控件仍在 `headerOverlay`（采样层外，采内容层，不采自己）。`TagWall` 加 `state` / `modifier` / `contentPadding` 参数。
 - 验收：`check_rules.sh` 全过、`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、平板 197 冷启动推荐页正常、顶栏滚动模糊正常、下拉刷新头显示「松手刷新」。
+
+## 二十、顶栏模糊防丢失 + 卡片尺寸直出 + 渐变动画性能（2026-12-16）
+
+- **4/5 列卡片文字上移**：dense（≥4 列）信息区 `verticalArrangement = Arrangement.Top`、`padding top 2dp / bottom 0`、`lineHeight` 收紧（15/13sp），第二行不再被卡片 20dp 圆角裁切。
+- **顶栏模糊在切页 / 侧栏形态变化时丢失**：
+  - `PexiovNavigationRail.kt` 新增 `tabletNavExpandSampleTrack = { expandProgress.floatValue + morphProgress.floatValue }`，传给 `ProgressiveBlurTopBar(sampleTrack = …)`（`MainTopBar` 透传），侧栏 morph 期间糊层在 draw 阶段逐帧重采样。
+  - `rememberMainContentMustRecord(scrollBehavior, listState, pagerState, forceRecordFrames, resampleEpoch)` 取代 `rememberTabletNavMustRecord()`：录制判据纳入侧栏 expand/morph 进度、折叠位移、列表滚动/过滚动、pager 滑动与未停稳、续录帧、采样指纹变化。
+  - `NexioPixivApp`：`railForceRecordFrames = remember { intArrayOf(0) }`；`LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode)` → `forceRecordFrames[0] = 12; delay(360); topBarResampleEpoch++`；epoch 另在 `listState.isScrollInProgress / pagerState.settledPage / tab`、`pagerState.isScrollInProgress`、`stack.size` 变化时自增。照搬 NexioSchedule 的 railForceRecordFrames + 延迟 bump epoch 做法。
+  - `DetailScreen` 的 `ProgressiveBlurTopBar` 补 `sampleTrack = { heightOffset + scrolledPx + overScrollPx }`。
+- **可伸缩网格撤掉**：`IllustTile` 不再做「占位 0.5 → 真实比例」动画，直接拿作品比例（`coerceIn(0.5..1.6)`）当尺寸；删除 `CardCache.ratioCache / knownRatio / rememberRatio` 与 `Animatable` 相关导入。瀑布流尺寸直出、不重排。
+- **渐变与倒影性能**（视觉不变）：
+  - 卡片底色 `animateColorAsState` 改为在独立 `Box.drawBehind { drawRect(cardColor.value) }` 绘制期读值，渐变期间不重组 `Card`（原 `by` 解包每帧重组卡片 + 圆角裁切 + 倒影画布）；`Card` 自身用静态占位色。
+  - `previewFade` / `fade` 同样改成 draw 阶段读 `.value`；`fade` 完成后 `finishedListener` 置空 `preview`，撤掉底下那层预览图少画一层。`previewFade` 目标值改为 `preview != null || artwork != null`（缓存命中时不再缺一帧预热）。
+  - `IllustReflectionArtwork` 从 `Canvas` 改为 `Spacer(modifier.drawWithCache)`：Paint / 渐变遮罩 / Xfermode / 目标矩形只在尺寸或位图变化时重建，绘制只做 drawBitmap + saveLayer。
+- 验收：`ktlintCheck` 通过、单测 28/0/0/0、`assembleDebug` 通过、`check_rules.sh` 全过；平板 197 验证：滚动顶栏模糊正常、切 tab 回来模糊正常、侧栏↔顶栏胶囊来回切换后侧栏/顶栏模糊正常、卡片圆角底色倒影正常、滑动 gfxinfo 90th 17ms。

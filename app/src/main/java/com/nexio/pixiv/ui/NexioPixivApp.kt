@@ -39,7 +39,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Promotions
-import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
@@ -70,7 +69,9 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
-import com.nexio.pixiv.ui.components.rememberTabletNavMustRecord
+import com.nexio.pixiv.ui.components.TabletNavSideState
+import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
+import com.nexio.pixiv.ui.components.tabletNavExpandSampleTrack
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
@@ -83,6 +84,7 @@ import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Tabs = listOf(
@@ -214,10 +216,23 @@ fun NexioPixivApp() {
 
                 val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
                 LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
-                // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」与「切页」时变化；
+                // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」「切页」「二级页进出」
+                // 与侧栏形态变化后自增，强制糊层重建采样（否则停在旧样本，表现为模糊消失）。
                 // 折叠进度在 draw 阶段由库自己跟踪，不要拿它当 key，否则动画每一帧都重组整棵树。
                 val topBarResampleEpoch = remember { mutableIntStateOf(0) }
-                LaunchedEffect(listState.isScrollInProgress, tab) { topBarResampleEpoch.intValue++ }
+                // 侧栏伸缩 / 变顶栏胶囊期间强制续录采样层的帧数（每帧减一，绘制期求值）。
+                val railForceRecordFrames = remember { intArrayOf(0) }
+                LaunchedEffect(listState.isScrollInProgress, pagerState.settledPage, tab) {
+                    topBarResampleEpoch.intValue++
+                }
+                LaunchedEffect(pagerState.isScrollInProgress) { topBarResampleEpoch.intValue++ }
+                LaunchedEffect(stack.size) { topBarResampleEpoch.intValue++ }
+                LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
+                    // 侧栏伸缩形态：前 12 帧补录采样层，等弹簧动画走完再自增指纹让糊层重建
+                    railForceRecordFrames[0] = 12
+                    delay(360)
+                    topBarResampleEpoch.intValue++
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // 主界面：常驻底座，被二级页推开时做视差
@@ -248,6 +263,7 @@ fun NexioPixivApp() {
                                         topBarMaterial = topBarMaterial,
                                         contentBackdrop = contentBackdrop,
                                         resampleEpoch = topBarResampleEpoch.intValue,
+                                        sampleTrack = tabletNavExpandSampleTrack,
                                         onSearch = { push(Page.Search) },
                                         showActions = tab == 0 || tab == 1,
                                     )
@@ -278,7 +294,13 @@ fun NexioPixivApp() {
                                 // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
                                 // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
                                 // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
-                                val navMustRecord = rememberTabletNavMustRecord()
+                                val navMustRecord = rememberMainContentMustRecord(
+                                    scrollBehavior = scrollBehavior,
+                                    listState = listState,
+                                    pagerState = pagerState,
+                                    forceRecordFrames = railForceRecordFrames,
+                                    resampleEpoch = topBarResampleEpoch,
+                                )
                                 // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
                                 // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
                                 Box(

@@ -10,13 +10,15 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import kotlin.math.max
+import kotlin.math.round
 
 /*
  * 卡片底部的「倒影玻璃」—— 从 MGAide 近期上新卡片（HomeAudioRecommend +
@@ -234,36 +236,22 @@ internal fun IllustReflectionArtwork(
     bandHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
-        val band = bandHeight.toPx().coerceAtMost((size.height - 1f).coerceAtLeast(0f))
-        val clearHeight = (size.height - band).coerceAtLeast(1f)
-        // 对齐到整数像素：saveLayer / 绘制边界落在半像素上会留一条 1px 暗线
-        val fadeStart = kotlin.math.round(clearHeight * 2f / 3f)
-        drawIntoCanvas { composeCanvas ->
-            val nativeCanvas = composeCanvas.nativeCanvas
+    // drawWithCache：画布尺寸 / 位图不变时，Paint、渐变遮罩、目标矩形都只建一次；
+    // 避免每次重绘都 new Paint / LinearGradient / Xfermode（滚动与淡入时省掉大量分配）
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val band = bandHeight.toPx().coerceAtMost((size.height - 1f).coerceAtLeast(0f))
+            val clearHeight = (size.height - band).coerceAtLeast(1f)
+            // 对齐到整数像素：saveLayer / 绘制边界落在半像素上会留一条 1px 暗线
+            val fadeStart = round(clearHeight * 2f / 3f)
             val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-            // 1) 封面：上方区域按自身比例完整显示
-            nativeCanvas.drawBitmap(
-                clearArtwork,
-                null,
-                cropPlacement(
-                    sourceWidth = clearArtwork.width,
-                    sourceHeight = clearArtwork.height,
-                    destinationWidth = size.width,
-                    destinationHeight = clearHeight,
-                ).toRectF(),
-                bitmapPaint,
-            )
-
-            // 2) 倒影：整幅开层（层边界不参与裁剪就不会出接缝），倒影只画在 fadeStart 以下
-            val layerSave = nativeCanvas.saveLayer(
-                0f,
-                0f,
-                size.width,
-                size.height,
-                Paint(Paint.ANTI_ALIAS_FLAG),
-            )
+            val layerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val clearRect = cropPlacement(
+                sourceWidth = clearArtwork.width,
+                sourceHeight = clearArtwork.height,
+                destinationWidth = size.width,
+                destinationHeight = clearHeight,
+            ).toRectF()
             val placement = cropPlacement(
                 sourceWidth = reflectedArtwork.width,
                 sourceHeight = reflectedArtwork.height,
@@ -278,14 +266,7 @@ internal fun IllustReflectionArtwork(
                 dstTop + placement.height,
             )
             val pivotY = (fadeStart + size.height) / 2f
-            val transformSave = nativeCanvas.save()
-            // 以绘制区中线上下翻转：倒影既贴住封面底边、又占满下方信息带
-            nativeCanvas.scale(1f, -1f, size.width / 2f, pivotY)
-            nativeCanvas.drawBitmap(reflectedArtwork, null, dstRect, bitmapPaint)
-            nativeCanvas.restoreToCount(transformSave)
-
-            // 3) DST_IN 遮罩（MGAide 四段渐变色）：fadeStart 全透明 → clearHeight 全不透明，
-            //    CLAMP 让信息带保持不透明
+            // DST_IN 遮罩（MGAide 四段渐变色）：fadeStart 全透明 → clearHeight 全不透明，CLAMP 让信息带保持不透明
             val gradientMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f,
@@ -303,8 +284,25 @@ internal fun IllustReflectionArtwork(
                 )
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
             }
-            nativeCanvas.drawRect(0f, 0f, size.width, size.height, gradientMaskPaint)
-            nativeCanvas.restoreToCount(layerSave)
-        }
-    }
+            onDrawBehind {
+                drawIntoCanvas { composeCanvas ->
+                    val nativeCanvas = composeCanvas.nativeCanvas
+                    // 1) 封面：上方区域按自身比例完整显示
+                    nativeCanvas.drawBitmap(clearArtwork, null, clearRect, bitmapPaint)
+
+                    // 2) 倒影：整幅开层（层边界不参与裁剪就不会出接缝），倒影只画在 fadeStart 以下
+                    val layerSave = nativeCanvas.saveLayer(0f, 0f, size.width, size.height, layerPaint)
+                    val transformSave = nativeCanvas.save()
+                    // 以绘制区中线上下翻转：倒影既贴住封面底边、又占满下方信息带
+                    nativeCanvas.scale(1f, -1f, size.width / 2f, pivotY)
+                    nativeCanvas.drawBitmap(reflectedArtwork, null, dstRect, bitmapPaint)
+                    nativeCanvas.restoreToCount(transformSave)
+
+                    // 3) 渐变遮罩
+                    nativeCanvas.drawRect(0f, 0f, size.width, size.height, gradientMaskPaint)
+                    nativeCanvas.restoreToCount(layerSave)
+                }
+            }
+        },
+    )
 }

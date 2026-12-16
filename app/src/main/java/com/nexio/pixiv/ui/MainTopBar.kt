@@ -31,6 +31,8 @@ internal fun MainTopBar(
     topBarMaterial: TopBarMaterialState,
     contentBackdrop: GlassBackdrop,
     resampleEpoch: Int,
+    /** 采样轨道（侧栏展开/形变进度）：morph 过程中糊层逐帧重绘，跟手重采样。 */
+    sampleTrack: () -> Float,
     onSearch: () -> Unit,
     showActions: Boolean,
 ) {
@@ -46,6 +48,8 @@ internal fun MainTopBar(
         maskAlpha = { blurAlpha },
         // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
         resampleKey = resampleEpoch,
+        // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样
+        sampleTrack = sampleTrack,
     ) {
         CollapsibleTopAppBar(
             title = title,
