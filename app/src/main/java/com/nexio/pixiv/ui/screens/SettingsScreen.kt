@@ -285,7 +285,7 @@ fun SettingsScreen(
                 checked = masterImage,
                 onCheckedChange = { AppSettings.updateMasterImage(it) },
                 title = "加载大图",
-                summary = "列表使用 1200px 原图而非缩略图",
+                summary = "列表用 1200px 长边图，关掉则用 540px 缩略图",
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
