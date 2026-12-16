@@ -457,3 +457,11 @@ app/src/main/java/com/nexio/pixiv/
 - **缓存**：`AiTranslationCache` 把译文按 `filesDir/ai-translations/{novelId}_{langHash}.txt` 存下来（一行一段），
   进书先读缓存直接显示，翻译成功后再写回。换目标语言会命中不同文件。
 - 按钮：`AI 翻译 / 看原文 / 看译文` 文案固定，右侧单独一行状态（`翻译中 1/2`、`译文 · 已缓存`、`未配置`），不再重复。
+
+## 三十五、AI 页观感与动画（2026-12-16）
+
+- Material 控件默认色（紫开关、默认聚焦色）和应用主题不搭：给 `Switch` 与 `OutlinedTextField` 套了
+  `switchColors()` / `fieldColors()`，统一走 `NexioTheme.colorScheme.primary`。
+- 「获取模型」拉到的列表用 `AnimatedVisibility(fadeIn + expandVertically)` 展开，收起时 shrink；
+  状态提示（保存/测试结果）淡入，不再突然出现。
+- 二级页转场本身由 `NexioNavStack` 负责（含预测性返回），不需要在页面里再加位移动画。

@@ -1,5 +1,10 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,13 +119,18 @@ fun AiScreen(
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Switch(checked = enabled, onCheckedChange = { enabled = it })
+                                Switch(
+                                    checked = enabled,
+                                    onCheckedChange = { enabled = it },
+                                    colors = switchColors(),
+                                )
                             }
 
                             OutlinedTextField(
                                 value = endpoint,
                                 onValueChange = { endpoint = it },
                                 label = { Text("接口地址（base 或完整 /chat/completions，支持 http）") },
+                                colors = fieldColors(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -128,6 +138,7 @@ fun AiScreen(
                                 value = apiKey,
                                 onValueChange = { apiKey = it },
                                 label = { Text("API Key") },
+                                colors = fieldColors(),
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier.fillMaxWidth(),
@@ -141,6 +152,7 @@ fun AiScreen(
                                     value = model,
                                     onValueChange = { model = it },
                                     label = { Text("模型（别把 Key 粘这里）") },
+                                    colors = fieldColors(),
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -171,7 +183,11 @@ fun AiScreen(
                                 )
                             }
 
-                            if (showModels && models.isNotEmpty()) {
+                            AnimatedVisibility(
+                                visible = showModels && models.isNotEmpty(),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically(),
+                            ) {
                                 NexioText(
                                     text = "点一个填进去（共 ${models.size} 个）",
                                     style = NexioTheme.textStyles.footnote2,
@@ -206,6 +222,7 @@ fun AiScreen(
                                 value = targetLang,
                                 onValueChange = { targetLang = it },
                                 label = { Text("目标语言") },
+                                colors = fieldColors(),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -224,7 +241,11 @@ fun AiScreen(
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Switch(checked = noThinking, onCheckedChange = { noThinking = it })
+                                Switch(
+                                    checked = noThinking,
+                                    onCheckedChange = { noThinking = it },
+                                    colors = switchColors(),
+                                )
                             }
                         }
                     }
@@ -232,11 +253,13 @@ fun AiScreen(
 
                 message?.let { text ->
                     item {
-                        NexioText(
-                            text = text,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
+                        AnimatedVisibility(visible = true, enter = fadeIn()) {
+                            NexioText(
+                                text = text,
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
@@ -333,3 +356,19 @@ fun AiScreen(
         },
     )
 }
+
+/** 开关配色跟随应用主题（Material 默认的紫色和整体不搭）。 */
+@Composable
+private fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(
+    checkedThumbColor = NexioTheme.colorScheme.onPrimary,
+    checkedTrackColor = NexioTheme.colorScheme.primary,
+    checkedBorderColor = NexioTheme.colorScheme.primary,
+)
+
+/** 输入框聚焦态跟着主题走，避免出现 Material 默认色。 */
+@Composable
+private fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = NexioTheme.colorScheme.primary,
+    focusedLabelColor = NexioTheme.colorScheme.primary,
+    cursorColor = NexioTheme.colorScheme.primary,
+)
