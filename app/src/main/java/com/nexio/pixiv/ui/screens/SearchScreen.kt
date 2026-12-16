@@ -398,6 +398,8 @@ fun SearchScreen(
                         history = history,
                         onPickTag = { tag ->
                             SearchSession.query = tag
+                            // 标签墙给的都是热门标签，点进来默认按热度看高人气作品
+                            if (AppSettings.searchSort != 0) AppSettings.updateSearchSort(0)
                             doSearch(tag)
                         },
                         state = tagListState,

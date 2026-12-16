@@ -282,6 +282,13 @@ fun SettingsScreen(
                 enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
+            SwitchPreference(
+                checked = AppSettings.directConnection,
+                onCheckedChange = { AppSettings.updateDirectConnection(it) },
+                title = "免代理直连",
+                summary = "pixiv 域名解析到固定 IP，绕开被污染的网络；不稳定时关掉",
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
             com.haooz.nexioui.basiccomponent.BasicComponent(
                 title = "排行来源",
                 summary = "pixiv.net / ranking.php",

@@ -26,6 +26,9 @@ object PrefsKeys {
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
 
+    /** 免代理直连：pixiv 域名用固定 IP 解析，绕开被污染的本地 DNS。 */
+    const val DIRECT_CONNECTION = "direct_connection"
+
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
     /** 旧版材质档序号键（仅迁移读取用）。 */

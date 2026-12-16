@@ -27,6 +27,8 @@ object AppSettings {
     var popularSearch by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableStateOf(0)
+    /** 免代理直连：pixiv 域名解析到固定 IP，不走系统 DNS。 */
+    var directConnection by mutableStateOf(false)
 
     /** 材质档由 AppMaterialSettings 持有（字符串键 best/liquid/balanced/none），这里只提供落盘入口。 */
     fun prefs(): SharedPreferences = prefs
@@ -51,6 +53,7 @@ object AppSettings {
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 1)
         popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
+        directConnection = prefs.getBoolean(PrefsKeys.DIRECT_CONNECTION, false)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
     }
@@ -73,6 +76,11 @@ object AppSettings {
     fun updateGridRowScale(value: Int) {
         gridRowScale = value.coerceIn(0, 2)
         prefs.edit().putInt(PrefsKeys.GRID_ROW_SCALE, gridRowScale).apply()
+    }
+
+    fun updateDirectConnection(value: Boolean) {
+        directConnection = value
+        prefs.edit().putBoolean(PrefsKeys.DIRECT_CONNECTION, value).apply()
     }
 
     fun updateReadMode(value: Int) {
