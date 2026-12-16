@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,12 +33,15 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -48,9 +50,11 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.launch
 
@@ -58,9 +62,15 @@ import kotlinx.coroutines.launch
 private val FadeSpring = folmeSpring<Float>(damping = 1.0f, response = 0.3f)
 private val SizeSpring = folmeSpring<IntSize>(damping = 1.0f, response = 0.3f)
 
+/** 目标语言候选：翻译大多从日文出发，给几个常用档。 */
+private val TargetLangs = listOf("简体中文", "繁體中文", "English", "日本語")
+
 /**
- * AI 翻译设置（二级页，结构与小说 / 画师页同构）：
- * 开关 + 接口地址 / API Key / 模型 / 目标语言，填完 Key 可以「获取模型」拉 `/models` 手动选。
+ * AI 翻译设置（二级页）：大标题 + 「配置 / 模型」分段，配置项按组落到卡片里。
+ *
+ * 全部用 NexioUI 控件：分段控件、输入框、开关偏好、下拉；
+ * 页内玻璃控件统一采样一个空录 backdrop（采到纯色 = 实色观感），
+ * 不能采内容层，否则录制子树里画玻璃会 RenderThread 递归。
  */
 @Composable
 fun AiScreen(
@@ -76,6 +86,8 @@ fun AiScreen(
     var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
     /** Key 默认掩码显示，点「显示」才可编辑（NexioUI TextField 没有 transformation 参数）。 */
     var showKey by remember { mutableStateOf(false) }
+    /** 0 = 配置，1 = 模型。 */
+    var tab by remember { mutableIntStateOf(0) }
 
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
@@ -86,9 +98,23 @@ fun AiScreen(
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
 
+    /** 页内玻璃控件的采样层：从不录制，玻璃退化成实色，也不会把自己录进去。 */
+    val chromeBackdrop = rememberLayerBackdrop()
+
+    fun persist() {
+        AiSettings.update(
+            enabled = enabled,
+            endpoint = endpoint,
+            apiKey = apiKey,
+            model = model,
+            targetLang = targetLang,
+            noThinking = noThinking,
+        )
+    }
+
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(showModels, models.size) { listOf(showModels, models.size) },
+        recordKey = remember(tab, showModels, models.size) { listOf(tab, showModels, models.size) },
         content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
@@ -105,144 +131,204 @@ fun AiScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            // 用 NexioUI 的 SwitchPreference：COUI 手感（44/48dp 轨道、跟手拖拽、甩动吸附、thumb 拉伸），
-                            // 整行可点，与设置页同款。别再拿 Material3 的方轨道开关凑数。
-                            SwitchPreference(
-                                checked = enabled,
-                                onCheckedChange = { enabled = it },
-                                title = "启用 AI 翻译",
-                                summary = "小说页可整篇翻译；Key 只存本机",
-                                insideMargin = PaddingValues(0.dp),
-                            )
+                    SegmentedControl(
+                        options = listOf("配置", "模型"),
+                        selectedIndex = tab,
+                        onSelect = { tab = it },
+                        backdrop = chromeBackdrop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 4.dp),
+                    )
+                }
 
-                            TextField(
-                                value = endpoint,
-                                onValueChange = { endpoint = it },
-                                label = "接口地址",
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            NexioText(
-                                text = "填 base（如 http://host:port/v1）即可，会自动补 /chat/completions",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextField(
-                                value = if (showKey) {
-                                    apiKey
-                                } else {
-                                    "•".repeat(apiKey.length.coerceAtMost(24))
-                                },
-                                onValueChange = { if (showKey) apiKey = it },
-                                readOnly = !showKey,
-                                label = "API Key",
-                                singleLine = true,
-                                trailingIcon = {
-                                    NexioText(
-                                        text = if (showKey) "隐藏" else "显示",
-                                        style = NexioTheme.textStyles.footnote1,
-                                        color = NexioTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clickable { showKey = !showKey }
-                                            .padding(horizontal = 4.dp),
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                if (tab == 0) {
+                    item {
+                        SettingsGroup(title = "连接配置") {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TextField(
-                                    value = model,
-                                    onValueChange = { model = it },
-                                    label = "模型",
+                                    value = endpoint,
+                                    onValueChange = { endpoint = it },
+                                    label = "Base URL",
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                FlatTextButton(
-                                    text = if (fetching) "获取中…" else "获取模型",
-                                    enabled = !fetching,
-                                    onClick = {
-                                        if (apiKey.isBlank()) {
-                                            message = "先填 API Key"
-                                            return@FlatTextButton
-                                        }
-                                        fetching = true
-                                        message = null
-                                        // 让接口地址与 Key 立即生效，避免用旧配置去请求
-                                        AiSettings.update(endpoint = endpoint, apiKey = apiKey)
-                                        scope.launch {
-                                            val result = AiTranslator.fetchModels()
-                                            fetching = false
-                                            if (result.isSuccess) {
-                                                models = result.getOrDefault(emptyList())
-                                                showModels = models.isNotEmpty()
-                                                message = if (models.isEmpty()) "接口没有返回模型" else null
-                                            } else {
-                                                message = "获取失败：${result.exceptionOrNull()?.message}"
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-
-                            // 展开/淡入统一用 NexioUI 的 folme 弹簧（阻尼 1.0 / 响应 0.3s），与库内顶栏同一手感
-                            AnimatedVisibility(
-                                visible = showModels && models.isNotEmpty(),
-                                enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
-                                exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
-                            ) {
                                 NexioText(
-                                    text = "点一个填进去（共 ${models.size} 个）",
+                                    text = "POST ${AiSettings.chatUrl()}",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    models.take(40).forEach { name ->
+                                TextField(
+                                    value = if (showKey) {
+                                        apiKey
+                                    } else {
+                                        "•".repeat(apiKey.length.coerceAtMost(24))
+                                    },
+                                    onValueChange = { if (showKey) apiKey = it },
+                                    readOnly = !showKey,
+                                    label = "API Key",
+                                    singleLine = true,
+                                    trailingIcon = {
                                         NexioText(
-                                            text = name,
+                                            text = if (showKey) "隐藏" else "显示",
                                             style = NexioTheme.textStyles.footnote1,
-                                            color = if (name == model) {
-                                                NexioTheme.colorScheme.primary
-                                            } else {
-                                                NexioTheme.colorScheme.onSurface
-                                            },
+                                            color = NexioTheme.colorScheme.primary,
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    model = name
-                                                    showModels = false
-                                                }
-                                                .padding(vertical = 6.dp),
+                                                .clickable { showKey = !showKey }
+                                                .padding(horizontal = 4.dp),
                                         )
-                                    }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FlatTextButton(
+                                        text = "测试连接",
+                                        onClick = {
+                                            persist()
+                                            message = "测试中…"
+                                            scope.launch {
+                                                val result = AiTranslator.translateNovel("こんにちは、世界。")
+                                                message = if (result.isSuccess) {
+                                                    "连通正常：${result.getOrNull()?.joinToString(" ").orEmpty().take(60)}"
+                                                } else {
+                                                    "失败：${result.exceptionOrNull()?.message}"
+                                                }
+                                            }
+                                        },
+                                    )
+                                    FlatTextButton(
+                                        text = "保存",
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        onClick = {
+                                            persist()
+                                            message = "已保存"
+                                        },
+                                    )
                                 }
                             }
+                        }
+                    }
 
-                            TextField(
-                                value = targetLang,
-                                onValueChange = { targetLang = it },
-                                label = "目标语言",
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                    item {
+                        SettingsGroup(title = "设置") {
+                            SwitchPreference(
+                                checked = enabled,
+                                onCheckedChange = { enabled = it },
+                                title = "启用",
+                                summary = "小说页可整篇翻译；Key 只存本机",
+                                modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = noThinking,
                                 onCheckedChange = { noThinking = it },
                                 title = "不思考（更快）",
                                 summary = "给推理模型带 enable_thinking=false，只输出译文",
-                                insideMargin = PaddingValues(0.dp),
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
+                            OptionDropdownMenu(
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = TargetLangs.map { lang ->
+                                            DropdownItem(
+                                                text = lang,
+                                                selected = lang == targetLang,
+                                                onClick = { targetLang = lang },
+                                            )
+                                        },
+                                    ),
+                                ),
+                                title = "目标语言",
+                                summary = "译文使用的语言",
+                                liquidGlassBackdrop = chromeBackdrop,
+                                modifier = Modifier.preferenceClip(RowPosition.Last),
+                            )
+                        }
+                    }
+                } else {
+                    item {
+                        SettingsGroup(title = "模型") {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                TextField(
+                                    value = model,
+                                    onValueChange = { model = it },
+                                    label = "模型 ID",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FlatTextButton(
+                                        text = if (fetching) "获取中…" else "获取模型",
+                                        enabled = !fetching,
+                                        onClick = {
+                                            if (apiKey.isBlank()) {
+                                                message = "先填 API Key"
+                                                return@FlatTextButton
+                                            }
+                                            fetching = true
+                                            message = null
+                                            // 让接口地址与 Key 立即生效，避免用旧配置去请求
+                                            AiSettings.update(endpoint = endpoint, apiKey = apiKey)
+                                            scope.launch {
+                                                val result = AiTranslator.fetchModels()
+                                                fetching = false
+                                                if (result.isSuccess) {
+                                                    models = result.getOrDefault(emptyList())
+                                                    showModels = models.isNotEmpty()
+                                                    message = if (models.isEmpty()) "接口没有返回模型" else null
+                                                } else {
+                                                    message = "获取失败：${result.exceptionOrNull()?.message}"
+                                                }
+                                            }
+                                        },
+                                    )
+                                    FlatTextButton(
+                                        text = "保存",
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        onClick = {
+                                            persist()
+                                            message = "已保存"
+                                        },
+                                    )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = showModels && models.isNotEmpty(),
+                                    enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
+                                    exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        NexioText(
+                                            text = "点一个填进去（共 ${models.size} 个）",
+                                            style = NexioTheme.textStyles.footnote2,
+                                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        models.take(40).forEach { name ->
+                                            NexioText(
+                                                text = name,
+                                                style = NexioTheme.textStyles.footnote1,
+                                                color = if (name == model) {
+                                                    NexioTheme.colorScheme.primary
+                                                } else {
+                                                    NexioTheme.colorScheme.onSurface
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        model = name
+                                                        showModels = false
+                                                    }
+                                                    .padding(vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -260,50 +346,9 @@ fun AiScreen(
                 }
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FlatTextButton(
-                            text = "保存",
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = {
-                                AiSettings.update(
-                                    enabled = enabled,
-                                    endpoint = endpoint,
-                                    apiKey = apiKey,
-                                    model = model,
-                                    targetLang = targetLang,
-                                    noThinking = noThinking,
-                                )
-                                message = "已保存"
-                            },
-                        )
-                        FlatTextButton(
-                            text = "测试一下",
-                            onClick = {
-                                AiSettings.update(
-                                    enabled = true,
-                                    endpoint = endpoint,
-                                    apiKey = apiKey,
-                                    model = model,
-                                    targetLang = targetLang,
-                                    noThinking = noThinking,
-                                )
-                                message = "测试中…"
-                                scope.launch {
-                                    val result = AiTranslator.translateNovel("こんにちは、世界。")
-                                    message = if (result.isSuccess) {
-                                        "连通正常：${result.getOrNull()?.take(60)}"
-                                    } else {
-                                        "失败：${result.exceptionOrNull()?.message}"
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-
-                item {
                     NexioText(
-                        text = "说明：走 OpenAI 兼容的 /chat/completions；接口地址填 base（如 http://host:port/v1）即可，会自动补全。",
+                        text = "说明：走 OpenAI 兼容的 /chat/completions；Base URL 填到 /v1 即可，" +
+                            "自动补 /chat/completions。",
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
@@ -330,7 +375,7 @@ fun AiScreen(
                 CollapsibleTopAppBar(
                     title = "AI 翻译",
                     largeTitle = "AI 翻译",
-                    showLargeTitle = false,
+                    showLargeTitle = true,
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
