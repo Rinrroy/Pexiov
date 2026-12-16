@@ -326,3 +326,4 @@ app/src/main/java/com/nexio/pixiv/
 - 备份：`backup/v1.4.4-local` 存旧 1.4.4 全史（已推远端）。
 - 版本 1.4.5（versionCode 145），release 开 R8 full mode + 资源裁剪，APK 约 3 MB。
 - 冒烟：推荐 / 排行 / 搜索（标签墙、热门标签）加载正常，12-16 无新增崩溃（历史三次 SIGSEGV 都在 12-15 旧版本）。
+- [x] 版本 1.4.5 已发布（Pexiov-1.4.5.apk，3.0 MB），旧 release/tag 已清理。
