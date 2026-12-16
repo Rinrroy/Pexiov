@@ -189,6 +189,16 @@ fun DetailScreen(
                         }
                     }
                 }
+                if (illust.pageCount > 1) {
+                    item {
+                        FlatTextButton(
+                            text = "开始阅读 · 共 ${illust.pageCount} 页",
+                            onClick = { onOpenViewer(illust.pageUrls, 0) },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 item {
                     FlatTextButton(
                         text = if (saving) "保存中…" else "保存原图到相册",

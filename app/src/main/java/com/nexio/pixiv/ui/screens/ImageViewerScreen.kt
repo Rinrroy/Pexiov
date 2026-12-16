@@ -1,16 +1,29 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,15 +40,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 /**
- * 全屏看图 / 漫画阅读：
- * - 单页：与以前一样，双击 1x↔2.5x、捏合缩放、拖动平移、单击关闭；
- * - 多页：左右滑动翻页（`3 / 12` 页码），放大后暂停翻页，换页自动复位缩放。
+ * 全屏看图 / 漫画阅读。
+ *
+ * 手势分工（关键）：单指横滑且未放大时**不消费事件**，交给 [HorizontalPager] 翻页；
+ * 只有双指（捏合缩放）或已放大后的单指拖动才消费，用来平移。之前用 `transformable`
+ * 会无条件拦下所有拖动，导致多页作品翻不动。
+ *
+ * 交互：单击 = 显隐顶栏 / 页码（沉浸阅读），双击 = 1x ↔ 2.5x，顶栏关闭按钮或系统返回退出。
  */
 @Composable
 fun ImageViewerScreen(
@@ -48,18 +67,15 @@ fun ImageViewerScreen(
         initialPage = startIndex.coerceIn(0, pages.lastIndex),
         pageCount = { pages.size },
     )
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val scale = remember { mutableFloatStateOf(1f) }
+    val offset = remember { mutableStateOf(Offset.Zero) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    val dismiss by rememberUpdatedState(onDismiss)
 
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 6f)
-        offset = if (scale > 1f) offset + panChange else Offset.Zero
-    }
-
-    // 换页时把上一页的缩放与位移收回来，否则会带着放大状态看下一页
+    // 换页把缩放与位移收回，避免带着上一页的放大状态看下一页
     LaunchedEffect(pagerState.currentPage) {
-        scale = 1f
-        offset = Offset.Zero
+        scale.floatValue = 1f
+        offset.value = Offset.Zero
     }
 
     Box(
@@ -70,26 +86,49 @@ fun ImageViewerScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            // 放大状态下横向拖动留给平移，翻页交回给缩放到 1x 之后
-            userScrollEnabled = scale <= 1.01f,
+            userScrollEnabled = scale.floatValue <= 1.01f,
+            beyondViewportPageCount = 1,
         ) { index ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(index) {
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.count { it.pressed }
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                val zoomed = scale.floatValue > 1.01f
+                                if (pressed > 1 || zoomed) {
+                                    if (zoom != 1f) {
+                                        scale.floatValue = (scale.floatValue * zoom).coerceIn(1f, 6f)
+                                    }
+                                    offset.value = if (scale.floatValue > 1f) {
+                                        offset.value + pan
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) change.consume()
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                    .pointerInput(Unit) {
                         detectTapGestures(
-                            onTap = { onDismiss() },
+                            onTap = { chromeVisible = !chromeVisible },
                             onDoubleTap = {
-                                if (scale > 1.01f) {
-                                    scale = 1f
-                                    offset = Offset.Zero
+                                if (scale.floatValue > 1.01f) {
+                                    scale.floatValue = 1f
+                                    offset.value = Offset.Zero
                                 } else {
-                                    scale = 2.5f
+                                    scale.floatValue = 2.5f
                                 }
                             },
                         )
-                    }
-                    .transformable(state = transformState),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
@@ -99,28 +138,65 @@ fun ImageViewerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
+                            scaleX = scale.floatValue
+                            scaleY = scale.floatValue
+                            translationX = offset.value.x
+                            translationY = offset.value.y
                         },
                 )
             }
         }
 
-        if (pages.size > 1) {
-            Text(
-                text = "${pagerState.currentPage + 1} / ${pages.size}",
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 13.sp,
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            )
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable { dismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "关闭",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        if (pages.size > 1) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Text(
+                    text = "${pagerState.currentPage + 1} / ${pages.size}",
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }
