@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
@@ -51,6 +52,8 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
  *   页内的分段控件 / 搜索框等玻璃 chrome 一律放 [headerOverlay]。
  * @param headerOverlay 标题下方的固定头部（Nexio `DocumentPageScaffold.headerOverlay` 同款）：
  *   画在采样层之外、顶栏之下，随滚动折叠，采内容层。
+ * @param headerBlur 固定头部下的渐进模糊带（Nexio `DocumentPageScaffold` 的 `ProgressiveBlurTopBar` 槽位）：
+ *   画在内容采样层之上、[headerOverlay] 控件之下，只糊下方内容、不盖头部控件。
  * @param overlay 顶栏等浮层，画在内容之上，采同一层内容。
  */
 @Composable
@@ -59,6 +62,7 @@ fun DetailPageBackdrop(
     recordKey: Any? = null,
     content: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
     headerOverlay: (@Composable ColumnScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
+    headerBlur: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     /** overlay 槽是否渲染折叠顶栏；false 时 headerOverlay 直接顶到状态栏、不随滚动折叠。 */
     overlayTopBar: Boolean = true,
     overlay: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
@@ -68,44 +72,52 @@ fun DetailPageBackdrop(
     val noneTier = AppMaterialSettings.isNoneTier()
     val mustRecord = rememberDocumentMustRecord(scrollBehavior)
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // 采样层在页底色之前（与主页/Nexio 同款）：layerBackdrop 只录它内层的内容，
-        // 页底色必须包在录制层里，否则顶栏 / 玻璃控件采到的透明处发黑。
-        Box(
-            modifier = if (noneTier) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier.fillMaxSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
-            },
-        ) {
-            Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
-                CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
-                    content(scrollBehavior, contentBackdrop)
+    // 二级页自己的弹层采样层：根部的 LocalOverlayDialogBackdrop 指向主页采样层，
+    // 不覆盖的话搜索筛选 / 弹窗会去采被盖住的主页旧帧，玻璃出现残影、错位与透出。
+    CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop) {
+        Box(modifier = modifier.fillMaxSize()) {
+            // 采样层在页底色之前（与主页/Nexio 同款）：layerBackdrop 只录它内层的内容，
+            // 页底色必须包在录制层里，否则顶栏 / 玻璃控件采到的透明处发黑。
+            Box(
+                modifier = if (noneTier) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
+                },
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
+                    CompositionLocalProvider(LocalScrollEdgeState provides scrollBehavior.edge) {
+                        content(scrollBehavior, contentBackdrop)
+                    }
                 }
             }
-        }
-        // 固定头部：层外，顶栏之下，随滚动折叠（PageHeaderContent 同款）
-        if (headerOverlay != null) {
-            val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val showTopBar = overlayTopBar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        // 没有折叠顶栏的页面（如搜索页）：头部直接顶到状态栏，不参与折叠
-                        if (showTopBar) {
-                            Modifier
-                                .padding(top = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight)
-                                .collapsibleTopInset(scrollBehavior)
-                        } else {
-                            Modifier.padding(top = statusBar)
-                        },
-                    ),
-            ) {
-                headerOverlay(scrollBehavior, contentBackdrop)
+            // 头部渐进模糊带：在内容采样层之上、headerOverlay 控件之下（DocumentPageScaffold 同款）
+            if (headerBlur != null) {
+                headerBlur(scrollBehavior, contentBackdrop)
             }
+            // 固定头部：层外，顶栏之下，随滚动折叠（PageHeaderContent 同款）
+            if (headerOverlay != null) {
+                val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val showTopBar = overlayTopBar
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            // 没有折叠顶栏的页面（如搜索页）：头部直接顶到状态栏，不参与折叠
+                            if (showTopBar) {
+                                Modifier
+                                    .padding(top = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                    .collapsibleTopInset(scrollBehavior)
+                            } else {
+                                Modifier.padding(top = statusBar)
+                            },
+                        ),
+                ) {
+                    headerOverlay(scrollBehavior, contentBackdrop)
+                }
+            }
+            overlay(scrollBehavior, contentBackdrop)
         }
-        overlay(scrollBehavior, contentBackdrop)
     }
 }
 
