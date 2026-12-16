@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -257,6 +259,8 @@ fun NovelScreen(
                 CollapsibleTopAppBar(
                     title = shown.title,
                     largeTitle = shown.title,
+                    // 小说页不需要展开态的大标题：只留居中的标准标题栏
+                    showLargeTitle = false,
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
@@ -274,30 +278,38 @@ fun NovelScreen(
                         )
                     },
                     endAction = { backdropAlpha, _ ->
-                        MorphDropdownMenu(
-                            show = menuOpen,
-                            backdrop = backdrop,
-                            triggerIcon = NexioIcons.Download,
-                            triggerContentDescription = "保存",
-                            onDismiss = { menuOpen = false },
-                            onExpand = { menuOpen = true },
-                            materialAlpha = backdropAlpha,
+                        // 与左侧 IconButton 同为 48dp 槽位，左右边距才对称
+                        Box(
+                            modifier = Modifier.size(48.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            MorphDropdownMenuItem(
-                                text = "保存为 txt",
-                                onClick = {
-                                    menuOpen = false
-                                    saveTxt()
-                                },
-                            )
-                            MorphDropdownMenuItem(
-                                text = "复制全文",
-                                onClick = {
-                                    menuOpen = false
-                                    clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
-                                    hint = "已复制到剪贴板"
-                                },
-                            )
+                            MorphDropdownMenu(
+                                show = menuOpen,
+                                backdrop = backdrop,
+                                triggerIcon = NexioIcons.Download,
+                                triggerContentDescription = "保存",
+                                onDismiss = { menuOpen = false },
+                                onExpand = { menuOpen = true },
+                                materialAlpha = backdropAlpha,
+                                // 展开态下移一点，别顶到状态栏 / 摄像头
+                                modifier = Modifier.offset(y = 12.dp),
+                            ) {
+                                MorphDropdownMenuItem(
+                                    text = "保存为 txt",
+                                    onClick = {
+                                        menuOpen = false
+                                        saveTxt()
+                                    },
+                                )
+                                MorphDropdownMenuItem(
+                                    text = "复制全文",
+                                    onClick = {
+                                        menuOpen = false
+                                        clipboard.setText(AnnotatedString(detail?.content.orEmpty()))
+                                        hint = "已复制到剪贴板"
+                                    },
+                                )
+                            }
                         }
                     },
                 )
