@@ -90,6 +90,9 @@ fun DetailScreen(
     val starred = favorites.contains(illust.id)
     // 列表里的 pageCount 可能缺失（搜索接口不给），进页后按详情补一次，漫画才能被识别成多页
     var detail by remember(illust.id) { mutableStateOf(illust) }
+    // 顶栏标题：折叠大标题是 30sp、不限行，长标题会撑出三四行把内容顶下去。
+    // 这里截到 ~20 个字符（两行左右），完整标题仍在下面卡片里。
+    val barTitle = remember(illust.title) { shortenForTopBar(illust.title) }
     // 详情页里点缩略图只是切换主图显示的页码，点主图才进全屏
     var pageIndex by remember(illust.id) { mutableIntStateOf(0) }
     // 主图占位比例：优先原始宽高，缺失时用竖图兜底
@@ -352,8 +355,8 @@ fun DetailScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
-                    title = illust.title,
-                    largeTitle = illust.title,
+                    title = barTitle,
+                    largeTitle = barTitle,
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
@@ -385,3 +388,7 @@ fun DetailScreen(
         },
     )
 }
+
+/** 顶栏标题按字符数截断（折叠大标题 30sp，超过两行会顶出大片留白）。 */
+private fun shortenForTopBar(title: String, maxChars: Int = 20): String =
+    if (title.length <= maxChars) title else title.take(maxChars).trimEnd() + "…"
