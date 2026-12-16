@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -88,6 +91,14 @@ fun DetailScreen(
     var detail by remember(illust.id) { mutableStateOf(illust) }
     // 详情页里点缩略图只是切换主图显示的页码，点主图才进全屏
     var pageIndex by remember(illust.id) { mutableIntStateOf(0) }
+    // 主图占位比例：优先原始宽高，缺失时用竖图兜底
+    val mainRatio = remember(detail.width, detail.height) {
+        if (detail.width > 0 && detail.height > 0) {
+            detail.width.toFloat() / detail.height.toFloat()
+        } else {
+            0.7f
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(illust.id) {
         runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
             detail = illust.copy(
@@ -157,12 +168,14 @@ fun DetailScreen(
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
+                            // 已知比例先占位：加载前就把高度撑住，图片回来不再顶动下面的缩略条与正文
+                            .aspectRatio(mainRatio)
                             .continuousClip(20.dp)
                             .clickable { onOpenViewer(detail, pageIndex) },
                     )
                 }
-                if (detail.pageCount > 1) {
-                    item {
+                item {
+                    AnimatedVisibility(visible = detail.pageCount > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(detail.pageUrls) { index, _ ->
                                 val selected = index == pageIndex

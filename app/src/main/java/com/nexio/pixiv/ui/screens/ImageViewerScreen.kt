@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,7 +87,7 @@ fun ImageViewerScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
-    @Suppress("UNUSED_PARAMETER") aspectRatio: Float = 0f,
+    aspectRatio: Float = 0f,
     /** 每页缩略图（与 [urls] 等长）；缺省时退回原图。 */
     thumbs: List<String> = emptyList(),
     /** 保存文件名前缀，一般传作品 id。 */
@@ -97,6 +98,8 @@ fun ImageViewerScreen(
     val pages = urls.ifEmpty { listOf("") }
     val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
     val vertical = AppSettings.readMode == 1
+    // 竖读时按作品比例先占位，避免图片逐张加载把滚动位置顶得乱跳
+    val pageRatio = if (aspectRatio > 0.05f) aspectRatio else 0.7f
     var chromeVisible by remember { mutableStateOf(true) }
     var showThumbs by remember { mutableStateOf(false) }
     var saveMenuOpen by remember { mutableStateOf(false) }
@@ -159,7 +162,7 @@ fun ImageViewerScreen(
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .wrapContentHeight(),
+                            .aspectRatio(pageRatio),
                     )
                 }
             }
