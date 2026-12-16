@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,6 +86,8 @@ fun DetailScreen(
     val starred = favorites.contains(illust.id)
     // 列表里的 pageCount 可能缺失（搜索接口不给），进页后按详情补一次，漫画才能被识别成多页
     var detail by remember(illust.id) { mutableStateOf(illust) }
+    // 详情页里点缩略图只是切换主图显示的页码，点主图才进全屏
+    var pageIndex by remember(illust.id) { mutableIntStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(illust.id) {
         runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
             detail = illust.copy(
@@ -148,19 +152,20 @@ fun DetailScreen(
             ) {
                 item {
                     AsyncImage(
-                        model = illust.masterUrl,
+                        model = detail.pageUrl(pageIndex),
                         contentDescription = illust.title,
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
                             .continuousClip(20.dp)
-                            .clickable { onOpenViewer(detail, 0) },
+                            .clickable { onOpenViewer(detail, pageIndex) },
                     )
                 }
                 if (detail.pageCount > 1) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(detail.pageUrls) { index, _ ->
+                                val selected = index == pageIndex
                                 AsyncImage(
                                     model = detail.pageUrl(index, thumb = true),
                                     contentDescription = "第 ${index + 1} 页",
@@ -168,7 +173,18 @@ fun DetailScreen(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .continuousClip(12.dp)
-                                        .clickable { onOpenViewer(detail, index) },
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(
+                                                    width = 2.dp,
+                                                    color = NexioTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable { pageIndex = index },
                                 )
                             }
                         }
@@ -207,7 +223,7 @@ fun DetailScreen(
                     item {
                         FlatTextButton(
                             text = "开始阅读 · 共 ${detail.pageCount} 页",
-                            onClick = { onOpenViewer(detail, 0) },
+                            onClick = { onOpenViewer(detail, pageIndex) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
                         )
