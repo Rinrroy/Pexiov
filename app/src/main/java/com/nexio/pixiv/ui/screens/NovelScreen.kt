@@ -67,6 +67,8 @@ import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -92,6 +94,8 @@ fun NovelScreen(
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
     // AI 翻译：整篇译文（段落用 \u0000 对齐原文），以及当前显示原文还是译文
     var translating by remember(novel.id) { mutableStateOf(false) }
+    /** 正在跑的翻译协程，用来「取消」。 */
+    var translateJob by remember(novel.id) { mutableStateOf<Job?>(null) }
     var translateProgress by remember(novel.id) { mutableStateOf("") }
     /** 翻译进度（0–1），给进度条用；批次完成几路就往前挪几格。 */
     var translateRatio by remember(novel.id) { mutableStateOf(0f) }
@@ -266,13 +270,21 @@ fun NovelScreen(
                             ) {
                                 FlatTextButton(
                                     text = when {
+                                        translating -> "取消翻译"
                                         translated == null -> "AI 翻译"
                                         showingTranslation -> "看原文"
                                         else -> "看译文"
                                     },
-                                    enabled = !translating,
                                     onClick = {
                                         when {
+                                            translating -> {
+                                                // 取消：已发出的批次等它回来就不再继续下一批
+                                                translateJob?.cancel()
+                                                translateJob = null
+                                                translating = false
+                                                translateProgress = ""
+                                                hint = "已取消翻译"
+                                            }
                                             translated != null -> showingTranslation = !showingTranslation
                                             !AiSettings.isReady() -> {
                                                 hint = "先到 AI 翻译页里启用并填 Key"
@@ -283,31 +295,38 @@ fun NovelScreen(
                                                 translating = true
                                                 translateProgress = "翻译中…"
                                                 translateRatio = 0f
-                                                scope.launch {
-                                                    val result = AiTranslator.translateNovel(
-                                                        detail?.content.orEmpty(),
-                                                    ) { done, total ->
-                                                        translateProgress = "翻译中 $done/$total"
-                                                        translateRatio = if (total > 0) {
-                                                            done.toFloat() / total
-                                                        } else {
-                                                            0f
+                                                translateJob = scope.launch {
+                                                    try {
+                                                        val result = AiTranslator.translateNovel(
+                                                            detail?.content.orEmpty(),
+                                                        ) { done, total ->
+                                                            translateProgress = "已完成 $done/$total 段"
+                                                            translateRatio = if (total > 0) {
+                                                                done.toFloat() / total
+                                                            } else {
+                                                                0f
+                                                            }
                                                         }
-                                                    }
-                                                    translating = false
-                                                    val paragraphs = result.getOrNull()
-                                                    if (paragraphs != null && paragraphs.isNotEmpty()) {
-                                                        translated = paragraphs
-                                                        showingTranslation = true
-                                                        AiTranslationCache.save(
-                                                            context,
-                                                            novel.id,
-                                                            AiSettings.targetLang,
-                                                            paragraphs,
-                                                        )
-                                                        hint = "已翻译并缓存"
-                                                    } else {
-                                                        hint = "翻译失败：${result.exceptionOrNull()?.message}"
+                                                        val paragraphs = result.getOrNull()
+                                                        if (paragraphs != null && paragraphs.isNotEmpty()) {
+                                                            translated = paragraphs
+                                                            showingTranslation = true
+                                                            AiTranslationCache.save(
+                                                                context,
+                                                                novel.id,
+                                                                AiSettings.targetLang,
+                                                                paragraphs,
+                                                            )
+                                                            hint = "已翻译并缓存"
+                                                        } else {
+                                                            hint = "翻译失败：${result.exceptionOrNull()?.message}"
+                                                        }
+                                                    } catch (cancel: CancellationException) {
+                                                        hint = "已取消翻译"
+                                                        throw cancel
+                                                    } finally {
+                                                        translating = false
+                                                        translateJob = null
                                                     }
                                                 }
                                             }

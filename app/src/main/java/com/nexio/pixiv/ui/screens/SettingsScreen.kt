@@ -11,16 +11,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.annotation.ExperimentalCoilApi
+import coil.imageLoader
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -41,11 +46,15 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
+import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 材质档入口：柔光 / 液态 / 清透磨砂 / 无材质四项平铺（不收二级菜单）。
@@ -145,6 +154,7 @@ private fun ProgressiveBlurStyleEntry(backdrop: GlassBackdrop) {
     )
 }
 
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 fun SettingsScreen(
     backdrop: GlassBackdrop,
@@ -162,6 +172,20 @@ fun SettingsScreen(
     val rowScale = AppSettings.gridRowScale
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var confirmLogout by remember { mutableStateOf(false) }
+
+    // 缓存统计与清理：译文缓存 + Coil 图片缓存
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var cacheTick by remember { mutableStateOf(0) }
+    var cacheSummary by remember { mutableStateOf("统计中…") }
+    LaunchedEffect(cacheTick) {
+        cacheSummary = withContext(Dispatchers.IO) {
+            val (count, bytes) = AiTranslationCache.stats(context)
+            val disk = context.imageLoader.diskCache?.size ?: 0L
+            "译文 $count 篇 ${formatBytes(bytes)} · 图片缓存 ${formatBytes(disk)}"
+        }
+    }
 
     val scrollState = rememberScrollState()
     val bottomPadding = bottomBarContentPadding()
@@ -302,7 +326,12 @@ fun SettingsScreen(
             com.haooz.nexioui.basiccomponent.BasicComponent(
                 title = "排行来源",
                 summary = "pixiv.net / ranking.php",
-                modifier = Modifier.preferenceClip(RowPosition.Last),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "清理缓存",
+                summary = cacheSummary,
+                modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
             )
         }
         SettingsGroup(title = "AI") {
@@ -323,6 +352,43 @@ fun SettingsScreen(
                 summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
                 onClick = onOpenAbout,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
+            )
+        }
+    }
+
+    OverlayDialog(
+        show = confirmClearCache,
+        title = "清理缓存？",
+        summary = "会删掉译文缓存与图片缓存，译文需要重新翻译",
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+        onDismissRequest = { confirmClearCache = false },
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FlatTextButton(
+                text = "取消",
+                onClick = { confirmClearCache = false },
+                modifier = Modifier.weight(1f),
+            )
+            FlatTextButton(
+                text = "清理",
+                onClick = {
+                    confirmClearCache = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            AiTranslationCache.clear(context)
+                            context.imageLoader.memoryCache?.clear()
+                            context.imageLoader.diskCache?.clear()
+                        }
+                        cacheTick++
+                    }
+                },
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -368,3 +434,11 @@ fun Modifier.preferenceClip(position: RowPosition): Modifier = when (position) {
 }
 
 enum class RowPosition { Single, First, Middle, Last }
+
+/** 字节数给人看的写法：1.2 MB / 34 KB。 */
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> "%.1f GB".format(bytes / 1024.0 / 1024 / 1024)
+    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024)
+    bytes >= 1024L -> "%d KB".format(bytes / 1024)
+    else -> "$bytes B"
+}

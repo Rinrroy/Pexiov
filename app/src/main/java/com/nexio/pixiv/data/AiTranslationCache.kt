@@ -31,4 +31,20 @@ object AiTranslationCache {
 
     fun has(context: Context, novelId: Long, lang: String): Boolean =
         file(context, novelId, lang).isFile
+
+    /** 缓存占用统计：篇数 + 字节数（设置页「清理缓存」用）。 */
+    fun stats(context: Context): Pair<Int, Long> {
+        val dir = File(context.filesDir, "ai-translations")
+        val files = dir.listFiles()?.filter { it.isFile } ?: return 0 to 0L
+        return files.size to files.sumOf { it.length() }
+    }
+
+    /** 清空全部译文缓存，返回删掉的篇数。 */
+    fun clear(context: Context): Int {
+        val dir = File(context.filesDir, "ai-translations")
+        val files = dir.listFiles()?.filter { it.isFile } ?: return 0
+        var deleted = 0
+        files.forEach { if (it.delete()) deleted++ }
+        return deleted
+    }
 }

@@ -6,10 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -122,31 +125,40 @@ object AiTranslator {
      *
      * 段落之间用 [MARKER] 占位（纯文本，模型会原样保留），回来按它切分；
      * 批次并发 [CONCURRENCY] 路，长文不必一条一条排队等。
+     * [onProgress] 的 done/total 以**段落**计（不是批次数），调用方可以直接写「已完成 N/M 段」。
+     * 取消（协程被 cancel）时把 CancellationException 原样抛出，不能包成失败结果。
      */
     suspend fun translateNovel(
         text: String,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<List<String>> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             check(AiSettings.isReady()) { "AI 翻译还没配置" }
             val blocks = splitBlocks(text)
             check(blocks.isNotEmpty()) { "没有可翻译的正文" }
             val batches = batch(blocks)
-            var done = 0
+            val totalBlocks = blocks.size
+            val doneBlocks = java.util.concurrent.atomic.AtomicInteger(0)
             val semaphore = Semaphore(CONCURRENCY)
-            coroutineScope {
+            val paragraphs = coroutineScope {
                 val jobs = batches.mapIndexed { index, chunk ->
                     async {
                         semaphore.withPermit {
+                            ensureActive()
                             val pieces = translateBatch(chunk)
-                            done++
-                            onProgress(done, batches.size)
+                            val done = doneBlocks.addAndGet(chunk.size)
+                            onProgress(done, totalBlocks)
                             index to pieces
                         }
                     }
                 }
                 jobs.awaitAll().sortedBy { it.first }.flatMap { it.second }
             }
+            Result.success(paragraphs)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
@@ -170,7 +182,7 @@ object AiTranslator {
         return result
     }
 
-    private fun translateBatch(blocks: List<String>): List<String> {
+    private suspend fun translateBatch(blocks: List<String>): List<String> {
         val chunk = blocks.joinToString("\n$MARKER\n")
         val client = AppHttp.newBuilder()
             .readTimeout(120, TimeUnit.SECONDS)
@@ -203,6 +215,8 @@ object AiTranslator {
         var attempt = 0
         var lastError: String? = null
         while (attempt < 2) {
+            // 取消后别再发下一批请求（已发出的那一个只能等它返回）
+            currentCoroutineContext().ensureActive()
             val (code, body) = try {
                 post(payload)
             } catch (io: java.io.IOException) {

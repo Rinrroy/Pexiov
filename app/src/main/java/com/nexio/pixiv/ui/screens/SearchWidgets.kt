@@ -85,6 +85,45 @@ internal fun TagWall(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (history.items.isNotEmpty()) {
+            item(key = "history-head") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
+                    FlatTextButton(text = "清空", onClick = { history.clear() })
+                }
+            }
+            items(history.items, key = { "h-$it" }) { word ->
+                Card(onClick = { onPickTag(word) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NexioText(
+                            text = word,
+                            style = NexioTheme.textStyles.footnote1,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FlatIconButton(
+                            onClick = { history.remove(word) },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = NexioIcons.Basic.Close,
+                                contentDescription = "删除这条历史",
+                                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (tags.isNotEmpty()) {
             // 整个热门标签区做成 sticky：滚动时贴在顶栏下方不动，历史列表在它下面滚，
             // 这样标签永远不会被顶到「热度 / 最新 / 筛选」下面去叠字。
@@ -123,46 +162,6 @@ internal fun TagWall(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (history.items.isNotEmpty()) {
-            item(key = "history-head") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
-                    FlatTextButton(text = "清空", onClick = { history.clear() })
-                }
-            }
-            items(history.items, key = { "h-$it" }) { word ->
-                Card(onClick = { onPickTag(word) }, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NexioText(
-                            text = word,
-                            style = NexioTheme.textStyles.footnote1,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatIconButton(
-                            onClick = { history.remove(word) },
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Icon(
-                                imageVector = NexioIcons.Basic.Close,
-                                contentDescription = "删除这条历史",
-                                tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
                         }
                     }
                 }
