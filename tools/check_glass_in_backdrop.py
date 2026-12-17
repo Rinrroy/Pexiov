@@ -15,7 +15,10 @@ import re
 import sys
 
 ROOT = pathlib.Path("app/src/main/java/com/nexio/pixiv/ui/screens")
-CONTENT_BLOCK = re.compile(r"content = \{ scrollBehavior.*?\n        \},\n        overlay = \{", re.S)
+CONTENT_BLOCK = re.compile(
+    r"content = \{ scrollBehavior.*?\n        \},\n(?:\s*//[^\n]*\n)*\s*(?:headerOverlay|headerBlur|overlay) = \{",
+    re.S,
+)
 GLASS = re.compile(
     r"(?<![A-Za-z])(IconButton|MorphDropdownMenu|OptionDropdownMenu|SegmentedControl|GlassBackdrop)\("
     r"|IconButtonDefaults"

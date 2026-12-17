@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -63,12 +65,12 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
-import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
 
 /** 淡入淡出与展开收起统一走库里的 folme 弹簧（阻尼 1.0、响应 0.3s）。 */
@@ -124,9 +126,32 @@ fun AiScreen(
         )
     }
 
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
     DetailPageBackdrop(
         modifier = modifier,
         recordKey = remember(tab, showModels, models.size, langExpanded) { listOf(tab, showModels, models.size, langExpanded) },
+        // 分段控件是玻璃控件，不能写进采样子树（规则 5）：挂在 headerOverlay，采内容层
+        headerOverlay = { _, backdrop ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeightPx = it.height },
+            ) {
+                SegmentedControl(
+                    options = listOf("配置", "模型"),
+                    selectedIndex = tab,
+                    selectOnPress = true,
+                    onSelect = { tab = it },
+                    backdrop = backdrop,
+                    surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        },
         content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
@@ -137,52 +162,11 @@ fun AiScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(
-                    top = topBarContentTopPadding(scrollBehavior),
+                    top = topBarContentTopPadding(scrollBehavior) + with(density) { headerHeightPx.toDp() },
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    // 自己画的两档胶囊：不采样任何 backdrop，所以不会在外面浮一层白罩
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 4.dp)
-                            .continuousClip(20.dp)
-                            .background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                            .padding(4.dp),
-                    ) {
-                        listOf("配置", "模型").forEachIndexed { index, label ->
-                            val selected = tab == index
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .continuousClip(16.dp)
-                                    .background(
-                                        if (selected) {
-                                            NexioTheme.colorScheme.surface
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    )
-                                    .clickable { tab = index }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                NexioText(
-                                    text = label,
-                                    style = NexioTheme.textStyles.body2,
-                                    color = if (selected) {
-                                        NexioTheme.colorScheme.onSurface
-                                    } else {
-                                        NexioTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
                 if (tab == 0) {
                     item {
                         SettingsGroup(title = "连接配置") {
@@ -437,12 +421,16 @@ fun AiScreen(
                 }
             }
         },
-        overlay = { scrollBehavior, backdrop ->
+        // 顶栏与固定分段头部共用一条渐进模糊带（Nexio DocumentPageScaffold 槽位）：
+        // headerBlur 画在 headerOverlay 之下，模糊带才盖得住下方内容而不盖住分段控件
+        headerBlur = { scrollBehavior, backdrop ->
             val material = rememberTopBarMaterialState(scrollBehavior)
             val blurAlpha = material.alpha()
+            val baseBlur = documentTopBarBlurHeight()
+            val headerDp = with(density) { headerHeightPx.toDp() }
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
-                height = documentTopBarBlurHeight(),
+                height = if (baseBlur == androidx.compose.ui.unit.Dp.Unspecified) baseBlur else baseBlur + headerDp,
                 tintIntensity = 0.12f,
                 blurAlpha = blurAlpha,
                 maskAlpha = { blurAlpha },
@@ -476,6 +464,7 @@ fun AiScreen(
                 )
             }
         },
+        overlay = { _, _ -> },
     )
 }
 

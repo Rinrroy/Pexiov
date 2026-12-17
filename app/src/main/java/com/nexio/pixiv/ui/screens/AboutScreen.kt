@@ -1,5 +1,8 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +20,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.FlatIconButton
@@ -34,8 +41,9 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.ExpandMore
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Sort
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -52,6 +60,11 @@ fun AboutScreen(
     val pageBackdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
     val uriHandler = LocalUriHandler.current
     var thanksOpen by remember { mutableStateOf(true) }
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val collapsed by remember {
+        derivedStateOf { scrollState.value > with(density) { 24.dp.roundToPx() } }
+    }
 
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
         // 动态流光背景（NexioUI BgEffectBackground，与 NexioSchedule 同源）；录进采样层
@@ -66,7 +79,7 @@ fun AboutScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {
@@ -100,6 +113,11 @@ fun AboutScreen(
             val repoBody: @Composable () -> Unit = {
                 Column {
                     ArrowPreference(
+                        title = "开发者",
+                        summary = "Rinrroy",
+                        onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
+                    )
+                    ArrowPreference(
                         title = "项目仓库",
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov") },
                     )
@@ -121,14 +139,22 @@ fun AboutScreen(
 
             val thanksBody: @Composable () -> Unit = {
                 Column {
+                    val arrowRotation by animateFloatAsState(
+                        targetValue = if (thanksOpen) -90f else 90f,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "thanksArrow",
+                    )
                     com.haooz.nexioui.basiccomponent.BasicComponent(
                         title = "特别致谢",
                         onClick = { thanksOpen = !thanksOpen },
                         endActions = {
                             Icon(
-                                imageVector = NexioIcons.ExpandMore,
-                                contentDescription = null,
+                                imageVector = NexioIcons.ChevronForward,
+                                contentDescription = if (thanksOpen) "收起" else "展开",
                                 tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(arrowRotation),
                             )
                         },
                     )
@@ -164,19 +190,34 @@ fun AboutScreen(
             Spacer(Modifier.height(32.dp))
         }
 
-        // 返回：无玻璃圆底，直接用扁平图标按钮
-        FlatIconButton(
-            onClick = onBack,
+        // 返回：页面顶部是扁平箭头；滑动后缩成圆点式玻璃圆钮（与二级页顶栏同款）
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = 12.dp, top = 4.dp),
         ) {
-            Icon(
-                imageVector = NexioIcons.ChevronBackward,
-                contentDescription = "返回",
-                tint = NexioTheme.colorScheme.onSurface,
-            )
+            Crossfade(targetState = collapsed, label = "aboutBack") { round ->
+                if (round) {
+                    IconButton(
+                        onClick = onBack,
+                        backdrop = pageBackdrop,
+                        icon = NexioIcons.ChevronBackward,
+                        contentDescription = "返回",
+                        performHapticFeedback = false,
+                        iconSize = 25.dp,
+                        iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                    )
+                } else {
+                    FlatIconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            tint = NexioTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
         }
     }
 }

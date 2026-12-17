@@ -18,12 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +48,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
@@ -353,15 +352,14 @@ fun NovelScreen(
                     }
                 }
 
-                // 长篇要翻十几批，光一行「翻译中 3/12」看不出还剩多久，配一条细进度
+                // 长篇要翻十几批，光一行「翻译中 3/12」看不出还剩多久，配一条 NexioUI 进度条
                 if (translating) {
                     item {
-                        LinearProgressIndicator(
-                            progress = { translateRatio },
+                        ProgressBar(
+                            progress = translateRatio,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(2.dp)),
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
                 }
