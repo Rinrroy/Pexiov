@@ -1,6 +1,8 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.DpOffset
@@ -43,7 +46,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.ExpandMore
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.iconbutton.IconButton
@@ -59,6 +62,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousBackground
+import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
@@ -268,11 +272,14 @@ fun AiScreen(
                                         style = NexioTheme.textStyles.footnote1,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    // 库里的 ExpandMore 是四个角标、不像箭头，这里把 ChevronForward 转 90° 当展开箭头
                                     Icon(
-                                        imageVector = NexioIcons.ExpandMore,
+                                        imageVector = NexioIcons.ChevronForward,
                                         contentDescription = if (langExpanded) "收起" else "展开",
                                         tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .rotate(if (langExpanded) -90f else 90f),
                                     )
                                 },
                                 onClick = { langExpanded = !langExpanded },
@@ -473,7 +480,7 @@ fun AiScreen(
 }
 
 /**
- * API Key 输入框：外观照 NexioUI TextField（连续圆角底 + 浮动小标签），
+ * API Key 输入框：外观照 NexioUI TextField（连续圆角底 + 浮动小标签 + 聚焦主色描边），
  * 内部用 [NativeTextField]——原生 EditText 支持密码掩码，点进去就能输入，
  * 小眼睛只切换掩码开关，不锁输入。
  */
@@ -485,16 +492,27 @@ private fun ApiKeyField(
     onToggleVisible: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val border by animateColorAsState(
+        if (focused) NexioTheme.colorScheme.primary else Color.Transparent,
+    )
+    val borderWidth by animateDpAsState(if (focused) 2.dp else 0.dp)
+    // 和 TextField 同一套口径：内边距 16、圆角 20、聚焦主色 2dp 描边
     Column(
         modifier = modifier
             .continuousBackground(NexioTheme.colorScheme.secondaryContainer, 20.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .continuousBorder(width = { borderWidth }, color = { border }, cornerRadius = 20.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         NexioText(
             text = "API Key",
             fontSize = 10.sp,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
+            color = if (focused) {
+                NexioTheme.colorScheme.primary
+            } else {
+                NexioTheme.colorScheme.onSurfaceVariant
+            },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             NativeTextField(
@@ -503,6 +521,7 @@ private fun ApiKeyField(
                 textStyle = NexioTheme.textStyles.main,
                 singleLine = true,
                 password = !visible,
+                onFocusChanged = { focused = it },
                 modifier = Modifier.weight(1f),
             )
             Icon(

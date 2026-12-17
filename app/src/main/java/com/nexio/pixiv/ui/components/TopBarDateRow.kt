@@ -29,6 +29,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.datetime.number
 
 /**
  * 顶栏日期切换行：‹ 日期 ›，点日期弹出库内日历（单日模式）选任意一天。
@@ -129,7 +130,7 @@ fun TopBarDateRow(
                 selectedEnd = kCurrent,
                 onRangeSelected = { start, _ ->
                     val picked = if (start > kLatest) kLatest else start
-                    val javaPicked = LocalDate.of(picked.year, picked.monthNumber, picked.dayOfMonth)
+                    val javaPicked = LocalDate.of(picked.year, picked.month.number, picked.day)
                     onSelectDate(
                         if (javaPicked == latest) null
                         else javaPicked.format(DateTimeFormatter.BASIC_ISO_DATE),

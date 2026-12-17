@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.compose.LocalImageLoader
+import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
@@ -94,8 +94,8 @@ fun IllustTile(
     val bandHeight = (if (dense) 42.dp else 54.dp) * scale
 
     val context = LocalContext.current
-    // 必须用应用注入的 ImageLoader（带 Referer）：全局单例取 i.pximg.net 会 403
-    val imageLoader = LocalImageLoader.current
+    // 全局单例由 PexiovApplication 提供（带 Referer），直接取即可
+    val imageLoader = context.imageLoader
     // 缩略图用等比版：thumbUrl 常是方形裁切图，会切掉画面
     val url = if (AppSettings.masterImage) illust.masterUrl else illust.coverUrl
 

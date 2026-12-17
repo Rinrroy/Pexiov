@@ -86,11 +86,13 @@ private fun savedExpanded(): Boolean? {
 }
 
 private fun saveNavState(expanded: Boolean, topBarMode: Boolean) {
-    runCatching {
+    try {
         AppSettings.prefs().edit()
             .putBoolean(KEY_SIDEBAR_EXPANDED, expanded)
             .putBoolean(KEY_TOP_BAR_MODE, topBarMode)
             .apply()
+    } catch (_: RuntimeException) {
+        // prefs 还没初始化时存不下，导航状态退回默认即可，不该因此崩掉
     }
 }
 
