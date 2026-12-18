@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -320,7 +321,8 @@ fun IllustTile(
     }
 }
 
-/** 推荐标签卡片：缩略图当底，标签名压在上面。 */
+/** 推荐标签卡片：缩略图当底，标签名压在上面；长按收藏/取消收藏。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TagTile(
     tag: String,
@@ -329,14 +331,19 @@ fun TagTile(
     modifier: Modifier = Modifier,
     /** 传 null 时用父容器给的高度，便于做纵向不对称排布。 */
     aspectRatio: Float? = 1.1f,
+    /** 已收藏时右上角显示一颗实心星。 */
+    favorite: Boolean = false,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
 ) {
     // 封面偶发被限流/超时拉空：失败后换个 key 再拉两次，别让格子留白。
     var retry by remember(tag, thumbUrl) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     Card(
-        onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick,
+        ),
         insideMargin = PaddingValues(0.dp),
     ) {
         Box(
@@ -387,6 +394,17 @@ fun TagTile(
                         ),
                     ),
             )
+            if (favorite) {
+                Icon(
+                    imageVector = NexioIcons.FavoritesFill,
+                    contentDescription = "已收藏",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(14.dp),
+                )
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

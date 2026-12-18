@@ -158,6 +158,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
     val history = remember { SearchHistory(context.applicationContext) }
+    val tagFavorites = remember { com.nexio.pixiv.data.TagFavorites(context.applicationContext) }
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
 
@@ -279,6 +280,18 @@ fun SearchScreen(
         }
     }
 
+    /** 把标签拼进当前搜索词：空格分隔即 pixiv 的多标签 AND 表达式。 */
+    fun searchWithTag(tag: String) {
+        val parts = SearchSession.query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val next = if (parts.any { it.equals(tag, ignoreCase = true) }) {
+            SearchSession.query
+        } else {
+            (parts + tag).joinToString(" ")
+        }
+        SearchSession.query = next
+        doSearch(next)
+    }
+
     // 从排行页点热门标签进来：自动按这个标签搜（热度已在跳转前切好）
     LaunchedEffect(Unit) {
         SearchSession.pendingQuery?.let { pending ->
@@ -386,6 +399,7 @@ fun SearchScreen(
         SearchSession.searchType,
         tags.size,
         AuthManager.isLoggedIn,
+        tagFavorites.items.size,
     ) {
         listOf(
             SearchSession.searched,
@@ -473,6 +487,9 @@ fun SearchScreen(
                     !SearchSession.searched -> TagWall(
                         tags = tags,
                         history = history,
+                        favorites = tagFavorites,
+                        onToggleFavorite = { tagFavorites.toggle(it) },
+                        onPickFavorite = { searchWithTag(it) },
                         onPickTag = { tag ->
                             SearchSession.query = tag
                             // 标签墙给的都是热门标签，点进来默认按热度看高人气作品

@@ -11,6 +11,7 @@ object PrefsKeys {
     const val FILE_SETTINGS = "app_settings"
     const val FILE_AUTH = "pixiv_auth"
     const val FILE_FAVORITES = "pixiv_favorites"
+    const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
 
     // ── app_settings ──────────────────────────────────────────

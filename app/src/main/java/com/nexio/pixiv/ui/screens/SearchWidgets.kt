@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,10 @@ internal fun TagWall(
     history: SearchHistory,
     onPickTag: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** 收藏的标签：点一下拼进搜索词，长按取消收藏。 */
+    favorites: com.nexio.pixiv.data.TagFavorites? = null,
+    onToggleFavorite: (String) -> Unit = {},
+    onPickFavorite: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
     state: LazyListState = rememberLazyListState(),
 ) {
@@ -66,6 +71,51 @@ internal fun TagWall(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // 我的标签：收藏的标签排在最前，点一下拼成多标签搜索
+        val favoriteItems = favorites?.items.orEmpty()
+        if (favoriteItems.isNotEmpty()) {
+            item(key = "favorite-head") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SmallTitle(text = "我的标签", modifier = Modifier.weight(1f))
+                    NexioText(
+                        text = "点选叠加 · 长按移除",
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item(key = "favorite-flow") {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    favoriteItems.forEach { tag ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .combinedClickable(
+                                    onClick = { onPickFavorite(tag) },
+                                    onLongClick = { onToggleFavorite(tag) },
+                                )
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        ) {
+                            NexioText(
+                                text = "#$tag",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (history.items.isNotEmpty()) {
             item(key = "history-head") {
                 Row(
@@ -159,8 +209,10 @@ internal fun TagWall(
                                             tag = tag.tag,
                                             thumbUrl = tag.thumbUrl,
                                             bookmarkCount = tag.bookmarkCount,
+                                            favorite = favorites?.contains(tag.tag) == true,
                                             aspectRatio = 1f / tagTopFraction(col),
                                             onClick = { onPickTag(tag.tag) },
+                                            onLongClick = { onToggleFavorite(tag.tag) },
                                         )
                                     }
                                     bottom?.let { tag ->
@@ -168,8 +220,10 @@ internal fun TagWall(
                                             tag = tag.tag,
                                             thumbUrl = tag.thumbUrl,
                                             bookmarkCount = tag.bookmarkCount,
+                                            favorite = favorites?.contains(tag.tag) == true,
                                             aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
                                             onClick = { onPickTag(tag.tag) },
+                                            onLongClick = { onToggleFavorite(tag.tag) },
                                         )
                                     }
                                 }
