@@ -255,10 +255,11 @@ internal object PixivParsers {
         )
     }
 
-    /** 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。 */
+    /** 网页用户信息 `ajax/user/{id}?full=1` 的头像：优先 `imageBig`（原图），再退回 `image`（缩略图）。 */
     fun parseUserAvatar(body: String): String {
         val root = parseObject(body) ?: return ""
-        return root.obj("body")?.stringOrEmpty("image").orEmpty()
+        val b = root.obj("body") ?: return ""
+        return b.stringOrEmpty("imageBig").ifBlank { b.stringOrEmpty("image") }
     }
 
     private fun parseObject(body: String): JsonObject? =
