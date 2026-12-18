@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -170,10 +172,16 @@ class PixivRepository(
     }
 
     /**
-     * 推荐标签：trending-tags 拿当前热门标签，再为每个标签取热度最高作品当缩略图。
-     * 标签接口需要登录；缩略图取不到时 thumbUrl 为空，UI 会退化成纯文字块。
+     * 热门标签 + 封面。
+     *
+     * `trending-tags/illust` 只给标签名（不给封面），所以封面要自己补——但必须并发：
+     * 旧实现是 24 个标签**串行**各拉一次 popular-preview（每次返回 30 条作品 JSON），
+     * 标签墙要转十几秒。现在改成：
+     * 1. 先试 pixpedia 官方封面（`ajax/search/tags/{tag}`，单个小 JSON）；
+     * 2. pixpedia 是重定向占位图（`/common/images/redirect/`）或没有词条，再退到该标签首图；
+     * 3. 全程并发 8 路 + 结果缓存 10 分钟，反复进搜索页不再重拉。
      */
-    suspend fun recommendedTags(limit: Int = 12): List<RecommendedTag> = withContext(Dispatchers.IO) {
+    suspend fun recommendedTags(limit: Int = 60): List<RecommendedTag> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext fallbackTags(limit)
         val request = Request.Builder()
             .url(PixivUrls.trendingTags())
@@ -183,29 +191,46 @@ class PixivRepository(
             .build()
         val tags = runCatching {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching emptyList()
-                PixivParsers.parseTrendingTags(response.body?.string().orEmpty())
+                if (!response.isSuccessful) emptyList()
+                else PixivParsers.parseTrendingTags(response.body?.string().orEmpty())
             }
-        }.getOrDefault(emptyList()).take(limit)
+        }.getOrDefault(emptyList())
 
-        tags.map { tag ->
-            val preview = runCatching {
-                val r = Request.Builder()
-                    .url(PixivUrls.popularPreview(tag))
-                    .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                    .header("Authorization", "Bearer $token")
-                    .build()
-                client.newCall(r).execute().use { resp ->
-                    if (!resp.isSuccessful) null
-                    else PixivParsers.parseAppRanking(resp.body?.string().orEmpty()).firstOrNull()
+        // trending 接口只给 8 个左右；不足 18 个就用固定热门标签补齐，保证一次铺满一屏，
+        // 用户不用再点「显示更多」。
+        val merged = LinkedHashSet<String>(tags)
+        if (merged.size < 18) merged.addAll(TagSeeds)
+        val finalTags = merged.take(limit)
+
+        if (finalTags.isEmpty()) return@withContext emptyList()
+        val semaphore = Semaphore(8)
+        val covers = coroutineScope {
+            finalTags.map { tag ->
+                async {
+                    semaphore.withPermit {
+                        val now = System.currentTimeMillis()
+                        val cached = TagCoverCache.peek(tag, now)
+                        val cover = cached ?: resolveTagCover(tag).also {
+                            TagCoverCache.put(tag, it, System.currentTimeMillis())
+                        }
+                        tag to cover
+                    }
                 }
-            }.getOrNull()
-            RecommendedTag(
-                tag = tag,
-                thumbUrl = preview?.thumbUrl.orEmpty(),
-                bookmarkCount = preview?.bookmarkCount ?: 0,
-            )
-        }
+            }.awaitAll()
+        }.toMap()
+        finalTags.map { RecommendedTag(it, covers[it].orEmpty(), 0) }
+    }
+
+    /** 标签封面：pixpedia 优先，重定向占位图或没词条时退回该标签首图。 */
+    private suspend fun resolveTagCover(tag: String): String {
+        val pixpedia = runCatching {
+            PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag)?.coverUrl.orEmpty()
+        }.getOrDefault("")
+        // pixpedia 缺图时会给一张「転送 / Redirect」占位图，不当封面用
+        val placeholder = pixpedia.contains("/common/images/") ||
+            pixpedia.contains("redirect", ignoreCase = true)
+        if (pixpedia.isNotEmpty() && !placeholder) return pixpedia
+        return runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
     }
 
     /** 相关推荐：v2/illust/related，无需登录。 */
@@ -455,6 +480,14 @@ class PixivRepository(
             }
         }.awaitAll()
     }
+
+    /** 补齐标签墙用的固定热门标签（按 pixiv 长期热度挑的，不含 R-18）。 */
+    private val TagSeeds = listOf(
+        "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
+        "女の子", "風景", "東方Project", "ウマ娘", "ポケモン",
+        "五等分の花嫁", "アイドルマスター", "アークナイツ", "イラスト", "漫画",
+        "創作", "百合", "少女",
+    )
 
     companion object {
         /** 网页接口 UA：口径收在 [UserAgents]，这里留别名给既有调用点。 */

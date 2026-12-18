@@ -184,6 +184,33 @@ internal object PixivParsers {
             .take(limit)
     }
 
+    /**
+     * 热门标签（带封面）：`trending-tags/illust` 的 `trend_tags[]`。
+     *
+     * 每个 tag 里自带一个 `illust` 预览对象（含 `image_urls`），封面直接从这里取，
+     * **不用再为每个标签单独请求一次**——之前用 popular-preview 逐个补封面，
+     * 24 个标签串行要十几秒，标签墙自然一直转圈。
+     */
+    fun parseTrendingTagItems(body: String): List<RecommendedTag> {
+        val root = parseObject(body) ?: return emptyList()
+        val arr = root.getAsJsonArray("trend_tags") ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el.asJsonObject ?: return@mapNotNull null
+            val tag = obj.stringOrEmpty("tag")
+            if (tag.isBlank()) return@mapNotNull null
+            val illust = obj.get("illust")?.takeIf { it.isJsonObject }?.asJsonObject
+            val images = illust?.obj("image_urls")
+            // px_480mw 最清晰；没有就退到 px_128x128
+            val thumb = images?.stringOrEmpty("px_480mw").orEmpty()
+                .ifBlank { images?.stringOrEmpty("px_128x128").orEmpty() }
+            RecommendedTag(
+                tag = tag,
+                thumbUrl = thumb,
+                bookmarkCount = illust?.intOrZero("bookmark_count") ?: 0,
+            )
+        }
+    }
+
     /** 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。 */
     fun parseTrendingTags(body: String): List<String> {
         val root = parseObject(body) ?: return emptyList()
