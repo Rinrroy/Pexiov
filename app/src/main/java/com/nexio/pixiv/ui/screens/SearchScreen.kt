@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,19 +42,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.dropdown.MorphDropdownMenu
-import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.dropdown.DropdownDefaults
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
@@ -187,8 +186,6 @@ fun SearchScreen(
     }
 
     val sortMode = AppSettings.searchSort
-    val activeFilters = (if (AppSettings.minBookmarks > 0) 1 else 0) +
-        (if (AppSettings.minViews > 0) 1 else 0)
 
     LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
@@ -415,6 +412,8 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize(),
             recordKey = recordKey,
             overlayTopBar = false,
+            // 底部不再挂控件；筛选菜单走窗口层弹层，不需要额外的遮罩层
+            overlay = { _, _ -> },
             headerBlur = { scrollBehavior, backdrop ->
                 // 顶栏渐进模糊：采搜索页内容层，位于头部玻璃控件之下，只糊穿过的列表内容
                 ProgressiveBlurTopBar(
@@ -652,18 +651,6 @@ fun SearchScreen(
                     }
                 }
             },
-            // 底部不再挂任何控件：菜单展开时铺一层透明遮罩，点内容任意处就收回
-            overlay = { _, _ ->
-                if (showFilter) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures { showFilter = false }
-                            },
-                    )
-                }
-            },
             headerOverlay = { _, backdrop ->
                 // 顶栏三行：搜索 / 类型 / 排序。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
                 // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
@@ -723,7 +710,7 @@ fun SearchScreen(
                                 expanded = expanded,
                                 backdrop = backdrop,
                                 // 右侧给筛选圆留位，搜索框不会钻到它下面
-                                modifier = Modifier.weight(1f).padding(end = 54.dp),
+                                modifier = Modifier.weight(1f).padding(end = 62.dp),
                             )
                         }
                         // 类型切换：作品 / 画师 / 小说
@@ -746,37 +733,26 @@ fun SearchScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         )
-                        if (SearchSession.searchType == 0) {
-                            SegmentedControl(
-                                options = listOf("热门", "最新"),
-                                selectedIndex = if (sortMode == 0) 0 else 1,
-                                selectOnPress = true,
-                                onSelect = { index ->
-                                    showFilter = false
-                                    AppSettings.updateSearchSort(if (index == 0) 0 else 1)
-                                    rerunSearch()
-                                },
-                                backdrop = backdrop,
-                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                            )
-                        }
                     }
-                    // 菜单排在 Column 之后：绘制顺序压在三条玻璃胶囊上面，展开时不会被它们盖住
+                    // 筛选：和返回同款的无底图标，点开由 OverlayDropdownPopup 出面板
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 8.dp, end = 12.dp)
-                            .offset(y = (-23).dp)
                             .size(42.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        FlatIconButton(onClick = { showFilter = true }) {
+                            Icon(
+                                imageVector = NexioIcons.Filter,
+                                contentDescription = "筛选",
+                                tint = NexioTheme.colorScheme.onSurface,
+                            )
+                        }
                         SearchFilterMenu(
                             show = showFilter,
                             backdrop = backdrop,
                             sortMode = sortMode,
-                            activeCount = activeFilters,
                             onShowChange = { showFilter = it },
                             onSort = { value ->
                                 showFilter = false
@@ -802,25 +778,12 @@ fun SearchScreen(
                                 showFilter = false
                                 refreshResults()
                             },
-                            modifier = Modifier.wrapContentSize(Alignment.TopEnd, unbounded = true),
                         )
                     }
                 }
             },
         )
     }
-}
-
-/** 搜索菜单里的分组细线：面板本身不带分隔，用一条极淡的横线把排序 / 筛选 / 时间分开。 */
-@Composable
-private fun FilterMenuDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 3.dp)
-            .height(1.dp)
-            .background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-    )
 }
 
 /** 时间范围选项文案，菜单收起态也用它当摘要。 */
@@ -832,86 +795,86 @@ private fun periodLabel(period: Int): String = when (period) {
 }
 
 /**
- * 搜索筛选菜单：顶栏一个玻璃圆点开，原地长成面板（排序 / 收藏 / 浏览 / 时间范围 / 刷新）。
+ * 搜索筛选菜单：顶栏一颗和返回同款的无底图标，点开走 OverlayDropdownPopup 的窗口层弹层。
  *
- * 用 MorphDropdownMenu 而不是自己拼 Popup —— 面板、勾选、二级菜单与跟手滑选都由库管，
- * 放在 headerOverlay 里也不会落进 DetailPageBackdrop 的 content 采样子树。
+ * 不用 MorphDropdownMenu —— 它是「按钮自己长成面板」，绘制能溢出 42dp 壳、点击却只落在壳里；
+ * OverlayDropdownPopup 自带锚点定位、点空白关闭、限高滚动和二级子菜单。
  */
 @Composable
 private fun SearchFilterMenu(
     show: Boolean,
     backdrop: GlassBackdrop,
     sortMode: Int,
-    activeCount: Int,
     onShowChange: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
     onMinViews: (Int) -> Unit,
     onPeriod: (Int) -> Unit,
     onRefresh: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    MorphDropdownMenu(
+    val density = LocalDensity.current
+    val triggerPx = with(density) { 42.dp.roundToPx() }
+    val entry = DropdownEntry(
+        items = buildList {
+            add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
+            add(DropdownItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) }))
+            add(DropdownItem(text = "热门排序", selected = sortMode == 0, onClick = { onSort(0) }))
+            if (AuthManager.isLoggedIn) {
+                add(
+                    DropdownItem(
+                        text = "收藏筛选",
+                        summary = if (AppSettings.minBookmarks > 0) "≥ ${AppSettings.minBookmarks}" else "不限",
+                        children = listOf(0, 250, 500, 1000, 5000).map { value ->
+                            DropdownItem(
+                                text = if (value == 0) "不限" else "$value+",
+                                selected = AppSettings.minBookmarks == value,
+                                onClick = { onMinBookmarks(value) },
+                            )
+                        },
+                    ),
+                )
+                add(
+                    DropdownItem(
+                        text = "浏览筛选",
+                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else "不限",
+                        children = listOf(0, 1000, 5000, 10000).map { value ->
+                            DropdownItem(
+                                text = if (value == 0) "不限" else "$value+",
+                                selected = AppSettings.minViews == value,
+                                onClick = { onMinViews(value) },
+                            )
+                        },
+                    ),
+                )
+            }
+            add(
+                DropdownItem(
+                    text = "时间范围",
+                    summary = periodLabel(AppSettings.searchPeriod),
+                    children = listOf("全部时间", "最近一周", "最近一月", "最近一年")
+                        .mapIndexed { index, label ->
+                            DropdownItem(
+                                text = label,
+                                selected = AppSettings.searchPeriod == index,
+                                onClick = { onPeriod(index) },
+                            )
+                        },
+                ),
+            )
+            add(DropdownItem(text = "刷新当前结果", onClick = onRefresh))
+        },
+    )
+    OverlayDropdownPopup(
+        entry = entry,
         show = show,
-        backdrop = backdrop,
-        modifier = modifier,
-        onExpand = { onShowChange(true) },
         onDismiss = { onShowChange(false) },
-        triggerIcon = NexioIcons.Filter,
-        triggerContentDescription = if (activeCount > 0) "筛选 · $activeCount" else "筛选",
-    ) {
-        MorphDropdownMenuItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) })
-        MorphDropdownMenuItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) })
-        MorphDropdownMenuItem(text = "热门排序", selected = sortMode == 0, onClick = { onSort(0) })
-        FilterMenuDivider()
-        if (AuthManager.isLoggedIn) {
-            MorphDropdownMenuItem(
-                text = "收藏筛选",
-                summary = if (AppSettings.minBookmarks > 0) "≥ ${AppSettings.minBookmarks}" else "不限",
-                submenuKey = "min-bookmarks",
-                children = {
-                    listOf(0, 250, 500, 1000, 5000).forEach { value ->
-                        MorphDropdownMenuItem(
-                            text = if (value == 0) "不限" else "$value+",
-                            selected = AppSettings.minBookmarks == value,
-                            onClick = { onMinBookmarks(value) },
-                        )
-                    }
-                },
-            )
-            MorphDropdownMenuItem(
-                text = "浏览筛选",
-                summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else "不限",
-                submenuKey = "min-views",
-                children = {
-                    listOf(0, 1000, 5000, 10000).forEach { value ->
-                        MorphDropdownMenuItem(
-                            text = if (value == 0) "不限" else "$value+",
-                            selected = AppSettings.minViews == value,
-                            onClick = { onMinViews(value) },
-                        )
-                    }
-                },
-            )
-            FilterMenuDivider()
-        }
-        MorphDropdownMenuItem(
-            text = "时间范围",
-            summary = periodLabel(AppSettings.searchPeriod),
-            submenuKey = "period",
-            children = {
-                listOf("全部时间", "最近一周", "最近一月", "最近一年").forEachIndexed { index, label ->
-                    MorphDropdownMenuItem(
-                        text = label,
-                        selected = AppSettings.searchPeriod == index,
-                        onClick = { onPeriod(index) },
-                    )
-                }
-            },
-        )
-        FilterMenuDivider()
-        MorphDropdownMenuItem(text = "刷新当前结果", onClick = onRefresh)
-    }
+        onDismissFinished = {},
+        maxHeight = 460.dp,
+        dropdownColors = DropdownDefaults.dropdownColors(),
+        renderInRootScaffold = true,
+        liquidGlassBackdrop = backdrop,
+        collapseSize = IntSize(triggerPx, triggerPx),
+    )
 }
 
 /** 搜索结果列表尾部：加载中 / 加载更多 / 到底文案，单列与多列共用。 */
