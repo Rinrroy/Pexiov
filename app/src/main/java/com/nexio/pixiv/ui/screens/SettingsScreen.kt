@@ -149,7 +149,7 @@ fun SettingsScreen(
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
                     title = AuthManager.userName.ifEmpty { "已登录" },
-                    summary = "打开 pixiv 账号主页 · R18 已解锁",
+                    summary = "打开 pixiv 账号主页 · R18 已经解锁喵",
                     onClick = {
                         if (AuthManager.userId != 0L) {
                             uriHandler.openUri("https://www.pixiv.net/users/${AuthManager.userId}")
@@ -159,7 +159,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = "同步账号收藏",
-                    summary = "把账号公开收藏合并进本地星标",
+                    summary = "把账号里的公开收藏并进本地星标喵",
                     onClick = onSyncFavorites,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
@@ -171,7 +171,7 @@ fun SettingsScreen(
             } else {
                 ArrowPreference(
                     title = "登录 pixiv",
-                    summary = "同步收藏 · 解锁 R18 排行",
+                    summary = "同步收藏、解锁 R18 排行喵",
                     onClick = onLogin,
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
@@ -180,13 +180,13 @@ fun SettingsScreen(
         SettingsGroup(title = "浏览") {
             ArrowPreference(
                 title = "珍藏册",
-                summary = "pixiv 网页端的收藏集，跨插画与小说",
+                summary = "网页端的收藏集，插画小说都能装喵",
                 onClick = onOpenCollections,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
                 title = "浏览历史",
-                summary = "看过的作品与画师",
+                summary = "看过哪些作品和画师，都记着",
                 onClick = onOpenHistory,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
@@ -194,7 +194,7 @@ fun SettingsScreen(
         SettingsGroup(title = "设置") {
             ArrowPreference(
                 title = "设置",
-                summary = "材质、缓存、翻译与提醒",
+                summary = "材质、缓存、翻译和提醒，都在里面喵",
                 onClick = onOpenSettings,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )

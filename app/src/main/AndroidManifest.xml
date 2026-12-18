@@ -39,6 +39,20 @@
             </intent-filter>
         </activity>
 
+        <!-- 划词菜单：选中 pixiv 链接 / PID 时出现在系统菜单里 -->
+        <activity
+            android:name=".ProcessTextActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="用 Pexiov 打开"
+            android:theme="@style/Theme.NexioPixiv">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".notify.FollowCheckReceiver"
             android:exported="false" />

@@ -2,7 +2,9 @@ package com.nexio.pixiv.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -196,7 +198,7 @@ fun SettingsPage(
                                 onCheckedChange = { AppSettings.updateMonetColor(it) },
                                 title = "莫奈取色",
                                 summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    "跟随系统壁纸对应用配色"
+                                    "跟着系统壁纸取色，Android 12 以上才会动"
                                 } else {
                                     "需要 Android 12 及以上"
                                 },
@@ -207,7 +209,7 @@ fun SettingsPage(
                                 checked = haptic,
                                 onCheckedChange = { AppSettings.updateHaptic(it) },
                                 title = "触感反馈",
-                                summary = "拖动底栏与按压卡片时振动",
+                                summary = "拖底栏、按卡片的时候轻轻震一下喵",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
@@ -269,21 +271,21 @@ fun SettingsPage(
                                 checked = masterImage,
                                 onCheckedChange = { AppSettings.updateMasterImage(it) },
                                 title = "加载大图",
-                                summary = "列表用 1200px 长边图，关掉则用 540px 缩略图",
+                                summary = "列表用 1200px 的长边大图，关掉就退回 540px 小图喵～",
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = AppSettings.renameOnSave,
                                 onCheckedChange = { AppSettings.updateRenameOnSave(it) },
                                 title = "保存时用标题命名",
-                                summary = "画师 - 标题 - id_p页；关掉则用 pixiv_id_p页",
+                                summary = "存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = AppSettings.saveByType,
                                 onCheckedChange = { AppSettings.updateSaveByType(it) },
                                 title = "按类型分文件夹",
-                                summary = "插画 / 漫画放 Pictures/NexioPixiv 下的同名子目录，小说放 Download/NexioPixiv/小说",
+                                summary = "插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
@@ -302,9 +304,9 @@ fun SettingsPage(
                                 },
                                 title = "关注新作提醒",
                                 summary = if (AuthManager.isLoggedIn) {
-                                    "后台每半小时静默查一次关注时间线，有新作才提醒"
+                                    "后台每半小时悄悄看一眼关注的画师，有新作才叫你喵"
                                 } else {
-                                    "登录后可用"
+                                    "登录之后才能替你盯着喵"
                                 },
                                 enabled = AuthManager.isLoggedIn,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
@@ -314,9 +316,9 @@ fun SettingsPage(
                                 onCheckedChange = { AppSettings.updateR18Enabled(it) },
                                 title = "R-18 作品",
                                 summary = if (AuthManager.isLoggedIn) {
-                                    "允许显示 R-18 内容与 R-18 排行"
+                                    "允许显示 R-18 内容和 R-18 排行喵"
                                 } else {
-                                    "登录后可用"
+                                    "先登录才有得看喵"
                                 },
                                 enabled = AuthManager.isLoggedIn,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
@@ -325,7 +327,7 @@ fun SettingsPage(
                                 checked = AppSettings.r18gEnabled,
                                 onCheckedChange = { AppSettings.updateR18GEnabled(it) },
                                 title = "R-18G 作品",
-                                summary = "更重的分级；开启会同时打开 R-18",
+                                summary = "比 R-18 更重一档，打开会顺手把 R-18 也开上喵",
                                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
@@ -337,12 +339,12 @@ fun SettingsPage(
                                     pushShowAi()
                                 },
                                 title = "AI 作品",
-                                summary = "关掉则过滤掉 AI 生成的作品",
+                                summary = "关掉就把 AI 生成的家伙筛掉",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = "pixiv 网页版浏览设置",
-                                summary = "R-18 / R-18G 的显示开关只能在网页端修改",
+                                summary = "这两个开关只认网页端喵，点了会带你去改",
                                 modifier = Modifier
                                     .preferenceClip(RowPosition.Middle)
                                     .clickable {
@@ -351,13 +353,60 @@ fun SettingsPage(
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = "排行来源",
-                                summary = "pixiv.net / ranking.php",
+                                summary = "pixiv.net 的 ranking.php 呀",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = "清理缓存",
                                 summary = cacheSummary,
                                 modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
+                            )
+                        }
+                        SettingsGroup(title = "外部链接与跳转") {
+                            SwitchPreference(
+                                checked = AppSettings.linkProcessText,
+                                onCheckedChange = { AppSettings.updateLinkProcessText(it) },
+                                title = "划词菜单显示「用 Pexiov 打开」",
+                                summary = "在别的应用里长按选中 pixiv 链接或 PID 时，菜单里会冒出这个入口喵",
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.linkHandleExternal,
+                                onCheckedChange = { AppSettings.updateLinkHandleExternal(it) },
+                                title = "响应外部 pixiv 链接",
+                                summary = "从浏览器点到 pixiv、pixiv.me、pixivision 的链接，直接钻进应用里打开喵",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            ArrowPreference(
+                                title = "默认打开 pixiv 链接",
+                                summary = "得去系统「默认打开 → 添加链接」里勾上 Pexiov 的域名哦，不然点网页链接会先跑浏览器",
+                                onClick = {
+                                    val app = context.applicationContext
+                                    val pkgs = "package:" + app.packageName
+                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        android.content.Intent(
+                                            Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+                                            Uri.parse(pkgs),
+                                        )
+                                    } else {
+                                        android.content.Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse(pkgs),
+                                        )
+                                    }
+                                    runCatching { app.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                        .onFailure {
+                                            runCatching {
+                                                app.startActivity(
+                                                    android.content.Intent(
+                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        Uri.parse(pkgs),
+                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            }
+                                        }
+                                },
+                                modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
                         SettingsGroup(title = "AI") {

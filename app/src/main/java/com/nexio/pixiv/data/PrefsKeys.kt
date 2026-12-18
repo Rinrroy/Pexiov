@@ -31,7 +31,13 @@ object PrefsKeys {
     const val SEARCH_PERIOD = "search_period"
     const val RENAME_ON_SAVE = "rename_on_save"
 
-    /** 保存时按类型分目录：插画 \/ 漫画 \/ 动图 \/ 小说。 */
+    /** 允许应用接管外部 pixiv 链接（关掉就交给浏览器）。 */
+    const val LINK_HANDLE = "link_handle"
+
+    /** 划词菜单里显示「用 Pexiov 打开」。 */
+    const val LINK_PROCESS_TEXT = "link_process_text"
+
+    /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"

@@ -32,6 +32,12 @@ object AppSettings {
     var renameOnSave by mutableStateOf(true)
 
     /** 保存时按类型分目录：插画 \/ 漫画 \/ 动图 \/ 小说。 */
+    // 允许应用接管外部 pixiv 链接；关掉就一律交给浏览器
+    var linkHandleExternal by mutableStateOf(true)
+
+    // 划词菜单里显示「用 Pexiov 打开」
+    var linkProcessText by mutableStateOf(true)
+
     var saveByType by mutableStateOf(true)
     /** 搜索是否按热度排序；关掉就退回日期序。 */
     var popularSearch by mutableStateOf(true)
@@ -68,6 +74,8 @@ object AppSettings {
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
+        linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
+        linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
         popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
@@ -119,6 +127,16 @@ object AppSettings {
     fun updateRenameOnSave(value: Boolean) {
         renameOnSave = value
         prefs.edit().putBoolean(PrefsKeys.RENAME_ON_SAVE, value).apply()
+    }
+
+    fun updateLinkHandleExternal(value: Boolean) {
+        linkHandleExternal = value
+        prefs.edit().putBoolean(PrefsKeys.LINK_HANDLE, value).apply()
+    }
+
+    fun updateLinkProcessText(value: Boolean) {
+        linkProcessText = value
+        prefs.edit().putBoolean(PrefsKeys.LINK_PROCESS_TEXT, value).apply()
     }
 
     fun updateSaveByType(value: Boolean) {
