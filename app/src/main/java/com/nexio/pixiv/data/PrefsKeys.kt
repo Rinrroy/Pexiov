@@ -20,6 +20,7 @@ object PrefsKeys {
     const val HISTORY_ENTRIES = "history_entries"
 
     // ── app_settings ──────────────────────────────────────────
+    const val DIRECT_ECH = "direct_ech"
     const val MASTER_IMAGE = "master_image"
     const val HAPTIC = "haptic"
     const val R18_ENABLED = "r18_enabled"
@@ -69,6 +70,11 @@ object PrefsKeys {
     const val ACCESS_TOKEN = "access_token"
     const val REFRESH_TOKEN = "refresh_token"
     const val EXPIRES_AT = "expires_at"
+    const val ACCOUNT_HANDLE = "account_handle"
+    const val ACCOUNT_MAIL = "account_mail"
+    const val ACCOUNT_VERIFIED = "account_verified"
+    const val ACCOUNT_RATING = "account_rating"
+    const val ACCOUNT_LOGIN = "account_login"
     const val USER_NAME = "user_name"
     const val USER_AVATAR = "user_avatar"
     const val USER_ID = "user_id"

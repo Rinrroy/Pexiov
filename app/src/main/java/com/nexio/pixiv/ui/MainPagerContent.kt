@@ -66,6 +66,8 @@ internal fun MainPagerContent(
                 backdrop = contentBackdrop,
                 scrollBehavior = scrollBehavior,
                 onLogin = { onPush(Page.Login) },
+                onTokenLogin = { onPush(Page.TokenLogin) },
+                onAccount = { onPush(Page.Account) },
                 onLogout = onLogout,
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },

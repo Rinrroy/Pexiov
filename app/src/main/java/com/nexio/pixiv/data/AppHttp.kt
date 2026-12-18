@@ -1,17 +1,42 @@
 package com.nexio.pixiv.data
 
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.compose.runtime.mutableStateOf
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
-/**
- * 全应用唯一的 OkHttpClient 出处。
- *
- * 多个实例会各自维护连接池与 Dispatcher 线程池，丢掉 HTTP/2 与 TLS 复用；
- * 需要不同配置（CookieJar / 拦截器）时从 [newBuilder] 派生，共享底层连接池。
- * 机器检查见 tools/check_rules.sh 规则 2。
- */
+/** 普通请求和 Pixiv ECH 各自复用连接。已发出的请求继续使用原客户端。 */
 object AppHttp {
-    val client: OkHttpClient by lazy {
+    private lateinit var settings: SharedPreferences
+    internal var connectivity: ConnectivityManager? = null
+        private set
+
+    @get:ChecksSdkIntAtLeast(api = 37)
+    val supported: Boolean get() = Build.VERSION.SDK_INT >= 37
+
+    private val direct = mutableStateOf(false)
+    val directEnabled: Boolean get() = direct.value
+
+    @Synchronized
+    internal fun init(context: Context) {
+        settings = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        connectivity = context.getSystemService(ConnectivityManager::class.java)
+        direct.value = supported && settings.getBoolean(PrefsKeys.DIRECT_ECH, false)
+    }
+
+    @Synchronized
+    fun setDirect(enabled: Boolean) {
+        val next = supported && enabled
+        settings.edit().putBoolean(PrefsKeys.DIRECT_ECH, next).apply()
+        direct.value = next
+    }
+
+    /** AI、更新和 ECH 配置查询都从普通客户端派生，避免循环解析。 */
+    internal val base: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
@@ -19,6 +44,9 @@ object AppHttp {
             .build()
     }
 
-    /** 在共享连接池的基础上派生定制客户端（如 Coil 的 Referer 拦截器）。 */
-    fun newBuilder(): OkHttpClient.Builder = client.newBuilder()
+    private val ech by lazy {
+        if (supported) EchTransport.build(base) else base
+    }
+
+    val client: OkHttpClient get() = if (directEnabled) ech else base
 }

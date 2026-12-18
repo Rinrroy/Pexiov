@@ -474,12 +474,13 @@ fun AiScreen(
  * 小眼睛只切换掩码开关，不锁输入。
  */
 @Composable
-private fun ApiKeyField(
+internal fun ApiKeyField(
     value: String,
     onValueChange: (String) -> Unit,
     visible: Boolean,
     onToggleVisible: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = "API Key",
 ) {
     var focused by remember { mutableStateOf(false) }
     val border by animateColorAsState(
@@ -495,7 +496,7 @@ private fun ApiKeyField(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         NexioText(
-            text = "API Key",
+            text = label,
             fontSize = 10.sp,
             color = if (focused) {
                 NexioTheme.colorScheme.primary
@@ -515,7 +516,7 @@ private fun ApiKeyField(
             )
             Icon(
                 imageVector = if (visible) NexioIcons.Show else NexioIcons.Hide,
-                contentDescription = if (visible) "隐藏 Key" else "显示 Key",
+                contentDescription = if (visible) "隐藏 $label" else "显示 $label",
                 tint = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     // 不要按压高亮：点一下只切明文/掩码

@@ -5,30 +5,28 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.PixivRepository
+import okhttp3.Call
+import okhttp3.Request
 
-/**
- * 应用入口：给 Coil 装一份全局 ImageLoader。
- *
- * pixiv 的图片要带 `Referer: https://www.pixiv.net/`，否则 403；
- * 以前是在 Compose 里用 `LocalImageLoader provides` 局部注入，Coil 2.7 起该 API 已废弃，
- * 改成在这里实现 [ImageLoaderFactory]，全进程共用单例，不会重复建 ImageLoader。
- */
 class PexiovApplication : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        AppHttp.init(this)
+    }
 
+    // Coil 会缓存 Call.Factory，每次真正发起下载时再选择客户端。
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
-            .okHttpClient {
-                AppHttp.newBuilder()
-                    .addInterceptor { chain ->
-                        chain.proceed(
-                            chain.request().newBuilder()
-                                .header("User-Agent", PixivRepository.UA)
-                                .header("Referer", "https://www.pixiv.net/")
-                                .build(),
-                        )
-                    }
-                    .build()
-            }
+            .callFactory(
+                object : Call.Factory {
+                    override fun newCall(request: Request): Call = AppHttp.client.newCall(
+                        request.newBuilder()
+                            .header("User-Agent", PixivRepository.UA)
+                            .header("Referer", "https://www.pixiv.net/")
+                            .build(),
+                    )
+                },
+            )
             .crossfade(true)
             .build()
 }

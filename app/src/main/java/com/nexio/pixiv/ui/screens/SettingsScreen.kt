@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.ButtonDefaults
@@ -35,6 +35,7 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 
@@ -46,6 +47,8 @@ fun SettingsScreen(
     backdrop: GlassBackdrop,
     scrollBehavior: SharedScrollBehavior,
     onLogin: () -> Unit,
+    onTokenLogin: () -> Unit,
+    onAccount: () -> Unit,
     onLogout: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
@@ -55,14 +58,14 @@ fun SettingsScreen(
     onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
-    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
     // 自己的主页内容：资料卡 + 最近作品
     val repository = remember { com.nexio.pixiv.data.PixivRepository() }
     var profile by remember { mutableStateOf<com.nexio.pixiv.data.MyProfile?>(null) }
     var myWorks by remember { mutableStateOf<List<com.nexio.pixiv.data.Illust>>(emptyList()) }
-    LaunchedEffect(AuthManager.isLoggedIn) {
+    LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId) {
+        profile = null
+        myWorks = emptyList()
         if (!AuthManager.isLoggedIn) return@LaunchedEffect
         profile = runCatching { repository.myProfile() }.getOrNull()
         myWorks = runCatching {
@@ -90,7 +93,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onAccount), verticalAlignment = Alignment.CenterVertically) {
                         if (avatarUrl.isNotEmpty()) {
                             coil.compose.AsyncImage(
                                 model = avatarUrl,
@@ -108,7 +111,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             NexioText(
-                                text = profile?.name ?: AuthManager.userName.ifEmpty { "已登录" },
+                                text = AuthManager.userName.ifBlank { profile?.name ?: "已登录" },
                                 style = NexioTheme.textStyles.body1,
                                 maxLines = 1,
                             )
@@ -149,16 +152,9 @@ fun SettingsScreen(
         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("账号")) {
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
-                    title = AuthManager.userName.ifEmpty { "已登录" },
-                    summary = com.nexio.pixiv.data.I18n.t("打开 pixiv 账号主页 · R18 已经解锁喵"),
-                    onClick = {
-                        if (AuthManager.userId != 0L) {
-                            com.nexio.pixiv.data.ExternalOpen.open(
-                                context,
-                                "https://www.pixiv.net/users/${AuthManager.userId}",
-                            )
-                        }
-                    },
+                    title = t("账号信息"),
+                    summary = t("个人资料、登录凭证与安全"),
+                    onClick = onAccount,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
@@ -177,7 +173,13 @@ fun SettingsScreen(
                     title = com.nexio.pixiv.data.I18n.t("登录 pixiv"),
                     summary = com.nexio.pixiv.data.I18n.t("同步收藏、解锁 R18 排行喵"),
                     onClick = onLogin,
-                    modifier = Modifier.preferenceClip(RowPosition.Single),
+                    modifier = Modifier.preferenceClip(RowPosition.First),
+                )
+                ArrowPreference(
+                    title = t("使用 Refresh Token 登录"),
+                    summary = t("使用已有令牌，无需网页授权"),
+                    onClick = onTokenLogin,
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
         }

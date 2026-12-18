@@ -15,6 +15,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.Request
@@ -32,7 +36,19 @@ object AuthManager {
     private const val UA = "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)"
 
     private lateinit var prefs: SharedPreferences
-    private val client = AppHttp.client
+    private val refreshLock = Mutex()
+
+    @Volatile
+    private var generation = 0L
+    internal var info by mutableStateOf(AccountInfo())
+        private set
+
+    @Synchronized
+    internal fun exportRefreshToken(): String = if (isLoggedIn) {
+        SecurePrefs.decrypt(prefs.getString(PrefsKeys.REFRESH_TOKEN, null).orEmpty())
+    } else {
+        ""
+    }
 
     var isLoggedIn by mutableStateOf(false)
         private set
@@ -47,13 +63,24 @@ object AuthManager {
 
     private var codeVerifier: String = ""
 
+    @Synchronized
     fun init(context: Context) {
+        if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences(PrefsKeys.FILE_AUTH, Context.MODE_PRIVATE)
         isLoggedIn = !prefs.getString(PrefsKeys.REFRESH_TOKEN, null).isNullOrEmpty()
         userName = prefs.getString(PrefsKeys.USER_NAME, "").orEmpty()
         userId = prefs.getLong(PrefsKeys.USER_ID, 0L)
         isPremium = prefs.getBoolean(PrefsKeys.IS_PREMIUM, false)
         userAvatar = prefs.getString(PrefsKeys.USER_AVATAR, "").orEmpty()
+        info = AccountInfo(
+            handle = prefs.getString(PrefsKeys.ACCOUNT_HANDLE, null).orEmpty(),
+            email = SecurePrefs.decrypt(prefs.getString(PrefsKeys.ACCOUNT_MAIL, null).orEmpty()),
+            verified = prefs.getString(PrefsKeys.ACCOUNT_VERIFIED, null)?.toBooleanStrictOrNull(),
+            rating = prefs.getInt(PrefsKeys.ACCOUNT_RATING, -1).takeIf { it in 0..2 },
+            premium = if (prefs.contains(PrefsKeys.IS_PREMIUM)) isPremium else null,
+            expiresAt = prefs.getLong(PrefsKeys.EXPIRES_AT, 0),
+            method = prefs.getString(PrefsKeys.ACCOUNT_LOGIN, null).orEmpty(),
+        )
     }
 
     /** 生成 PKCE 并返回 WebView 登录地址。 */
@@ -69,6 +96,7 @@ object AuthManager {
     /** WebView 截获 pixiv:// 回调里的 code 后换令牌。 */
     suspend fun exchangeCode(code: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val session = generation
             val body = FormBody.Builder()
                 .add("code", code)
                 .add("code_verifier", codeVerifier)
@@ -79,66 +107,85 @@ object AuthManager {
                 .add("include_policy", "true")
                 .build()
             val json = postToken(body)
-            storeToken(json)
+            currentCoroutineContext().ensureActive()
+            storeToken(json, session, "web")
         }
     }
 
-    /** access_token 过期前自动续期；返回可用 token 或 null。 */
     suspend fun accessToken(): String? = withContext(Dispatchers.IO) {
-        val refresh = prefs.getString(PrefsKeys.REFRESH_TOKEN, null) ?: return@withContext null
-        val expiresAt = prefs.getLong(PrefsKeys.EXPIRES_AT, 0L)
-        val cached = prefs.getString(PrefsKeys.ACCESS_TOKEN, null)
-        if (cached != null && System.currentTimeMillis() < expiresAt - 120_000) {
-            return@withContext cached
+        refreshLock.withLock {
+            if (!isLoggedIn) return@withLock null
+            val expected = generation
+            if (System.currentTimeMillis() < info.expiresAt - 120_000L) {
+                val cached = SecurePrefs.decrypt(prefs.getString(PrefsKeys.ACCESS_TOKEN, null).orEmpty())
+                if (cached.isNotBlank()) return@withLock cached.takeIf { generation == expected }
+            }
+            runCatching { renew() }.getOrNull()?.takeIf { generation == expected && it.isNotBlank() }
         }
-        runCatching {
-            val body = FormBody.Builder()
-                .add("grant_type", PrefsKeys.REFRESH_TOKEN)
-                .add(PrefsKeys.REFRESH_TOKEN, refresh)
-                .add("client_id", CLIENT_ID)
-                .add("client_secret", CLIENT_SECRET)
-                .add("include_policy", "true")
-                .build()
-            val json = postToken(body)
-            storeToken(json)
-            prefs.getString(PrefsKeys.ACCESS_TOKEN, null)
-        }.getOrNull()
     }
 
-    /** 从任何来源解析到头像都存一份，网络抽风时界面还能用上次的。 */
-    fun rememberAvatar(url: String) {
-        if (url.isBlank() || url == userAvatar) return
+    /** 手动刷新与后台自动续期共用互斥锁，避免两个响应覆盖轮换后的令牌。 */
+    internal suspend fun refreshAccount(): Result<Unit> = withContext(Dispatchers.IO) {
+        val expected = generation
+        refreshLock.withLock {
+            runCatching {
+                check(isLoggedIn && generation == expected)
+                renew()
+                Unit
+            }
+        }
+    }
+
+    private fun renew(): String {
+        val session = generation
+        val token = exportRefreshToken()
+        check(token.isNotBlank())
+        val json = exchangeRefresh(token)
+        storeToken(json, session, null, token)
+        return SecurePrefs.decrypt(prefs.getString(PrefsKeys.ACCESS_TOKEN, null).orEmpty())
+    }
+
+    private fun exchangeRefresh(token: String): JsonObject {
+        val body = FormBody.Builder()
+            .add("grant_type", PrefsKeys.REFRESH_TOKEN)
+            .add(PrefsKeys.REFRESH_TOKEN, token)
+            .add("client_id", CLIENT_ID)
+            .add("client_secret", CLIENT_SECRET)
+            .add("include_policy", "true")
+            .build()
+        return postToken(body)
+    }
+
+    @Synchronized
+    fun rememberAvatar(uid: Long, url: String) {
+        if (!isLoggedIn || uid != userId || url.isBlank() || url == userAvatar) return
         userAvatar = url
-        if (::prefs.isInitialized) prefs.edit().putString(PrefsKeys.USER_AVATAR, url).apply()
+        prefs.edit().putString(PrefsKeys.USER_AVATAR, url).apply()
     }
 
-    /**
-     * 用 refresh_token 直接登录：贴一串已有的令牌即可，不用走 WebView。
-     * 失败会把错误信息带回去（过期 / 复制不全最常见）。
-     */
     suspend fun loginWithRefreshToken(token: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleaned = token.trim()
-        if (cleaned.isEmpty()) return@withContext Result.failure(IllegalArgumentException("token 为空"))
-        runCatching {
-            val body = FormBody.Builder()
-                .add("grant_type", PrefsKeys.REFRESH_TOKEN)
-                .add(PrefsKeys.REFRESH_TOKEN, cleaned)
-                .add("client_id", CLIENT_ID)
-                .add("client_secret", CLIENT_SECRET)
-                .add("include_policy", "true")
-                .build()
-            storeToken(postToken(body))
-            Unit
+        val session = generation
+        refreshLock.withLock {
+            runCatching {
+                require(cleaned.isNotEmpty() && cleaned.none { it.isWhitespace() })
+                val json = exchangeRefresh(cleaned)
+                currentCoroutineContext().ensureActive()
+                storeToken(json, session, "token", cleaned)
+            }
         }
     }
 
+    @Synchronized
     fun logout() {
+        generation++
         prefs.edit().clear().apply()
         isLoggedIn = false
         userName = ""
         userId = 0L
         isPremium = false
         userAvatar = ""
+        info = AccountInfo()
     }
 
     private fun postToken(body: FormBody): JsonObject {
@@ -156,38 +203,58 @@ object AuthManager {
             .header("App-Version", "5.0.234")
             .post(body)
             .build()
-        client.newCall(request).execute().use { response ->
+        AppHttp.client.newBuilder().followRedirects(false).build().newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            check(response.isSuccessful) { "登录失败 HTTP ${response.code}: ${text.take(200)}" }
+            check(response.isSuccessful) { "登录失败 HTTP ${response.code}" }
             return JsonParser.parseString(text).asJsonObject
         }
     }
 
-    private fun storeToken(json: JsonObject) {
-        val root = json.getAsJsonObject("response") ?: json
-        val access = root.get(PrefsKeys.ACCESS_TOKEN)?.asString ?: error("响应缺少 access_token")
-        val refresh = root.get(PrefsKeys.REFRESH_TOKEN)?.asString ?: error("响应缺少 refresh_token")
-        val expiresIn = root.get("expires_in")?.asLong ?: 3600L
-        val user = root.getAsJsonObject("user")
-        val name = user?.get("name")?.asString.orEmpty()
-        val id = user?.get("id")?.asString?.toLongOrNull() ?: 0L
-        val premium = user?.get(PrefsKeys.IS_PREMIUM)?.takeIf { !it.isJsonNull }?.asBoolean ?: false
-        val avatar = user?.getAsJsonObject("profile_image_urls")
-            ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+    @Synchronized
+    private fun storeToken(json: JsonObject, session: Long, login: String?, fallback: String = "") {
+        check(session == generation)
+        val root = json.get("response")?.takeIf { it.isJsonObject }?.asJsonObject ?: json
+        fun JsonObject.str(key: String) = get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        val access = root.str(PrefsKeys.ACCESS_TOKEN)
+        val refresh = root.str(PrefsKeys.REFRESH_TOKEN).ifBlank { fallback }
+        val user = root.get("user")?.takeIf { it.isJsonObject }?.asJsonObject ?: error("无账号资料")
+        val id = user.str("id").toLongOrNull() ?: error("无 UID")
+        check(access.isNotBlank() && refresh.isNotBlank() && id > 0)
+        if (login == null) check(isLoggedIn && id == userId)
+        val same = id == userId && isLoggedIn
+        val name = user.str("name").ifBlank { if (same) userName else "" }
+        val images = user.get("profile_image_urls")?.takeIf { it.isJsonObject }?.asJsonObject
+        val avatar = images?.str("px_170x170").orEmpty().ifBlank { images?.str("medium").orEmpty() }
+            .ifBlank { if (same) userAvatar else "" }
+        val expiresAt = System.currentTimeMillis() + (root.str("expires_in").toLongOrNull() ?: 3600L) * 1000L
+        val next = AccountInfo.read(user, expiresAt, login ?: info.method, if (same) info else null)
+        fun protect(value: String): String = SecurePrefs.encrypt(value).also {
+            check(it.isEmpty() || SecurePrefs.isEncrypted(it)) { "无法加密登录数据" }
+        }
         prefs.edit()
-            .putString(PrefsKeys.ACCESS_TOKEN, access)
-            .putString(PrefsKeys.REFRESH_TOKEN, refresh)
-            .putLong(PrefsKeys.EXPIRES_AT, System.currentTimeMillis() + expiresIn * 1000)
+            .putString(PrefsKeys.ACCESS_TOKEN, protect(access))
+            .putString(PrefsKeys.REFRESH_TOKEN, protect(refresh))
+            .putLong(PrefsKeys.EXPIRES_AT, expiresAt)
             .putString(PrefsKeys.USER_NAME, name)
             .putLong(PrefsKeys.USER_ID, id)
-            .putBoolean(PrefsKeys.IS_PREMIUM, premium)
+            .putString(PrefsKeys.ACCOUNT_HANDLE, next.handle)
+            .putString(PrefsKeys.ACCOUNT_MAIL, protect(next.email))
+            .putString(PrefsKeys.ACCOUNT_VERIFIED, next.verified?.toString())
+            .putInt(PrefsKeys.ACCOUNT_RATING, next.rating ?: -1)
+            .putString(PrefsKeys.ACCOUNT_LOGIN, next.method)
+            .apply {
+                val premium = next.premium
+                if (premium != null) putBoolean(PrefsKeys.IS_PREMIUM, premium) else remove(PrefsKeys.IS_PREMIUM)
+            }
             .putString(PrefsKeys.USER_AVATAR, avatar)
             .apply()
-        isLoggedIn = true
+        if (login != null) generation++
         userName = name
         userId = id
-        isPremium = premium
+        isPremium = next.premium == true
         userAvatar = avatar
+        info = next
+        isLoggedIn = true
     }
 
     private fun md5(input: String): String {

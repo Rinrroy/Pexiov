@@ -30,7 +30,7 @@ object UpdateChecker {
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "Pexiov")
                 .build()
-            AppHttp.client.newCall(request).execute().use { response ->
+            AppHttp.base.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "HTTP ${response.code}" }
                 val body = response.body?.string().orEmpty()
                 val root = AppJson.gson.fromJson(body, JsonObject::class.java) ?: error("空响应")

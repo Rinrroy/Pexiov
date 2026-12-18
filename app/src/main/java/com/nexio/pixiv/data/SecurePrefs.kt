@@ -51,6 +51,7 @@ internal object SecurePrefs {
     /** 已经是密文了吗（用来判断老明文要不要迁移）。 */
     fun isEncrypted(stored: String): Boolean = stored.startsWith(PREFIX)
 
+    @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }

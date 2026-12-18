@@ -70,9 +70,11 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
+import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FollowNotify
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -91,6 +93,7 @@ import kotlinx.coroutines.withContext
 fun SettingsPage(
     onBack: () -> Unit,
     onOpenAiTranslate: () -> Unit = {},
+    onOpenNetwork: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -289,12 +292,18 @@ fun SettingsPage(
                             BlurStyleEntryPage(backdrop = menuBand)
                         }
                         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("数据")) {
+                            ArrowPreference(
+                                title = t("网络"),
+                                summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 网络自检" else "免代理直连与网络自检"),
+                                onClick = onOpenNetwork,
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
                             SwitchPreference(
                                 checked = masterImage,
                                 onCheckedChange = { AppSettings.updateMasterImage(it) },
                                 title = com.nexio.pixiv.data.I18n.t("加载大图"),
                                 summary = com.nexio.pixiv.data.I18n.t("列表用 1200px 的长边大图，关掉就退回 540px 小图喵～"),
-                                modifier = Modifier.preferenceClip(RowPosition.First),
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = AppSettings.renameOnSave,

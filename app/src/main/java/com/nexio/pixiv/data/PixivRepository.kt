@@ -20,8 +20,11 @@ import okhttp3.Request
  * JSON 解析、URL 构建、搜索筛选规则分别在 [PixivParsers] / [PixivUrls] / [SearchRules]（纯函数，有单测）。
  */
 class PixivRepository(
-    private val client: OkHttpClient = AppHttp.client,
+    client: OkHttpClient? = null,
 ) {
+    // 自检等显式传入的客户端固定不变，长期持有的默认仓库随开关切换。
+    private val fixedClient = client
+    private val client: OkHttpClient get() = fixedClient ?: AppHttp.client
 
     suspend fun ranking(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -349,42 +352,47 @@ class PixivRepository(
     }
 
     // ── 网页接口（未登录可用）：需要先拿一次首页 Cookie，否则搜索返回空 ──
-    private val webCookies = HashMap<String, String>()
+    private val webSessions = java.util.concurrent.ConcurrentHashMap<OkHttpClient, WebSession>()
 
-    private val webClient: OkHttpClient by lazy {
-        client.newBuilder().cookieJar(object : CookieJar {
-            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                cookies.forEach { webCookies[it.name] = it.value }
+    private class WebSession(base: OkHttpClient) : CookieJar {
+        private val jar = mutableListOf<Cookie>()
+        val webClient = base.newBuilder().cookieJar(this).build()
+
+        @Synchronized
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            for (cookie in cookies) {
+                jar.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
+                if (cookie.expiresAt > System.currentTimeMillis()) jar.add(cookie)
             }
+        }
 
-            override fun loadForRequest(url: HttpUrl): List<Cookie> =
-                webCookies.map { (name, value) ->
-                    Cookie.Builder().name(name).value(value).domain("pixiv.net").path("/").build()
-                }
-        }).build()
-    }
+        @Synchronized
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val now = System.currentTimeMillis()
+            jar.removeAll { it.expiresAt <= now }
+            return jar.filter { it.matches(url) }
+        }
 
-    @Volatile
-    private var webWarmed = false
+        // 预热和实际请求共用同一模式的 Cookie。失败后允许下次重试。
+        private val warmUpLock = Any()
+        private var warmed = false
 
-    private fun warmUp() {
-        if (webWarmed) return
-        synchronized(this) {
-            if (webWarmed) return
-            // 预热只求提前握手，连不上就算了，正式请求会自己重连
+        fun warmUp() = synchronized(warmUpLock) {
+            if (warmed) return@synchronized
             try {
                 webClient.newCall(
                     Request.Builder().url("https://www.pixiv.net/").header("User-Agent", WEB_UA).build(),
-                ).execute().close()
+                ).execute().use { warmed = it.isSuccessful }
             } catch (_: java.io.IOException) {
-                // 忽略：离线或代理未起时不该影响主流程
+                // 正式请求仍会尝试连接。
             }
-            webWarmed = true
         }
     }
 
     private fun webGet(url: String): String {
-        warmUp()
+        val session = webSessions.computeIfAbsent(client) { WebSession(it) }
+        session.warmUp()
+        val webClient = session.webClient
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", WEB_UA)
@@ -439,14 +447,15 @@ class PixivRepository(
             AppHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val root = AppJson.gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
-                val body = root.getAsJsonObject("body") ?: return@use null
+                val body = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject ?: root
                 val user = body.getAsJsonObject("user") ?: return@use null
                 val profile = body.getAsJsonObject("profile")
                 MyProfile(
                     userId = uid,
                     name = user.get("name")?.takeIf { !it.isJsonNull }?.asString ?: AuthManager.userName,
                     avatarUrl = user.getAsJsonObject("profile_image_urls")
-                        ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                        ?.let { it.get("medium")?.takeIf { v -> v.isJsonPrimitive } ?: it.get("px_170x170") }
+                        ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
                     comment = user.get("comment")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
                     totalIllusts = profile?.get("total_illusts")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
                 )
@@ -458,7 +467,7 @@ class PixivRepository(
             .ifBlank { fetchAvatarV1(uid) }
             .ifBlank { userAvatar(uid) }
             .ifBlank { AuthManager.userAvatar }
-        AuthManager.rememberAvatar(resolved)
+        AuthManager.rememberAvatar(uid, resolved)
         info.copy(avatarUrl = resolved)
     }
 
@@ -474,9 +483,10 @@ class PixivRepository(
             AppHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use ""
                 val root = AppJson.gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
-                root?.getAsJsonObject("body")?.getAsJsonObject("user")
+                (root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject ?: root).getAsJsonObject("user")
                     ?.getAsJsonObject("profile_image_urls")
-                    ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                    ?.let { it.get("medium")?.takeIf { v -> v.isJsonPrimitive } ?: it.get("px_170x170") }
+                    ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
             }
         }.getOrDefault("")
     }

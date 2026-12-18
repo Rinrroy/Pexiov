@@ -184,7 +184,7 @@ object AiTranslator {
 
     private suspend fun translateBatch(blocks: List<String>): List<String> {
         val chunk = blocks.joinToString("\n$MARKER\n")
-        val client = AppHttp.newBuilder()
+        val client = AppHttp.base.newBuilder()
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
@@ -281,7 +281,7 @@ object AiTranslator {
                 .url(AiSettings.modelsUrl())
                 .header("Authorization", "Bearer ${AiSettings.apiKey}")
                 .build()
-            AppHttp.newBuilder()
+            AppHttp.base.newBuilder()
                 .readTimeout(30, TimeUnit.SECONDS)
                 .build()
                 .newCall(request).execute().use { response ->

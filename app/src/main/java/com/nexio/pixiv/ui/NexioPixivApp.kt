@@ -73,6 +73,7 @@ import com.nexio.pixiv.ui.components.tabletNavExpandSampleTrack
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
+import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
@@ -81,6 +82,7 @@ import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
+import com.nexio.pixiv.ui.screens.NetworkScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
@@ -89,6 +91,7 @@ import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
+import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
@@ -182,6 +185,22 @@ sealed interface Page {
     /** 小说阅读页。 */
     data class Novel(val novel: com.nexio.pixiv.data.Novel) : Page {
         override val key get() = "novel-${novel.id}"
+    }
+
+    data object Account : Page {
+        override val key get() = "account"
+    }
+
+    data object Network : Page {
+        override val key get() = "network"
+    }
+
+    data object TokenLogin : Page {
+        override val key get() = "token-login"
+    }
+
+    data object TokenExport : Page {
+        override val key get() = "token-export"
     }
 
     data object Login : Page {
@@ -565,6 +584,13 @@ fun NexioPixivApp(
                                 illustType = page.illustType,
                                 onDismiss = { pop() },
                             )
+                            Page.Network -> NetworkScreen(onBack = { pop() })
+                            Page.Account -> AccountScreen(
+                                onBack = { pop() },
+                                onExport = { push(Page.TokenExport) },
+                            )
+                            Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
+                            Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })
                             Page.Login -> LoginScreen(
                                 onDone = { pop() },
                                 onClose = { pop() },
@@ -654,6 +680,7 @@ fun NexioPixivApp(
                                 },
                             )
                             Page.Settings -> SettingsPage(
+                                onOpenNetwork = { push(Page.Network) },
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                             )
