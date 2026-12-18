@@ -556,6 +556,7 @@ private fun GestureLesson() {
             colors = CardDefaults.defaultColors(color = paper),
             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            NoticeParagraph(null, Words.muteTip)
             NoticeParagraph(Words.tagGestures, Words.tagHint)
             NoticeParagraph(Words.readerGestures, Words.readerHint)
             Spacer(Modifier.height(6.dp))

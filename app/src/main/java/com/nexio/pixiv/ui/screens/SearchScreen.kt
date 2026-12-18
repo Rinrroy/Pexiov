@@ -1218,7 +1218,7 @@ private fun TagSuggestions(
                                         text = if (loggedIn) {
                                             muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
                                         } else {
-                                            muteText("登录后猫猫还能帮你找在线标签喵", "登入後貓貓還能幫你找線上標籤喵", "Sign in for online tag suggestions", "ログインでオンライン候補を表示")
+                                            muteText("登录后就能用在线标签联想啦", "登入後就能用線上標籤聯想啦", "Sign in for online tag suggestions", "ログインでオンライン候補を表示")
                                         },
                                         modifier = Modifier.weight(1f),
                                         style = NexioTheme.textStyles.footnote2,

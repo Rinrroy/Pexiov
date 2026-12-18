@@ -42,16 +42,16 @@ internal object OnboardingText {
             "Manual sync imports public bookmarks only.\n" +
             "Image caches, browsing and search history, downloads, block lists and update tracking data stay on this device. " +
             "Keep the sign-in tokens stored here private.",
-        "閲覧や検索の際は pixiv にリクエストを送ります。ログイン中に星をタップすると端末と pixiv に保存します。新規は非公開です。長押しで公開範囲とタグを変更できます。手動同期では公開分だけを取得します。\n" +
+        "閲覧や検索の際は pixiv にリクエストを送ります。ログイン中にハートをタップすると端末と pixiv に保存します。新規は非公開です。長押しで公開範囲とタグを変更できます。手動同期では公開分だけを取得します。\n" +
             "画像キャッシュ、閲覧・検索履歴、ダウンロード、ブロック、新着チェックのデータは端末に保存します。ログイン用トークンも端末に保存します。共有しないでください。",
     )
     val optionalTitle get() = text("可选功能", "選用功能", "Optional features", "任意の機能")
     val optional get() = text(
-        "翻译时，原文会发给你配置的翻译服务，可能由第三方处理。开启 ECH 直连会向阿里 DNS 查询加密握手配置。开启新作提醒后，应用会在后台定期查看关注动态。",
-        "翻譯時，原文會傳給你設定的翻譯服務，可能由第三方處理。開啟 ECH 直連會向阿里 DNS 查詢加密交握設定。開啟新作提醒後，應用程式會在背景定期查看追蹤動態。",
+        "翻译时，原文会发给你配置的翻译服务，可能由第三方处理。开启 ECH 直连会向阿里 DNS 查询加密握手配置。新作提醒会定期查看关注动态。打开应用时默认向 GitHub 检查更新，可在设置中关闭。",
+        "翻譯時，原文會傳給你設定的翻譯服務，可能由第三方處理。開啟 ECH 直連會向阿里 DNS 查詢加密交握設定。新作提醒會定期查看追蹤動態。開啟應用程式時預設向 GitHub 檢查更新，可在設定中關閉。",
         "Translations send the original text to your chosen provider, which may be a third party. " +
-            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically in the background.",
-        "翻訳時は設定したサービスに原文を送信し、第三者が処理する場合があります。ECH 接続では AliDNS に暗号化設定を問い合わせます。新着通知を有効にすると、バックグラウンドでフォロー中の新作を定期的に確認します。",
+            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically. GitHub update checks on launch are on by default and can be disabled in Settings.",
+        "翻訳時は設定したサービスに原文を送信し、第三者が処理する場合があります。ECH 接続では AliDNS に暗号化設定を問い合わせます。新着通知はフォロー中の新作を定期的に確認します。起動時の GitHub 更新チェックは設定で無効にできます。",
     )
     val termsLink get() = text("pixiv 使用条款", "pixiv 使用條款", "pixiv Terms of Use", "pixiv 利用規約")
     val privacyLink get() = text("pixiv 隐私政策", "pixiv 隱私權政策", "pixiv Privacy Policy", "pixiv プライバシーポリシー")
@@ -64,8 +64,8 @@ internal object OnboardingText {
     )
 
     val homeHint get() = text(
-        "打开应用先看哪一页？完成引导，猫猫就记住啦",
-        "開啟應用程式先看哪一頁？完成引導，貓貓就記住啦",
+        "想先看哪一页？选好后，完成引导就会记住啦",
+        "想先看哪一頁？選好後，完成引導就會記住啦",
         "Which page should I open first? You can change it later.",
         "最初に開くページを選んでね。あとから変更できるにゃ",
     )
@@ -76,22 +76,22 @@ internal object OnboardingText {
         "指先のちょっとしたコツ",
     )
     val practiceHint get() = text(
-        "拿下面的星星练练手吧。这里只是演示，不会真的收藏喵",
-        "拿下面的星星練練手吧。這裡只是示範，不會真的收藏喵",
-        "Try the star below. This demo won’t save or sync anything.",
-        "下の星で練習してみてね。実際には保存も同期もしないにゃ",
+        "拿下面的爱心练练手吧，不会改动真实收藏喵",
+        "拿下面的愛心練練手吧，不會改動真實收藏喵",
+        "Try the heart below. This demo won’t save or sync anything.",
+        "下のハートで練習してみてね。実際には保存も同期もしないにゃ",
     )
     val tryStar get() = text(
         "轻点一下，再试试长按",
         "輕點一下，再試試長按",
-        "Tap the star, then press and hold",
-        "星をタップしてから長押ししてみよう",
+        "Tap the heart, then press and hold",
+        "ハートをタップしてから長押ししてみよう",
     )
     val practiceStarred get() = text(
-        "星星亮了喵，再长按看看",
-        "星星亮了喵，再長按看看",
-        "You lit it up! Now press and hold.",
-        "星が光ったにゃ。次は長押ししよう",
+        "爱心亮啦，长按试试，或再点一次移除",
+        "愛心亮啦，長按試試，或再點一次移除",
+        "Hold to edit, or tap again to remove.",
+        "ハートが光ったにゃ。長押しで編集、もう一度タップで解除",
     )
     val tryVisibility get() = text(
         "试着切换公开和私密",
@@ -100,22 +100,28 @@ internal object OnboardingText {
         "公開・非公開を切り替えてみよう",
     )
     val tapStar get() = text(
-        "轻点作品上的星标，先存到本地。已登录时也会同步到 pixiv，新收藏默认私密。再点只移除本地星标。",
-        "輕點作品上的星標，先存到本機。已登入時也會同步到 pixiv，新收藏預設為私人。再點只移除本機星標。",
-        "Tap a work’s star to save locally. When signed in, new pixiv bookmarks are private. Tap again to remove only the local star.",
-        "作品の星をタップすると端末に保存。ログイン中は pixiv にも非公開で新規保存するよ。もう一度タップすると端末からだけ外れるにゃ",
+        "「星标」瀑布流也用左上角的爱心。轻点空心加到本地，登录时同步到 pixiv，新收藏默认私密。点实心只移除本地记录。",
+        "「星標」瀑布流也用左上角的愛心。輕點空心加入本機，登入時同步到 pixiv，新收藏預設為私人。點實心只移除本機紀錄。",
+        "In Saved, tap the top-left heart to save locally. When signed in, new pixiv bookmarks are private. Tap a filled heart to remove only the local copy.",
+        "作品のハートをタップすると端末に保存。ログイン中は pixiv にも非公開で新規保存するよ。もう一度タップすると端末からだけ外れるにゃ",
     )
     val holdStar get() = text(
-        "长按星标，选公开或私密",
-        "長按星標，選公開或私人",
-        "Hold the star for privacy options",
-        "星を長押しして公開範囲を選択",
+        "长按爱心，编辑账号收藏",
+        "長按愛心，編輯帳號收藏",
+        "Hold the heart to edit a bookmark",
+        "ハートを長押しして公開範囲を選択",
     )
     val visibilityHint get() = text(
-        "登录后还能加标签、删除账号收藏。已有收藏的公开范围和标签，轻点时都不会改。",
-        "登入後還能加標籤、刪除帳號收藏。輕點不會更改已有收藏的公開範圍和標籤。",
-        "Sign in to edit tags or delete a pixiv bookmark. A tap never changes existing visibility or tags.",
-        "ログイン後はタグの編集や削除もできるよ。タップだけでは既存の公開範囲やタグは変わりません。",
+        "在本地、公开或私密栏，登录后长按爱心就能改公开范围和标签。删除 pixiv 收藏要另行确认。爱心有橙点时，长按可重试同步喵",
+        "在本機、公開或私人欄，登入後長按愛心就能改公開範圍和標籤。刪除 pixiv 收藏要另外確認。愛心有橘點時，長按可重試同步喵",
+        "In Local, Public or Private, hold the heart to edit visibility and tags after signing in. Removing a pixiv bookmark requires confirmation. Hold an orange-dotted heart to retry sync.",
+        "ブックマークの各一覧でも、ログイン後にハートを長押しして公開範囲とタグを編集できます。pixiv 側の削除には確認が必要です。オレンジの点があれば長押しで同期を再試行できます。",
+    )
+    val muteTip get() = text(
+        "想隐藏作品、画师或标签？在详情页点「屏蔽」，选好后点「完成」。标签可以多选喵",
+        "想隱藏作品、繪師或標籤？在詳情頁點「封鎖」，選好後點「完成」。標籤可以複選喵",
+        "Choose Mute on a work’s detail page, select the work, artist or several tags, then tap Done.",
+        "作品詳細の「ミュート」で作品・作者・複数のタグを選び、「完了」をタップしてね。",
     )
     val tagGestures get() = text(
         "搜索页也能长按",
@@ -144,8 +150,8 @@ internal object OnboardingText {
 
     val setup get() = text("基础设置", "基本設定", "Basic settings", "基本設定")
     val setupHint get() = text(
-        "完成引导时猫猫会记下这些选择，之后还能在设置里改喵",
-        "完成引導時貓貓會記下這些選擇，之後還能在設定裡改喵",
+        "完成引导就会保存，之后也能在设置里改喵",
+        "完成引導就會儲存，之後也能在設定裡改喵",
         "Your choices are saved when you finish. You can change them later in Settings.",
         "最後に選択内容を保存します。あとから設定で変更できます。",
     )
@@ -171,8 +177,8 @@ internal object OnboardingText {
     val disabled get() = text("关闭", "關閉", "Off", "オフ")
     val ready get() = text("准备好了", "準備好了", "You’re all set", "準備ができました")
     val readyHint get() = text(
-        "走吧，猫猫陪你找下一幅心动的作品喵",
-        "走吧，貓貓陪你找下一幅心動的作品喵",
+        "走吧，一起找下一幅心动的作品喵",
+        "走吧，一起找下一幅心動的作品喵",
         "Discover your next favorite work.",
         "次のお気に入りを見つけましょう。",
     )

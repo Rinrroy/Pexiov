@@ -303,6 +303,7 @@ fun NexioPixivApp(
         LaunchedEffect(Unit) {
             AppMaterialSettings.load()
         }
+        val updates: UpdateViewModel = viewModel()
         val recommendViewModel: RecommendViewModel = viewModel()
         val rankingViewModel: RankingViewModel = viewModel()
         val feedViewModel: FeedViewModel = viewModel()
@@ -664,13 +665,19 @@ fun NexioPixivApp(
                                 onDone = { pop() },
                                 onClose = { pop() },
                             )
-                            is Page.Novel -> NovelScreen(
-                                novel = page.novel,
-                                onOpenSeries = { push(Page.Series(it)) },
-                                onBack = { pop() },
-                                onOpenUser = { push(Page.User(it)) },
-                                onOpenAi = { push(Page.AiSettingsPage) },
-                            )
+                            is Page.Novel -> Scaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                containerColor = Color.Transparent,
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            ) {
+                                NovelScreen(
+                                    novel = page.novel,
+                                    onOpenSeries = { push(Page.Series(it)) },
+                                    onBack = { pop() },
+                                    onOpenUser = { push(Page.User(it)) },
+                                    onOpenAi = { push(Page.AiSettingsPage) },
+                                )
+                            }
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
                             Page.Collections -> CollectionsScreen(
                                 onBack = { pop() },
@@ -763,14 +770,21 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                             )
-                            is Page.User -> UserScreen(
-                                userId = page.userId,
-                                onBack = { pop() },
-                                onOpenDetail = { push(Page.Detail(it)) },
-                                onOpenLogin = { push(Page.Login) },
-                            )
+                            is Page.User -> Scaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                containerColor = Color.Transparent,
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            ) {
+                                UserScreen(
+                                    userId = page.userId,
+                                    onBack = { pop() },
+                                    onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenLogin = { push(Page.Login) },
+                                )
+                            }
                             Page.Shiro -> ShiroScreen(onBack = { pop() })
                             Page.About -> AboutScreen(
+                                updates = updates,
                                 onBack = { pop() },
                                 onOpenSecret = { push(Page.Shiro) },
                             )
@@ -778,6 +792,11 @@ fun NexioPixivApp(
                     }
                 }
                 BookmarkEditorHost(favorites)
+                UpdateHost(
+                    updates,
+                    allowPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
+                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport),
+                )
             }
         }
     }

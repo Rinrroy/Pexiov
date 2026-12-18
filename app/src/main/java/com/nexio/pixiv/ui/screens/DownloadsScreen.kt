@@ -74,7 +74,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 }
             }
             if (pages.isEmpty() && error == null) {
-                item { DownloadCaption(t("队列还空着喵。在作品详情或看图时保存原图，猫猫就来排队下载")) }
+                item { DownloadCaption(t("队列还空着喵。在详情页或看图时点保存，原图就会排队下载")) }
             }
             if (pages.isNotEmpty()) {
                 item(key = "summary") {
@@ -85,7 +85,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                         )
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
                         DownloadCaption("Pictures/NexioPixiv · ${t("放心清理记录，相册里的图还在喵")}")
-                        if (state.paused) DownloadCaption(t("先歇一会儿。继续时，猫猫会把当前页重新下载"))
+                        if (state.paused) DownloadCaption(t("先歇一会儿，继续时会重新下载当前页喵"))
                         if (pending > 0 || state.paused || failed > 0) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (pending > 0 || state.paused) {

@@ -42,7 +42,9 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     }
 
     private val syncLock = Mutex()
-    internal var revision by mutableLongStateOf(0L)
+    private var revision by mutableLongStateOf(0L)
+    // 仅账号内容可能改变时才重载云端页。本地移除或核对已有收藏不打断瀑布流滚动。
+    internal var accountRevision by mutableLongStateOf(0L)
         private set
     internal var editor by mutableStateOf<BookmarkEdit?>(null)
         private set
@@ -105,10 +107,14 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         rememberUnconfirmed(unconfirmed + "$owner/$id")
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            var mayHaveChanged = false
             try {
                 val added = BookmarkLibrary.ensureBookmark(
                     read = { BookmarkApi.detail(owner, id).saved },
-                    add = { target -> BookmarkApi.change(owner, id, null, target) },
+                    add = { target ->
+                        mayHaveChanged = true
+                        BookmarkApi.change(owner, id, null, target)
+                    },
                 )
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
@@ -123,6 +129,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             } finally {
                 if (pending[id] === coroutineContext[Job]) {
                     pending.remove(id)
+                    if (mayHaveChanged) accountRevision++
                     revision++
                 }
             }
@@ -181,7 +188,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             if (target == null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
         } finally {
             // POST 超时也可能已在服务端生效，丢弃进行中的列表与导入结果。
-            if (edit.owner == BookmarkApi.owner) revision++
+            if (edit.owner == BookmarkApi.owner) {
+                accountRevision++
+                revision++
+            }
         }
     }
 

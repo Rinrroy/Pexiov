@@ -166,7 +166,7 @@ fun SettingsScreen(
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
                     title = t("登录凭证"),
-                    summary = t("导出 Refresh Token，换个设备也能把猫猫带走喵"),
+                    summary = t("换设备时可导出 Refresh Token，记得保密喵"),
                     onClick = onAccount,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
@@ -205,13 +205,13 @@ fun SettingsScreen(
             )
             ArrowPreference(
                 title = com.nexio.pixiv.data.I18n.t("浏览历史"),
-                summary = com.nexio.pixiv.data.I18n.t("看过什么、读到哪儿，猫猫都记着"),
+                summary = com.nexio.pixiv.data.I18n.t("看过的作品、上次读到的地方，都在这里喵"),
                 onClick = onOpenHistory,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
                 title = t("系列追更"),
-                summary = t("漫画和小说更新了吗？猫猫去瞧瞧"),
+                summary = t("漫画和小说有新篇了吗？去瞧瞧吧"),
                 onClick = onOpenSeriesShelf,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )

@@ -12,7 +12,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.icon.extended.Refresh
+import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +50,6 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
 import com.nexio.pixiv.data.BookmarkPage
@@ -48,7 +60,7 @@ import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -101,7 +113,7 @@ fun FavoritesScreen(
         var picker by remember(selected) { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
         val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
-        val version = if (visibility != null) favorites.revision else 0L
+        val version = if (visibility != null) favorites.accountRevision else 0L
         val options = listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
         if (owner > 0 && picker && visibility != null) {
             BookmarkTagPicker(owner, visibility, filtering = true, onDismiss = { picker = false }) {
@@ -111,7 +123,7 @@ fun FavoritesScreen(
         }
         key(selected, tag, refresh, version) {
             val scope = rememberCoroutineScope()
-            val listState = rememberLazyListState()
+            val grid = rememberLazyStaggeredGridState()
             val pages = remember { BookmarkPages<Illust> { it.id } }
             val query = remember { if (owner > 0 && visibility != null) BookmarkQuery(owner, visibility, tag) else null }
             fun load() {
@@ -124,25 +136,24 @@ fun FavoritesScreen(
             }
             val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
             val visible = ContentFilter.visible(raw)
-            LazyColumn(
-                state = listState,
-                modifier = modifier.fillMaxSize().scrollEdge(listState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(AppSettings.gridColumns.coerceIn(1, 5)),
+                state = grid,
+                modifier = modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = topBarContentTopPadding(scrollBehavior),
                     bottom = bottomBarContentPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalItemSpacing = 10.dp,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "visibility") {
+                item(key = "visibility", span = StaggeredGridItemSpan.FullLine) {
                     BookmarkOptions(options, selected) { selected = it }
                 }
-                if (visibility == null) {
-                    item(key = "quick-hint") { BookmarkNote(t("轻点存本地，已登录时同步到 pixiv，新建默认私密。长按改公开范围和标签喵")) }
-                }
                 if (visibility != null && owner <= 0) {
-                    item(key = "login") {
+                    item(key = "login", span = StaggeredGridItemSpan.FullLine) {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 BookmarkNote(
@@ -157,65 +168,54 @@ fun FavoritesScreen(
                             }
                         }
                     }
-                    return@LazyColumn
+                    return@LazyVerticalStaggeredGrid
                 }
                 if (visibility != null) {
-                    item(key = "filter") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SmallTitle(text = "${AuthManager.userName} · ${visibility.label}")
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FlatTextButton(
+                    item(key = "filter", span = StaggeredGridItemSpan.FullLine) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f, fill = false).clip(CircleShape)
+                                    .clickable(role = Role.Button) { picker = true }
+                                    .heightIn(min = 40.dp).padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(NexioIcons.Filter, null, Modifier.size(18.dp), tint = NexioTheme.colorScheme.primary)
+                                NexioText(
                                     text = when (tag) {
                                         null -> allTags
                                         UNTAGGED -> untagged
                                         else -> "#${tag.orEmpty()}"
                                     },
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { picker = true },
-                                )
-                                FlatTextButton(
-                                    text = bookmarkText("刷新", "重新整理", "Refresh", "更新"),
-                                    onClick = { refresh++ },
-                                    enabled = !pages.loading,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = NexioTheme.colorScheme.primary,
                                 )
                             }
-                        }
-                    }
-                }
-                items(visible, key = { it.id }) { work ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IllustCard(
-                            illust = work,
-                            favorites = if (visibility == null) favorites else null,
-                            showRank = false,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                if (owner == BookmarkApi.owner) {
-                                    if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
-                                }
-                            },
-                        )
-                        if (visibility == null) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (favorites.needsRetry(work.id)) {
-                                    FlatTextButton(text = t("重试同步"), onClick = { favorites.retry(owner, work.id) })
-                                }
-                                val busy = favorites.syncing(work.id)
-                                FlatTextButton(
-                                    text = if (busy) t("同步中…") else bookmarkText("移除", "移除", "Remove", "外す"),
-                                    enabled = !busy,
-                                    onClick = { favorites.removeLocal(owner, work.id) },
-                                )
-                            }
-                        } else {
-                            FlatTextButton(
-                                text = bookmarkText("编辑", "編輯", "Edit", "編集"),
-                                onClick = { if (owner == BookmarkApi.owner) favorites.edit(work) },
+                            Icon(
+                                imageVector = NexioIcons.Refresh,
+                                contentDescription = bookmarkText("刷新", "重新整理", "Refresh", "更新"),
+                                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                                    .clickable(enabled = !pages.loading, role = Role.Button) { refresh++ }.padding(11.dp),
                             )
                         }
                     }
                 }
-                item(key = "tail-${pages.page?.next}") {
+                items(visible, key = { it.id }) { work ->
+                    IllustTile(
+                        illust = work,
+                        favorites = favorites,
+                        showRank = false,
+                        onClick = {
+                            if (owner == BookmarkApi.owner) {
+                                if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
+                            }
+                        },
+                    )
+                }
+                item(key = "tail-${pages.page?.next}", span = StaggeredGridItemSpan.FullLine) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                         when {
                             pages.failed -> BookmarkRetry(::load)
@@ -232,21 +232,13 @@ fun FavoritesScreen(
                                         "表示設定により非表示です",
                                     )
                                     visibility == null -> bookmarkText(
-                                        "本地还没有小星星喵",
-                                        "本機還沒有小星星喵",
+                                        "还没收藏作品喵，轻点封面左上角的爱心试试",
+                                        "還沒收藏作品喵，輕點封面左上角的愛心試試",
                                         "No local favorites yet",
                                         "端末のお気に入りはありません",
                                     )
-                                    else -> bookmarkText("猫猫翻了一遍，没找到匹配的收藏", "貓貓翻了一遍，沒找到符合的收藏", "No matching bookmarks", "該当するブックマークはありません")
+                                    else -> bookmarkText("没找到匹配的收藏，换个标签试试喵", "沒找到符合的收藏，換個標籤試試喵", "No matching bookmarks", "該当するブックマークはありません")
                                 },
-                            )
-                            visibility == null -> BookmarkNote(
-                                bookmarkText(
-                                    "移除本地星标不会删除 pixiv 收藏。",
-                                    "移除本機星標不會刪除 pixiv 收藏。",
-                                    "Removing a local favorite keeps the pixiv bookmark.",
-                                    "端末から外しても pixiv のブックマークは残ります。",
-                                ),
                             )
                         }
                     }

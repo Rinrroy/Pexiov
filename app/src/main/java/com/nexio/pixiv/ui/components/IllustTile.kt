@@ -81,6 +81,7 @@ fun IllustTile(
     modifier: Modifier = Modifier,
     /** 传了才显示左上角收藏按钮（详情页已有星标，列表页要能就地收藏）。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
+    showRank: Boolean = true,
     onClick: () -> Unit = {},
 ) {
     // 封面比例：严格用作品原始宽高比。
@@ -228,7 +229,7 @@ fun IllustTile(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            if (illust.rank > 0) {
+                            if (showRank && illust.rank > 0) {
                                 NexioText(
                                     text = "#${illust.rank}",
                                     style = NexioTheme.textStyles.footnote2,
@@ -275,6 +276,8 @@ fun IllustTile(
             // 左上角收藏：就地加星，不用进详情页。没有按压高亮，点一下只切状态。
             favorites?.let { store ->
                 val starred = store.contains(illust.id)
+                val retry = store.needsRetry(illust.id)
+                val syncing = store.syncing(illust.id)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -287,10 +290,23 @@ fun IllustTile(
                 ) {
                     Icon(
                         imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = com.nexio.pixiv.data.I18n.t(if (starred) "取消星标" else "加星标"),
+                        contentDescription = com.nexio.pixiv.data.I18n.t(
+                            when {
+                                retry -> "同步未确认，长按爱心可重试"
+                                syncing -> "同步中…"
+                                starred -> "取消星标"
+                                else -> "加星标"
+                            },
+                        ),
                         tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(if (dense) 14.dp else 16.dp),
                     )
+                    if (retry || syncing) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(3.dp).size(7.dp)
+                                .background(if (retry) Color(0xFFFFB64A) else Color.White, androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
                 }
             }
 

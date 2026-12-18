@@ -25,6 +25,14 @@ object AppSettings {
         guideState = GuideState.COMPLETE
     }
 
+    var autoUpdateCheck by mutableStateOf(true)
+        private set
+
+    fun updateAutoCheck(enabled: Boolean) {
+        persistBoolean(PrefsKeys.AUTO_UPDATE_CHECK, enabled)
+        autoUpdateCheck = enabled
+    }
+
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
     /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
@@ -85,6 +93,7 @@ object AppSettings {
             prefs.edit().putString(PrefsKeys.GUIDE_STATE, guideState.name).putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime).apply()
         }
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
+        autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
         r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)

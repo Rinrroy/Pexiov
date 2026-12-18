@@ -110,6 +110,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var showing by remember { mutableStateOf(true) }
+    var retrySync by remember { mutableStateOf(false) }
     val dismiss = { if (!saving) showing = false }
     LaunchedEffect(attempt) {
         failure = null
@@ -128,7 +129,10 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
     }
     OverlayDialog(
         show = showing,
-        onDismissFinished = { favorites.dismiss(edit) },
+        onDismissFinished = {
+            favorites.dismiss(edit)
+            if (retrySync) favorites.retry(edit.owner, edit.work.id)
+        },
         renderInRootScaffold = false,
         liquidGlassBackdrop = null,
         onDismissRequest = dismiss,
@@ -144,6 +148,16 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             BookmarkNote("${AuthManager.userName} · UID ${edit.owner}")
             val loaded = detail
             val error = failure
+            if (!saving && (loaded != null || error != null) && favorites.needsRetry(edit.work.id)) {
+                FlatTextButton(
+                    text = t("重试同步"),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        retrySync = true
+                        showing = false
+                    },
+                )
+            }
             when {
                 error != null -> {
                     BookmarkNote(error, error = true)
@@ -192,7 +206,7 @@ private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boo
     var deleting by remember { mutableStateOf(false) }
     var chooseTag by remember { mutableStateOf(false) }
     if (saving) {
-        BookmarkNote(bookmarkText("猫猫正在核对收藏和标签…", "貓貓正在核對收藏和標籤…", "Verifying bookmark…", "ブックマークを確認中…"))
+        BookmarkNote(bookmarkText("正在核对收藏和标签，稍等一下喵…", "正在核對收藏和標籤，稍等一下喵…", "Verifying bookmark…", "ブックマークを確認中…"))
         return
     }
     if (deleting) {

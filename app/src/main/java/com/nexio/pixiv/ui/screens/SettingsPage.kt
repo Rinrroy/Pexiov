@@ -237,7 +237,7 @@ fun SettingsPage(
                             )
                             ArrowPreference(
                                 title = t("使用引导"),
-                                summary = t("重选启动页，也能跟猫猫练习收藏手势喵"),
+                                summary = t("重选启动页，顺便练练收藏手势喵"),
                                 onClick = onOpenGuide,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
@@ -320,6 +320,13 @@ fun SettingsPage(
                                 summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 网络自检" else "免代理直连与网络自检"),
                                 onClick = onOpenNetwork,
                                 modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.autoUpdateCheck,
+                                onCheckedChange = AppSettings::updateAutoCheck,
+                                title = t("打开应用时检查更新"),
+                                summary = t("有新版再提醒，点下载才会取回安装包喵"),
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = masterImage,

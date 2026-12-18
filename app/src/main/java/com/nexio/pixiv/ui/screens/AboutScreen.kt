@@ -52,14 +52,16 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.data.UpdateChecker
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.UpdateViewModel
 import com.nexio.pixiv.ui.components.SettingsGroup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 关于页：渐变底 + 应用图标 + 名称版本 + 信息卡 + 可展开致谢。 */
 @Composable
-fun AboutScreen(
+internal fun AboutScreen(
+    updates: UpdateViewModel,
     onBack: () -> Unit,
     onOpenSecret: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -67,24 +69,7 @@ fun AboutScreen(
     val pageBackdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
     val uriHandler = LocalUriHandler.current
     var thanksOpen by remember { mutableStateOf(true) }
-    // 检查更新：Idle / 检查中 / 已最新 / 有新版 / 失败
     val scope = rememberCoroutineScope()
-    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
-    fun checkUpdate() {
-        if (updateState is UpdateUiState.Checking) return
-        updateState = UpdateUiState.Checking
-        scope.launch {
-            UpdateChecker.latest()
-                .onSuccess { info ->
-                    updateState = if (UpdateChecker.isNewer(info.tag, com.nexio.pixiv.BuildConfig.VERSION_NAME)) {
-                        UpdateUiState.Available(info)
-                    } else {
-                        UpdateUiState.Latest
-                    }
-                }
-                .onFailure { updateState = UpdateUiState.Failed }
-        }
-    }
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     val collapsed by remember {
@@ -151,22 +136,9 @@ fun AboutScreen(
             val repoBody: @Composable () -> Unit = {
                 Column {
                     ArrowPreference(
-                        title = "检查更新",
-                        summary = when (val state = updateState) {
-                            UpdateUiState.Idle -> "当前 v${com.nexio.pixiv.BuildConfig.VERSION_NAME}"
-                            UpdateUiState.Checking -> "正在检查…"
-                            UpdateUiState.Latest -> "已是最新版本"
-                            is UpdateUiState.Available -> "发现 ${state.info.tag} · 点此前往下载"
-                            UpdateUiState.Failed -> "检查失败，点一下重试"
-                        },
-                        onClick = {
-                            val state = updateState
-                            if (state is UpdateUiState.Available) {
-                                uriHandler.openUri(state.info.pageUrl)
-                            } else {
-                                checkUpdate()
-                            }
-                        },
+                        title = t("检查更新"),
+                        summary = updates.summary,
+                        onClick = { updates.check(manual = true) },
                     )
                     ArrowPreference(
                         title = "开发者",
@@ -303,13 +275,4 @@ private fun ThanksRow(name: String, author: String, onClick: () -> Unit) {
             color = NexioTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-/** 关于页「检查更新」的简化状态机。 */
-private sealed interface UpdateUiState {
-    data object Idle : UpdateUiState
-    data object Checking : UpdateUiState
-    data object Latest : UpdateUiState
-    data class Available(val info: com.nexio.pixiv.data.UpdateInfo) : UpdateUiState
-    data object Failed : UpdateUiState
 }

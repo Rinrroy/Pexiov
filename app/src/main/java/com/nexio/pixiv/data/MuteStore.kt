@@ -28,9 +28,12 @@ internal object MuteStore {
     fun hidden(id: Long, userId: Long, tags: List<String>, novel: Boolean = false): Boolean = rules.hidden(id, userId, tags, novel)
     fun contains(entry: MuteEntry): Boolean = rules.contains(entry)
 
+    fun setMuted(entry: MuteEntry, muted: Boolean) = applyChanges(mapOf(entry to muted))
+
+    /** 只写本次调整的规则。多选标签时仅发布一次，防止详情页提前退出。 */
     @Synchronized
-    fun setMuted(entry: MuteEntry, muted: Boolean) {
-        val next = rules.update(entry, muted)
+    fun applyChanges(changes: Map<MuteEntry, Boolean>) {
+        val next = changes.entries.fold(rules) { current, (entry, muted) -> current.update(entry, muted) }
         if (next === rules) return
         prefs.edit().putString(PrefsKeys.ITEMS, next.encode()).apply()
         rules = next

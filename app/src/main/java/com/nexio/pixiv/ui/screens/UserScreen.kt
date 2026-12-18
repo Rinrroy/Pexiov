@@ -153,7 +153,7 @@ fun UserScreen(
                                 }
                                 FollowButton(userId = userId)
                             }
-                            MuteUserButton(userId, profile?.name.orEmpty())
+                            MuteActions(null, userId, profile?.name.orEmpty(), emptyList())
                             profile?.comment?.takeIf { it.isNotBlank() }?.let { text ->
                                 Text(
                                     text = text,

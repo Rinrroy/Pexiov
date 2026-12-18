@@ -81,8 +81,8 @@ internal fun FeedScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NexioText(
                         text = feedText(
-                            "登录后，猫猫带你看关注作者的新作喵",
-                            "登入後，貓貓帶你看追蹤作者的新作喵",
+                            "登录后就能看到关注作者的新作喵",
+                            "登入後就能看到追蹤作者的新作喵",
                             "Sign in to see new works from artists you follow",
                             "ログインしてフォロー中の作者の新作を表示",
                         ),

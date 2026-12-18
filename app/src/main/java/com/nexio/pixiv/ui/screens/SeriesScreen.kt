@@ -178,14 +178,14 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
         SeriesList(t("追更架"), onBack, listOf(rows, busy, issues)) {
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty()) {
-                item { SeriesCaption(t("架子还空着喵。去漫画或小说的系列目录点「追更」，猫猫就把它放上来")) }
+                item { SeriesCaption(t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦")) }
                 return@SeriesList
             }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SeriesCaption("${t("最新篇未读")} ${rows.count { it.unread }} / ${rows.size}  ·  ${t("未读排前面，再按更新排喵")}")
                     when {
-                        busy -> SeriesCaption(t("猫猫去看看有没有新篇…"))
+                        busy -> SeriesCaption(t("看看有没有新篇喵…"))
                         else -> FlatTextButton(
                             text = t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
                             onClick = { scope.launch { SeriesStore.checkUpdates() } },
@@ -209,7 +209,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
                     row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
                     issues[row.key]?.let { reason ->
-                        SeriesCaption(t("这次刷新失败了，先看猫猫上次记下的内容吧"))
+                        SeriesCaption(t("这次没刷新成功，先看看上次的记录吧"))
                         SeriesCaption(t(reason))
                     }
                 }
@@ -286,7 +286,7 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!loggedIn) {
-                item { SeriesCaption(t("先去「我的」登录 pixiv，猫猫再陪你追更喵")) }
+                item { SeriesCaption(t("先到「我的」登录 pixiv，再来追更喵")) }
             } else {
                 if (diskError) {
                     item {

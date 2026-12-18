@@ -432,29 +432,36 @@ private fun DetailContent(
                             )
                             TagFlow(tags = detail.tags, onPick = onOpenTag, maxRows = 3)
                             // PID：长按复制，点一下同样是复制（没有跳转语义，复制最实用）
-                            NexioText(
-                                text = "PID ${detail.id}　长按复制",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth().pointerInput(detail.id) {
-                                    detectTapGestures(
-                                        onLongPress = {
-                                            scope.launch {
-                                                clipboard.setClipEntry(
-                                                    ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
-                                                )
-                                            }
-                                        },
-                                        onTap = {
-                                            scope.launch {
-                                                clipboard.setClipEntry(
-                                                    ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
-                                                )
-                                            }
-                                        },
-                                    )
-                                },
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                NexioText(
+                                    text = "PID ${detail.id}　长按复制",
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f).pointerInput(detail.id) {
+                                        detectTapGestures(
+                                            onLongPress = {
+                                                scope.launch {
+                                                    clipboard.setClipEntry(
+                                                        ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                    )
+                                                }
+                                            },
+                                            onTap = {
+                                                scope.launch {
+                                                    clipboard.setClipEntry(
+                                                        ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    },
+                                )
+                                MuteActions(detail)
+                            }
                             val intro = remember(detail.comment) { stripHtml(detail.comment) }
                             if (intro.isNotEmpty()) {
                                 NexioText(
@@ -474,8 +481,6 @@ private fun DetailContent(
                         DetailSeriesCard(detail, series, repository, onOpenSeries, onOpenDetail)
                     }
                 }
-
-                item(key = "mute") { MuteActions(detail) }
 
                 // 保存入口统一收到左下角圆钮，这里只保留「开始阅读」（多 P 时）
                 if (detail.pageCount > 1) {

@@ -132,7 +132,7 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            if (busy) Hint(t("猫猫去换凭证了…")) else if (status.isNotEmpty()) Hint(status)
+            if (busy) Hint(t("正在更新凭证，稍等一下喵…")) else if (status.isNotEmpty()) Hint(status)
         }
     }
 }

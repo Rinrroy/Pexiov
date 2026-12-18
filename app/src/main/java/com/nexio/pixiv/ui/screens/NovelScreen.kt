@@ -122,6 +122,7 @@ fun NovelScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Hint(t("此小说已被屏蔽"))
+            MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
             FlatTextButton(text = t("返回"), onClick = onBack)
         }
         return
@@ -306,7 +307,6 @@ fun NovelScreen(
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                     )
                                 }
-                                MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
                                 if (shown.tags.isNotEmpty()) {
                                     NexioText(
                                         text = shown.tags.joinToString("  ") { "#$it" },
@@ -314,6 +314,7 @@ fun NovelScreen(
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
                             }
                             // 卡片右上角：复制全文。
                             // 注意：这里在 DetailPageBackdrop 的采样子树内，**不能用玻璃 IconButton**，
