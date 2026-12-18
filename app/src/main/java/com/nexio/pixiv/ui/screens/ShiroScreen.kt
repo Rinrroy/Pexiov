@@ -85,51 +85,24 @@ fun ShiroScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "art") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 1400.dp)
-                        .continuousClip(18.dp)
-                        .background(Color(0xFFFFF3FB)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (artUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = artUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (bundled != null) {
-                        Image(
-                            bitmap = bundled,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            NexioText(text = "白", style = NexioTheme.textStyles.headline1)
-                            NexioText(
-                                text = "しろ / Shiro",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            item(key = "name") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    NexioText(text = "白", style = NexioTheme.textStyles.headline1)
-                    NexioText(
-                        text = "しろ / Shiro",
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                if (artUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = artUrl,
+                        contentDescription = null,
+                        // 按图片自身比例铺满整行，不额外占高
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(18.dp),
+                    )
+                } else if (bundled != null) {
+                    Image(
+                        bitmap = bundled,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(18.dp),
                     )
                 }
             }
