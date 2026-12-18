@@ -9,13 +9,22 @@ import kotlinx.coroutines.withContext
 /** 把小说正文存成 txt（Download/NexioPixiv），API 29+ 分区存储，无需权限。 */
 object NovelSaver {
 
-    suspend fun saveText(context: Context, fileName: String, text: String): Result<Unit> =
+    suspend fun saveText(
+        context: Context,
+        fileName: String,
+        text: String,
+        subDir: String = "",
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                     put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/NexioPixiv")
+                    put(
+                        MediaStore.Downloads.RELATIVE_PATH,
+                        listOfNotNull("Download/NexioPixiv", subDir.takeIf { it.isNotBlank() })
+                            .joinToString("/"),
+                    )
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver

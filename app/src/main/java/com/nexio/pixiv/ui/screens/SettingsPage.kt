@@ -270,6 +270,13 @@ fun SettingsPage(
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
+                                checked = AppSettings.saveByType,
+                                onCheckedChange = { AppSettings.updateSaveByType(it) },
+                                title = "按类型分文件夹",
+                                summary = "插画 / 漫画放 Pictures/NexioPixiv 下的同名子目录，小说放 Download/NexioPixiv/小说",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            SwitchPreference(
                                 checked = AppSettings.r18Enabled,
                                 onCheckedChange = { AppSettings.updateR18Enabled(it) },
                                 title = "R-18 作品",

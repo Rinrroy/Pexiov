@@ -10,7 +10,12 @@ import okhttp3.Request
 /** 把排行图片存进系统相册（Pictures/NexioPixiv）。API 29+ 分区存储，无需权限。 */
 object ImageSaver {
 
-    suspend fun saveToGallery(context: Context, url: String, fileName: String): Result<Unit> =
+    suspend fun saveToGallery(
+        context: Context,
+        url: String,
+        fileName: String,
+        subDir: String = "",
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder()
@@ -35,7 +40,11 @@ object ImageSaver {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, mime)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NexioPixiv")
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        listOfNotNull("Pictures/NexioPixiv", subDir.takeIf { it.isNotBlank() })
+                            .joinToString("/"),
+                    )
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -61,12 +70,13 @@ object ImageSaver {
         context: Context,
         candidates: List<String>,
         fileNameBase: String,
+        subDir: String = "",
     ): Result<Unit> {
         if (candidates.isEmpty()) return Result.failure(IllegalStateException("没有可用的原图地址"))
         var last: Throwable? = null
         for (url in candidates) {
             val ext = PixivOriginal.guessedExtension(url)
-            val result = saveToGallery(context, url, "$fileNameBase.$ext")
+            val result = saveToGallery(context, url, "$fileNameBase.$ext", subDir)
             if (result.isSuccess) return result
             last = result.exceptionOrNull()
         }

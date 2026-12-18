@@ -28,6 +28,16 @@ object SaveFileName {
         return parts.joinToString(" - ")
     }
 
+    /** 类型目录名：插画 / 漫画 / 动图。 */
+    fun typeFolder(type: Int): String = when (type) {
+        1 -> "漫画"
+        2 -> "动图"
+        else -> "插画"
+    }
+
+    /** 图片的二级目录；[byType] 关掉时返回空串，直接落在 Pictures/NexioPixiv 下。 */
+    fun imageSubDir(type: Int, byType: Boolean): String = if (byType) typeFolder(type) else ""
+
     /** 清掉非法字符与多余空白，单段最多 48 个字。 */
     private fun clean(raw: String): String =
         spaces.replace(illegal.replace(raw.trim(), "_"), " ").trim().take(48)

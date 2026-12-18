@@ -96,6 +96,8 @@ fun ImageViewerScreen(
     /** 保存命名用：作品标题 / 画师名。 */
     title: String = "",
     userName: String = "",
+    /** 保存分目录用：0 插画、1 漫画、2 动图。 */
+    illustType: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -132,6 +134,7 @@ fun ImageViewerScreen(
         if (saving || indices.isEmpty()) return
         saving = true
         saveState = null
+        val subDir = com.nexio.pixiv.data.SaveFileName.imageSubDir(illustType, AppSettings.saveByType)
         scope.launch {
             var ok = 0
             indices.forEachIndexed { i, index ->
@@ -147,10 +150,12 @@ fun ImageViewerScreen(
                     context = context,
                     candidates = PixivOriginal.candidates(pages[index], index),
                     fileNameBase = base,
+                    subDir = subDir,
                 )
                 if (result.isSuccess) ok++
             }
-            saveState = "已保存 $ok / ${indices.size} 到 Pictures/NexioPixiv"
+            saveState = "已保存 $ok / ${indices.size} 到 Pictures/NexioPixiv" +
+                subDir.takeIf { it.isNotEmpty() }?.let { "/$it" }.orEmpty()
             saving = false
         }
     }

@@ -114,6 +114,8 @@ sealed interface Page {
         /** 保存时用来拼文件名。 */
         val title: String = "",
         val userName: String = "",
+        /** 保存分目录用：0 插画、1 漫画、2 动图。 */
+        val illustType: Int = 0,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
     }
@@ -420,6 +422,7 @@ fun NexioPixivApp() {
                                             illustId = art.id,
                                             title = art.title,
                                             userName = art.userName,
+                                            illustType = art.type,
                                         ),
                                     )
                                 },
@@ -448,6 +451,7 @@ fun NexioPixivApp() {
                                 illustId = page.illustId,
                                 title = page.title,
                                 userName = page.userName,
+                                illustType = page.illustType,
                                 onDismiss = { pop() },
                             )
                             Page.Login -> LoginScreen(

@@ -60,6 +60,7 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
@@ -156,9 +157,10 @@ fun NovelScreen(
                 context = context,
                 fileName = "pixiv_novel_${shown.id}.txt",
                 text = text,
+                subDir = if (AppSettings.saveByType) "小说" else "",
             )
             hint = if (result.isSuccess) {
-                "已保存到 Download/NexioPixiv"
+                "已保存到 Download/NexioPixiv" + if (AppSettings.saveByType) "/小说" else ""
             } else {
                 "保存失败：${result.exceptionOrNull()?.message}"
             }

@@ -207,6 +207,10 @@ fun DetailScreen(
                         page = index,
                         renamed = com.nexio.pixiv.data.AppSettings.renameOnSave,
                     ),
+                    subDir = com.nexio.pixiv.data.SaveFileName.imageSubDir(
+                        detail.type,
+                        com.nexio.pixiv.data.AppSettings.saveByType,
+                    ),
                 )
                 if (result.isSuccess) ok++
             }
