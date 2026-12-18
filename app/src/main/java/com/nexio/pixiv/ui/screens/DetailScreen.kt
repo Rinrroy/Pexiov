@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,29 +41,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -73,21 +79,28 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.HistoryKind
+import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.ImageSaver
-import com.nexio.pixiv.data.PixivOriginal
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.SeriesApi
+import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
+import com.nexio.pixiv.ui.components.UgoiraPlayer
+import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -130,103 +143,135 @@ fun DetailScreen(
     favorites: FavoritesStore,
     onBack: () -> Unit,
     onOpenViewer: (Illust, Int) -> Unit,
+    onOpenSeries: (SeriesRef) -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
+    recordHistory: Boolean = true,
+) {
+    // 二级页在主屏 Scaffold 外，下载弹窗必须挂到这个全屏宿主。
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
+    ) {
+        DetailContent(
+            illust = illust,
+            favorites = favorites,
+            onBack = onBack,
+            onOpenViewer = onOpenViewer,
+            onOpenSeries = onOpenSeries,
+            onOpenDownloads = onOpenDownloads,
+            onOpenDetail = onOpenDetail,
+            onOpenUser = onOpenUser,
+            onOpenTag = onOpenTag,
+            recordHistory = recordHistory,
+        )
+    }
+}
+
+@Composable
+private fun DetailContent(
+    illust: Illust,
+    favorites: FavoritesStore,
+    onBack: () -> Unit,
+    onOpenViewer: (Illust, Int) -> Unit,
+    onOpenSeries: (SeriesRef) -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenDetail: (Illust) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    onOpenTag: (String) -> Unit,
+    recordHistory: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val repository = remember { PixivRepository() }
-    var saving by remember { mutableStateOf(false) }
-    /** 保存提示浮层：保存中显示进度，结束显示结果，几秒后自动消失。 */
-    var saveNotice by remember { mutableStateOf<String?>(null) }
+    var saveNotice by remember(illust.id) { mutableStateOf<String?>(null) }
+    var noticeJob by remember { mutableStateOf<Job?>(null) }
     val starred = favorites.contains(illust.id)
+    val bookmarkLabel = t(if (starred) "取消星标" else "加星标")
     // 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后按详情补一次
     var detail by remember(illust.id) { mutableStateOf(illust) }
-    val barTitle = remember(illust.title) { shortenForTopBar(illust.title) }
+    val barTitle = remember(detail.title) { shortenForTopBar(detail.title) }
 
     LaunchedEffect(illust.id) {
-        com.nexio.pixiv.data.HistoryStore.record(
-            kind = com.nexio.pixiv.data.HistoryKind.Artwork,
-            id = illust.id.toString(),
-            title = illust.title,
-            cover = illust.thumbUrl,
-        )
-        runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
+        repository.illustDetail(illust.id)?.takeIf { it.id == illust.id }?.let { d ->
             detail = d.copy(
                 viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,
                 bookmarkCount = d.bookmarkCount.takeIf { it > 0 } ?: illust.bookmarkCount,
                 width = d.width.takeIf { it > 0 } ?: illust.width,
                 height = d.height.takeIf { it > 0 } ?: illust.height,
                 // 详情返回的是 custom-thumb，命名规则一致（_p0_）；不认识的格式就沿用列表图
-                thumbUrl = d.thumbUrl.takeIf { it.contains("_p0_") } ?: illust.thumbUrl,
+                thumbUrl = d.thumbUrl.takeIf { it.contains("_p0_") || illust.thumbUrl.isBlank() } ?: illust.thumbUrl,
                 userName = d.userName.ifBlank { illust.userName },
                 userId = d.userId.takeIf { it > 0 } ?: illust.userId,
                 tags = d.tags.ifEmpty { illust.tags },
+                title = d.title.ifBlank { illust.title },
+                pageCount = maxOf(illust.pageCount, d.pageCount),
+                type = d.type.takeIf { it != 0 } ?: illust.type,
+                // 系列目录带来的作品可能比网页详情多出系列信息。
+                seriesId = d.seriesId.takeIf { it > 0 } ?: illust.seriesId,
+                seriesTitle = d.seriesTitle.ifBlank { illust.seriesTitle },
+                seriesOrder = d.seriesOrder.takeIf { it > 0 } ?: illust.seriesOrder,
+                seriesPrevId = d.seriesPrevId.takeIf { it > 0 } ?: illust.seriesPrevId,
+                seriesNextId = d.seriesNextId.takeIf { it > 0 } ?: illust.seriesNextId,
             )
         }
     }
-    var related by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
+    if (MuteStore.hidden(detail.id, detail.userId, detail.tags)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            NexioText(text = t("此作品已被屏蔽"))
+            MuteActions(detail)
+            FlatTextButton(text = t("返回"), onClick = onBack)
+        }
+        return
+    }
+    LaunchedEffect(detail, recordHistory) {
+        if (recordHistory && detail.title.isNotBlank()) {
+            HistoryStore.record(HistoryKind.Artwork, detail.id.toString(), detail.title, detail.thumbUrl, detail.userId, detail.tags)
+        }
+    }
+    val series = detail.seriesId.takeIf { it > 0 }?.let { SeriesRef(it, detail.seriesTitle, novel = false) }
+    val owner = SeriesApi.owner
+    // 私密收藏入口同时跳过系列阅读足迹，避免从追更页反推出浏览记录。
+    val visible = LocalPageVisible.current && !LocalContentFrozen.current
+    LaunchedEffect(owner, series, detail.id, visible, recordHistory) {
+        if (recordHistory && visible && series != null && owner > 0 && owner == SeriesApi.owner) {
+            SeriesStore.markRead(series, detail.id)
+        }
+    }
+
+    var recommendations by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
     LaunchedEffect(illust.id) {
-        related = runCatching { repository.related(illust.id) }.getOrDefault(emptyList()).take(12)
+        recommendations = runCatching { repository.related(illust.id) }.getOrDefault(emptyList()).distinctBy { it.id }
     }
-    var authorWorks by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
-    LaunchedEffect(illust.id, detail.userId) {
-        if (detail.userId > 0) {
-            authorWorks = runCatching {
-                repository.userWorks(detail.userId, excludeId = illust.id, limit = 10)
-            }.getOrDefault(emptyList())
-        }
-    }
-
-    fun toggleStar() {
-        favorites.toggle(illust)
-        if (AuthManager.isLoggedIn) {
-            scope.launch {
-                if (favorites.contains(illust.id)) {
-                    repository.addBookmark(illust.id)
-                } else {
-                    repository.deleteBookmark(illust.id)
-                }
+    val authorId = detail.userId
+    var otherWorks by remember(illust.id, authorId) { mutableStateOf<List<Illust>>(emptyList()) }
+    LaunchedEffect(illust.id, authorId) {
+        if (authorId > 0) {
+            otherWorks = runCatching {
+                repository.userWorks(authorId, excludeId = illust.id, limit = 10)
+            }.getOrDefault(emptyList()).map { work ->
+                // 精简条目可能缺少署名。
+                if (work.userName.isBlank()) work.copy(userName = detail.userName) else work
             }
         }
     }
+    val related = ContentFilter.visible(recommendations).take(12)
+    val authorWorks = ContentFilter.visible(otherWorks).distinctBy { it.id }
 
-    fun savePages(all: Boolean) {
-        if (saving) return
-        saving = true
-        saveNotice = "喵… 正在收第 1/${if (all) detail.pageCount else 1} 张"
-        scope.launch {
-            val count = if (all) detail.pageCount else 1
-            var ok = 0
-            repeat(count) { index ->
-                saveNotice = "喵… 正在收第 ${index + 1}/$count 张"
-                val result = ImageSaver.saveOriginal(
-                    context = context,
-                    candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
-                    fileNameBase = com.nexio.pixiv.data.SaveFileName.base(
-                        title = detail.title,
-                        userName = detail.userName,
-                        id = detail.id,
-                        page = index,
-                        renamed = com.nexio.pixiv.data.AppSettings.renameOnSave,
-                    ),
-                    subDir = com.nexio.pixiv.data.SaveFileName.imageSubDir(
-                        detail.type,
-                        com.nexio.pixiv.data.AppSettings.saveByType,
-                    ),
-                )
-                if (result.isSuccess) ok++
-            }
-            saveNotice = if (ok == count) {
-                "喵呜～ $ok 张原图都收好啦 ♪"
-            } else {
-                "喵… 只收下 $ok/$count 张"
-            }
-            saving = false
-            // 结果留 3 秒再收起来；保存中那几帧不自动清
+    fun showSaveNotice(message: String) {
+        noticeJob?.cancel()
+        saveNotice = message
+        noticeJob = scope.launch {
             delay(3000)
             saveNotice = null
         }
@@ -247,10 +292,7 @@ fun DetailScreen(
     }
 
     DetailPageBackdrop(
-        modifier = modifier,
-        recordKey = remember(related.size, authorWorks.size, detail.pageCount) {
-            listOf(related.size, authorWorks.size, detail.pageCount)
-        },
+        recordKey = listOf(related.size, authorWorks.size, detail, MuteStore.version, pagerState.currentPage),
         content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
@@ -280,18 +322,19 @@ fun DetailScreen(
                                     0.7f
                                 }
                             }
-                            AsyncImage(
-                                model = detail.pageUrl(page),
-                                contentDescription = illust.title,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(ratio)
-                                    .continuousClip(20.dp)
-                                    .pointerInput(page) {
+                            val artwork = Modifier.fillMaxWidth().aspectRatio(ratio).continuousClip(20.dp)
+                            if (detail.isUgoira) {
+                                UgoiraPlayer(illust = detail, modifier = artwork)
+                            } else {
+                                AsyncImage(
+                                    model = detail.pageUrl(page),
+                                    contentDescription = detail.title,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = artwork.pointerInput(detail, page) {
                                         detectTapGestures { onOpenViewer(detail, page) }
                                     },
-                            )
+                                )
+                            }
                         }
                         if (detail.pageCount > 1) {
                             NexioText(
@@ -302,7 +345,7 @@ fun DetailScreen(
                                     .align(Alignment.BottomEnd)
                                     .padding(8.dp)
                                     .continuousClip(10.dp)
-                                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                                    .background(Color.Black.copy(alpha = 0.42f))
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
@@ -426,45 +469,13 @@ fun DetailScreen(
                     }
                 }
 
-                // ── 系列连读（有系列才显示）：上一话 / 下一话 ───────────────
-                detail.seriesLabel?.let { label ->
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                NexioText(
-                                    text = label,
-                                    style = NexioTheme.textStyles.body2,
-                                    color = NexioTheme.colorScheme.onSurface,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FlatTextButton(
-                                        text = "上一话",
-                                        enabled = detail.seriesPrevId > 0,
-                                        onClick = {
-                                            scope.launch {
-                                                runCatching { repository.illustDetail(detail.seriesPrevId) }
-                                                    .getOrNull()?.let { onOpenDetail(it) }
-                                            }
-                                        },
-                                    )
-                                    FlatTextButton(
-                                        text = "下一话",
-                                        enabled = detail.seriesNextId > 0,
-                                        onClick = {
-                                            scope.launch {
-                                                runCatching { repository.illustDetail(detail.seriesNextId) }
-                                                    .getOrNull()?.let { onOpenDetail(it) }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                if (series != null) {
+                    item(key = "series") {
+                        DetailSeriesCard(detail, series, repository, onOpenSeries, onOpenDetail)
                     }
                 }
+
+                item(key = "mute") { MuteActions(detail) }
 
                 // 保存入口统一收到左下角圆钮，这里只保留「开始阅读」（多 P 时）
                 if (detail.pageCount > 1) {
@@ -494,7 +505,7 @@ fun DetailScreen(
                     }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(com.nexio.pixiv.data.ContentFilter.visible(authorWorks), key = { it.id }) { work ->
+                            items(authorWorks, key = { it.id }) { work ->
                                 AsyncImage(
                                     model = work.coverUrl,
                                     contentDescription = work.title,
@@ -515,8 +526,8 @@ fun DetailScreen(
                 // ── 相关推荐 ───────────────────────────────────────────────
                 if (related.isNotEmpty()) {
                     item { SmallTitle(text = "相关推荐") }
-                    items(com.nexio.pixiv.data.ContentFilter.visible(related), key = { "rel-${it.id}" }) { item ->
-                        IllustCard(illust = item, onClick = { onOpenDetail(item) })
+                    items(related, key = { "rel-${it.id}" }) { item ->
+                        IllustCard(illust = item, showRank = false, favorites = favorites, onClick = { onOpenDetail(item) })
                     }
                 }
             }
@@ -557,14 +568,23 @@ fun DetailScreen(
                         )
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = { toggleStar() },
-                            backdrop = backdrop,
-                            icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                            contentDescription = if (starred) "取消星标" else "加星标",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+                        // NexioUI 圆钮提供玻璃外观，最上层统一接收轻点、长按和读屏操作。
+                        Box {
+                            IconButton(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.clearAndSetSemantics { },
+                                backdrop = backdrop,
+                                icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                                contentDescription = null,
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                            Box(
+                                Modifier.matchParentSize().bookmarkGesture(favorites, detail)
+                                    .semantics { contentDescription = bookmarkLabel },
+                            )
+                        }
                     },
                 )
             }
@@ -610,12 +630,12 @@ fun DetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(
-                        onClick = { savePages(all = detail.pageCount > 1) },
+                    DetailDownloadButton(
+                        detail = detail,
+                        page = pagerState.currentPage,
                         backdrop = backdrop,
-                        icon = NexioIcons.Download,
-                        contentDescription = "保存",
-                        enabled = !saving,
+                        onNotice = ::showSaveNotice,
+                        onOpenDownloads = onOpenDownloads,
                     )
                     IconButton(
                         onClick = {
@@ -643,7 +663,11 @@ fun DetailScreen(
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         TextButton(
-                            text = if (scrolled) "回到顶部" else "查看大图",
+                            text = when {
+                                scrolled -> t("回到顶部")
+                                detail.isUgoira -> t("查看封面")
+                                else -> t("查看大图")
+                            },
                             backdrop = backdrop,
                             primary = true,
                             onClick = {

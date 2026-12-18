@@ -237,7 +237,7 @@ fun SettingsPage(
                             )
                             ArrowPreference(
                                 title = t("使用引导"),
-                                summary = t("重看使用声明，重新选择偏好喵"),
+                                summary = t("重选启动页，也能跟猫猫练习收藏手势喵"),
                                 onClick = onOpenGuide,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )

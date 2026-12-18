@@ -5,67 +5,161 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 
-/** 浏览历史的类型：作品、画师、特辑、珍藏册都在同一份历史里。 */
+/** 特辑与珍藏册仅保留旧路由。小说与插画的数字 ID 分属不同空间。 */
 enum class HistoryKind(val key: String, val label: String) {
     Artwork("artwork", "作品"),
     User("user", "画师"),
+    Novel("novel", "小说"),
     Pixivision("pixivision", "特辑"),
     Collection("collection", "珍藏册"),
 }
 
-/** 一条历史记录。 */
 data class HistoryEntry(
     val id: String,
     val kind: HistoryKind,
     val title: String,
     val cover: String,
     val ts: Long,
-)
+    val progress: NovelProgress? = null,
+    val authorId: Long = 0L,
+    val tags: List<String> = emptyList(),
+) {
+    /** 历史里没有缓存正文，和搜索结果一样按 ID 重新请求详情。 */
+    fun novelPreview(): Novel? {
+        if (kind != HistoryKind.Novel) return null
+        return Novel(
+            id = id.toLongOrNull()?.takeIf { it > 0 } ?: return null,
+            title = title,
+            userName = "",
+            userId = authorId,
+            description = "",
+            tags = tags,
+            textCount = 0,
+            bookmarkCount = 0,
+            coverUrl = cover,
+            createDate = "",
+        )
+    }
+}
 
-/**
- * 全局浏览历史：作品 / 画师 / 特辑 / 珍藏册共用一份，按时间倒序，最多 [LIMIT] 条。
- * 只存展示要用的字段，点回去时按 id 重新取内容。
- */
-object HistoryStore {
+/** 显式字段名，兼容旧版 Gson 的 Artwork / User 枚举名，单条损坏不影响其他记录。 */
+internal object HistoryRecords {
     private const val LIMIT = 200
-    private lateinit var prefs: SharedPreferences
-    private val type = object : TypeToken<List<HistoryEntry>>() {}.type
 
-    /** 内容变化时自增，界面拿它当重组键。 */
+    fun decode(raw: String?): List<HistoryEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val array = runCatching { JsonParser.parseString(raw).asJsonArray }.getOrNull() ?: return emptyList()
+        return array.mapNotNull { item ->
+            runCatching {
+                val row = item.asJsonObject
+                val kind = when (row.get("kind").asString.lowercase()) {
+                    "artwork" -> HistoryKind.Artwork
+                    "user" -> HistoryKind.User
+                    "novel" -> HistoryKind.Novel
+                    else -> return@mapNotNull null
+                }
+                val id = row.get("id").asString.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+                HistoryEntry(
+                    id.toString(),
+                    kind,
+                    row.get("title")?.asString.orEmpty(),
+                    row.get("cover")?.asString.orEmpty(),
+                    row.get("ts").asLong,
+                    progress = NovelProgress.decode(row.get("position")?.takeIf { it.isJsonObject }?.asJsonObject),
+                    authorId = row.get("author")?.asLong ?: 0L,
+                    tags = row.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString }.orEmpty(),
+                )
+            }.getOrNull()
+        }.sortedByDescending { it.ts }.distinctBy { it.kind to it.id }.take(LIMIT)
+    }
+
+    fun encode(entries: List<HistoryEntry>) = JsonArray().apply {
+        entries.forEach { entry ->
+            val row = JsonObject().apply {
+                addProperty("id", entry.id)
+                addProperty("kind", entry.kind.key.replaceFirstChar { it.uppercase() })
+                addProperty("title", entry.title)
+                addProperty("cover", entry.cover)
+                addProperty("ts", entry.ts)
+                if (entry.kind == HistoryKind.Novel || entry.kind == HistoryKind.Artwork) {
+                    entry.progress?.let { add("position", it.encode()) }
+                    addProperty("author", entry.authorId)
+                    add("tags", JsonArray().apply { entry.tags.forEach { add(it) } })
+                }
+            }
+            add(row)
+        }
+    }.toString()
+
+    fun opened(entries: List<HistoryEntry>, entry: HistoryEntry): List<HistoryEntry> {
+        fun matches(old: HistoryEntry) = old.kind == entry.kind && old.id == entry.id
+        val current = entry.copy(progress = entries.firstOrNull(::matches)?.progress)
+        return (listOf(current) + entries.filterNot(::matches)).take(LIMIT)
+    }
+
+    /** 不改变浏览时间。旧页面退场、清空历史后迟到的回调都不能覆盖新进度。 */
+    fun save(entries: List<HistoryEntry>, session: HistoryEntry, progress: NovelProgress?): List<HistoryEntry> {
+        val index = entries.indexOfFirst { it.kind == HistoryKind.Novel && it.id == session.id && it.ts == session.ts }
+        if (index < 0 || entries[index].progress == progress) return entries
+        return entries.toMutableList().apply { this[index] = this[index].copy(progress = progress) }
+    }
+}
+
+/** 本机浏览历史与小说断点同存同清。只在主线程打开、更新，SharedPreferences.apply 异步落盘。 */
+object HistoryStore {
+    private lateinit var prefs: SharedPreferences
+    private var entries = emptyList<HistoryEntry>()
     var version by mutableStateOf(0)
         private set
 
     fun init(context: Context) {
+        if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences(PrefsKeys.FILE_HISTORY, Context.MODE_PRIVATE)
+        entries = HistoryRecords.decode(prefs.getString(PrefsKeys.HISTORY_ENTRIES, null))
     }
 
-    fun all(): List<HistoryEntry> {
-        if (!::prefs.isInitialized) return emptyList()
-        val raw = prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) ?: return emptyList()
-        // 特辑与珍藏册不再记历史，旧数据里这两类直接过滤掉
-        return runCatching { AppJson.gson.fromJson<List<HistoryEntry>>(raw, type) }
-            .getOrDefault(emptyList())
-            .filter { it.kind == HistoryKind.Artwork || it.kind == HistoryKind.User }
-            .sortedByDescending { it.ts }
-    }
+    fun all(): List<HistoryEntry> = entries
 
-    fun list(kind: HistoryKind): List<HistoryEntry> = all().filter { it.kind == kind }
+    fun list(kind: HistoryKind): List<HistoryEntry> = entries.filter { it.kind == kind }
 
-    fun record(kind: HistoryKind, id: String, title: String, cover: String) {
-        if (!::prefs.isInitialized || id.isBlank()) return
-        val next = (
-            listOf(HistoryEntry(id, kind, title, cover, System.currentTimeMillis())) +
-                all().filterNot { it.kind == kind && it.id == id }
-            ).take(LIMIT)
-        prefs.edit().putString(PrefsKeys.HISTORY_ENTRIES, AppJson.gson.toJson(next)).apply()
+    private fun persist(next: List<HistoryEntry>) {
+        if (!::prefs.isInitialized || next === entries) return
+        entries = next
+        val editor = prefs.edit()
+        if (next.isEmpty()) editor.remove(PrefsKeys.HISTORY_ENTRIES)
+        else editor.putString(PrefsKeys.HISTORY_ENTRIES, HistoryRecords.encode(next))
+        editor.apply()
         version++
     }
 
-    fun clear() {
-        if (!::prefs.isInitialized) return
-        prefs.edit().remove(PrefsKeys.HISTORY_ENTRIES).apply()
-        version++
+    fun record(kind: HistoryKind, id: String, title: String, cover: String, authorId: Long = 0L, tags: List<String> = emptyList()) {
+        if (id.isBlank()) return
+        val entry = HistoryEntry(id, kind, title, cover, System.currentTimeMillis(), authorId = authorId, tags = tags)
+        persist(HistoryRecords.opened(entries, entry))
     }
+
+    internal fun openNovel(novel: Novel): HistoryEntry {
+        val entry = HistoryEntry(
+            novel.id.toString(),
+            HistoryKind.Novel,
+            novel.title,
+            novel.coverUrl,
+            System.currentTimeMillis(),
+            authorId = novel.userId,
+            tags = novel.tags,
+        )
+        val next = HistoryRecords.opened(entries, entry)
+        persist(next)
+        return next.first()
+    }
+
+    internal fun saveNovel(session: HistoryEntry, progress: NovelProgress?) {
+        persist(HistoryRecords.save(entries, session, progress))
+    }
+
+    fun clear() = persist(emptyList())
 }

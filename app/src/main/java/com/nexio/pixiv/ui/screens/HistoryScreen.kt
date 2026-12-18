@@ -40,13 +40,16 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.HistoryEntry
+import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.NexioSubPage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 全局浏览历史：作品与画师按时间倒序混排。 */
+/** 全局浏览历史：作品、画师与小说按时间倒序混排。 */
 @Composable
 fun HistoryScreen(
     onBack: () -> Unit,
@@ -54,7 +57,16 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
 ) {
     val version = HistoryStore.version
-    val entries = remember(version) { HistoryStore.all() }
+    val entries = remember(version, MuteStore.version) {
+        HistoryStore.all().filterNot { entry ->
+            val id = entry.id.toLongOrNull() ?: return@filterNot false
+            when (entry.kind) {
+                HistoryKind.User -> MuteStore.hiddenUser(id)
+                HistoryKind.Novel, HistoryKind.Artwork -> MuteStore.hidden(id, entry.authorId, entry.tags, entry.kind == HistoryKind.Novel)
+                else -> false
+            }
+        }
+    }
     val formatter = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val listState = remember { LazyListState() }
     var confirmClear by remember { mutableStateOf(false) }
@@ -63,7 +75,7 @@ fun HistoryScreen(
         title = com.nexio.pixiv.data.I18n.t("浏览历史"),
         onBack = onBack,
         modifier = modifier,
-        recordKey = entries.size,
+        recordKey = version to MuteStore.version,
         endAction = { backdrop, backdropAlpha, shadowAlpha ->
             if (entries.isNotEmpty()) {
                 IconButton(
@@ -129,10 +141,17 @@ fun HistoryScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         NexioText(
-                            text = "${entry.kind.label} · ${formatter.format(Date(entry.ts))}",
+                            text = "${t(entry.kind.label)} · ${formatter.format(Date(entry.ts))}",
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
+                        entry.progress?.let { position ->
+                            NexioText(
+                                text = "${t("接着读喵")} · ${position.paragraph + 1} / ${position.count} ${t("段")}",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -142,7 +161,7 @@ fun HistoryScreen(
             OverlayDialog(
                 show = confirmClear,
                 title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
-                summary = com.nexio.pixiv.data.I18n.t("看过的作品和画师都会被忘掉喵，删了找不回来哦"),
+                summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
                 liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
                 onDismissRequest = { confirmClear = false },
             ) {

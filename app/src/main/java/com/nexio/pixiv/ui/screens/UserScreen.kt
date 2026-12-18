@@ -50,6 +50,7 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.UserProfile
 import com.nexio.pixiv.ui.components.FollowButton
@@ -95,11 +96,11 @@ fun UserScreen(
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(works.size) { resampleEpoch.intValue++ }
+    LaunchedEffect(works.size, MuteStore.version) { resampleEpoch.intValue++ }
 
     com.nexio.pixiv.ui.components.DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(works.size) { works.size },
+        recordKey = works.size to MuteStore.version,
         content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
@@ -152,6 +153,7 @@ fun UserScreen(
                                 }
                                 FollowButton(userId = userId)
                             }
+                            MuteUserButton(userId, profile?.name.orEmpty())
                             profile?.comment?.takeIf { it.isNotBlank() }?.let { text ->
                                 Text(
                                     text = text,
@@ -184,19 +186,22 @@ fun UserScreen(
                     }
                 }
 
-                if (!loading && works.isEmpty() && error == null) {
+                val muted = MuteStore.hiddenUser(userId)
+                val shownWorks = if (muted) emptyList() else com.nexio.pixiv.data.ContentFilter.visible(works)
+                if (!loading && shownWorks.isEmpty() && error == null) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             NexioText(
-                                text = if (AuthManager.isLoggedIn) {
-                                    "这位画师没有公开的插画作品（可能只发小说）"
-                                } else {
-                                    "登录后才能拉取画师的作品列表"
+                                text = when {
+                                    muted -> "已在本机屏蔽这位画师"
+                                    works.isNotEmpty() -> "作品已被当前设置过滤"
+                                    AuthManager.isLoggedIn -> "这位画师没有公开的插画作品（可能只发小说）"
+                                    else -> "登录后才能拉取画师的作品列表"
                                 },
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (!AuthManager.isLoggedIn) {
+                            if (!muted && !AuthManager.isLoggedIn) {
                                 FlatTextButton(
                                     text = "去登录",
                                     onClick = onOpenLogin,
@@ -208,7 +213,6 @@ fun UserScreen(
                 }
 
                 // 两列作品：每两个一行，瀑布流高度交给 IllustTile 自己的比例
-                val shownWorks = com.nexio.pixiv.data.ContentFilter.visible(works)
                 items((shownWorks.size + 1) / 2) { rowIndex ->
                     val left = shownWorks.getOrNull(rowIndex * 2)
                     val right = shownWorks.getOrNull(rowIndex * 2 + 1)

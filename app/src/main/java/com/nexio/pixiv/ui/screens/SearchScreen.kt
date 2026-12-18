@@ -1,24 +1,22 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,9 +44,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownDefaults
@@ -72,10 +72,14 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
@@ -90,8 +94,20 @@ import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import okhttp3.Response
 
 private val FallbackTags = listOf(
     "初音ミク",
@@ -165,6 +181,8 @@ fun SearchScreen(
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
 
+    var editing by remember { mutableStateOf(false) }
+    val jobs = remember { SearchJobs() }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
@@ -221,26 +239,39 @@ fun SearchScreen(
 
     fun doSearch(word: String) {
         val w = word.trim()
-        if (w.isEmpty() || loading) return
+        if (w.isEmpty()) return
+        editing = false
+        jobs.cancel()
+        loadingMore = false
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
         // 单词搜索时顺手拉一下标签词条；多词表达式没有对应标签
         tagInfo = null
-        if (!w.contains(" ") && w.length <= 40) {
-            scope.launch { tagInfo = runCatching { repository.tagInfo(w) }.getOrNull() }
-        }
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
         // 纯数字且够长：当作作品 PID，直接开详情页（画师模式不拦）
         if (!wantUser && !wantNovel && w.length >= 6 && w.all { it.isDigit() }) {
             loading = true
-            scope.launch {
+            SearchSession.resetResults()
+            jobs.search = scope.launch {
                 val illust = repository.illustDetail(w.toLongOrNull() ?: 0L)
+                ensureActive()
                 loading = false
-                if (illust != null) onOpenDetail(illust) else SearchSession.error = "没找到 PID $w 的作品"
+                when {
+                    illust == null -> SearchSession.error = "没找到 PID $w 的作品"
+                    MuteStore.hidden(illust.id, illust.userId, illust.tags) -> SearchSession.error = "此作品已被本地屏蔽"
+                    else -> onOpenDetail(illust)
+                }
             }
             return
+        }
+        if (!wantUser && !wantNovel && w.none(Char::isWhitespace) && w.length <= 40) {
+            jobs.info = scope.launch {
+                val info = runCatching { repository.tagInfo(w) }.getOrNull()
+                ensureActive()
+                tagInfo = info
+            }
         }
         history.add(w)
         SearchSession.lastQuery = w
@@ -251,12 +282,18 @@ fun SearchScreen(
         SearchSession.users = emptyList()
         SearchSession.results = emptyList()
         SearchSession.novels = emptyList()
-        scope.launch {
+        jobs.search = scope.launch {
             // 小说走独立接口，没有排序 / 收藏数筛选
             if (wantNovel) {
                 runCatching { repository.searchNovels(w) }
-                    .onSuccess { SearchSession.novels = it }
-                    .onFailure { SearchSession.error = ErrorText.of(it) }
+                    .onSuccess {
+                        ensureActive()
+                        SearchSession.novels = it
+                    }
+                    .onFailure {
+                        ensureActive()
+                        SearchSession.error = ErrorText.of(it)
+                    }
                 loading = false
                 return@launch
             }
@@ -267,10 +304,18 @@ fun SearchScreen(
             val minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0
             if (wantUser) {
                 val found = runCatching { repository.searchUsers(w) }
-                    .onFailure { SearchSession.error = ErrorText.of(it) }
+                    .onFailure {
+                        ensureActive()
+                        SearchSession.error = ErrorText.of(it)
+                    }
                     .getOrDefault(emptyList())
+                ensureActive()
                 SearchSession.users = found
-                if (found.isNotEmpty()) SearchSession.users = repository.fillUserAvatars(found)
+                if (found.isNotEmpty()) {
+                    val filled = repository.fillUserAvatars(found)
+                    ensureActive()
+                    SearchSession.users = filled
+                }
             } else {
                 runCatching {
                     repository.searchFiltered(
@@ -283,10 +328,14 @@ fun SearchScreen(
                         endDate = range?.second,
                     )
                 }.onSuccess { batch ->
+                    ensureActive()
                     SearchSession.results = batch.items
                     SearchSession.page = batch.nextPage
                     SearchSession.endReached = batch.endReached
-                }.onFailure { SearchSession.error = ErrorText.of(it) }
+                }.onFailure {
+                    ensureActive()
+                    SearchSession.error = ErrorText.of(it)
+                }
             }
             loading = false
         }
@@ -349,7 +398,7 @@ fun SearchScreen(
             SearchSession.endReached || SearchSession.error != null
         ) return
         loadingMore = true
-        scope.launch {
+        jobs.more = scope.launch {
             val range = SearchPeriod.range(AppSettings.searchPeriod)
             runCatching {
                 repository.searchFiltered(
@@ -362,6 +411,7 @@ fun SearchScreen(
                     endDate = range?.second,
                 )
             }.onSuccess { batch ->
+                ensureActive()
                 val seen = SearchSession.results.map { it.id }.toHashSet()
                 SearchSession.results =
                     SearchSession.results + batch.items.filter { seen.add(it.id) }
@@ -369,22 +419,24 @@ fun SearchScreen(
                 // 筛选后一页可能全被滤掉：没新增又没到底就再往后挪一段
                 if (batch.endReached) SearchSession.endReached = true
             }
+            ensureActive()
             loadingMore = false
         }
     }
 
-    // 整页被过滤掉（比如全 R-18 而 R-18 关着）时自动往后翻，别让用户对着空白等
-    LaunchedEffect(
-        SearchSession.results.size,
-        SearchSession.endReached,
-        AppSettings.r18Enabled,
-        AppSettings.r18gEnabled,
-        AppSettings.showAi,
-    ) {
-        val shown = com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results)
-        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached) {
-            loadMore()
-        }
+    val muteVersion = MuteStore.version
+    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        ContentFilter.visible(SearchSession.results)
+    }
+    val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
+    val novels = remember(SearchSession.novels, muteVersion) {
+        SearchSession.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+    }
+    val wallTags = remember(tags, muteVersion) { tags.filterNot { MuteStore.hiddenTag(it.tag) } }
+
+    // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
+    LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion) {
+        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached) loadMore()
     }
 
     LaunchedEffect(listState, SearchSession.searched) {
@@ -403,6 +455,7 @@ fun SearchScreen(
 
     // 采样层结构指纹：搜索态 / 结果 / 标签 / 登录态 / 搜索类型变化时补录一帧
     val recordKey = remember(
+        muteVersion,
         SearchSession.searched,
         SearchSession.lastQuery,
         SearchSession.results.size,
@@ -415,6 +468,7 @@ fun SearchScreen(
         tagFavorites.items.size,
     ) {
         listOf(
+            muteVersion,
             SearchSession.searched,
             SearchSession.lastQuery,
             SearchSession.results.size,
@@ -429,6 +483,7 @@ fun SearchScreen(
     // 顶栏渐进模糊补录指纹：滚动开始/结束或结果变化时自增，糊层才会重建采样
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(
+        muteVersion,
         listState.isScrollInProgress,
         tagListState.isScrollInProgress,
         userListState.isScrollInProgress,
@@ -457,8 +512,29 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize(),
             recordKey = recordKey,
             overlayTopBar = false,
-            // 底部不再挂控件；筛选菜单走窗口层弹层，不需要额外的遮罩层
-            overlay = { _, _ -> },
+            // 联想层在采样层外，位置独立于头部实测高度，不挤动筛选锚点和结果列表。
+            overlay = { _, _ ->
+                if (editing && expanded && !showFilter && SearchSession.searchType != 1 && headerHeightPx > 0) {
+                    val query = SearchSession.query
+                    val word = TagCompletion.lastWord(query)
+                    if (word.isNotBlank()) {
+                        TagSuggestions(
+                            query = query,
+                            word = word,
+                            localTags = tagFavorites.items + wallTags.map { it.tag } + FallbackTags,
+                            modifier = Modifier.fillMaxSize().padding(top = topInset).imePadding(),
+                            onDismiss = { editing = false },
+                            onPick = { name, submit ->
+                                if (query == SearchSession.query && !MuteStore.hiddenTag(name)) {
+                                    editing = false
+                                    val next = TagCompletion.replaceLast(query, name)
+                                    if (submit) doSearch(next) else SearchSession.query = "$next "
+                                }
+                            },
+                        )
+                    }
+                }
+            },
             headerBlur = { scrollBehavior, backdrop ->
                 // 顶栏渐进模糊：采搜索页内容层，位于头部玻璃控件之下，只糊穿过的列表内容
                 ProgressiveBlurTopBar(
@@ -474,8 +550,6 @@ fun SearchScreen(
                 ) {}
             },
             content = { scrollBehavior, _ ->
-                // 过滤后的可见结果：三态过滤全关时可能整页被滤空，下面按它判断空态
-                val shown = com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results)
                 when {
                     loading -> Box(
                         modifier = Modifier.fillMaxSize().padding(top = topInset),
@@ -502,7 +576,7 @@ fun SearchScreen(
                     }
 
                     !SearchSession.searched -> TagWall(
-                        tags = tags,
+                        tags = wallTags,
                         history = history,
                         favorites = tagFavorites,
                         onToggleFavorite = { tagFavorites.toggle(it) },
@@ -527,7 +601,7 @@ fun SearchScreen(
                     )
 
                     SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
-                        if (SearchSession.users.isEmpty()) {
+                        if (users.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp)) {
                                 StateCard(text = "没有找到相关画师")
                             }
@@ -546,7 +620,7 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                items(SearchSession.users, key = { "u-${it.userId}" }) { user ->
+                                items(users, key = { "u-${it.userId}" }) { user ->
                                     // 和插画详情 / 小说页同一套画师行：头像 + 名称 + UID + 关注，整行进画师主页
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         AuthorRow(
@@ -562,7 +636,7 @@ fun SearchScreen(
                     }
 
                     SearchSession.searchType == 2 -> {
-                        if (SearchSession.novels.isEmpty()) {
+                        if (novels.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
                             ) {
@@ -583,7 +657,7 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                items(SearchSession.novels, key = { "n-${it.id}" }) { novel ->
+                                items(novels, key = { "n-${it.id}" }) { novel ->
                                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                                 }
                             }
@@ -596,6 +670,7 @@ fun SearchScreen(
                     ) {
                         StateCard(
                             text = when {
+                                SearchSession.results.isNotEmpty() -> "本页作品已被当前设置过滤"
                                 AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
                                     if (AppSettings.searchSort != 0) {
                                         "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
@@ -638,7 +713,7 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
+                                tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
                                     item(key = "tag-info") {
                                         TagInfoCard(
                                             info = info,
@@ -683,7 +758,7 @@ fun SearchScreen(
                                 verticalItemSpacing = 10.dp,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
+                                tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
                                     item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
                                         TagInfoCard(
                                             info = info,
@@ -720,14 +795,14 @@ fun SearchScreen(
                         loading || SearchSession.error != null -> return@rememberTopBarMaterialState false
                         !SearchSession.searched -> tagListState
                         SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
-                            if (SearchSession.users.isEmpty()) return@rememberTopBarMaterialState false
+                            if (users.isEmpty()) return@rememberTopBarMaterialState false
                             userListState
                         }
                         SearchSession.searchType == 2 -> {
-                            if (SearchSession.novels.isEmpty()) return@rememberTopBarMaterialState false
+                            if (novels.isEmpty()) return@rememberTopBarMaterialState false
                             novelListState
                         }
-                        SearchSession.results.none { com.nexio.pixiv.data.ContentFilter.visible(it) } ->
+                        shown.isEmpty() ->
                             return@rememberTopBarMaterialState false
                         AppSettings.gridColumns <= 1 -> listState
                         else ->
@@ -774,9 +849,14 @@ fun SearchScreen(
                                         onQueryChange = { text ->
                                             // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
                                             if (!(text.isEmpty() && !expanded)) {
+                                                editing = text.isNotBlank()
                                                 SearchSession.query = text
                                                 // 点输入框里的清除叉＝回到标签墙
-                                                if (text.isEmpty() && SearchSession.searched) {
+                                                if (text.isBlank()) {
+                                                    jobs.cancel()
+                                                    loading = false
+                                                    loadingMore = false
+                                                    tagInfo = null
                                                     SearchSession.resetResults()
                                                 }
                                             }
@@ -808,6 +888,7 @@ fun SearchScreen(
                             selectOnPress = true,
                             onSelect = { index ->
                                 showFilter = false
+                                editing = false
                                 if (index != SearchSession.searchType) {
                                     SearchSession.searchType = index
                                     if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
@@ -831,7 +912,10 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         IconButton(
-                            onClick = { showFilter = true },
+                            onClick = {
+                                editing = false
+                                showFilter = true
+                            },
                             backdrop = backdrop,
                             icon = NexioIcons.Filter,
                             contentDescription = "筛选",
@@ -989,6 +1073,189 @@ private fun SearchResultTail(
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
+        }
+    }
+}
+
+private class SearchJobs {
+    var search: Job? = null
+    var more: Job? = null
+    var info: Job? = null
+
+    fun cancel() {
+        search?.cancel()
+        more?.cancel()
+        info?.cancel()
+    }
+}
+
+internal data class SuggestedTag(val name: String, val translation: String = "")
+
+internal object TagCompletion {
+    private fun start(query: String): Int {
+        val index = query.indexOfLast(Char::isWhitespace) + 1
+        return if (query.getOrNull(index) == '-') index + 1 else index
+    }
+
+    fun lastWord(query: String): String {
+        val word = query.substring(start(query))
+        if (word.length > 100 || word.all(Char::isDigit)) return ""
+        return word
+    }
+
+    fun replaceLast(query: String, name: String): String = query.take(start(query)) + name
+
+    fun parse(body: String): List<SuggestedTag> {
+        val root = JsonParser.parseString(body).asJsonObject
+        val tags = checkNotNull(root.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray)
+        return tags.mapNotNull { item ->
+            if (!item.isJsonObject) return@mapNotNull null
+            fun text(key: String) = item.asJsonObject.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString.orEmpty().trim()
+            val name = text("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val translation = text("translated_name").takeUnless { it.equals(name, ignoreCase = true) }.orEmpty()
+            SuggestedTag(name, translation)
+        }.distinctBy { it.name.lowercase() }
+    }
+
+    fun local(word: String, names: List<String>) = names.asSequence()
+        .map { it.trim() }
+        .filter { it.contains(word, ignoreCase = true) }
+        .distinctBy { it.lowercase() }
+        .map { SuggestedTag(it) }
+        .toList()
+}
+
+private suspend fun fetchTagSuggestions(word: String, language: String, owner: Long): List<SuggestedTag> {
+    val token = checkNotNull(AuthManager.accessToken())
+    check(AuthManager.isLoggedIn && AuthManager.userId == owner)
+    val url = "https://app-api.pixiv.net/v2/search/autocomplete".toHttpUrl().newBuilder()
+        .addQueryParameter("merge_plain_keyword_results", "true")
+        .addQueryParameter("word", word)
+        .build()
+    val request = Request.Builder().url(url)
+        .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+        .header("Accept-Language", language)
+        .header("Authorization", "Bearer $token")
+        .build()
+    return suspendCancellableCoroutine { continuation ->
+        val call = AppHttp.client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            check(it.isSuccessful)
+                            TagCompletion.parse(it.body?.string().orEmpty())
+                        }
+                    }
+                    continuation.resumeWith(result)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TagSuggestions(
+    query: String,
+    word: String,
+    localTags: List<String>,
+    modifier: Modifier,
+    onDismiss: () -> Unit,
+    onPick: (String, Boolean) -> Unit,
+) {
+    val loggedIn = AuthManager.isLoggedIn
+    val owner = AuthManager.userId
+    val language = I18n.locale.toLanguageTag()
+    // 每次编辑切换状态槽。旧请求即使晚返回，也无法写入当前词的候选列表。
+    key(query, loggedIn, owner, language) {
+        var remote by remember { mutableStateOf<List<SuggestedTag>?>(null) }
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(260)
+            if (loggedIn) {
+                remote = try {
+                    fetchTagSuggestions(word, language, owner)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            ensureActive()
+            ready = true
+        }
+        val suggestions = if (ready) {
+            (remote ?: TagCompletion.local(word, localTags)).filterNot { MuteStore.hiddenTag(it.name) }.take(10)
+        } else {
+            emptyList()
+        }
+        if (ready && (remote == null || suggestions.isNotEmpty())) {
+            BackHandler(onBack = onDismiss)
+            Box(modifier = modifier) {
+                Box(
+                    Modifier.matchParentSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+                )
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        if (remote == null) {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NexioText(
+                                        text = if (loggedIn) {
+                                            muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
+                                        } else {
+                                            muteText("登录后猫猫还能帮你找在线标签喵", "登入後貓貓還能幫你找線上標籤喵", "Sign in for online tag suggestions", "ログインでオンライン候補を表示")
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    FlatTextButton(text = I18n.t("关闭"), onClick = onDismiss)
+                                }
+                            }
+                        }
+                        items(suggestions, key = { it.name }) { tag ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onPick(tag.name, true) }
+                                    .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    NexioText(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (tag.translation.isNotBlank()) {
+                                        NexioText(
+                                            text = tag.translation,
+                                            style = NexioTheme.textStyles.footnote2,
+                                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                FlatTextButton(
+                                    text = muteText("填入", "填入", "Insert", "入力"),
+                                    onClick = { onPick(tag.name, false) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

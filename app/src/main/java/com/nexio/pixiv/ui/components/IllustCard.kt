@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,15 +109,12 @@ private fun IllustCardBody(
                         .size(24.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                        ) { store.toggle(illust) },
+                        .bookmarkGesture(store, illust),
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.material3.Icon(
                         imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = if (starred) "取消星标" else "加星标",
+                        contentDescription = com.nexio.pixiv.data.I18n.t(if (starred) "取消星标" else "加星标"),
                         tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (starred) 1f else 0.9f),
                         modifier = Modifier.size(13.dp),
                     )

@@ -43,6 +43,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RecommendedTag
@@ -82,6 +83,9 @@ fun RankingScreen(
     if (directIndex >= 0) lastNormalIndex = directIndex
     val selectedIndex = if (directIndex >= 0) directIndex else lastNormalIndex
     val columns = AppSettings.gridColumns
+    val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        com.nexio.pixiv.data.ContentFilter.visible(viewModel.items)
+    }
 
     // 只在切模式 / 切日期后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {
@@ -141,8 +145,10 @@ fun RankingScreen(
             if (viewModel.items.isEmpty()) {
                 // 未加载：占位格（高 = 宽 × 2）+ 脉冲，与推荐页同款
                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
+            } else if (shown.isEmpty()) {
+                item { StateCard(text = "本页作品已被当前设置过滤") }
             } else {
-                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
+                items(shown, key = { it.id }) { illust ->
                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                 }
             }
@@ -166,8 +172,10 @@ fun RankingScreen(
                 if (viewModel.items.isEmpty()) {
                     // 未加载：占位格（高 = 宽 × 2）+ 脉冲，数据回来后卡片高度动画到位
                     items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
+                } else if (shown.isEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine) { StateCard(text = "本页作品已被当前设置过滤") }
                 } else {
-                    items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
+                    items(shown, key = { it.id }) { illust ->
                         IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                     }
                 }
@@ -261,14 +269,15 @@ private fun HotTagRow(onOpenTag: (String) -> Unit) {
     LaunchedEffect(Unit) {
         tags = runCatching { repository.recommendedTags(10) }.getOrDefault(emptyList())
     }
-    if (tags.isEmpty()) return
+    val visibleTags = tags.filterNot { MuteStore.hiddenTag(it.tag) }
+    if (visibleTags.isEmpty()) return
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 6.dp),
     ) {
-        items(tags.size) { index ->
-            val tag = tags[index]
+        items(visibleTags.size) { index ->
+            val tag = visibleTags[index]
             Card(
                 onClick = { onOpenTag(tag.tag) },
                 insideMargin = PaddingValues(0.dp),

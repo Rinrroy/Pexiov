@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
@@ -71,6 +73,9 @@ fun RecommendScreen(
 
     val uriHandler = LocalUriHandler.current
     val columns = AppSettings.gridColumns
+    val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        com.nexio.pixiv.data.ContentFilter.visible(viewModel.items)
+    }
     val topPadding = topBarContentTopPadding(scrollBehavior)
     val bottomPadding = bottomBarContentPadding()
 
@@ -154,12 +159,13 @@ fun RecommendScreen(
                             if (viewModel.items.isEmpty()) {
                                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
-                                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
+                                items(shown, key = { it.id }) { illust ->
                                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer") {
                                     RecommendFooter(
                                         loadingMore = viewModel.loadingMore,
+                                        loadMore = viewModel::loadMore,
                                         endReached = viewModel.endReached,
                                     )
                                 }
@@ -206,12 +212,13 @@ fun RecommendScreen(
                                 // 首屏未回来：直接铺占位格（高 = 宽 × 2）+ 脉冲
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
-                                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
+                                items(shown, key = { it.id }) { illust ->
                                     IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
                                     RecommendFooter(
                                         loadingMore = viewModel.loadingMore,
+                                        loadMore = viewModel::loadMore,
                                         endReached = viewModel.endReached,
                                     )
                                 }
@@ -227,6 +234,7 @@ fun RecommendScreen(
 @Composable
 private fun RecommendFooter(
     loadingMore: Boolean,
+    loadMore: () -> Unit,
     endReached: Boolean,
 ) {
     Box(
@@ -240,6 +248,7 @@ private fun RecommendFooter(
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
+            else -> FlatTextButton(text = "加载更多", onClick = loadMore)
         }
     }
 }

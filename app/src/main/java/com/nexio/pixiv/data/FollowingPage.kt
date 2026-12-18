@@ -54,13 +54,6 @@ internal data class FollowingPage(val authors: List<FollowedAuthor>, val nextOff
                 userId = user.userId,
                 userName = user.name,
                 thumbUrl = thumb,
-                aiType = obj.text("illust_ai_type").toIntOrNull() ?: work.aiType,
-                pageCount = obj.text("page_count").toIntOrNull()?.coerceAtLeast(1) ?: work.pageCount,
-                type = when (obj.text("type")) {
-                    "manga" -> 1
-                    "ugoira" -> 2
-                    else -> work.type
-                },
             )
         }
     }

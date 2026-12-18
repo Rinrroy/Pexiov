@@ -2,84 +2,161 @@ package com.nexio.pixiv.data
 
 import android.content.ContentValues
 import android.content.Context
-import android.provider.MediaStore
+import android.net.Uri
+import android.provider.MediaStore.Images.Media
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
 
-/** 把排行图片存进系统相册（Pictures/NexioPixiv）。API 29+ 分区存储，无需权限。 */
+/** 把原图流式写进系统相册，只有完整写入后才公开。 */
 object ImageSaver {
-
     suspend fun saveToGallery(
         context: Context,
         url: String,
         fileName: String,
         subDir: String = "",
-    ): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val request = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", PixivRepository.UA)
-                    .header("Referer", "https://www.pixiv.net/")
-                    .build()
-                val bytes = AppHttp.client.newCall(request).execute().use { response ->
-                    check(response.isSuccessful) { "HTTP ${response.code}" }
-                    response.body?.bytes() ?: error("空响应")
-                }
+    ): Result<Unit> = save(context, listOf(url), subDir, { fileName })
 
-                val resolver = context.contentResolver
-                // MIME 必须跟扩展名对上：对不上时 MediaStore 会自作主张再补一个后缀
-                // （原图是 png 时出现过 `xxx_p0.png.jpg`），文件名就脏了。
-                val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
-                    "png" -> "image/png"
-                    "gif" -> "image/gif"
-                    "webp" -> "image/webp"
-                    else -> "image/jpeg"
-                }
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, mime)
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        listOfNotNull("Pictures/NexioPixiv", subDir.takeIf { it.isNotBlank() })
-                            .joinToString("/"),
-                    )
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("MediaStore 插入失败")
-                try {
-                    resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入")
-                    values.clear()
-                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                } catch (t: Throwable) {
-                    resolver.delete(uri, null, null)
-                    throw t
-                }
-                Unit
-            }
-        }
-
-    /**
-     * 保存**原图**：依次尝试 [candidates] 里的地址（原图扩展名不确定），第一个成功的就留下。
-     * 文件名后缀按命中的扩展名走。
-     */
     suspend fun saveOriginal(
         context: Context,
         candidates: List<String>,
         fileNameBase: String,
         subDir: String = "",
-    ): Result<Unit> {
-        if (candidates.isEmpty()) return Result.failure(IllegalStateException("没有可用的原图地址"))
-        var last: Throwable? = null
-        for (url in candidates) {
-            val ext = PixivOriginal.guessedExtension(url)
-            val result = saveToGallery(context, url, "$fileNameBase.$ext", subDir)
-            if (result.isSuccess) return result
-            last = result.exceptionOrNull()
+        onCall: (Call) -> Unit = {},
+        onPending: suspend (String) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Result<Unit> = save(
+        context,
+        candidates,
+        subDir,
+        { "$fileNameBase.${PixivOriginal.guessedExtension(it.substringBefore('?'))}" },
+        onCall,
+        onPending,
+        onProgress,
+    )
+
+    private suspend fun save(
+        context: Context,
+        candidates: List<String>,
+        subDir: String,
+        name: (String) -> String,
+        onCall: (Call) -> Unit = {},
+        onPending: suspend (String) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            var reason = "没有可用的原图地址"
+            for (url in candidates) {
+                ensureActive()
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", PixivRepository.UA)
+                    .header("Referer", "https://www.pixiv.net/")
+                    .build()
+                val call = AppHttp.client.newCall(request)
+                onCall(call)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        reason = "HTTP ${response.code}"
+                        // 扩展名错误会返回 403/404。限流、网络或存储出错不继续请求其他格式。
+                        if (response.code == 403 || response.code == 404) return@use
+                        error(reason)
+                    }
+                    val body = response.body ?: error("空响应")
+                    val fileName = name(url)
+                    val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
+                        "png" -> "image/png"
+                        "gif" -> "image/gif"
+                        "webp" -> "image/webp"
+                        else -> "image/jpeg"
+                    }
+                    val values = ContentValues().apply {
+                        put(Media.DISPLAY_NAME, fileName)
+                        put(Media.MIME_TYPE, mime)
+                        put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+                        put(Media.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
+                    try {
+                        onPending(uri.toString())
+                        val job = currentCoroutineContext()
+                        val output = resolver.openOutputStream(uri) ?: error("无法写入相册")
+                        output.use {
+                            copyImage(body.byteStream(), it, body.contentLength()) { bytes, total ->
+                                job.ensureActive()
+                                check(!call.isCanceled()) { "已暂停" }
+                                onProgress(bytes, total)
+                            }
+                        }
+                        job.ensureActive()
+                        check(!call.isCanceled()) { "已暂停" }
+                        val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
+                        check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
+                    } catch (failure: Throwable) {
+                        runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
+                        throw failure
+                    }
+                    return@withContext Result.success(Unit)
+                }
+            }
+            Result.failure(IllegalStateException(reason))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
-        return Result.failure(last ?: IllegalStateException("原图下载失败"))
     }
+
+    /** 在相册发布后、队列落盘前被杀进程时，识别已发布项。只清理自己未完成的记录。 */
+    internal fun recover(context: Context, pendingUri: String): Boolean {
+        val uri = Uri.parse(pendingUri)
+        val id = requireNotNull(uri.lastPathSegment?.toLongOrNull())
+        require(uri == Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString()))
+        val resolver = context.contentResolver
+        val columns = arrayOf(Media.IS_PENDING, Media.OWNER_PACKAGE_NAME)
+        val cursor = resolver.query(uri, columns, null, null, null) ?: error("无法读取相册")
+        cursor.use {
+            if (!it.moveToFirst() || it.getString(1) != context.packageName) return false
+            if (it.getInt(0) == 0) return true
+        }
+        check(resolver.delete(uri, null, null) == 1) { "未能清理未完成的图片" }
+        return false
+    }
+}
+
+/** 拒绝空、截断或被网关替换成 HTML 的响应。未知长度也可展示已下载字节数。 */
+internal fun copyImage(input: InputStream, output: OutputStream, length: Long, progress: (Long, Long) -> Unit) {
+    val source = input.buffered()
+    source.mark(12)
+    val head = ByteArray(12)
+    var offset = 0
+    while (offset < head.size) {
+        val count = source.read(head, offset, head.size - offset)
+        check(count > 0) { "图片不完整" }
+        offset += count
+    }
+    source.reset()
+    val signature = head.toString(Charsets.ISO_8859_1)
+    check(
+        signature.startsWith("\u00ff\u00d8\u00ff") || signature.startsWith("\u0089PNG\r\n\u001a\n") ||
+            signature.startsWith("GIF87a") || signature.startsWith("GIF89a") ||
+            (signature.startsWith("RIFF") && signature.endsWith("WEBP")),
+    ) { "响应不是图片" }
+    val buffer = ByteArray(64 * 1024)
+    var bytes = 0L
+    while (true) {
+        val count = source.read(buffer)
+        if (count < 0) break
+        output.write(buffer, 0, count)
+        bytes += count
+        progress(bytes, length)
+    }
+    check(length < 0L || bytes == length) { "图片不完整" }
 }

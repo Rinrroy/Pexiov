@@ -51,7 +51,9 @@ import com.nexio.pixiv.data.FeedEntry
 import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.FeedViewModel
+import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -79,8 +81,8 @@ internal fun FeedScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NexioText(
                         text = feedText(
-                            "登录后查看关注作者的新作",
-                            "登入後查看追蹤作者的新作",
+                            "登录后，猫猫带你看关注作者的新作喵",
+                            "登入後，貓貓帶你看追蹤作者的新作喵",
                             "Sign in to see new works from artists you follow",
                             "ログインしてフォロー中の作者の新作を表示",
                         ),
@@ -99,7 +101,7 @@ internal fun FeedScreen(
         LaunchedEffect(viewModel, owner) { viewModel.ensureLoaded() }
         val scroll = viewModel.scroll
         val page = viewModel.page
-        val entries = remember(page, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             page?.entries.orEmpty().filter { ContentFilter.visible(it.work) }
         }
         val failure = viewModel.failedOffset
@@ -139,9 +141,9 @@ internal fun FeedScreen(
                                 viewModel.refreshing -> Unit
                                 next == null -> NexioText(
                                     text = if (entries.isEmpty()) {
-                                        feedText("暂时没有可显示的新作", "暫時沒有可顯示的新作", "No new works to show yet", "表示できる新作はまだありません")
+                                        feedText("暂时没看到新作，晚点再来喵", "暫時沒看到新作，晚點再來喵", "No new works to show yet", "表示できる新作はまだありません")
                                     } else {
-                                        feedText("已看完关注动态", "已看完追蹤動態", "You’re all caught up", "すべての新作を表示しました")
+                                        feedText("新作都看完啦，歇歇眼睛喵", "新作都看完啦，歇歇眼睛喵", "You’re all caught up", "すべての新作を表示しました")
                                     },
                                     style = NexioTheme.textStyles.footnote2,
                                     color = color,
@@ -212,12 +214,8 @@ private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: 
                 }
                 Icon(
                     imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                    contentDescription = if (starred) {
-                        feedText("取消星标", "取消星標", "Remove from favorites", "ブックマークを解除")
-                    } else {
-                        feedText("加星标", "加星標", "Add to favorites", "ブックマークに追加")
-                    },
-                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable { favorites.toggle(work) }.padding(12.dp),
+                    contentDescription = I18n.t(if (starred) "取消星标" else "加星标"),
+                    modifier = Modifier.size(48.dp).clip(CircleShape).bookmarkGesture(favorites, work).padding(12.dp),
                     tint = if (starred) colors.primary else colors.onSurfaceVariant,
                 )
             }

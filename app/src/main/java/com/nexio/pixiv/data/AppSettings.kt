@@ -78,8 +78,12 @@ object AppSettings {
                 context.getSharedPreferences(PrefsKeys.FILE_HISTORY, Context.MODE_PRIVATE).contains(PrefsKeys.HISTORY_ENTRIES) ||
                 context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE).contains(PrefsKeys.ITEMS)
             )
-        guideState = GuideState.resolve(previous, existing)
-        if (previous == null) persistString(PrefsKeys.GUIDE_STATE, guideState.name)
+        val info = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0L))
+        val install = prefs.getLong(PrefsKeys.GUIDE_INSTALL, 0L)
+        guideState = GuideState.forInstall(previous, install, info.firstInstallTime, info.lastUpdateTime, existing)
+        if (previous != guideState.name || install != info.firstInstallTime) {
+            prefs.edit().putString(PrefsKeys.GUIDE_STATE, guideState.name).putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime).apply()
+        }
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)

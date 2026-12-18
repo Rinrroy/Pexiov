@@ -10,6 +10,8 @@ object PrefsKeys {
     // ── prefs 文件名 ──────────────────────────────────────────
     const val FILE_SETTINGS = "app_settings"
     const val FILE_AUTH = "pixiv_auth"
+    const val FILE_BOOKMARKS = "pixiv_bookmark_imports"
+    const val FILE_MUTES = "local_mutes"
     const val FILE_FAVORITES = "pixiv_favorites"
     const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
@@ -21,6 +23,7 @@ object PrefsKeys {
 
     // ── app_settings ──────────────────────────────────────────
     const val START_TAB = "home_start_tab"
+    const val GUIDE_INSTALL = "initial_guide_install"
     const val GUIDE_STATE = "initial_guide_state"
     const val DIRECT_ECH = "direct_ech"
     const val AI_ENABLED = "ai_translate_enabled"
@@ -98,5 +101,6 @@ object PrefsKeys {
     const val IS_PREMIUM = "is_premium"
 
     // ── pixiv_favorites / search_history ──────────────────────
+    const val BOOKMARK_UNCONFIRMED = "unconfirmed_quick_stars"
     const val ITEMS = "items"
 }

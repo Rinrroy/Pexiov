@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -283,15 +282,12 @@ fun IllustTile(
                         .size(if (dense) 26.dp else 30.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                        ) { store.toggle(illust) },
+                        .bookmarkGesture(store, illust),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = if (starred) "取消星标" else "加星标",
+                        contentDescription = com.nexio.pixiv.data.I18n.t(if (starred) "取消星标" else "加星标"),
                         tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(if (dense) 14.dp else 16.dp),
                     )

@@ -1,0 +1,188 @@
+package com.nexio.pixiv.data
+
+import android.content.Context
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
+
+internal data class DownloadProgress(val key: String, val bytes: Long = 0, val total: Long = -1)
+
+/** 进程内单消费者。所有磁盘写入串行执行，网络、文件和相册 I/O 均不占用界面线程。 */
+object DownloadQueue {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val writes = Mutex()
+    private lateinit var store: DownloadStore
+    private var persisted: DownloadState? = null
+    private var currentCall: Call? = null
+    private var interrupted = false
+    private val stateFlow = MutableStateFlow(DownloadState())
+    private val progressFlow = MutableStateFlow<DownloadProgress?>(null)
+    private val errorFlow = MutableStateFlow<String?>(null)
+    internal val state = stateFlow.asStateFlow()
+    internal val progress = progressFlow.asStateFlow()
+    internal val errorMessage = errorFlow.asStateFlow()
+
+    @Synchronized
+    fun init(context: Context) {
+        if (::store.isInitialized) return
+        val app = context.applicationContext
+        store = DownloadStore(File(app.noBackupFilesDir, "original-downloads.json"))
+        scope.launch {
+            for (event in changes) {
+                try {
+                    if (persisted == null) {
+                        val loaded = store.load()
+                        synchronized(this@DownloadQueue) {
+                            persisted = loaded
+                            stateFlow.value = loaded.enqueue(state.value.pages)
+                        }
+                    }
+                    checkpoint()
+                    errorFlow.value = null
+                    startNext(app)
+                } catch (_: Exception) {
+                    errorFlow.value = if (persisted == null) "无法读取下载记录" else "无法写入下载记录，请检查剩余空间"
+                }
+            }
+        }
+        wake()
+    }
+
+    /** 返回实际新增的页数，已在队列内的页（含已完成、失败）不重复加入。 */
+    fun enqueue(illust: Illust, indices: List<Int>): Int = enqueue(
+        illust.id,
+        illust.title,
+        illust.userName,
+        illust.type,
+        illust.pageUrls,
+        indices,
+    )
+
+    internal fun enqueue(id: Long, title: String, userName: String, type: Int, urls: List<String>, indices: List<Int>): Int {
+        val dir = SaveFileName.imageSubDir(type, AppSettings.saveByType)
+        val rename = AppSettings.renameOnSave
+        val requests = indices.distinct().mapNotNull { index ->
+            val url = urls.getOrNull(index) ?: return@mapNotNull null
+            val base = SaveFileName.base(title, userName, id, index, rename)
+            DownloadPage(id, index, title, url, base, dir)
+        }
+        return synchronized(this) {
+            val before = state.value
+            val updated = before.enqueue(requests)
+            update(updated)
+            updated.pages.size - before.pages.size
+        }
+    }
+
+    @Synchronized
+    internal fun setPaused(paused: Boolean) {
+        update(state.value.copy(paused = paused))
+        if (paused) {
+            interrupted = true
+            currentCall?.cancel()
+        }
+    }
+
+    @Synchronized
+    internal fun retry(key: String? = null) = update(state.value.retry(key))
+
+    @Synchronized
+    internal fun clearCompleted() = update(state.value.clearCompleted())
+
+    internal fun wake() {
+        changes.trySend(Unit)
+    }
+
+    private fun update(next: DownloadState) {
+        stateFlow.value = next
+        wake()
+    }
+
+    // 仅在取得写锁后取快照，避免相册回调与用户操作互相覆盖。字节进度不落盘。
+    private suspend fun checkpoint() = writes.withLock {
+        val snapshot = state.value
+        if (persisted !== snapshot) {
+            store.save(snapshot)
+            persisted = snapshot
+        }
+    }
+
+    @Synchronized
+    private fun startNext(app: Context) {
+        val snapshot = state.value
+        if (progress.value != null || snapshot.paused || persisted !== snapshot) return
+        val page = snapshot.pages.firstOrNull { it.waiting } ?: return
+        interrupted = false
+        progressFlow.value = DownloadProgress(page.key)
+        scope.launch {
+            var active = page
+            var lastUpdate = 0L
+            val result = try {
+                if (page.pendingUri != null && ImageSaver.recover(app, page.pendingUri)) {
+                    Result.success(Unit)
+                } else {
+                    ImageSaver.saveOriginal(
+                        context = app,
+                        candidates = PixivOriginal.candidates(page.url, page.index),
+                        fileNameBase = page.base,
+                        subDir = page.dir,
+                        onCall = { call ->
+                            synchronized(this@DownloadQueue) {
+                                currentCall = call
+                                if (interrupted) call.cancel()
+                            }
+                        },
+                        onPending = { uri ->
+                            // 先记住 MediaStore 行，再写图片。崩溃重开时核对是否已公开。
+                            active = page.copy(pendingUri = uri)
+                            synchronized(this@DownloadQueue) {
+                                stateFlow.value = state.value.replace(active)
+                            }
+                            checkpoint()
+                        },
+                        onProgress = { bytes, total ->
+                            val now = System.nanoTime()
+                            if (bytes == total || now - lastUpdate > 120_000_000L) {
+                                lastUpdate = now
+                                progressFlow.value = DownloadProgress(page.key, bytes, total)
+                            }
+                        },
+                    )
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+            synchronized(this@DownloadQueue) {
+                val finished = when {
+                    result.isSuccess -> page.copy(saved = true, pendingUri = null)
+                    interrupted -> active
+                    else -> active.copy(failure = failureLabel(result.exceptionOrNull()))
+                }
+                currentCall = null
+                progressFlow.value = null
+                update(state.value.replace(finished))
+            }
+        }
+    }
+
+    private fun failureLabel(cause: Throwable?): String = when (cause) {
+        is java.net.UnknownHostException -> "无法连接图片服务器"
+        is java.net.SocketTimeoutException -> "连接超时"
+        is IOException -> "传输中断，请检查网络和剩余空间"
+        is IllegalStateException -> cause.message?.take(100) ?: "图片保存失败"
+        else -> "图片保存失败"
+    }
+}

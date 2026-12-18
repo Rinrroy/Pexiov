@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui
 
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -64,12 +65,16 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.GuideState
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
@@ -80,14 +85,17 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
+import com.nexio.pixiv.ui.screens.BookmarkEditorHost
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
+import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
+import com.nexio.pixiv.ui.screens.MuteScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
@@ -95,14 +103,18 @@ import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
+import com.nexio.pixiv.ui.screens.SeriesScreen
+import com.nexio.pixiv.ui.screens.SeriesShelfScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun HomeTab.navigationItem(): BottomBarItem {
     val icon = when (this) {
@@ -133,7 +145,23 @@ private fun previewIllust(id: Long): Illust = Illust(
 sealed interface Page {
     val key: String
 
-    data class Detail(val illust: Illust) : Page {
+    data object Downloads : Page {
+        override val key = "downloads"
+    }
+
+    data object Mutes : Page {
+        override val key = "mutes"
+    }
+
+    data object SeriesShelf : Page {
+        override val key = "series-shelf"
+    }
+
+    data class Series(val ref: SeriesRef) : Page {
+        override val key get() = "series-${ref.key}"
+    }
+
+    data class Detail(val illust: Illust, val recordHistory: Boolean = true) : Page {
         override val key get() = "detail-${illust.id}"
     }
 
@@ -252,6 +280,8 @@ fun NexioPixivApp(
         com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
         com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
         com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
+        MuteStore.init(context.applicationContext)
+        withContext(Dispatchers.IO) { SeriesStore.init(context.applicationContext) }
         initialized = true
     }
     // 首次完成前不创建主页、不发起作品请求，也不提前消费外链。
@@ -262,18 +292,9 @@ fun NexioPixivApp(
         }
         return
     }
-    val favorites = remember { FavoritesStore(context.applicationContext) }
-    // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
-    val syncRepository = remember { com.nexio.pixiv.data.PixivRepository() }
-    LaunchedEffect(favorites) {
-        favorites.onSync = { illust, added ->
-            if (AuthManager.isLoggedIn) {
-                scope.launch {
-                    if (added) syncRepository.addBookmark(illust.id) else syncRepository.deleteBookmark(illust.id)
-                }
-            }
-        }
-    }
+    val favorites = remember(scope) { FavoritesStore(context.applicationContext, scope) }
+    LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
+    var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }
 
     NexioPixivTheme(isDark = isDark) {
@@ -388,13 +409,6 @@ fun NexioPixivApp(
                     }
 
                     com.nexio.pixiv.data.PixivLink.Unknown -> Unit
-                }
-            }
-
-            LaunchedEffect(AuthManager.isLoggedIn) {
-                if (AuthManager.isLoggedIn) {
-                    val remote = runCatching { repository.bookmarks() }.getOrDefault(emptyList())
-                    if (remote.isNotEmpty()) favorites.mergeFromAccount(remote)
                 }
             }
 
@@ -523,16 +537,20 @@ fun NexioPixivApp(
                                                     push(Page.Search)
                                                 },
                                                 onLogout = { AuthManager.logout() },
+                                                syncing = syncing,
                                                 onSyncFavorites = {
                                                     scope.launch {
-                                                        // 双向：先把账号收藏并进本地，再把本地独有的推回账号
-                                                        val remote = runCatching { repository.bookmarks() }
-                                                            .getOrDefault(emptyList())
-                                                        favorites.mergeFromAccount(remote)
-                                                        val remoteIds = remote.map { it.id }.toHashSet()
-                                                        favorites.items
-                                                            .filterNot { it.id in remoteIds }
-                                                            .forEach { runCatching { repository.addBookmark(it.id) } }
+                                                        if (syncing) return@launch
+                                                        syncing = true
+                                                        try {
+                                                            val message = favorites.syncPublic().fold(
+                                                                onSuccess = { "${t("已同步公开收藏")} · $it" },
+                                                                onFailure = { t("同步失败，已保留原有收藏") },
+                                                            )
+                                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                                        } finally {
+                                                            syncing = false
+                                                        }
                                                     }
                                                 },
                                             )
@@ -565,6 +583,9 @@ fun NexioPixivApp(
                         when (page) {
                             is Page.Detail -> DetailScreen(
                                 illust = page.illust,
+                                recordHistory = page.recordHistory,
+                                onOpenSeries = { push(Page.Series(it)) },
+                                onOpenDownloads = { push(Page.Downloads) },
                                 favorites = favorites,
                                 onBack = { pop() },
                                 onOpenViewer = { art, index ->
@@ -615,6 +636,18 @@ fun NexioPixivApp(
                                 illustType = page.illustType,
                                 onDismiss = { pop() },
                             )
+                            Page.Downloads -> DownloadsScreen(onBack = { pop() })
+                            Page.Mutes -> MuteScreen(onBack = { pop() })
+                            Page.SeriesShelf -> SeriesShelfScreen(
+                                onBack = { pop() },
+                                onOpenSeries = { push(Page.Series(it)) },
+                            )
+                            is Page.Series -> SeriesScreen(
+                                ref = page.ref,
+                                onBack = { pop() },
+                                onOpenDetail = { push(Page.Detail(it)) },
+                                onOpenNovel = { push(Page.Novel(it)) },
+                            )
                             Page.Network -> NetworkScreen(onBack = { pop() })
                             Page.Following -> FollowingScreen(
                                 onBack = { pop() },
@@ -633,6 +666,7 @@ fun NexioPixivApp(
                             )
                             is Page.Novel -> NovelScreen(
                                 novel = page.novel,
+                                onOpenSeries = { push(Page.Series(it)) },
                                 onBack = { pop() },
                                 onOpenUser = { push(Page.User(it)) },
                                 onOpenAi = { push(Page.AiSettingsPage) },
@@ -697,6 +731,7 @@ fun NexioPixivApp(
                                             ),
                                         )
 
+                                        com.nexio.pixiv.data.HistoryKind.Novel -> entry.novelPreview()?.let { push(Page.Novel(it)) }
                                         com.nexio.pixiv.data.HistoryKind.User -> push(
                                             Page.User(entry.id.toLongOrNull() ?: 0L),
                                         )
@@ -742,6 +777,7 @@ fun NexioPixivApp(
                         }
                     }
                 }
+                BookmarkEditorHost(favorites)
             }
         }
     }

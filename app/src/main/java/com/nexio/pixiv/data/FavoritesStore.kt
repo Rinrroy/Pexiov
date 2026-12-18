@@ -1,52 +1,287 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import android.content.SharedPreferences
+import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 
-/** 本地星标存储；登录后可与账号收藏双向同步。 */
-class FavoritesStore(context: Context) {
+internal class BookmarkEdit(val owner: Long, val work: Illust)
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE)
+/** 设备星标沿用原文件。手动导入的公开收藏按 UID 隔离，账号私密收藏和标签不写入偏好。 */
+class FavoritesStore(context: Context, private val scope: CoroutineScope) {
+    private val app = context.applicationContext
+    private val local = context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE)
+    private val imports = context.getSharedPreferences(PrefsKeys.FILE_BOOKMARKS, Context.MODE_PRIVATE)
+    private var device by mutableStateOf(BookmarkLibrary.readDevice(local.getString(PrefsKeys.ITEMS, null)))
+    private var copies by mutableStateOf(BookmarkLibrary.readCopies(imports.getString(PrefsKeys.ITEMS, null)))
+    private var seenOwner by mutableLongStateOf(BookmarkApi.owner)
+    // 工作跟随根页面，列表项滑出屏幕后仍能完成。每个作品同时只发起一次同步。
+    private val pending = mutableStateMapOf<Long, Job>()
+    // 仅记待核对的账号和作品 ID。重启后显示重试入口，不自行重放写请求。
+    private var unconfirmed by mutableStateOf(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty().toSet())
 
-    var items by mutableStateOf(load())
+    private fun rememberUnconfirmed(next: Set<String>) {
+        if (unconfirmed == next) return
+        imports.edit().putStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, next).apply()
+        unconfirmed = next
+    }
+
+    private val syncLock = Mutex()
+    internal var revision by mutableLongStateOf(0L)
+        private set
+    internal var editor by mutableStateOf<BookmarkEdit?>(null)
         private set
 
-    private fun load(): List<Illust> {
-        val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
-        return runCatching {
-            AppJson.gson.fromJson<List<Illust>>(json, object : TypeToken<List<Illust>>() {}.type)
-        }.getOrDefault(emptyList())
+    val items: List<Illust>
+        get() = BookmarkLibrary.local(device, copies, BookmarkApi.owner)
+
+    private fun saveDevice(value: List<Illust>) {
+        local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+        device = value
     }
 
-    private fun persist() {
-        prefs.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(items)).apply()
+    private fun dropCopy(owner: Long, id: Long) {
+        val list = copies[owner] ?: return
+        if (list.none { it.id == id }) return
+        copies = copies + (owner to list.filterNot { it.id == id })
+        imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(copies)).apply()
     }
 
-    fun contains(id: Long): Boolean = items.any { it.id == id }
+    internal fun removeLocal(owner: Long, id: Long) {
+        if (owner != BookmarkApi.owner || syncing(id)) return
+        rememberUnconfirmed(unconfirmed.filterNot { it.endsWith("/$id") }.toSet())
+        revision++
+        dropCopy(owner, id)
+        if (device.any { it.id == id }) saveDevice(device.filterNot { it.id == id })
+    }
 
-    /** 星标变化的同步钩子：参数是作品与「是否新加」，由 App 层接到账号接口。 */
-    var onSync: ((Illust, Boolean) -> Unit)? = null
+    // 星形只表示本地收藏。浏览云端列表不会把私密作品自动加入本机。
+    fun contains(id: Long): Boolean = device.any { it.id == id } || copies[BookmarkApi.owner]?.any { it.id == id } == true
+
+    internal fun syncing(id: Long) = pending.containsKey(id)
+
+    internal fun needsRetry(id: Long) = !syncing(id) && "${BookmarkApi.owner}/$id" in unconfirmed
+
+    private fun notify(message: String) = Toast.makeText(app, I18n.t(message), Toast.LENGTH_SHORT).show()
 
     fun toggle(illust: Illust) {
-        val adding = !contains(illust.id)
-        items = if (adding) {
-            listOf(illust) + items
-        } else {
-            items.filterNot { it.id == illust.id }
+        if (illust.id <= 0 || editor != null) return
+        val owner = BookmarkApi.owner
+        resetAccount(owner)
+        if (syncing(illust.id)) {
+            notify("这幅作品正在同步喵")
+            return
         }
-        persist()
-        onSync?.invoke(illust, adding)
+        if (contains(illust.id)) {
+            removeLocal(owner, illust.id)
+            if (owner > 0) notify("已移除本地星标，pixiv 收藏不变")
+            return
+        }
+        saveDevice(listOf(illust) + device)
+        if (owner > 0) syncOne(owner, illust.id)
     }
 
-    /** 账号收藏合并进本地（按 id 去重，账号的在前）。 */
-    fun mergeFromAccount(remote: List<Illust>) {
-        val seen = HashSet<Long>()
-        items = (remote + items).filter { seen.add(it.id) }
-        persist()
+    internal fun retry(owner: Long, id: Long) {
+        if (owner == BookmarkApi.owner && needsRetry(id) && contains(id) && editor == null) syncOne(owner, id)
+    }
+
+    private fun syncOne(owner: Long, id: Long) {
+        if (owner <= 0 || syncing(id)) return
+        rememberUnconfirmed(unconfirmed + "$owner/$id")
+        revision++
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val added = BookmarkLibrary.ensureBookmark(
+                    read = { BookmarkApi.detail(owner, id).saved },
+                    add = { target -> BookmarkApi.change(owner, id, null, target) },
+                )
+                if (owner == BookmarkApi.owner) {
+                    rememberUnconfirmed(unconfirmed - "$owner/$id")
+                    notify(if (added) "已存到本地和 pixiv 私密收藏" else "已存到本地，原收藏和标签不变")
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (owner == BookmarkApi.owner && contains(id)) {
+                    notify("已存到本地，pixiv 同步未确认，可在本地星标重试")
+                }
+            } finally {
+                if (pending[id] === coroutineContext[Job]) {
+                    pending.remove(id)
+                    revision++
+                }
+            }
+        }
+        pending[id] = job
+        job.start()
+    }
+
+    fun edit(illust: Illust) {
+        val owner = BookmarkApi.owner
+        resetAccount(owner)
+        if (owner <= 0L) {
+            notify("登录后，长按就能选公开或私密喵")
+            return
+        }
+        if (editor == null) editor = BookmarkEdit(owner, illust)
+    }
+
+    internal fun resetAccount(owner: Long) {
+        if (owner != BookmarkApi.owner) return
+        if (editor?.owner != owner) editor = null
+        if (seenOwner != owner) {
+            val previous = pending.values.toList()
+            pending.clear()
+            previous.forEach { it.cancel() }
+            seenOwner = owner
+            revision++
+        }
+    }
+
+    internal fun dismiss(edit: BookmarkEdit) {
+        if (editor === edit) editor = null
+    }
+
+    private fun record(edit: BookmarkEdit, saved: BookmarkSelection?) {
+        BookmarkApi.checkOwner(edit.owner)
+        check(editor === edit)
+        resetAccount(edit.owner)
+        if (saved != null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
+        if (saved?.visibility != BookmarkVisibility.PUBLIC) dropCopy(edit.owner, edit.work.id)
+    }
+
+    internal suspend fun inspect(edit: BookmarkEdit): BookmarkDetail {
+        pending[edit.work.id]?.join()
+        check(editor === edit)
+        val result = BookmarkApi.detail(edit.owner, edit.work.id)
+        record(edit, result.saved)
+        return result
+    }
+
+    internal suspend fun submit(edit: BookmarkEdit, original: BookmarkSelection?, target: BookmarkSelection?) {
+        check(editor === edit)
+        try {
+            BookmarkApi.change(edit.owner, edit.work.id, original, target)
+            record(edit, target)
+            if (target == null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
+        } finally {
+            // POST 超时也可能已在服务端生效，丢弃进行中的列表与导入结果。
+            if (edit.owner == BookmarkApi.owner) revision++
+        }
+    }
+
+    /** 仅下拉公开收藏。分页失败、切号、并行编辑或取消时都不发布部分结果。返回本次读取到的去重作品数。 */
+    suspend fun syncPublic(): Result<Int> {
+        if (!syncLock.tryLock()) return Result.failure(IllegalStateException("Sync in progress"))
+        return try {
+            val owner = BookmarkApi.owner
+            val version = revision
+            val before = copies
+            check(owner > 0 && editor == null && pending.isEmpty())
+            val (works, updated, json) = withContext(Dispatchers.IO) {
+                val works = BookmarkLibrary.pullPublic(owner, BookmarkApi::works)
+                val updated = BookmarkLibrary.replacePublic(before, owner, works)
+                Triple(works, updated, AppJson.gson.toJson(updated))
+            }
+            currentCoroutineContext().ensureActive()
+            synchronized(AuthManager) {
+                check(BookmarkLibrary.canPublish(owner, BookmarkApi.owner, version, revision, editor != null))
+                check(before === copies)
+                imports.edit().putString(PrefsKeys.ITEMS, json).apply()
+                copies = updated
+                if (unconfirmed.isNotEmpty()) rememberUnconfirmed(unconfirmed - works.map { "$owner/${it.id}" }.toSet())
+                revision++
+                Result.success(works.size)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Result.failure(error)
+        } finally {
+            syncLock.unlock()
+        }
+    }
+}
+
+internal object BookmarkLibrary {
+    // 已有收藏不发写请求。新增时还会由 BookmarkApi.change 在写前和写后复核。
+    suspend fun ensureBookmark(read: suspend () -> BookmarkSelection?, add: suspend (BookmarkSelection) -> Unit): Boolean {
+        if (read() != null) return false
+        add(BookmarkSelection(BookmarkVisibility.PRIVATE, emptySet()))
+        return true
+    }
+
+    // 旧版 Gson 存档没有新增字段，反射创建对象时也不会使用 Kotlin 的默认参数。
+    private fun decode(array: JsonElement): List<Illust> {
+        if (!array.isJsonArray) return emptyList()
+        return array.asJsonArray.mapNotNull { item ->
+            if (!item.isJsonObject) return@mapNotNull null
+            runCatching {
+                val json = item.asJsonObject
+                val id = json.get("id")?.asString?.toLongOrNull() ?: return@mapNotNull null
+                if (id <= 0) return@mapNotNull null
+                for (field in listOf("title", "userName", "thumbUrl", "createDate", "comment", "seriesTitle")) {
+                    if (json.get(field)?.isJsonPrimitive != true) json.addProperty(field, "")
+                }
+                val tags = JsonArray()
+                json.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { tag ->
+                    if (tag.isJsonPrimitive && tag.asJsonPrimitive.isString) tags.add(tag.asString)
+                }
+                json.add("tags", tags)
+                val work = AppJson.gson.fromJson(json, Illust::class.java)
+                work.copy(pageCount = work.pageCount.coerceAtLeast(1))
+            }.getOrNull()
+        }.distinctBy { it.id }
+    }
+
+    fun readDevice(raw: String?): List<Illust> = runCatching { decode(JsonParser.parseString(raw ?: "[]")) }.getOrDefault(emptyList())
+
+    fun readCopies(raw: String?): Map<Long, List<Illust>> = runCatching {
+        JsonParser.parseString(raw ?: "{}").asJsonObject.entrySet().mapNotNull { (key, value) ->
+            val uid = key.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            uid to decode(value)
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    fun canPublish(owner: Long, currentOwner: Long, version: Long, revision: Long, editing: Boolean) =
+        owner > 0 && owner == currentOwner && version == revision && !editing
+
+    fun replacePublic(copies: Map<Long, List<Illust>>, owner: Long, works: List<Illust>): Map<Long, List<Illust>> =
+        if (works.isEmpty()) copies - owner else copies + (owner to works)
+
+    fun local(device: List<Illust>, copies: Map<Long, List<Illust>>, owner: Long): List<Illust> =
+        if (owner > 0) (copies[owner].orEmpty() + device).distinctBy { it.id } else device
+
+    suspend fun pullPublic(
+        owner: Long,
+        load: suspend (BookmarkQuery, BookmarkCursor?) -> BookmarkPage<Illust>,
+    ): List<Illust> {
+        val query = BookmarkQuery(owner, BookmarkVisibility.PUBLIC)
+        val unique = linkedMapOf<Long, Illust>()
+        val seen = hashSetOf<BookmarkCursor?>()
+        var cursor: BookmarkCursor? = null
+        do {
+            currentCoroutineContext().ensureActive()
+            check(seen.add(cursor))
+            val page = load(query, cursor)
+            page.items.forEach { unique.putIfAbsent(it.id, it) }
+            cursor = page.next
+        } while (cursor != null)
+        return unique.values.toList()
     }
 }

@@ -62,6 +62,7 @@ import com.nexio.pixiv.data.FollowedAuthor
 import com.nexio.pixiv.data.FollowingPage
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -115,6 +116,9 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
         var selected by remember { mutableIntStateOf(0) }
         val list = lists[selected]
         val page = list.page
+        val authors = remember(page, MuteStore.version) {
+            page.authors.filterNot { MuteStore.hiddenUser(it.user.userId) }
+        }
         val density = LocalDensity.current
         var headerHeight by remember { mutableIntStateOf(0) }
         fun request(offset: Int) {
@@ -123,7 +127,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
         NexioSubPage(
             title = t("关注的作者"),
             onBack = onBack,
-            recordKey = listOf(selected, page.authors.size, list.failedOffset, list.loading, headerHeight),
+            recordKey = listOf(selected, authors.size, MuteStore.version, list.failedOffset, list.loading, headerHeight),
             endAction = { backdrop, alpha, shadow ->
                 IconButton(
                     onClick = { request(0) },
@@ -166,7 +170,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                 ) {
                     val failure = list.failedOffset
                     if (failure == 0) item(key = "retry-first") { RetryFollowing { request(0) } }
-                    items(page.authors, key = { it.user.userId }) { author ->
+                    items(authors, key = { it.user.userId }) { author ->
                         FollowingCard(author, onOpenUser, onOpenDetail)
                     }
                     val next = page.nextOffset
@@ -180,6 +184,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                                     CircularProgressIndicator()
                                 }
                                 page.authors.isEmpty() -> Hint(t("这里还没有关注的作者喵"))
+                                authors.isEmpty() -> Hint(t("已屏蔽所有关注的作者"))
                                 else -> Hint(t("关注的作者都在这里了喵"))
                             }
                         }

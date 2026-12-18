@@ -31,6 +31,7 @@ internal fun MainPagerContent(
     onPush: (Page) -> Unit,
     onDateSheetOpen: (Boolean) -> Unit,
     onLogout: () -> Unit,
+    syncing: Boolean,
     onSyncFavorites: () -> Unit,
     onOpenAiTranslate: () -> Unit,
     onOpenTag: (String) -> Unit,
@@ -70,6 +71,8 @@ internal fun MainPagerContent(
                 onOpenLogin = { onPush(Page.Login) },
             )
             HomeTab.FAVORITES -> FavoritesScreen(
+                onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },
+                onOpenLogin = { onPush(Page.Login) },
                 favorites = favorites,
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
@@ -82,6 +85,10 @@ internal fun MainPagerContent(
                 onAccount = { onPush(Page.Account) },
                 onOpenFollowing = { onPush(Page.Following) },
                 onLogout = onLogout,
+                syncing = syncing,
+                onOpenSeriesShelf = { onPush(Page.SeriesShelf) },
+                onOpenDownloads = { onPush(Page.Downloads) },
+                onOpenMutes = { onPush(Page.Mutes) },
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },
                 onOpenAbout = { onPush(Page.About) },

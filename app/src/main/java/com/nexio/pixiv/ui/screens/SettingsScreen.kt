@@ -50,6 +50,10 @@ fun SettingsScreen(
     onAccount: () -> Unit,
     onOpenFollowing: () -> Unit,
     onLogout: () -> Unit,
+    syncing: Boolean,
+    onOpenSeriesShelf: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenMutes: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -62,13 +66,14 @@ fun SettingsScreen(
     // 自己的主页内容：资料卡 + 最近作品
     val repository = remember { com.nexio.pixiv.data.PixivRepository() }
     var profile by remember { mutableStateOf<com.nexio.pixiv.data.MyProfile?>(null) }
-    var myWorks by remember { mutableStateOf<List<com.nexio.pixiv.data.Illust>>(emptyList()) }
+    var loadedWorks by remember { mutableStateOf<List<com.nexio.pixiv.data.Illust>>(emptyList()) }
+    val myWorks = com.nexio.pixiv.data.ContentFilter.visible(loadedWorks)
     LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId) {
         profile = null
-        myWorks = emptyList()
+        loadedWorks = emptyList()
         if (!AuthManager.isLoggedIn) return@LaunchedEffect
         profile = runCatching { repository.myProfile() }.getOrNull()
-        myWorks = runCatching {
+        loadedWorks = runCatching {
             repository.userWorks(AuthManager.userId, limit = 8)
         }.getOrDefault(emptyList())
     }
@@ -166,8 +171,8 @@ fun SettingsScreen(
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = com.nexio.pixiv.data.I18n.t("同步账号收藏"),
-                    summary = com.nexio.pixiv.data.I18n.t("把账号里的公开收藏并进本地星标喵"),
+                    title = if (syncing) t("正在同步公开收藏…") else t("同步公开收藏"),
+                    summary = t("这里只取回公开收藏，不会批量上传本地星标喵"),
                     onClick = onSyncFavorites,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
@@ -200,8 +205,26 @@ fun SettingsScreen(
             )
             ArrowPreference(
                 title = com.nexio.pixiv.data.I18n.t("浏览历史"),
-                summary = com.nexio.pixiv.data.I18n.t("看过哪些作品和画师，都记着"),
+                summary = com.nexio.pixiv.data.I18n.t("看过什么、读到哪儿，猫猫都记着"),
                 onClick = onOpenHistory,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = t("系列追更"),
+                summary = t("漫画和小说更新了吗？猫猫去瞧瞧"),
+                onClick = onOpenSeriesShelf,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = t("下载队列"),
+                summary = t("来看看下载进度，没下好的图可以再试喵"),
+                onClick = onOpenDownloads,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = t("屏蔽管理"),
+                summary = t("屏蔽过的画师、标签和作品都在这儿喵"),
+                onClick = onOpenMutes,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }

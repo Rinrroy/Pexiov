@@ -280,4 +280,21 @@ class PixivParsersTest {
         assertEquals(1, illust.xRestrict)
         assertEquals(1, illust.aiType)
     }
+
+    @Test
+    fun appFeedPreservesAnimationSeriesAndMuteFieldsWithoutWebDetail() {
+        val works = PixivParsers.parseAppRanking(
+            """{"illusts":[{"id":11,"type":"ugoira","series":null,"tags":null},
+                {"id":12,"type":"manga","page_count":"7","tags":["雲",{"name":"猫"},null],
+                "illust_ai_type":2,"series":{"id":"42","title":"四季","order":5}}]}""",
+        )
+        assertTrue(works[0].isUgoira)
+        assertTrue(works[1].isManga)
+        assertEquals(7, works[1].pageCount)
+        assertEquals(42L, works[1].seriesId)
+        assertEquals("四季", works[1].seriesTitle)
+        assertEquals(5, works[1].seriesOrder)
+        assertEquals(2, works[1].aiType)
+        assertEquals(listOf("雲", "猫"), works[1].tags)
+    }
 }

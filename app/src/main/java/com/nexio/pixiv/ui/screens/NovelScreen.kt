@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -26,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +53,7 @@ import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -62,10 +63,13 @@ import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.MuteEntry
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
@@ -90,6 +94,7 @@ fun NovelScreen(
     modifier: Modifier = Modifier,
     onOpenUser: (Long) -> Unit = {},
     onOpenAi: () -> Unit = {},
+    onOpenSeries: (SeriesRef) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -98,12 +103,29 @@ fun NovelScreen(
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(novel.id) {
-        val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
-        if (loaded == null) error = ErrorText.of("加载失败") else detail = loaded
+    var attempt by remember(novel.id) { mutableIntStateOf(0) }
+    LaunchedEffect(novel.id, attempt) {
+        error = null
+        val loaded = repository.novelDetail(novel.id)
+        when {
+            loaded == null || loaded.id != novel.id -> error = t("正文加载失败，请检查网络或访问权限")
+            loaded.content.isBlank() -> error = t("暂时没有可阅读的正文")
+            else -> detail = loaded.withPreview(novel)
+        }
     }
 
     val shown = detail ?: novel
+    if (MuteStore.hidden(shown.id, shown.userId, shown.tags, novel = true)) {
+        Column(
+            modifier = modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Hint(t("此小说已被屏蔽"))
+            FlatTextButton(text = t("返回"), onClick = onBack)
+        }
+        return
+    }
     val paragraphs = remember(detail?.content) {
         detail?.content?.split("\n")
             ?.map { it.trimEnd() }
@@ -120,17 +142,26 @@ fun NovelScreen(
     var translateJob by remember(novel.id, language, rules, paragraphs) { mutableStateOf<Job?>(null) }
     var saved by remember(novel.id, language, rules, paragraphs) { mutableStateOf(true) }
     val translating = translateJob != null
+    var cacheReady by remember(novel.id, language, rules, paragraphs) { mutableStateOf(false) }
     LaunchedEffect(novel.id, language, rules, paragraphs) {
         if (paragraphs.isEmpty()) return@LaunchedEffect
-        val (cache, snapshot) = withContext(Dispatchers.IO) {
-            val cache = AiTranslationCache.open(context, novel.id, language, rules, paragraphs)
-            cache to cache.load()
+        try {
+            val (cache, snapshot) = withContext(Dispatchers.IO) {
+                val cache = AiTranslationCache.open(context, novel.id, language, rules, paragraphs)
+                cache to cache.load()
+            }
+            if (snapshot != null) {
+                progress = snapshot
+                showingTranslation = true
+            }
+            store = cache
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // 译文缓存不可用时继续恢复原文断点。
+            store = null
         }
-        if (snapshot != null) {
-            progress = snapshot
-            showingTranslation = true
-        }
-        store = cache
+        cacheReady = true
     }
     DisposableEffect(novel.id, language, rules, paragraphs) {
         onDispose { translateJob?.cancel() }
@@ -207,7 +238,9 @@ fun NovelScreen(
         }
     }
 
-    val listState = rememberLazyListState()
+    val reading = rememberNovelReadingPosition(shown, paragraphs, cacheReady)
+    val listState = reading.list
+    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     // 顶栏模糊的采样重录指纹：滚动开始/结束、正文到达、提示变化时自增
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
@@ -215,10 +248,20 @@ fun NovelScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = listOf(paragraphs.size, hint, progress.done, translating, showingTranslation, progress.issues.size),
-        content = { scrollBehavior, backdrop ->
+        recordKey = listOf(
+            paragraphs.size,
+            error,
+            hint,
+            progress.done,
+            translating,
+            showingTranslation,
+            progress.issues.size,
+            reading.ready,
+        ),
+        content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
+                userScrollEnabled = paragraphs.isEmpty() || reading.ready,
                 modifier = Modifier
                     .fillMaxSize()
                     .scrollEdge(listState, scrollBehavior)
@@ -227,7 +270,7 @@ fun NovelScreen(
                     .padding(horizontal = 20.dp),
                 contentPadding = PaddingValues(
                     top = topBarContentTopPadding(scrollBehavior),
-                    bottom = 24.dp,
+                    bottom = 84.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -256,6 +299,14 @@ fun NovelScreen(
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                shown.seriesRef?.let { ref ->
+                                    FlatTextButton(
+                                        text = t("系列目录与追更"),
+                                        onClick = { onOpenSeries(ref) },
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    )
+                                }
+                                MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
                                 if (shown.tags.isNotEmpty()) {
                                     NexioText(
                                         text = shown.tags.joinToString("  ") { "#$it" },
@@ -309,7 +360,8 @@ fun NovelScreen(
                             ) {
                                 val count = "${progress.done}/${paragraphs.size} 段"
                                 val status = when {
-                                    store == null -> "读取进度中…"
+                                    !cacheReady -> "读取进度中…"
+                                    store == null -> t("译文缓存没读出来，还能接着看原文喵")
                                     translating -> "翻译中 · $count"
                                     progress.complete -> "已完成 · $count"
                                     progress.done > 0 || progress.issues.isNotEmpty() -> "已译 $count · 待译 ${progress.remaining} 段"
@@ -354,15 +406,13 @@ fun NovelScreen(
                                 if (!translating && !progress.complete) {
                                     FlatTextButton(text = "切换引擎", onClick = onOpenAi)
                                 }
+                                if (translating) {
+                                    ProgressBar(
+                                        progress = progress.done.toFloat() / paragraphs.size,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    )
+                                }
                             }
-                        }
-                    }
-                    if (translating) {
-                        item {
-                            ProgressBar(
-                                progress = progress.done.toFloat() / paragraphs.size,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
                         }
                     }
                 }
@@ -378,15 +428,17 @@ fun NovelScreen(
 
                 error?.let { message ->
                     item {
-                        NexioText(
-                            text = message,
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Hint(message)
+                            FlatTextButton(text = t("重试"), onClick = { attempt++ })
+                        }
                     }
                 }
 
-                itemsIndexed(paragraphs) { index, paragraph ->
+                itemsIndexed(paragraphs, key = { index, _ -> index }) { index, paragraph ->
                     val line = if (showingTranslation) progress.lines[index] else null
                     if (showingTranslation && line == null && (!translating || index in progress.issues)) {
                         val reason = progress.issues[index]?.label ?: "待翻译"
@@ -402,7 +454,9 @@ fun NovelScreen(
                         lineHeight = 28.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (index == paragraphs.lastIndex) {
+                }
+                if (paragraphs.isNotEmpty()) {
+                    item(key = "end") {
                         Text(
                             text = "— 完 —",
                             color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -426,6 +480,19 @@ fun NovelScreen(
             }
         },
         overlay = { scrollBehavior, backdrop ->
+            if (reading.ready && scrolled) {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .navigationBarsPadding().padding(16.dp).width(112.dp),
+                ) {
+                    TextButton(
+                        text = t("回到开头"),
+                        backdrop = backdrop,
+                        primary = true,
+                        onClick = { scope.launch { reading.restart() } },
+                    )
+                }
+            }
             val material = rememberTopBarMaterialState(scrollBehavior)
             val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(

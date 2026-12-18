@@ -57,25 +57,32 @@ internal object PixivParsers {
 
     internal fun parseAppIllust(obj: JsonObject, rank: Int): Illust {
         val images = obj.obj("image_urls")
+        val series = obj.obj("series")
         return Illust(
             rank = rank,
             id = obj.longOrZero("id"),
             title = obj.stringOrEmpty("title"),
             userName = obj.obj("user")?.stringOrEmpty("name").orEmpty(),
             userId = obj.obj("user")?.longOrZero("id") ?: 0L,
-            tags = obj.getAsJsonArray("tags")?.mapNotNull {
-                it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
-            } ?: emptyList(),
+            tags = obj.tagNames(),
             width = obj.intOrZero("width"),
             height = obj.intOrZero("height"),
             viewCount = obj.intOrZero("total_view"),
-            thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
+            thumbUrl = images?.stringOrEmpty("medium").orEmpty().ifBlank { images?.stringOrEmpty("square_medium").orEmpty() },
             bookmarkCount = obj.intOrZero("total_bookmarks"),
-            type = obj.intOrZero("illustType"),
-            pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
+            type = when (obj.stringOrEmpty("type")) {
+                "manga" -> 1
+                "ugoira" -> 2
+                else -> obj.intOrZero("illustType")
+            },
+            pageCount = obj.flexIntOr("page_count", obj.flexIntOr("pageCount", 1)).coerceAtLeast(1),
+            seriesId = series?.longOrZero("id") ?: 0L,
+            seriesTitle = series?.stringOrEmpty("title").orEmpty(),
+            seriesOrder = series?.intOrZero("order") ?: 0,
+            createDate = obj.stringOrEmpty("create_date"),
             // 三态过滤靠这两个字段，App API 是下划线命名
             xRestrict = obj.intOrZero("x_restrict"),
-            aiType = obj.intOrZero("ai_type"),
+            aiType = obj.flexIntOr("illust_ai_type", obj.intOrZero("ai_type")),
         )
     }
 
@@ -139,7 +146,7 @@ internal object PixivParsers {
             xRestrict = b.intOrZero("xRestrict"),
             aiType = b.intOrZero("aiType"),
             comment = b.stringOrEmpty("illustComment"),
-            seriesId = series?.stringOrEmpty("seriesId")?.toLongOrNull() ?: 0L,
+            seriesId = series?.stringOrEmpty("seriesId")?.toLongOrNull() ?: series?.longOrZero("id") ?: 0L,
             seriesTitle = series?.stringOrEmpty("title").orEmpty(),
             seriesOrder = series?.intOrZero("order") ?: 0,
             seriesPrevId = series?.obj("prev")?.stringOrEmpty("id")?.toLongOrNull() ?: 0L,
@@ -178,15 +185,16 @@ internal object PixivParsers {
                     rank = 1,
                     id = id,
                     title = w.stringOrEmpty("title"),
-                    userName = "",
-                    userId = 0L,
-                    tags = emptyList(),
+                    userName = w.stringOrEmpty("userName"),
+                    userId = w.longOrZero("userId"),
+                    tags = w.tagNames(),
                     width = 0,
                     height = 0,
                     viewCount = 0,
                     thumbUrl = url.replace("/c/250x250_80_a2/", "/c/540x540_70/"),
                     type = w.intOrZero("illustType"),
-                    pageCount = 1,
+                    pageCount = w.flexIntOr("pageCount", 1).coerceAtLeast(1),
+                    aiType = w.intOrZero("aiType"),
                     xRestrict = w.intOrZero("xRestrict"),
                 )
             }
@@ -238,6 +246,14 @@ internal object PixivParsers {
         val b = root.obj("body") ?: return ""
         return b.stringOrEmpty("imageBig").ifBlank { b.stringOrEmpty("image") }
     }
+
+    private fun JsonObject.tagNames() = get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { item ->
+        when {
+            item.isJsonObject -> item.asJsonObject.stringOrEmpty("name").ifBlank { item.asJsonObject.stringOrEmpty("tag") }
+            item.isJsonPrimitive && item.asJsonPrimitive.isString -> item.asString
+            else -> null
+        }?.takeIf { it.isNotBlank() }
+    }.orEmpty()
 
     private fun parseObject(body: String): JsonObject? =
         body.takeIf { it.isNotBlank() }?.let { JsonParser.parseString(it).asJsonObject }

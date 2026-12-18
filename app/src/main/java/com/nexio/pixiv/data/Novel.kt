@@ -25,6 +25,25 @@ data class Novel(
     val readingTime: Int = 0,
     val viewCount: Int = 0,
 ) {
+    internal val seriesRef: SeriesRef?
+        get() = seriesId?.takeIf { it > 0 }?.let { SeriesRef(it, seriesTitle.orEmpty(), novel = true) }
+
+    /** 目录和搜索结果的系列字段有时比详情更完整。不同系列不能混用名称和篇序。 */
+    internal fun withPreview(preview: Novel): Novel {
+        require(id == preview.id)
+        val sameSeries = seriesId == null || preview.seriesId == null || seriesId == preview.seriesId
+        return copy(
+            title = title.ifBlank { preview.title },
+            coverUrl = coverUrl.ifBlank { preview.coverUrl },
+            userId = userId.takeIf { it > 0 } ?: preview.userId,
+            userName = userName.ifBlank { preview.userName },
+            tags = tags.ifEmpty { preview.tags },
+            seriesId = seriesId ?: preview.seriesId,
+            seriesTitle = seriesTitle?.takeIf { it.isNotBlank() } ?: preview.seriesTitle?.takeIf { sameSeries },
+            seriesOrder = seriesOrder ?: preview.seriesOrder?.takeIf { sameSeries },
+        )
+    }
+
     /** 字数文案（`5613 字`），没有数据时为空串。 */
     val charLabel: String
         get() {
@@ -57,22 +76,18 @@ internal object NovelParsers {
         val root = parseObject(body) ?: return null
         val obj = root.getAsJsonObject("body") ?: return null
         val base = parseItem(obj, rank = 0) ?: return null
-        val series = obj.getAsJsonObject("seriesNavData")
-        val tags = obj.getAsJsonObject("tags")
-            ?.getAsJsonArray("tags")
-            ?.mapNotNull { it.asJsonObject?.string("tag")?.takeIf { tag -> tag.isNotEmpty() } }
-            ?: base.tags
+        val series = obj.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
         return base.copy(
             description = cleanText(obj.string("description")),
-            tags = tags,
             content = obj.string("content"),
             characterCount = obj.int("characterCount"),
             readingTime = obj.int("readingTime"),
             viewCount = obj.int("viewCount"),
             bookmarkCount = obj.int("bookmarkCount"),
-            seriesId = series?.long("seriesId")?.takeIf { it > 0 },
-            seriesTitle = series?.string("title")?.takeIf { it.isNotEmpty() },
-            seriesOrder = series?.int("order")?.takeIf { it > 0 },
+            seriesId = series?.long("seriesId")?.takeIf { it > 0 }
+                ?: series?.long("id")?.takeIf { it > 0 } ?: base.seriesId,
+            seriesTitle = series?.string("title")?.takeIf { it.isNotBlank() } ?: base.seriesTitle,
+            seriesOrder = series?.int("order")?.takeIf { it > 0 } ?: base.seriesOrder,
         )
     }
 
@@ -90,6 +105,9 @@ internal object NovelParsers {
             coverUrl = obj.string("url").ifEmpty { obj.string("coverUrl") },
             createDate = obj.string("createDate"),
             isOriginal = obj.get("isOriginal")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
+            seriesId = obj.long("seriesId").takeIf { it > 0 },
+            seriesTitle = obj.string("seriesTitle").takeIf { it.isNotBlank() },
+            seriesOrder = obj.int("seriesOrder").takeIf { it > 0 },
         )
     }
 

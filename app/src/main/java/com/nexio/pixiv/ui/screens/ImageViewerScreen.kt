@@ -14,25 +14,30 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,13 +68,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.ImageSaver
-import com.nexio.pixiv.data.PixivOriginal
+import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.I18n.t
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -99,7 +111,6 @@ fun ImageViewerScreen(
     /** 保存分目录用：0 插画、1 漫画、2 动图。 */
     illustType: Int = 0,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pages = urls.ifEmpty { listOf("") }
     val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
@@ -110,8 +121,9 @@ fun ImageViewerScreen(
     var chromeVisible by remember { mutableStateOf(true) }
     var showThumbs by remember { mutableStateOf(false) }
     var saveMenuOpen by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var saveState by remember { mutableStateOf<String?>(null) }
+    var choosePages by remember(illustId, urls) { mutableStateOf(false) }
+    var saveState by remember(illustId, urls) { mutableStateOf<String?>(null) }
+    var saveNotice by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
 
     val pagerState = rememberPagerState(
@@ -131,33 +143,31 @@ fun ImageViewerScreen(
     }
 
     fun savePages(indices: List<Int>) {
-        if (saving || indices.isEmpty()) return
-        saving = true
-        saveState = null
-        val subDir = com.nexio.pixiv.data.SaveFileName.imageSubDir(illustType, AppSettings.saveByType)
-        scope.launch {
-            var ok = 0
-            indices.forEachIndexed { i, index ->
-                saveState = "保存中 ${i + 1} / ${indices.size}"
-                val base = com.nexio.pixiv.data.SaveFileName.base(
-                    title = title,
-                    userName = userName,
-                    id = illustId,
-                    page = index,
-                    renamed = com.nexio.pixiv.data.AppSettings.renameOnSave,
-                )
-                val result = ImageSaver.saveOriginal(
-                    context = context,
-                    candidates = PixivOriginal.candidates(pages[index], index),
-                    fileNameBase = base,
-                    subDir = subDir,
-                )
-                if (result.isSuccess) ok++
-            }
-            saveState = "已保存 $ok / ${indices.size} 到 Pictures/NexioPixiv" +
-                subDir.takeIf { it.isNotEmpty() }?.let { "/$it" }.orEmpty()
-            saving = false
+        val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices)
+        saveNotice?.cancel()
+        saveState = when {
+            indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t("没有可用的原图地址")
+            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+            added == 0 -> t("所选页已在下载记录中")
+            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
+            else -> "${t("已加入下载队列")} · $added ${t("页")}"
         }
+        saveNotice = scope.launch {
+            delay(2600)
+            saveState = null
+        }
+    }
+
+    if (choosePages) {
+        DownloadPagePicker(
+            thumbs = thumbsResolved,
+            current = current,
+            onDismiss = { choosePages = false },
+            onConfirm = { indices ->
+                choosePages = false
+                savePages(indices)
+            },
+        )
     }
 
     Box(
@@ -232,7 +242,7 @@ fun ImageViewerScreen(
                         onDismissRequest = { saveMenuOpen = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("保存当前页（第 ${current + 1} 页）") },
+                            text = { Text("${t("保存当前页")}（${current + 1} / ${pages.size}）") },
                             onClick = {
                                 saveMenuOpen = false
                                 savePages(listOf(current))
@@ -240,7 +250,14 @@ fun ImageViewerScreen(
                         )
                         if (pages.size > 1) {
                             DropdownMenuItem(
-                                text = { Text("保存全部（${pages.size} 页）") },
+                                text = { Text(t("选择页码下载")) },
+                                onClick = {
+                                    saveMenuOpen = false
+                                    choosePages = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("${t("保存全部")}（${pages.size} ${t("页")}）") },
                                 onClick = {
                                     saveMenuOpen = false
                                     savePages(pages.indices.toList())
@@ -335,6 +352,85 @@ fun ImageViewerScreen(
                     .background(Color.Black.copy(alpha = 0.42f))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun DownloadPagePicker(
+    thumbs: List<String>,
+    current: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Int>) -> Unit,
+) {
+    val initial = current.coerceIn(thumbs.indices)
+    var selected by remember(thumbs) { mutableStateOf(setOf(initial)) }
+    Dialog(onDismissRequest = onDismiss) {
+        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NexioText(
+                        text = t("选择页码下载"),
+                        style = NexioTheme.textStyles.headline2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val all = selected.size == thumbs.size
+                    FlatTextButton(
+                        text = t(if (all) "取消全选" else "全选"),
+                        onClick = { selected = if (all) emptySet() else thumbs.indices.toSet() },
+                    )
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(74.dp),
+                    state = rememberLazyGridState(initialFirstVisibleItemIndex = initial),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(thumbs.size) { index ->
+                        val checked = index in selected
+                        val outline = RoundedCornerShape(10.dp)
+                        val accent = NexioTheme.colorScheme.primary
+                        Box(
+                            Modifier
+                                .aspectRatio(0.8f)
+                                .clip(outline)
+                                .background(NexioTheme.colorScheme.surfaceVariant)
+                                .then(if (checked) Modifier.border(3.dp, accent, outline) else Modifier)
+                                .toggleable(checked, role = Role.Checkbox) {
+                                    selected = if (it) selected + index else selected - index
+                                },
+                        ) {
+                            AsyncImage(
+                                model = thumbs[index],
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Text(
+                                text = if (checked) "✓ ${index + 1}" else "${index + 1}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(5.dp)
+                                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlatTextButton(text = t("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                    FlatTextButton(
+                        text = "${t("下载")} (${selected.size}/${thumbs.size})",
+                        onClick = { onConfirm(selected.sorted()) },
+                        enabled = selected.isNotEmpty(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1.5f),
+                    )
+                }
+            }
         }
     }
 }

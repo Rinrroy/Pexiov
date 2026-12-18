@@ -9,6 +9,7 @@ package com.nexio.pixiv.data
 object ContentFilter {
 
     fun visible(illust: Illust): Boolean {
+        if (MuteStore.hidden(illust.id, illust.userId, illust.tags)) return false
         if (illust.aiType == 2 && !AppSettings.showAi) return false
         val rating = ratingOf(illust)
         if (rating >= 1 && !AppSettings.r18Enabled) return false
@@ -27,10 +28,6 @@ object ContentFilter {
         return 0
     }
 
-    fun visible(list: List<Illust>): List<Illust> =
-        if (AppSettings.r18Enabled && AppSettings.r18gEnabled && AppSettings.showAi) {
-            list
-        } else {
-            list.filter { visible(it) }
-        }
+    // 分级和 AI 都允许显示时，本地屏蔽仍然生效。
+    fun visible(list: List<Illust>): List<Illust> = list.filter { visible(it) }
 }

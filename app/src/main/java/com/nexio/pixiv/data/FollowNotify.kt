@@ -114,6 +114,7 @@ object FollowNotify {
 
     private fun fetch(context: Context): List<Illust> = runBlocking(Dispatchers.IO) {
         AuthManager.init(context)
+        MuteStore.init(context)
         val owner = FollowFeed.owner.takeIf { it > 0 } ?: return@runBlocking emptyList()
         FollowFeed.load(owner).entries.map { it.work }.filter { visibleUnderPrefs(context, it) }
     }
@@ -121,6 +122,7 @@ object FollowNotify {
     /** 后台进程里没有 Compose 状态，直接照偏好文件判定 R-18 / AI。 */
     private fun visibleUnderPrefs(context: Context, illust: Illust): Boolean {
         val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        if (MuteStore.hidden(illust.id, illust.userId, illust.tags)) return false
         if (illust.aiType == 2 && !prefs.getBoolean(PrefsKeys.SHOW_AI, true)) return false
         val rating = when {
             illust.xRestrict > 0 -> illust.xRestrict

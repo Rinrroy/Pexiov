@@ -100,14 +100,6 @@ internal object FollowFeed {
             work = work.copy(
                 userName = work.userName.ifBlank { "UID ${work.userId}" },
                 thumbUrl = thumb,
-                createDate = obj.text("create_date"),
-                aiType = obj.text("illust_ai_type").toIntOrNull() ?: work.aiType,
-                pageCount = obj.text("page_count").toIntOrNull()?.coerceAtLeast(1) ?: work.pageCount,
-                type = when (obj.text("type")) {
-                    "manga" -> 1
-                    "ugoira" -> 2
-                    else -> work.type
-                },
             ),
             avatarUrl = user.obj("profile_image_urls")?.image("medium", "px_170x170").orEmpty(),
         )

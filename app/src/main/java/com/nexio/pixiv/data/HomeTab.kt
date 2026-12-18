@@ -22,6 +22,12 @@ internal enum class GuideState {
     ;
 
     companion object {
+        // 新安装可能由系统恢复过偏好。安装时间变化时，旧的完成标记不能替新安装跳过引导。
+        fun forInstall(stored: String?, previousInstall: Long, firstInstall: Long, lastUpdate: Long, hasPriorData: Boolean): GuideState {
+            if (firstInstall > 0 && previousInstall != firstInstall && (previousInstall > 0 || firstInstall == lastUpdate)) return PENDING
+            return resolve(stored, hasPriorData)
+        }
+
         fun resolve(stored: String?, hasPriorData: Boolean): GuideState = when (stored) {
             COMPLETE.name -> COMPLETE
             EXISTING.name -> EXISTING

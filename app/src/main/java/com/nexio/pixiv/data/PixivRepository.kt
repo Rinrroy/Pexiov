@@ -57,44 +57,6 @@ class PixivRepository(
         }
     }
 
-    /** 把作品加入账号收藏（public）。 */
-    suspend fun addBookmark(id: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val token = AuthManager.accessToken() ?: error("未登录")
-            val body = okhttp3.FormBody.Builder()
-                .add("illust_id", id.toString())
-                .add("restrict", "public")
-                .build()
-            val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v2/illust/bookmark/add")
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Authorization", "Bearer $token")
-                .post(body)
-                .build()
-            client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "HTTP ${response.code}" }
-            }
-        }
-    }
-
-    suspend fun deleteBookmark(id: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val token = AuthManager.accessToken() ?: error("未登录")
-            val body = okhttp3.FormBody.Builder()
-                .add("illust_id", id.toString())
-                .build()
-            val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v1/illust/bookmark/delete")
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Authorization", "Bearer $token")
-                .post(body)
-                .build()
-            client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "HTTP ${response.code}" }
-            }
-        }
-    }
-
     /** 是否已关注该画师；未登录或失败返回 null。 */
     suspend fun isFollowing(userId: Long): Boolean? = withContext(Dispatchers.IO) {
         if (userId <= 0) return@withContext null
@@ -137,22 +99,6 @@ class PixivRepository(
             client.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "HTTP ${response.code}" }
             }
-        }
-    }
-
-    /** 拉取账号公开收藏（最多前 90 条，够本地合并）。 */
-    suspend fun bookmarks(): List<Illust> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext emptyList()
-        val uid = AuthManager.userId
-        if (uid == 0L) return@withContext emptyList()
-        val request = Request.Builder()
-            .url(PixivUrls.bookmarks(uid))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Authorization", "Bearer $token")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@withContext emptyList()
-            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
         }
     }
 
@@ -568,6 +514,7 @@ class PixivRepository(
             val query = ids.joinToString("&") { "ids%5B%5D=$it" }
             runCatching { PixivParsers.parseUserWorks(webGet(PixivUrls.userWorks(userId, query)), limit) }
                 .getOrDefault(emptyList())
+                .map { if (it.userId == 0L) it.copy(userId = userId) else it }
         }
 
     /** 只向固定的 pixiv 接口发送当前账号的令牌，翻页时仅取返回地址里的数字偏移量。 */
