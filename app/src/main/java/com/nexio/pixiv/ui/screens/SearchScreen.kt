@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -742,12 +743,14 @@ fun SearchScreen(
                             .size(42.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        FlatIconButton(onClick = { showFilter = true }) {
-                            Icon(
-                                imageVector = NexioIcons.Filter,
-                                contentDescription = "筛选",
-                                tint = NexioTheme.colorScheme.onSurface,
-                            )
+                        if (!showFilter) {
+                            FlatIconButton(onClick = { showFilter = true }) {
+                                Icon(
+                                    imageVector = NexioIcons.Filter,
+                                    contentDescription = "筛选",
+                                    tint = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                         SearchFilterMenu(
                             show = showFilter,
@@ -813,7 +816,8 @@ private fun SearchFilterMenu(
     onRefresh: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val triggerPx = with(density) { 42.dp.roundToPx() }
+    // 收起态缩成一颗粒子大的圆点，展开时长成面板
+    val dotPx = with(density) { 12.dp.roundToPx() }
     val entry = DropdownEntry(
         items = buildList {
             add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
@@ -873,7 +877,17 @@ private fun SearchFilterMenu(
         dropdownColors = DropdownDefaults.dropdownColors(),
         renderInRootScaffold = true,
         liquidGlassBackdrop = backdrop,
-        collapseSize = IntSize(triggerPx, triggerPx),
+        collapseSize = IntSize(dotPx, dotPx),
+        collapseContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        NexioTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        CircleShape,
+                    ),
+            )
+        },
     )
 }
 
