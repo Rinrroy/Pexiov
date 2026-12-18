@@ -447,7 +447,6 @@ fun NexioPixivApp() {
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
                             Page.Settings -> SettingsPage(
                                 onBack = { pop() },
-                                onOpenAbout = { push(Page.About) },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                             )
                             is Page.User -> UserScreen(

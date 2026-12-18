@@ -66,6 +66,7 @@ internal fun MainPagerContent(
                 onLogout = onLogout,
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },
+                onOpenAbout = { onPush(Page.About) },
             )
         }
     }

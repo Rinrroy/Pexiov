@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
@@ -36,7 +38,9 @@ import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -74,7 +78,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsPage(
     onBack: () -> Unit,
-    onOpenAbout: () -> Unit = {},
     onOpenAiTranslate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -173,25 +176,7 @@ fun SettingsPage(
                     )
                     // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
                     MaterialEntriesPage(backdrop = backdrop)
-                    // 排列：列数 + 行高，共同决定瀑布流的错落密度
-                    OptionDropdownMenu(
-                        entries = listOf(
-                            DropdownEntry(
-                                items = listOf(
-                                    Triple(1, "单列大卡", "1"),
-                                    Triple(2, "两列", "2"),
-                                    Triple(3, "三列", "3"),
-                                    Triple(4, "四列", "4"),
-                                    Triple(5, "五列", "5"),
-                                ).map { (value, name, _) ->
-                                    DropdownItem(
-                                        text = name,
-                                        selected = value == columns,
-                                        onClick = { AppSettings.updateGridColumns(value) },
-                                    )
-                                },
-                            ),
-                        ),
+                    ChoiceRow(
                         title = "排列列数",
                         summary = when (columns) {
                             1 -> "单列大卡"
@@ -200,31 +185,29 @@ fun SettingsPage(
                             4 -> "四列"
                             else -> "五列"
                         },
-                        liquidGlassBackdrop = backdrop,
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    OptionDropdownMenu(
-                        entries = listOf(
-                            DropdownEntry(
-                                items = listOf(0 to "紧凑", 1 to "标准", 2 to "宽松").map { (value, name) ->
-                                    DropdownItem(
-                                        text = name,
-                                        selected = value == rowScale,
-                                        onClick = { AppSettings.updateGridRowScale(value) },
-                                    )
-                                },
-                            ),
+                        options = listOf(
+                            "1" to "单列大卡",
+                            "2" to "两列",
+                            "3" to "三列",
+                            "4" to "四列",
+                            "5" to "五列",
                         ),
+                        selectedKey = columns.toString(),
+                        onSelect = { AppSettings.updateGridColumns(it.toInt()) },
+                        rowPosition = RowPosition.Middle,
+                    )
+                    ChoiceRow(
                         title = "排列行高",
                         summary = when (rowScale) {
                             0 -> "紧凑"
                             2 -> "宽松"
                             else -> "标准"
                         },
-                        liquidGlassBackdrop = backdrop,
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                        options = listOf("0" to "紧凑", "1" to "标准", "2" to "宽松"),
+                        selectedKey = rowScale.toString(),
+                        onSelect = { AppSettings.updateGridRowScale(it.toInt()) },
+                        rowPosition = RowPosition.Middle,
                     )
-                    // 「渐进模糊样式」紧跟在材质档后面（与上游同一张卡片），无材质档时置灰
                     BlurStyleEntryPage(backdrop = backdrop)
                 }
                 SettingsGroup(title = "数据") {
@@ -302,15 +285,6 @@ fun SettingsPage(
                             else -> "已启用 · ${AiSettings.model}"
                         },
                         modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
-                    )
-                }
-
-                SettingsGroup(title = "关于") {
-                    ArrowPreference(
-                        title = "关于 Pexiov",
-                        summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
-                        onClick = onOpenAbout,
-                        modifier = Modifier.preferenceClip(RowPosition.Single),
                     )
                 }
             }
@@ -411,16 +385,25 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
             ),
         )
     }
-    OptionDropdownMenu(
-        entries = listOf(DropdownEntry(items = items)),
+    ChoiceRow(
         title = "应用材质效果",
         summary = when {
             materialLocked -> "当前系统版本不支持其他效果"
             !softTierAvailable -> "当前系统版本仅支持清透磨砂"
             else -> AppMaterialSettings.labelOf(effectiveLevel)
         },
-        liquidGlassBackdrop = backdrop,
-        modifier = Modifier.preferenceClip(RowPosition.Middle),
+        options = buildList {
+            if (softTierAvailable) {
+                add(AppMaterialSettings.BEST to AppMaterialSettings.labelOf(AppMaterialSettings.BEST))
+                add(AppMaterialSettings.LIQUID to AppMaterialSettings.labelOf(AppMaterialSettings.LIQUID))
+            }
+            add(AppMaterialSettings.BALANCED to AppMaterialSettings.labelOf(AppMaterialSettings.BALANCED))
+            add(AppMaterialSettings.NONE to AppMaterialSettings.labelOf(AppMaterialSettings.NONE))
+        },
+        selectedKey = effectiveLevel,
+        onSelect = { selectAppMaterial(it) },
+        enabled = !materialLocked,
+        rowPosition = RowPosition.Middle,
     )
 }
 
@@ -429,28 +412,14 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
 private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
     val defaultStyle = AppMaterialSettings.trueProgressiveBlur
     val blurDisabled = AppMaterialSettings.isNoneTier()
-    OptionDropdownMenu(
-        entries = listOf(
-            DropdownEntry(
-                items = listOf(
-                    DropdownItem(
-                        text = "默认样式",
-                        selected = defaultStyle,
-                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
-                    ),
-                    DropdownItem(
-                        text = "COUI 样式",
-                        selected = !defaultStyle,
-                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
-                    ),
-                ),
-            ),
-        ),
+    ChoiceRow(
         title = "渐进模糊样式",
         summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
+        options = listOf("true" to "默认样式", "false" to "COUI 样式"),
+        selectedKey = defaultStyle.toString(),
+        onSelect = { AppMaterialSettings.persistProgressiveBlurStyle(it == "true") },
         enabled = !blurDisabled,
-        liquidGlassBackdrop = backdrop,
-        modifier = Modifier.preferenceClip(RowPosition.Last),
+        rowPosition = RowPosition.Last,
     )
 }
 
@@ -460,4 +429,65 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024)
     bytes >= 1024L -> "%d KB".format(bytes / 1024)
     else -> "$bytes B"
+}
+
+/** 设置项的下拉：点一行展开实色选项列表，再点收起（不走玻璃弹层）。 */
+@Composable
+private fun ChoiceRow(
+    title: String,
+    summary: String,
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    rowPosition: RowPosition = RowPosition.Middle,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        com.haooz.nexioui.basiccomponent.BasicComponent(
+            title = title,
+            summary = summary,
+            enabled = enabled,
+            onClick = { expanded = !expanded },
+            modifier = Modifier.preferenceClip(rowPosition),
+            endActions = {
+                androidx.compose.material3.Icon(
+                    imageVector = NexioIcons.ChevronForward,
+                    contentDescription = null,
+                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 90f else 0f },
+                )
+            },
+        )
+        if (expanded) {
+            options.forEach { (key, label) ->
+                com.haooz.nexioui.basiccomponent.BasicComponent(
+                    title = label,
+                    onClick = {
+                        onSelect(key)
+                        expanded = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                        start = 28.dp,
+                        end = 16.dp,
+                        top = 6.dp,
+                        bottom = 6.dp,
+                    ),
+                    endActions = {
+                        if (key == selectedKey) {
+                            androidx.compose.material3.Icon(
+                                imageVector = NexioIcons.Basic.Check,
+                                contentDescription = "已选",
+                                tint = NexioTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
 }

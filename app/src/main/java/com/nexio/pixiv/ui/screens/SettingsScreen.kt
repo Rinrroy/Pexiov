@@ -40,6 +40,7 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -94,7 +95,13 @@ fun SettingsScreen(
                 title = "外观 · 数据 · AI · 关于",
                 summary = "材质、缓存、翻译设置与版本信息",
                 onClick = onOpenSettings,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
+                title = "关于 Pexiov",
+                summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
+                onClick = onOpenAbout,
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
     }
