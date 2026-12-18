@@ -1,9 +1,14 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +19,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,33 +88,17 @@ internal fun TagWall(
     history: SearchHistory,
     onPickTag: (String) -> Unit,
     modifier: Modifier = Modifier,
-    /** 非空时在标签墙底部显示「显示更多」，点了去拉更多热门标签。 */
-    onShowMore: (() -> Unit)? = null,
-    showMoreBusy: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
     state: LazyListState = rememberLazyListState(),
 ) {
+    // 长按某颗历史胶囊后进入「可删」状态；状态必须留在 Composable 里，不能写进 LazyListScope
+    var editingWord by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         state = state,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (onShowMore != null) {
-            item(key = "tags-more") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    FlatTextButton(
-                        text = if (showMoreBusy) "喵… 正在找更多标签" else "显示更多标签",
-                        onClick = onShowMore,
-                        enabled = !showMoreBusy,
-                    )
-                }
-            }
-        }
-
         if (history.items.isNotEmpty()) {
             item(key = "history-head") {
                 Row(
@@ -113,30 +109,61 @@ internal fun TagWall(
                     FlatTextButton(text = "清空", onClick = { history.clear() })
                 }
             }
-            items(history.items, key = { "h-$it" }) { word ->
-                Card(onClick = { onPickTag(word) }, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NexioText(
-                            text = word,
-                            style = NexioTheme.textStyles.footnote1,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatIconButton(
-                            onClick = { history.remove(word) },
-                            modifier = Modifier.size(30.dp),
+            item(key = "history-flow") {
+                // 胶囊流：一行挤多个，比一人一行的列表省一大截高度。
+                // 长按某一颗 → 它换成「词 + ×」，点 × 删这条；点词本身取消编辑状态。
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    history.items.forEach { word ->
+                        val editing = editingWord == word
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (editing) {
+                                        NexioTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        NexioTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                                    },
+                                )
+                                .pointerInput(word, editing) {
+                                    detectTapGestures(
+                                        onLongPress = { editingWord = word },
+                                        onTap = {
+                                            if (editing) {
+                                                editingWord = null
+                                            } else {
+                                                onPickTag(word)
+                                            }
+                                        },
+                                    )
+                                }
+                                .padding(start = 14.dp, end = if (editing) 6.dp else 14.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
-                                imageVector = NexioIcons.Basic.Close,
-                                contentDescription = "删除这条历史",
-                                tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
+                            NexioText(
+                                text = word,
+                                style = NexioTheme.textStyles.footnote1,
+                                maxLines = 1,
                             )
+                            if (editing) {
+                                Icon(
+                                    imageVector = NexioIcons.Basic.Close,
+                                    contentDescription = "删除这条历史",
+                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            history.remove(word)
+                                            editingWord = null
+                                        },
+                                )
+                            }
                         }
                     }
                 }
@@ -151,11 +178,11 @@ internal fun TagWall(
                         text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    tags.chunked(8).forEachIndexed { band, chunk ->
+                    tags.chunked(6).forEachIndexed { _, chunk ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            repeat(4) { col ->
+                            repeat(3) { col ->
                                 val top = chunk.getOrNull(col)
-                                val bottom = chunk.getOrNull(col + 4)
+                                val bottom = chunk.getOrNull(col + 3)
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -189,12 +216,11 @@ internal fun TagWall(
 }
 
 /** 每列两格加起来的高度（单位：列宽），各列相同 → 整块上下边缘齐平。 */
-private const val TagBlockFraction = 1.8f
+private const val TagBlockFraction = 2.2f
 
 /** 每列上格占的高度比例，互为错落。 */
-private fun tagTopFraction(column: Int): Float = when (column % 4) {
-    0 -> 0.86f
-    1 -> 0.94f
-    2 -> 0.82f
-    else -> 0.90f
+private fun tagTopFraction(column: Int): Float = when (column % 3) {
+    0 -> 0.98f
+    1 -> 1.18f
+    else -> 0.80f
 }

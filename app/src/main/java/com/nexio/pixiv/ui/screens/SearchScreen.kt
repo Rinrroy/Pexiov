@@ -184,8 +184,7 @@ fun SearchScreen(
     val activeFilters = (if (AppSettings.minBookmarks > 0) 1 else 0) +
         (if (AppSettings.minViews > 0) 1 else 0)
 
-    LaunchedEffect(AuthManager.isLoggedIn, tagLimit) {
-        if (tags.isEmpty()) tagLoading = true
+    LaunchedEffect(AuthManager.isLoggedIn) {
         tags = if (AuthManager.isLoggedIn) {
             runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
         } else {
@@ -194,7 +193,6 @@ fun SearchScreen(
                 FallbackTags.map { RecommendedTag(it, "", 0) }
             }
         }
-        tagLoading = false
     }
 
     fun doSearch(word: String) {
@@ -417,12 +415,6 @@ fun SearchScreen(
                     !SearchSession.searched -> TagWall(
                         tags = tags,
                         history = history,
-                        onShowMore = if (tags.size < 24) {
-                            { tagLimit = 24 }
-                        } else {
-                            null
-                        },
-                        showMoreBusy = tagLoading,
                         onPickTag = { tag ->
                             SearchSession.query = tag
                             // 标签墙给的都是热门标签，点进来默认按热度看高人气作品
