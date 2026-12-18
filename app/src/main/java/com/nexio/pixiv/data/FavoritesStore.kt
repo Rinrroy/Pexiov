@@ -29,13 +29,18 @@ class FavoritesStore(context: Context) {
 
     fun contains(id: Long): Boolean = items.any { it.id == id }
 
+    /** 星标变化的同步钩子：参数是作品与「是否新加」，由 App 层接到账号接口。 */
+    var onSync: ((Illust, Boolean) -> Unit)? = null
+
     fun toggle(illust: Illust) {
-        items = if (contains(illust.id)) {
-            items.filterNot { it.id == illust.id }
-        } else {
+        val adding = !contains(illust.id)
+        items = if (adding) {
             listOf(illust) + items
+        } else {
+            items.filterNot { it.id == illust.id }
         }
         persist()
+        onSync?.invoke(illust, adding)
     }
 
     /** 账号收藏合并进本地（按 id 去重，账号的在前）。 */

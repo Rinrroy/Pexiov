@@ -161,6 +161,17 @@ fun NexioPixivApp() {
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
+    // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
+    val syncRepository = remember { com.nexio.pixiv.data.PixivRepository() }
+    LaunchedEffect(favorites) {
+        favorites.onSync = { illust, added ->
+            if (AuthManager.isLoggedIn) {
+                scope.launch {
+                    if (added) syncRepository.addBookmark(illust.id) else syncRepository.deleteBookmark(illust.id)
+                }
+            }
+        }
+    }
     val repository = remember { PixivRepository() }
 
     NexioPixivTheme(isDark = isDark) {
@@ -351,9 +362,14 @@ fun NexioPixivApp() {
                                                 onLogout = { AuthManager.logout() },
                                                 onSyncFavorites = {
                                                     scope.launch {
+                                                        // 双向：先把账号收藏并进本地，再把本地独有的推回账号
                                                         val remote = runCatching { repository.bookmarks() }
                                                             .getOrDefault(emptyList())
                                                         favorites.mergeFromAccount(remote)
+                                                        val remoteIds = remote.map { it.id }.toHashSet()
+                                                        favorites.items
+                                                            .filterNot { it.id in remoteIds }
+                                                            .forEach { runCatching { repository.addBookmark(it.id) } }
                                                     }
                                                 },
                                             )
