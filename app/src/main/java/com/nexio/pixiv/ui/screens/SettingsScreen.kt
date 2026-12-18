@@ -197,13 +197,11 @@ fun SettingsScreen(
             }
         }
     }
-    fun pushAccountFilter() {
+    fun pushShowAi() {
         if (!AuthManager.isLoggedIn) return
         scope.launch {
             syncing = true
-            // AI 展示有官方接口，能真正同步；
-            // R-18 / R-18G 的「浏览与显示」pixiv 只在网页版开放（官方帮助写明 App 无法变更），
-            // 这里不去写受限模式，免得看起来"同步了"其实改的是另一个设置。
+            // AI 展示走 App API 的 ai-show-settings，和网页是同一套设置，直接写
             com.nexio.pixiv.data.AccountSettings.setShowAi(AppSettings.showAi)
             syncing = false
             refreshAccount()
@@ -357,10 +355,7 @@ fun SettingsScreen(
             )
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
-                onCheckedChange = {
-                    AppSettings.updateR18Enabled(it)
-                    if (AppSettings.syncAccountFilter) pushAccountFilter()
-                },
+                onCheckedChange = { AppSettings.updateR18Enabled(it) },
                 title = "R-18 作品",
                 summary = if (AuthManager.isLoggedIn) {
                     "允许显示 R-18 内容与 R-18 排行"
@@ -372,10 +367,7 @@ fun SettingsScreen(
             )
             SwitchPreference(
                 checked = AppSettings.r18gEnabled,
-                onCheckedChange = {
-                    AppSettings.updateR18GEnabled(it)
-                    if (AppSettings.syncAccountFilter) pushAccountFilter()
-                },
+                onCheckedChange = { AppSettings.updateR18GEnabled(it) },
                 title = "R-18G 作品",
                 summary = "更重的分级；开启会同时打开 R-18",
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
@@ -385,26 +377,11 @@ fun SettingsScreen(
                 checked = AppSettings.showAi,
                 onCheckedChange = {
                     AppSettings.updateShowAi(it)
-                    if (AppSettings.syncAccountFilter) pushAccountFilter()
+                    // 不用开关：AI 展示直接同步到账号
+                    pushShowAi()
                 },
                 title = "AI 作品",
                 summary = "关掉则过滤掉 AI 生成的作品",
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            SwitchPreference(
-                checked = AppSettings.syncAccountFilter,
-                onCheckedChange = { on ->
-                    AppSettings.updateSyncAccountFilter(on)
-                    if (on) pushAccountFilter() else refreshAccount()
-                },
-                title = "同步到 pixiv 账号",
-                summary = when {
-                    !AuthManager.isLoggedIn -> "登录后可用"
-                    syncing -> "正在同步…"
-                    accountState == null -> "正在读取账号设置…"
-                    else -> "AI 展示会同步到账号；R-18 / R-18G 受 pixiv 限制只能网页改 · $accountState"
-                },
-                enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             com.haooz.nexioui.basiccomponent.BasicComponent(

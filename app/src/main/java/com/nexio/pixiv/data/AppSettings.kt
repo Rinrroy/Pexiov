@@ -16,8 +16,6 @@ object AppSettings {
     var r18Enabled by mutableStateOf(false)
     var r18gEnabled by mutableStateOf(false)
     var showAi by mutableStateOf(true)
-    /** 过滤开关是否同时写进 pixiv 账号（受限模式 + AI 展示），默认关，避免擅自改账号。 */
-    var syncAccountFilter by mutableStateOf(false)
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
@@ -59,7 +57,6 @@ object AppSettings {
         // R-18G 必须依托 R-18：旧数据里只开了 G 的，补开 R-18
         if (r18gEnabled) r18Enabled = true
         showAi = prefs.getBoolean(PrefsKeys.SHOW_AI, true)
-        syncAccountFilter = prefs.getBoolean(PrefsKeys.SYNC_ACCOUNT_FILTER, false)
         gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
@@ -153,11 +150,6 @@ object AppSettings {
             .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
             .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
             .apply()
-    }
-
-    fun updateSyncAccountFilter(value: Boolean) {
-        syncAccountFilter = value
-        prefs.edit().putBoolean(PrefsKeys.SYNC_ACCOUNT_FILTER, value).apply()
     }
 
     fun updateShowAi(value: Boolean) {
