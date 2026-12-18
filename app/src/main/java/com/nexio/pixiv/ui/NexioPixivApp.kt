@@ -564,9 +564,6 @@ fun NexioPixivApp(
                                 onOpenCollection = { item ->
                                     push(Page.Collection(item.id, item.title, item.coverUrl))
                                 },
-                                onOpenHistory = {
-                                    push(Page.History)
-                                },
                             )
                             is Page.Pixivision -> PixivisionDetailScreen(
                                 item = com.nexio.pixiv.data.PixivisionItem(
@@ -578,9 +575,6 @@ fun NexioPixivApp(
                                 ),
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                onOpenHistory = {
-                                    push(Page.History)
-                                },
                             )
                             is Page.Collection -> CollectionDetailScreen(
                                 id = page.id,
@@ -588,9 +582,6 @@ fun NexioPixivApp(
                                 cover = page.cover,
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                onOpenHistory = {
-                                    push(Page.History)
-                                },
                             )
                             Page.History -> HistoryScreen(
                                 onBack = { pop() },

@@ -26,9 +26,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -37,8 +34,6 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionWork
-import com.nexio.pixiv.data.HistoryKind
-import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.ui.components.NexioSubPage
 
 /**
@@ -53,7 +48,7 @@ fun CollectionDetailScreen(
     cover: String,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
-    onOpenHistory: () -> Unit,
+    onOpenHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -61,7 +56,6 @@ fun CollectionDetailScreen(
     var loading by remember(id) { mutableStateOf(true) }
 
     LaunchedEffect(id) {
-        HistoryStore.record(HistoryKind.Collection, id, title, cover)
         works = CollectionApi.detail(id)
         loading = false
     }
@@ -72,16 +66,6 @@ fun CollectionDetailScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = works.size,
-        endAction = { backdrop, backdropAlpha, shadowAlpha ->
-            IconButton(
-                onClick = onOpenHistory,
-                backdrop = backdrop,
-                icon = NexioIcons.ChevronForward,
-                contentDescription = "浏览历史",
-                backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
-            )
-        },
     ) { scrollBehavior, _ ->
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(2),

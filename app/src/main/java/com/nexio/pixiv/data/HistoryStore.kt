@@ -44,8 +44,10 @@ object HistoryStore {
     fun all(): List<HistoryEntry> {
         if (!::prefs.isInitialized) return emptyList()
         val raw = prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) ?: return emptyList()
+        // 特辑与珍藏册不再记历史，旧数据里这两类直接过滤掉
         return runCatching { AppJson.gson.fromJson<List<HistoryEntry>>(raw, type) }
             .getOrDefault(emptyList())
+            .filter { it.kind == HistoryKind.Artwork || it.kind == HistoryKind.User }
             .sortedByDescending { it.ts }
     }
 

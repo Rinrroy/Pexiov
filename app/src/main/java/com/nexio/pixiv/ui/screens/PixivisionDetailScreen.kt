@@ -3,16 +3,18 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,46 +28,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.data.HistoryKind
-import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionArticle
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.components.NexioSubPage
 
 /**
- * 特辑正文页：封面 + 引言 + 作品卡片。
+ * 特辑正文页：封面 + 引言 + 作品瀑布流。
  *
- * 正文抓 pixivision 文章的 HTML；作品卡片点进去落回应用内作品详情。
+ * 作品沿用主页的非对称瀑布流与列数设置（[AppSettings.gridColumns]）。
+ * 特辑里拿不到作品原始长宽，卡片高度按 id 稳定取一档，保证错落而不每帧抖动。
  */
 @Composable
 fun PixivisionDetailScreen(
     item: PixivisionItem,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
-    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var article by remember(item.id) { mutableStateOf<PixivisionArticle?>(null) }
     var failed by remember(item.id) { mutableStateOf(false) }
-    val listState = remember { LazyListState() }
+    val gridState = rememberLazyStaggeredGridState()
+    val columns = AppSettings.gridColumns.coerceIn(1, 5)
 
     LaunchedEffect(item.id) {
-        HistoryStore.record(
-            kind = HistoryKind.Pixivision,
-            id = item.id.toString(),
-            title = item.title,
-            cover = item.coverUrl,
-        )
         val detail = PixivisionApi.detail(item.id)
         article = detail
         failed = detail == null || (detail.works.isEmpty() && detail.paragraphs.isEmpty())
@@ -76,22 +69,13 @@ fun PixivisionDetailScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = article?.works?.size,
-        endAction = { backdrop, backdropAlpha, shadowAlpha ->
-            IconButton(
-                onClick = onOpenHistory,
-                backdrop = backdrop,
-                icon = NexioIcons.ChevronForward,
-                contentDescription = "浏览历史",
-                backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
-            )
-        },
     ) { scrollBehavior, _ ->
-        LazyColumn(
-            state = listState,
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(columns),
+            state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .scrollEdge(listState, scrollBehavior)
+                .scrollEdge(gridState, scrollBehavior)
                 .collapsibleTopInset(scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
@@ -100,9 +84,10 @@ fun PixivisionDetailScreen(
                 top = topBarContentTopPadding(scrollBehavior),
                 bottom = 32.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalItemSpacing = 10.dp,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "cover") {
+            item(key = "cover", span = StaggeredGridItemSpan.FullLine) {
                 AsyncImage(
                     model = item.coverUrl,
                     contentDescription = item.title,
@@ -113,22 +98,22 @@ fun PixivisionDetailScreen(
                         .continuousClip(18.dp),
                 )
             }
-            item(key = "title") {
+            item(key = "title", span = StaggeredGridItemSpan.FullLine) {
                 NexioText(
                     text = article?.title?.ifBlank { item.title } ?: item.title,
                     style = NexioTheme.textStyles.headline2,
                 )
             }
             val paragraphs = article?.paragraphs.orEmpty()
-            items(paragraphs) { text ->
+            items(paragraphs.size, key = { "p-$it" }, span = { StaggeredGridItemSpan.FullLine }) { index ->
                 NexioText(
-                    text = text,
+                    text = paragraphs[index],
                     style = NexioTheme.textStyles.body2,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (failed) {
-                item(key = "failed") {
+                item(key = "failed", span = StaggeredGridItemSpan.FullLine) {
                     NexioText(
                         text = "正文没拿到，稍后重试",
                         style = NexioTheme.textStyles.footnote1,
@@ -138,28 +123,27 @@ fun PixivisionDetailScreen(
             }
             val works = article?.works.orEmpty()
             items(works, key = { it.id }) { work ->
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .continuousClip(14.dp)
                         .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .clickable { onOpenIllust(work.id) }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .clickable { onOpenIllust(work.id) },
                 ) {
                     AsyncImage(
                         model = work.imageUrl,
                         contentDescription = work.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth(0.42f)
-                            .aspectRatio(1f)
-                            .continuousClip(10.dp),
+                            .fillMaxWidth()
+                            .aspectRatio(if (columns == 1) 0.8f else cardRatio(work.id)),
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         NexioText(
-                            text = work.title,
+                            text = work.title.ifBlank { "作品 ${work.id}" },
                             style = NexioTheme.textStyles.footnote1,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -173,6 +157,23 @@ fun PixivisionDetailScreen(
                     }
                 }
             }
+            if (works.isEmpty() && !failed) {
+                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NexioText(
+                            text = "这篇没有附作品图",
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+/** 卡片宽高比：按 id 稳定取 0.62 ~ 0.86 之间的几档，做出错落感。 */
+private fun cardRatio(id: Long): Float = 0.62f + (id % 5) * 0.06f

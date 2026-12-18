@@ -177,24 +177,26 @@ fun SettingsScreen(
                 )
             }
         }
-        SettingsGroup(title = "设置") {
-            ArrowPreference(
-                title = "外观 · 数据 · AI · 关于",
-                summary = "材质、缓存、翻译设置与版本信息",
-                onClick = onOpenSettings,
-                modifier = Modifier.preferenceClip(RowPosition.First),
-            )
+        SettingsGroup(title = "浏览") {
             ArrowPreference(
                 title = "珍藏册",
                 summary = "pixiv 网页端的收藏集，跨插画与小说",
                 onClick = onOpenCollections,
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
                 title = "浏览历史",
-                summary = "作品、画师、特辑与珍藏册",
+                summary = "看过的作品与画师",
                 onClick = onOpenHistory,
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = "设置") {
+            ArrowPreference(
+                title = "设置",
+                summary = "材质、缓存、翻译与提醒",
+                onClick = onOpenSettings,
+                modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
                 title = "关于 Pexiov",

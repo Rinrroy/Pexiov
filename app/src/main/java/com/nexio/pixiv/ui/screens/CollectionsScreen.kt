@@ -38,9 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -67,7 +64,6 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
 fun CollectionsScreen(
     onBack: () -> Unit,
     onOpenCollection: (CollectionItem) -> Unit = {},
-    onOpenHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
@@ -125,16 +121,6 @@ fun CollectionsScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = items.size,
-        endAction = { backdrop, backdropAlpha, shadowAlpha ->
-            IconButton(
-                onClick = onOpenHistory,
-                backdrop = backdrop,
-                icon = NexioIcons.ChevronForward,
-                contentDescription = "浏览历史",
-                backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
-            )
-        },
     ) { scrollBehavior, _ ->
         val pullState = rememberPullToRefreshState()
         val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
