@@ -817,7 +817,7 @@ private fun SearchFilterMenu(
 ) {
     val density = LocalDensity.current
     // 收起态缩成一颗粒子大的圆点，展开时长成面板
-    val dotPx = with(density) { 12.dp.roundToPx() }
+    val dotPx = with(density) { 16.dp.roundToPx() }
     val entry = DropdownEntry(
         items = buildList {
             add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
@@ -875,19 +875,11 @@ private fun SearchFilterMenu(
         onDismissFinished = {},
         maxHeight = 460.dp,
         dropdownColors = DropdownDefaults.dropdownColors(),
-        renderInRootScaffold = true,
+        renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,
+        // 收起态不给自定义内容：库默认把面板收成 collapseSize 大小的玻璃小块，
+        // 上一版用 fillMaxSize 画圆点，容器是整块面板，直接糊成了一个大灰圆
         collapseSize = IntSize(dotPx, dotPx),
-        collapseContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        NexioTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                        CircleShape,
-                    ),
-            )
-        },
     )
 }
 
