@@ -32,7 +32,7 @@ object LangSettings {
         val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
         val tag = prefs.getString(KEY_LANG, "").orEmpty()
         current = AppLanguage.entries.firstOrNull { it.tag == tag } ?: AppLanguage.System
-        I18n.locale = resolveLocale(current)
+        I18n.applyLocale(resolveLocale(current))
     }
 
     /** 选择语言：先落盘，再交给系统应用语言 API。 */
@@ -41,7 +41,7 @@ object LangSettings {
         context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
             .edit().putString(KEY_LANG, language.tag).apply()
         val applied = resolveLocale(language)
-        I18n.locale = applied
+        I18n.applyLocale(applied)
         runCatching {
             context.getSystemService(android.app.LocaleManager::class.java)
                 ?.applicationLocales = if (language.tag.isEmpty()) {

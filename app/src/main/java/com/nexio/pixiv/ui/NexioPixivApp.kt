@@ -601,6 +601,32 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                 favorites = favorites,
+                                onOpenLink = { link ->
+                                    when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
+                                        is com.nexio.pixiv.data.PixivLink.Artwork ->
+                                            push(Page.Detail(previewIllust(parsed.id)))
+
+                                        is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(parsed.id))
+
+                                        is com.nexio.pixiv.data.PixivLink.Tag -> {
+                                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = parsed.name
+                                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                            push(Page.Search)
+                                        }
+
+                                        is com.nexio.pixiv.data.PixivLink.Pixivision ->
+                                            push(Page.Pixivision(parsed.id, "", ""))
+
+                                        else -> runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    android.net.Uri.parse(link),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
                             )
                             is Page.Collection -> CollectionDetailScreen(
                                 id = page.id,

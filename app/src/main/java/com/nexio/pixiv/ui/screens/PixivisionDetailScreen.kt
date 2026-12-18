@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -46,20 +48,21 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionArticle
+import com.nexio.pixiv.data.PixivisionBlock
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.data.PixivisionWork
 import com.nexio.pixiv.ui.components.NexioSubPage
 import kotlinx.coroutines.launch
 
 /**
- * 特辑正文页：封面 + 引言 + 作品瀑布流。
+ * 特辑正文页：封面 + 按原文顺序排的小标题 / 段落 / 引用 / 插图 / 作品卡 / 站内文章卡。
  *
- * 作品沿用主页的非对称瀑布流与列数设置（[AppSettings.gridColumns]）。
- * 特辑里拿不到作品原始长宽，卡片高度按 id 稳定取一档，保证错落而不每帧抖动。
+ * 作品沿用主页的非对称瀑布流与列数设置；文字块占满整行。
  */
 @Composable
 fun PixivisionDetailScreen(
@@ -67,26 +70,27 @@ fun PixivisionDetailScreen(
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     favorites: FavoritesStore? = null,
+    onOpenLink: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var article by remember(item.id) { mutableStateOf<PixivisionArticle?>(null) }
     var failed by remember(item.id) { mutableStateOf(false) }
     val gridState = rememberLazyStaggeredGridState()
+    val columns = AppSettings.gridColumns.coerceIn(1, 5)
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
-    val columns = AppSettings.gridColumns.coerceIn(1, 5)
 
     LaunchedEffect(item.id) {
         val detail = PixivisionApi.detail(item.id)
         article = detail
-        failed = detail == null || (detail.works.isEmpty() && detail.paragraphs.isEmpty())
+        failed = detail == null || detail.blocks.isEmpty()
     }
 
     NexioSubPage(
         title = article?.title?.ifBlank { item.title } ?: item.title,
         onBack = onBack,
         modifier = modifier,
-        recordKey = article?.works?.size,
+        recordKey = article?.blocks?.size,
     ) { scrollBehavior, _ ->
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(columns),
@@ -122,110 +126,180 @@ fun PixivisionDetailScreen(
                     style = NexioTheme.textStyles.headline2,
                 )
             }
-            val paragraphs = article?.paragraphs.orEmpty()
-            items(paragraphs.size, key = { "p-$it" }, span = { StaggeredGridItemSpan.FullLine }) { index ->
-                NexioText(
-                    text = paragraphs[index],
-                    style = NexioTheme.textStyles.body2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if (failed) {
                 item(key = "failed", span = StaggeredGridItemSpan.FullLine) {
                     NexioText(
-                        text = com.nexio.pixiv.data.I18n.t("正文没拿到，稍后重试"),
+                        text = I18n.t("正文没拿到，稍后重试"),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            val works = article?.works.orEmpty()
-            items(works, key = { it.id }) { work ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .continuousClip(14.dp)
-                        .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .clickable { onOpenIllust(work.id) },
-                ) {
-                    Box {
-                        AsyncImage(
-                            model = work.imageUrl,
-                            contentDescription = work.title,
-                            contentScale = ContentScale.Crop,
+            val blocks = article?.blocks.orEmpty()
+            itemsIndexed(
+                items = blocks,
+                key = { index, block -> "$index-${blockKey(block)}" },
+                span = { _, block ->
+                    if (block is PixivisionBlock.Work) {
+                        StaggeredGridItemSpan.SingleLane
+                    } else {
+                        StaggeredGridItemSpan.FullLine
+                    }
+                },
+            ) { _, block ->
+                when (block) {
+                    is PixivisionBlock.Heading -> NexioText(
+                        text = block.text,
+                        style = NexioTheme.textStyles.headline2,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+
+                    is PixivisionBlock.Paragraph -> NexioText(
+                        text = block.text,
+                        style = NexioTheme.textStyles.body2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    is PixivisionBlock.Quote -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(10.dp)
+                            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .padding(12.dp),
+                    ) {
+                        NexioText(
+                            text = block.text,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    is PixivisionBlock.Picture -> AsyncImage(
+                        model = block.url,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.3f)
+                            .continuousClip(14.dp),
+                    )
+
+                    is PixivisionBlock.Article -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(12.dp)
+                            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .clickable { onOpenLink(block.url) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NexioText(
+                            text = block.title,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    is PixivisionBlock.Work -> {
+                        val work = block.work
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(if (columns == 1) 0.8f else cardRatio(work.id)),
-                        )
-                        // 左上角星标：就地收藏，和列表页同款交互
-                        favorites?.let { store ->
-                            val illust = remember(work) { workIllust(work) }
-                            val starred = store.contains(work.id)
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(8.dp)
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
+                                .continuousClip(14.dp)
+                                .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                .clickable { onOpenIllust(work.id) },
+                        ) {
+                            Box {
+                                AsyncImage(
+                                    model = work.imageUrl,
+                                    contentDescription = work.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(if (columns == 1) 0.8f else cardRatio(work.id)),
+                                )
+                                favorites?.let { store ->
+                                    val illust = remember(work) { workIllust(work) }
+                                    val starred = store.contains(work.id)
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(8.dp)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Color.Black.copy(
+                                                    alpha = if (starred) 0.55f else 0.34f,
+                                                ),
+                                            )
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) {
+                                                scope.launch {
+                                                    val full = runCatching {
+                                                        repository.illustDetail(work.id)
+                                                    }.getOrNull()
+                                                    store.toggle(full ?: illust)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        // 占位作品缺收藏数 / 比例，星标时补一次详情再存
-                                        scope.launch {
-                                            val full = runCatching {
-                                                repository.illustDetail(work.id)
-                                            }.getOrNull()
-                                            store.toggle(full ?: illust)
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
+                                        Icon(
+                                            imageVector = if (starred) {
+                                                NexioIcons.FavoritesFill
+                                            } else {
+                                                NexioIcons.Favorites
+                                            },
+                                            contentDescription = if (starred) "取消星标" else "加星标",
+                                            tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(
-                                    imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                                    contentDescription = if (starred) "取消星标" else "加星标",
-                                    tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
-                                    modifier = Modifier.size(16.dp),
+                                NexioText(
+                                    text = work.title.ifBlank { "作品 ${work.id}" },
+                                    style = NexioTheme.textStyles.footnote1,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                NexioText(
+                                    text = work.userName,
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
-                    }
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        NexioText(
-                            text = work.title.ifBlank { "作品 ${work.id}" },
-                            style = NexioTheme.textStyles.footnote1,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        NexioText(
-                            text = work.userName,
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-            if (works.isEmpty() && !failed) {
-                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NexioText(
-                            text = com.nexio.pixiv.data.I18n.t("这篇没有附作品图"),
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
         }
     }
+}
+
+private fun blockKey(block: PixivisionBlock): String = when (block) {
+    is PixivisionBlock.Work -> "w-${block.work.id}"
+    is PixivisionBlock.Article -> "a-${block.url}"
+    is PixivisionBlock.Picture -> "i-${block.url}"
+    is PixivisionBlock.Heading -> "h-${block.text.take(8)}"
+    is PixivisionBlock.Paragraph -> "p-${block.text.take(8)}"
+    is PixivisionBlock.Quote -> "q-${block.text.take(8)}"
 }
 
 /** 收藏用的占位作品：星标只认 id 与展示字段，其余留空。 */

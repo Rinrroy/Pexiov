@@ -1,5 +1,8 @@
 package com.nexio.pixiv.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.Locale
 
 /**
@@ -10,7 +13,13 @@ import java.util.Locale
  * - English / 日本語：查表，缺条目回落简体中文，不会显示空白。
  */
 object I18n {
-    var locale: Locale = Locale.getDefault()
+    /** 当前语言；是 Compose 状态，改了会让界面直接重组，不需要重建 Activity。 */
+    var locale: Locale by mutableStateOf(Locale.getDefault())
+        private set
+
+    fun applyLocale(value: Locale) {
+        locale = value
+    }
 
     fun t(zh: String): String = when (script()) {
         Script.Hant -> toTraditional(zh)
