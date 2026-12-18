@@ -13,6 +13,7 @@ object PrefsKeys {
     const val FILE_FAVORITES = "pixiv_favorites"
     const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
+    const val FILE_NOTIFY = "pixiv_notify"
 
     // ── app_settings ──────────────────────────────────────────
     const val MASTER_IMAGE = "master_image"
@@ -39,6 +40,16 @@ object PrefsKeys {
 
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
+    // ── pixiv_notify ──────────────────────────────────────────
+    /** 关注画师新作提醒总开关。 */
+    const val FOLLOW_NOTIFY = "follow_notify"
+
+    /** 已经提醒过的作品 id 集合。 */
+    const val FOLLOW_SEEN = "follow_seen"
+
+    /** 上次检查时间（毫秒）。 */
+    const val FOLLOW_LAST_CHECK = "follow_last_check"
+
     /** 旧版材质档序号键（仅迁移读取用）。 */
     const val LEGACY_MATERIAL_LEVEL = "material_level"
     const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"

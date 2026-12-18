@@ -1,6 +1,10 @@
 package com.nexio.pixiv.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -65,6 +70,7 @@ import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.FollowNotify
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -96,6 +102,10 @@ fun SettingsPage(
     var confirmClearCache by remember { mutableStateOf(false) }
     var cacheTick by remember { mutableIntStateOf(0) }
     var cacheSummary by remember { mutableStateOf("统计中…") }
+    val notifyPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* 拒绝也不拦：开关照留，系统里再打开通知即可 */ }
+    LaunchedEffect(Unit) { FollowNotify.load(context.applicationContext) }
     LaunchedEffect(cacheTick) {
         cacheSummary = withContext(Dispatchers.IO) {
             val (count, bytes) = AiTranslationCache.stats(context)
@@ -274,6 +284,29 @@ fun SettingsPage(
                                 onCheckedChange = { AppSettings.updateSaveByType(it) },
                                 title = "按类型分文件夹",
                                 summary = "插画 / 漫画放 Pictures/NexioPixiv 下的同名子目录，小说放 Download/NexioPixiv/小说",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            SwitchPreference(
+                                checked = FollowNotify.enabled,
+                                onCheckedChange = { on ->
+                                    if (on) {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (!granted) {
+                                            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }
+                                    FollowNotify.setEnabled(context.applicationContext, on)
+                                },
+                                title = "关注新作提醒",
+                                summary = if (AuthManager.isLoggedIn) {
+                                    "后台每半小时静默查一次关注时间线，有新作才提醒"
+                                } else {
+                                    "登录后可用"
+                                },
+                                enabled = AuthManager.isLoggedIn,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(

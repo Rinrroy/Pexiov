@@ -154,13 +154,18 @@ sealed interface Page {
 }
 
 @Composable
-fun NexioPixivApp() {
+fun NexioPixivApp(
+    /** 外部传进来的 pixiv.net 链接（通知点击、浏览器跳转），消费后回调置空。 */
+    pendingLink: String? = null,
+    onPendingLinkHandled: () -> Unit = {},
+) {
     val isDark = isSystemInDarkTheme()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         AuthManager.init(context.applicationContext)
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
+        com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
     // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
@@ -224,6 +229,56 @@ fun NexioPixivApp() {
                 if (stack.isEmpty()) return
                 direction = NavStackDirection.Pop
                 lastPopped = stack.removeAt(stack.lastIndex)
+            }
+
+            // 站内链接 / 通知点击：先回到主层，再按链接压一页
+            LaunchedEffect(pendingLink) {
+                val raw = pendingLink ?: return@LaunchedEffect
+                onPendingLinkHandled()
+                val link = com.nexio.pixiv.data.PixivLink.parse(raw)
+                if (link is com.nexio.pixiv.data.PixivLink.Unknown) {
+                    // 认不出来的路径留在浏览器里，别在应用内开个空页
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(raw),
+                            ),
+                        )
+                    }
+                    return@LaunchedEffect
+                }
+                stack.clear()
+                direction = NavStackDirection.Push
+                when (link) {
+                    is com.nexio.pixiv.data.PixivLink.Artwork -> push(
+                        Page.Detail(
+                            Illust(
+                                rank = 0,
+                                id = link.id,
+                                title = "",
+                                userName = "",
+                                userId = 0,
+                                tags = emptyList(),
+                                width = 0,
+                                height = 0,
+                                viewCount = 0,
+                                thumbUrl = "",
+                            ),
+                        ),
+                    )
+
+                    is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(link.id))
+
+                    is com.nexio.pixiv.data.PixivLink.Tag -> {
+                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = link.name
+                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                        AppSettings.updateSearchSort(0)
+                        push(Page.Search)
+                    }
+
+                    com.nexio.pixiv.data.PixivLink.Unknown -> Unit
+                }
             }
 
             LaunchedEffect(AuthManager.isLoggedIn) {
