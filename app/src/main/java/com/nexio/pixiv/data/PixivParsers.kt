@@ -68,6 +68,9 @@ internal object PixivParsers {
                 bookmarkCount = obj.intOrZero("total_bookmarks"),
                 type = obj.intOrZero("illustType"),
                 pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
+                // 三态过滤靠这两个字段，App API 是下划线命名
+                xRestrict = obj.intOrZero("x_restrict"),
+                aiType = obj.intOrZero("ai_type"),
             )
         }
     }
@@ -95,6 +98,9 @@ internal object PixivParsers {
                 bookmarkCount = obj.intOrZero("bookmarkCount"),
                 type = obj.intOrZero("illustType"),
                 pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
+                // 网页搜索用驼峰；不解析的话搜索结果全是 xRestrict=0，R-18 过滤形同虚设
+                xRestrict = obj.intOrZero("xRestrict"),
+                aiType = obj.intOrZero("aiType"),
             )
         }
     }

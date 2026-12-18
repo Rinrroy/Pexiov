@@ -261,4 +261,23 @@ class PixivParsersTest {
         assertEquals(12, items[0].pageCount)
         assertEquals("12P", items[0].pageLabel)
     }
+
+    // ── 三态过滤依赖的分级字段 ─────────────────────────────────────────────
+
+    @Test
+    fun parseAppRanking_reads_x_restrict_and_ai_type() {
+        val body = """{"illusts":[{"id":1,"x_restrict":2,"ai_type":2,"width":1,"height":1,"image_urls":{}}]}"""
+        val illust = PixivParsers.parseAppRanking(body).single()
+        assertEquals(2, illust.xRestrict)
+        assertEquals(2, illust.aiType)
+    }
+
+    @Test
+    fun parseWebSearch_reads_camel_case_rating_fields() {
+        val body = """{"body":{"illustManga":{"data":[{"id":"9","xRestrict":1,"aiType":1,
+            "width":1,"height":1,"url":"https://i.pximg.net/x.jpg"}]}}}"""
+        val illust = PixivParsers.parseWebSearch(body).single()
+        assertEquals(1, illust.xRestrict)
+        assertEquals(1, illust.aiType)
+    }
 }
