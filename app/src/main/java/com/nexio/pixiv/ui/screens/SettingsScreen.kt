@@ -56,6 +56,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
     // 自己的主页内容：资料卡 + 最近作品
     val repository = remember { com.nexio.pixiv.data.PixivRepository() }
@@ -152,7 +153,10 @@ fun SettingsScreen(
                     summary = com.nexio.pixiv.data.I18n.t("打开 pixiv 账号主页 · R18 已经解锁喵"),
                     onClick = {
                         if (AuthManager.userId != 0L) {
-                            uriHandler.openUri("https://www.pixiv.net/users/${AuthManager.userId}")
+                            com.nexio.pixiv.data.ExternalOpen.open(
+                                context,
+                                "https://www.pixiv.net/users/${AuthManager.userId}",
+                            )
                         }
                     },
                     modifier = Modifier.preferenceClip(RowPosition.First),

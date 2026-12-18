@@ -364,17 +364,16 @@ fun SettingsPage(
                                 summary = com.nexio.pixiv.data.I18n.t("关掉就把 AI 生成的家伙筛掉"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
-                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                            ArrowPreference(
                                 title = com.nexio.pixiv.data.I18n.t("pixiv 网页版浏览设置"),
                                 summary = com.nexio.pixiv.data.I18n.t("这两个开关只认网页端喵，点了会带你去改"),
-                                modifier = Modifier
-                                    .preferenceClip(RowPosition.Middle)
-                                    .clickable {
-                                        com.nexio.pixiv.data.ExternalOpen.open(
-                                            context,
-                                            "https://www.pixiv.net/settings/viewing",
-                                        )
-                                    },
+                                onClick = {
+                                    com.nexio.pixiv.data.ExternalOpen.open(
+                                        context,
+                                        "https://www.pixiv.net/settings/viewing",
+                                    )
+                                },
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = com.nexio.pixiv.data.I18n.t("排行来源"),
@@ -406,30 +405,9 @@ fun SettingsPage(
                                 title = com.nexio.pixiv.data.I18n.t("默认打开 pixiv 链接"),
                                 summary = com.nexio.pixiv.data.I18n.t("得去系统「默认打开 → 添加链接」里勾上 Pexiov 的域名哦，不然点网页链接会先跑浏览器"),
                                 onClick = {
-                                    val app = context.applicationContext
-                                    val pkgs = "package:" + app.packageName
-                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        android.content.Intent(
-                                            Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                                            Uri.parse(pkgs),
-                                        )
-                                    } else {
-                                        android.content.Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.parse(pkgs),
-                                        )
-                                    }
-                                    runCatching { app.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                        .onFailure {
-                                            runCatching {
-                                                app.startActivity(
-                                                    android.content.Intent(
-                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                        Uri.parse(pkgs),
-                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                )
-                                            }
-                                        }
+                                    com.nexio.pixiv.data.SystemSettings.openAppLinkSettings(
+                                        context.applicationContext,
+                                    )
                                 },
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )

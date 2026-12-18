@@ -30,7 +30,24 @@ object ExternalOpen {
     }
 
     private fun browser(context: Context, uri: Uri): Boolean {
-        // 1) 直接排除自己（API 24+）
+        // 0) 先挑一个能开 https 的浏览器（需要 manifest 里的 queries 声明）
+        val pm = context.packageManager
+        val probe = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        val browserPackages = pm.queryIntentActivities(probe, 0)
+            .map { it.activityInfo.packageName }
+            .filter { it != context.packageName }
+            .distinct()
+        browserPackages.forEach { pkg ->
+            val explicit = Intent(probe).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (pm.resolveActivity(explicit, 0) != null) {
+                runCatching {
+                    context.startActivity(explicit)
+                    return true
+                }
+            }
+        }
+
+        // 1) 再试：排除自己让系统自己选
         val base = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
         base.putExtra(
             Intent.EXTRA_EXCLUDE_COMPONENTS,
@@ -41,22 +58,6 @@ object ExternalOpen {
             return true
         }
 
-        // 2) 显式挑一个不是自己的应用
-        val pm = context.packageManager
-        val probe = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        pm.queryIntentActivities(probe, 0)
-            .map { it.activityInfo.packageName }
-            .filter { it != context.packageName }
-            .forEach { pkg ->
-                val explicit = Intent(probe).setPackage(pkg)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (pm.resolveActivity(explicit, 0) != null) {
-                    runCatching {
-                        context.startActivity(explicit)
-                        return true
-                    }
-                }
-            }
         return false
     }
 }
