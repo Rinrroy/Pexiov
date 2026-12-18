@@ -25,18 +25,18 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 - 网页授权仍使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。
 
 <p align="center">
-  <img src="docs/screenshots/network-ech.jpg" width="280" alt="网络设置与 ECH 直连自检">
+  <img src="docs/screenshots/network-ech.webp" width="280" alt="网络设置与 ECH 直连自检">
 </p>
 
 ## 界面预览（部分截图来自早期版本）
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.png" width="200" alt="推荐"></td>
-    <td><img src="docs/screenshots/ranking.png" width="200" alt="排行"></td>
-    <td><img src="docs/screenshots/favorites.png" width="200" alt="星标"></td>
-    <td><img src="docs/screenshots/profile.png" width="200" alt="我的"></td>
-    <td><img src="docs/screenshots/collections.png" width="200" alt="珍藏册"></td>
+    <td><img src="docs/screenshots/recommend.webp" width="200" alt="推荐"></td>
+    <td><img src="docs/screenshots/ranking.webp" width="200" alt="排行"></td>
+    <td><img src="docs/screenshots/favorites.webp" width="200" alt="星标"></td>
+    <td><img src="docs/screenshots/profile.webp" width="200" alt="我的"></td>
+    <td><img src="docs/screenshots/collections.webp" width="200" alt="珍藏册"></td>
   </tr>
   <tr>
     <td align="center">推荐 · pixivision</td>
@@ -124,13 +124,6 @@ bash tools/check_rules.sh          # 规范护栏
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
-
-命令行抓取脚本 `tools/pxfetch.py` 只依赖 Python 标准库：
-
-```bash
-python3 tools/pxfetch.py --mode daily --pages 1 --images
-python3 tools/pxfetch.py --mode weekly --images --size master
-```
 
 ## 许可
 

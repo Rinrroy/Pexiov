@@ -25,18 +25,18 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 - Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private.
 
 <p align="center">
-  <img src="docs/screenshots/network-ech.jpg" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
+  <img src="docs/screenshots/network-ech.webp" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
 </p>
 
 ## Screenshots (some show earlier versions)
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.png" width="200" alt="For you"></td>
-    <td><img src="docs/screenshots/ranking.png" width="200" alt="Ranking"></td>
-    <td><img src="docs/screenshots/favorites.png" width="200" alt="Saved"></td>
-    <td><img src="docs/screenshots/profile.png" width="200" alt="Profile"></td>
-    <td><img src="docs/screenshots/collections.png" width="200" alt="Collections"></td>
+    <td><img src="docs/screenshots/recommend.webp" width="200" alt="For you"></td>
+    <td><img src="docs/screenshots/ranking.webp" width="200" alt="Ranking"></td>
+    <td><img src="docs/screenshots/favorites.webp" width="200" alt="Saved"></td>
+    <td><img src="docs/screenshots/profile.webp" width="200" alt="Profile"></td>
+    <td><img src="docs/screenshots/collections.webp" width="200" alt="Collections"></td>
   </tr>
   <tr>
     <td align="center">For you · pixivision</td>

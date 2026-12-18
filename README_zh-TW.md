@@ -25,18 +25,18 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 - 網頁授權仍使用系統 WebView。若登入頁面無法開啟，可在「我的」選擇「使用 Refresh Token 登入」。請只使用自己的權杖，切勿分享。
 
 <p align="center">
-  <img src="docs/screenshots/network-ech.jpg" width="280" alt="網路設定與 ECH 直連自我檢查">
+  <img src="docs/screenshots/network-ech.webp" width="280" alt="網路設定與 ECH 直連自我檢查">
 </p>
 
 ## 介面預覽（部分截圖來自舊版）
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.png" width="200" alt="推薦"></td>
-    <td><img src="docs/screenshots/ranking.png" width="200" alt="排行"></td>
-    <td><img src="docs/screenshots/favorites.png" width="200" alt="星標"></td>
-    <td><img src="docs/screenshots/profile.png" width="200" alt="我的"></td>
-    <td><img src="docs/screenshots/collections.png" width="200" alt="珍藏冊"></td>
+    <td><img src="docs/screenshots/recommend.webp" width="200" alt="推薦"></td>
+    <td><img src="docs/screenshots/ranking.webp" width="200" alt="排行"></td>
+    <td><img src="docs/screenshots/favorites.webp" width="200" alt="星標"></td>
+    <td><img src="docs/screenshots/profile.webp" width="200" alt="我的"></td>
+    <td><img src="docs/screenshots/collections.webp" width="200" alt="珍藏冊"></td>
   </tr>
   <tr>
     <td align="center">推薦 · pixivision</td>

@@ -25,18 +25,18 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 - Web 認証には引き続きシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。
 
 <p align="center">
-  <img src="docs/screenshots/network-ech.jpg" width="280" alt="ネットワーク設定と ECH 接続テスト（簡体字中国語）">
+  <img src="docs/screenshots/network-ech.webp" width="280" alt="ネットワーク設定と ECH 接続テスト（簡体字中国語）">
 </p>
 
 ## スクリーンショット（一部は旧バージョン）
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.png" width="200" alt="おすすめ"></td>
-    <td><img src="docs/screenshots/ranking.png" width="200" alt="ランキング"></td>
-    <td><img src="docs/screenshots/favorites.png" width="200" alt="ブックマーク"></td>
-    <td><img src="docs/screenshots/profile.png" width="200" alt="マイページ"></td>
-    <td><img src="docs/screenshots/collections.png" width="200" alt="コレクション"></td>
+    <td><img src="docs/screenshots/recommend.webp" width="200" alt="おすすめ"></td>
+    <td><img src="docs/screenshots/ranking.webp" width="200" alt="ランキング"></td>
+    <td><img src="docs/screenshots/favorites.webp" width="200" alt="ブックマーク"></td>
+    <td><img src="docs/screenshots/profile.webp" width="200" alt="マイページ"></td>
+    <td><img src="docs/screenshots/collections.webp" width="200" alt="コレクション"></td>
   </tr>
   <tr>
     <td align="center">おすすめ · pixivision</td>
