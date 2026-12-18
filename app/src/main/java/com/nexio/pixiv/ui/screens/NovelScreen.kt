@@ -99,12 +99,14 @@ fun NovelScreen(
     var translateProgress by remember(novel.id) { mutableStateOf("") }
     /** 翻译进度（0–1），给进度条用；批次完成几路就往前挪几格。 */
     var translateRatio by remember(novel.id) { mutableStateOf(0f) }
-    var translated by remember(novel.id) { mutableStateOf<List<String>?>(null) }
-    var showingTranslation by remember(novel.id) { mutableStateOf(false) }
+    val language = AiSettings.targetLang
+    val rules = AiSettings.activeRules
+    var translated by remember(novel.id, language, rules) { mutableStateOf<List<String>?>(null) }
+    var showingTranslation by remember(novel.id, language, rules) { mutableStateOf(false) }
 
     // 有缓存就直接用，省掉一整轮等待
-    LaunchedEffect(novel.id, AiSettings.targetLang) {
-        val cached = AiTranslationCache.load(context, novel.id, AiSettings.targetLang)
+    LaunchedEffect(novel.id, language, rules) {
+        val cached = AiTranslationCache.load(context, novel.id, language, rules)
         if (cached != null) {
             translated = cached
             showingTranslation = true
@@ -300,6 +302,8 @@ fun NovelScreen(
                                                     try {
                                                         val result = AiTranslator.translateNovel(
                                                             detail?.content.orEmpty(),
+                                                            rules = rules,
+                                                            targetLang = language,
                                                         ) { done, total ->
                                                             translateProgress = "已完成 $done/$total 段"
                                                             translateRatio = if (total > 0) {
@@ -315,8 +319,9 @@ fun NovelScreen(
                                                             AiTranslationCache.save(
                                                                 context,
                                                                 novel.id,
-                                                                AiSettings.targetLang,
+                                                                language,
                                                                 paragraphs,
+                                                                rules,
                                                             )
                                                             hint = "已翻译并缓存"
                                                         } else {

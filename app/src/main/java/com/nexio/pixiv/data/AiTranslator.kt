@@ -38,6 +38,23 @@ object AiSettings {
 
     /** 不思考：给推理模型带 `enable_thinking=false`，翻译只输出结果、少等一大段推理。 */
     var noThinking by mutableStateOf(true)
+    var rulesEnabled by mutableStateOf(false)
+        private set
+    var rules by mutableStateOf("")
+        private set
+
+    val activeRules: String get() = if (rulesEnabled) rules else ""
+
+    fun saveRules(enabled: Boolean, text: String) {
+        val normalized = TranslationRules.normalize(text)
+        require(normalized.length <= TranslationRules.MAX_CHARS)
+        rules = normalized
+        rulesEnabled = enabled && rules.isNotBlank()
+        prefs.edit()
+            .putBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, rulesEnabled)
+            .putString(PrefsKeys.TRANSLATION_RULES, rules)
+            .apply()
+    }
 
     const val DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
     const val DEFAULT_MODEL = "gpt-4o-mini"
@@ -62,6 +79,8 @@ object AiSettings {
         model = prefs.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL }
         targetLang = prefs.getString(KEY_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
         noThinking = prefs.getBoolean(KEY_NO_THINKING, true)
+        rules = prefs.getString(PrefsKeys.TRANSLATION_RULES, "").orEmpty()
+        rulesEnabled = prefs.getBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, false) && rules.isNotBlank()
     }
 
     /**
@@ -130,10 +149,20 @@ object AiTranslator {
      */
     suspend fun translateNovel(
         text: String,
+        rules: String = AiSettings.activeRules,
+        targetLang: String = AiSettings.targetLang,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         try {
             check(AiSettings.isReady()) { "AI 翻译还没配置" }
+            val config = TranslationRequest(
+                AiSettings.chatUrl(),
+                AiSettings.apiKey,
+                AiSettings.model,
+                AiSettings.noThinking,
+                targetLang,
+                rules,
+            )
             val blocks = splitBlocks(text)
             check(blocks.isNotEmpty()) { "没有可翻译的正文" }
             val batches = batch(blocks)
@@ -145,7 +174,7 @@ object AiTranslator {
                     async {
                         semaphore.withPermit {
                             ensureActive()
-                            val pieces = translateBatch(chunk)
+                            val pieces = translateBatch(chunk, config)
                             val done = doneBlocks.addAndGet(chunk.size)
                             onProgress(done, totalBlocks)
                             index to pieces
@@ -182,7 +211,17 @@ object AiTranslator {
         return result
     }
 
-    private suspend fun translateBatch(blocks: List<String>): List<String> {
+    // 整篇翻译使用同一份配置，避免切换接口时把旧规则或密钥发给新地址。
+    private class TranslationRequest(
+        val url: String,
+        val key: String,
+        val model: String,
+        val noThinking: Boolean,
+        val language: String,
+        val rules: String,
+    )
+
+    private suspend fun translateBatch(blocks: List<String>, config: TranslationRequest): List<String> {
         val chunk = blocks.joinToString("\n$MARKER\n")
         val client = AppHttp.base.newBuilder()
             .readTimeout(120, TimeUnit.SECONDS)
@@ -190,7 +229,7 @@ object AiTranslator {
             .build()
         val prompt = buildString {
             append("你是专业小说翻译。把下面的原文翻译成")
-            append(AiSettings.targetLang)
+            append(config.language)
             append("。\n要求：\n")
             append("1. 只输出译文本身，不要解释、不要前言后语、不要代码块或引号；\n")
             append("2. 原文用 $MARKER 分隔段落，译文也要逐段对应，段与段之间只放一个 $MARKER（独占一行），不要多也不要少；\n")
@@ -199,11 +238,11 @@ object AiTranslator {
             append("5. 语气贴近原文，不扩写、不删减、不合并段落。\n\n原文：\n")
             append(chunk)
         }
-        var payload = buildJson(prompt)
+        var payload = buildJson(prompt, config.model, config.noThinking, config.rules)
         fun post(body: String): Pair<Int, String> {
             val request = Request.Builder()
-                .url(AiSettings.chatUrl())
-                .header("Authorization", "Bearer ${AiSettings.apiKey}")
+                .url(config.url)
+                .header("Authorization", "Bearer ${config.key}")
                 .header("Content-Type", "application/json")
                 .post(body.toRequestBody(JSON))
                 .build()
@@ -226,10 +265,12 @@ object AiTranslator {
                 if (attempt >= 2) error("翻译中断：${io.message}")
                 continue
             }
-            if (code in 200..299) return splitTranslation(extractContent(body))
+            if (code in 200..299) {
+                return parseTranslation(extractContent(body), blocks.size, config.rules)
+            }
             // 有的服务端不认 enable_thinking：去掉该字段再试一次
             if (code == 400 && body.contains("enable_thinking") && payload.contains("enable_thinking")) {
-                payload = buildJson(prompt, noThinking = false)
+                payload = buildJson(prompt, config.model, noThinking = false, rules = config.rules)
                 attempt++
                 lastError = body.take(160)
                 continue
@@ -247,6 +288,16 @@ object AiTranslator {
             }
             .filter { it.isNotBlank() }
 
+    internal fun parseTranslation(content: String, expected: Int, rules: String): List<String> {
+        val pieces = splitTranslation(content)
+        if (rules.isBlank()) return pieces
+        check(pieces.size == expected && content.split(MARKER).size == expected) {
+            "译文段落数不匹配，请检查自定义规则"
+        }
+        // 缓存按行存放，段内换行不能改变下一次打开时的段落数量。
+        return pieces.map { it.lineSequence().joinToString(" ") { line -> line.trim() } }
+    }
+
     /**
      * 请求体交给 Gson 序列化。
      * 手写字符串拼 JSON 时，prompt 里的 `\u0000`（段落分隔符）没被转义，服务端会直接报
@@ -256,6 +307,7 @@ object AiTranslator {
         prompt: String,
         model: String = AiSettings.model,
         noThinking: Boolean = AiSettings.noThinking,
+        rules: String = "",
     ): String {
         val root = com.google.gson.JsonObject()
         root.addProperty("model", model)
@@ -263,6 +315,14 @@ object AiTranslator {
         // 推理模型默认会先“思考”一大段，翻译只要结果；服务端不认这个字段时会自动去掉重试
         if (noThinking) root.addProperty("enable_thinking", false)
         val messages = com.google.gson.JsonArray()
+        if (rules.isNotBlank()) {
+            messages.add(
+                com.google.gson.JsonObject().apply {
+                    addProperty("role", "system")
+                    addProperty("content", "以下为小说翻译规则，须保留目标语言、段落顺序和 $MARKER 分隔符。\n$rules")
+                },
+            )
+        }
         messages.add(
             com.google.gson.JsonObject().apply {
                 addProperty("role", "user")

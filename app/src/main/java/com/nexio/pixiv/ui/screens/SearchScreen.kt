@@ -27,11 +27,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,9 +46,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownDefaults
@@ -58,6 +58,7 @@ import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -68,6 +69,8 @@ import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -177,6 +180,16 @@ fun SearchScreen(
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
     val novelListState = rememberLazyListState()
+    val gridState = key(
+        SearchSession.searched,
+        SearchSession.lastQuery,
+        SearchSession.searchType,
+        AppSettings.searchSort,
+        AppSettings.gridColumns,
+        AppSettings.minBookmarks,
+        AppSettings.minViews,
+        AppSettings.searchPeriod,
+    ) { rememberLazyStaggeredGridState() }
 
     // 退出搜索页就清空，回主页面后不需要保留搜索词
     DisposableEffect(Unit) {
@@ -395,6 +408,7 @@ fun SearchScreen(
         SearchSession.lastQuery,
         SearchSession.results.size,
         SearchSession.users.size,
+        SearchSession.novels.size,
         SearchSession.error,
         SearchSession.searchType,
         tags.size,
@@ -406,6 +420,7 @@ fun SearchScreen(
             SearchSession.lastQuery,
             SearchSession.results.size,
             SearchSession.users.size,
+            SearchSession.novels.size,
             SearchSession.error,
             SearchSession.searchType,
             tags.size,
@@ -418,6 +433,9 @@ fun SearchScreen(
         listState.isScrollInProgress,
         tagListState.isScrollInProgress,
         userListState.isScrollInProgress,
+        novelListState.isScrollInProgress,
+        gridState.isScrollInProgress,
+        SearchSession.novels.size,
         SearchSession.searched,
         SearchSession.results.size,
         SearchSession.users.size,
@@ -553,6 +571,7 @@ fun SearchScreen(
                             }
                         } else {
                             LazyColumn(
+                                state = novelListState,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scrollEdge(novelListState, scrollBehavior)
@@ -649,7 +668,6 @@ fun SearchScreen(
                             }
                         } else {
                             // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
-                            val gridState = rememberLazyStaggeredGridState()
                             LazyVerticalStaggeredGrid(
                                 columns = StaggeredGridCells.Fixed(columns),
                                 state = gridState,
@@ -696,7 +714,31 @@ fun SearchScreen(
                 }
             },
             headerOverlay = { _, backdrop ->
-                // 顶栏三行：搜索 / 类型 / 排序。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
+                // 共用二级页的滚动阈值与弹簧，只读取当前显示的列表，避免切类型后沿用上一页的状态。
+                val threshold = with(density) { TopBarMaterialThreshold.toPx() }
+                val material = rememberTopBarMaterialState {
+                    val activeList = when {
+                        loading || SearchSession.error != null -> return@rememberTopBarMaterialState false
+                        !SearchSession.searched -> tagListState
+                        SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
+                            if (SearchSession.users.isEmpty()) return@rememberTopBarMaterialState false
+                            userListState
+                        }
+                        SearchSession.searchType == 2 -> {
+                            if (SearchSession.novels.isEmpty()) return@rememberTopBarMaterialState false
+                            novelListState
+                        }
+                        SearchSession.results.none { com.nexio.pixiv.data.ContentFilter.visible(it) } ->
+                            return@rememberTopBarMaterialState false
+                        AppSettings.gridColumns <= 1 -> listState
+                        else ->
+                            return@rememberTopBarMaterialState gridState.firstVisibleItemIndex > 0 ||
+                                gridState.firstVisibleItemScrollOffset > threshold
+                    }
+                    activeList.firstVisibleItemIndex > 0 || activeList.firstVisibleItemScrollOffset > threshold
+                }
+                val actionAlpha = material.alpha().coerceIn(0f, 1f)
+                // 顶栏两行：搜索 / 类型。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
                 // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
                 Box(
                     modifier = Modifier
@@ -711,18 +753,21 @@ fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FlatIconButton(
+                            IconButton(
                                 onClick = {
                                     showFilter = false
                                     onBack()
                                 },
-                            ) {
-                                Icon(
-                                    imageVector = NexioIcons.ChevronBackward,
-                                    contentDescription = "返回",
-                                    tint = NexioTheme.colorScheme.onSurface,
-                                )
-                            }
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "返回",
+                                performHapticFeedback = false,
+                                buttonHeight = 40.dp,
+                                iconSize = (24f - 3f * actionAlpha).dp,
+                                iconOffset = DpOffset((-1).dp, 0.dp),
+                                backdropAlpha = actionAlpha,
+                                shadowAlpha = actionAlpha,
+                            )
                             SearchBar(
                                 inputField = {
                                     InputField(
@@ -778,7 +823,7 @@ fun SearchScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         )
                     }
-                    // 筛选：和返回同款的无底图标，点开由 OverlayDropdownPopup 出面板
+                    // 保留原筛选浮层锚点，圆底和图标缩放跟随返回键。
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -786,13 +831,16 @@ fun SearchScreen(
                             .size(42.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        FlatIconButton(onClick = { showFilter = true }) {
-                            Icon(
-                                imageVector = NexioIcons.Filter,
-                                contentDescription = "筛选",
-                                tint = NexioTheme.colorScheme.onSurface,
-                            )
-                        }
+                        IconButton(
+                            onClick = { showFilter = true },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Filter,
+                            contentDescription = "筛选",
+                            buttonHeight = 40.dp,
+                            iconSize = (24f - 3f * actionAlpha).dp,
+                            backdropAlpha = actionAlpha,
+                            shadowAlpha = actionAlpha,
+                        )
                         SearchFilterMenu(
                             show = showFilter,
                             backdrop = backdrop,
@@ -839,7 +887,7 @@ private fun periodLabel(period: Int): String = when (period) {
 }
 
 /**
- * 搜索筛选菜单：顶栏一颗和返回同款的无底图标，点开走 OverlayDropdownPopup 的窗口层弹层。
+ * 搜索筛选菜单：顶栏图标点开走 OverlayDropdownPopup 的窗口层弹层。
  *
  * 不用 MorphDropdownMenu —— 它是「按钮自己长成面板」，绘制能溢出 42dp 壳、点击却只落在壳里；
  * OverlayDropdownPopup 自带锚点定位、点空白关闭、限高滚动和二级子菜单。

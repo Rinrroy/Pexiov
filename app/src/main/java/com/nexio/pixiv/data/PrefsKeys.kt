@@ -21,6 +21,8 @@ object PrefsKeys {
 
     // ── app_settings ──────────────────────────────────────────
     const val DIRECT_ECH = "direct_ech"
+    const val TRANSLATION_RULES = "translation_rules"
+    const val TRANSLATION_RULES_ENABLED = "translation_rules_enabled"
     const val MASTER_IMAGE = "master_image"
     const val HAPTIC = "haptic"
     const val R18_ENABLED = "r18_enabled"

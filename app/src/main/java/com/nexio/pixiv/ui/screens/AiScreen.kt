@@ -1,5 +1,8 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -67,11 +71,15 @@ import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
+import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 淡入淡出与展开收起统一走库里的 folme 弹簧（阻尼 1.0、响应 0.3s）。 */
 private val FadeSpring = folmeSpring<Float>(damping = 1.0f, response = 0.3f)
@@ -99,6 +107,40 @@ fun AiScreen(
     var model by remember { mutableStateOf(AiSettings.model) }
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
     var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
+    val context = LocalContext.current
+    var rules by remember { mutableStateOf(AiSettings.rules) }
+    var rulesEnabled by remember { mutableStateOf(AiSettings.rulesEnabled) }
+    var importing by remember { mutableStateOf(false) }
+    val importRules = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val result = try {
+                val draft = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { TranslationRules.read(it) }
+                        ?: error("无法读取文件")
+                }
+                rules = draft
+                rulesEnabled = false
+                "已导入草稿，确认后再启用并保存喵"
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (invalid: IllegalArgumentException) {
+                invalid.message ?: "规则格式不正确"
+            } catch (_: Exception) {
+                "读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON"
+            } finally {
+                importing = false
+            }
+            Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun saveRules() {
+        AiSettings.saveRules(rulesEnabled, rules)
+        rulesEnabled = AiSettings.rulesEnabled
+        rules = AiSettings.rules
+    }
     /** Key 默认掩码显示，点「显示」才可编辑（NexioUI TextField 没有 transformation 参数）。 */
     var showKey by remember { mutableStateOf(false) }
     /** 0 = 配置，1 = 模型。 */
@@ -206,7 +248,7 @@ fun AiScreen(
                                             persist()
                                             message = "测试中…"
                                             scope.launch {
-                                                val result = AiTranslator.translateNovel("こんにちは、世界。")
+                                                val result = AiTranslator.translateNovel("こんにちは、世界。", rules = "")
                                                 message = if (result.isSuccess) {
                                                     "连通正常：${result.getOrNull()?.joinToString(" ").orEmpty().take(60)}"
                                                 } else {
@@ -220,6 +262,7 @@ fun AiScreen(
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         onClick = {
                                             persist()
+                                            saveRules()
                                             message = "已保存"
                                         },
                                     )
@@ -310,6 +353,75 @@ fun AiScreen(
                                 },
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
+                        }
+                    }
+                    item {
+                        SettingsGroup(title = "翻译规则 · dsh-purge") {
+                            SwitchPreference(
+                                title = "使用自定义提示词",
+                                summary = "开启并保存后，每批原文都会带上规则发给翻译服务，别写入密钥喵",
+                                checked = rulesEnabled,
+                                enabled = !importing && rules.isNotBlank(),
+                                onCheckedChange = { rulesEnabled = it },
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Hint("导入 prompt-inject.md 或 dsh-purge 的 /override JSON，也能直接写人名译法和语气偏好喵")
+                                TextField(
+                                    value = rules,
+                                    onValueChange = {
+                                        rules = it
+                                        if (it.isBlank()) rulesEnabled = false
+                                    },
+                                    enabled = !importing,
+                                    label = "翻译提示词",
+                                    minLines = 3,
+                                    maxLines = 7,
+                                    maxLength = TranslationRules.MAX_CHARS,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FlatTextButton(
+                                        text = if (importing) "读取中…" else "导入文件",
+                                        onClick = {
+                                            if (!importing) {
+                                                importRules.launch(
+                                                    arrayOf(
+                                                        "text/*",
+                                                        "application/octet-stream",
+                                                        "application/markdown",
+                                                        "application/json",
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    )
+                                    FlatTextButton(
+                                        text = if (rules.isBlank()) "填入示例" else "清空",
+                                        onClick = {
+                                            if (!importing) {
+                                                rules = if (rules.isBlank()) TranslationRules.EXAMPLE else ""
+                                                rulesEnabled = false
+                                            }
+                                        },
+                                    )
+                                }
+                                FlatTextButton(
+                                    text = "保存规则",
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        if (!importing) {
+                                            saveRules()
+                                            val status = if (rulesEnabled) "已保存并启用翻译规则" else "已保存，翻译规则已关闭"
+                                            Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 } else {
