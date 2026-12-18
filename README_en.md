@@ -5,12 +5,14 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **[English]** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue)](https://github.com/Rinrroy/Pexiov/releases/latest)
+> Badges are generated dynamically; GitHub's image proxy may cache them for a while (minutes to hours) — that is expected.
+
+[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated)](https://github.com/Rinrroy/Pexiov/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total)](https://github.com/Rinrroy/Pexiov/releases)
-[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov)](https://github.com/Rinrroy/Pexiov/stargazers)
+[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
+[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
 > Not affiliated with pixiv. Data comes from pixiv's public web endpoints and app-api; login uses the official WebView PKCE flow and never touches a third-party server. Please respect pixiv's terms of service and keep request rates reasonable.
 

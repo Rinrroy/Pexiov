@@ -5,12 +5,14 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue)](https://github.com/Rinrroy/Pexiov/releases/latest)
+> バッジは動的生成です。GitHub の画像プロキシがしばらくキャッシュするため、反映が数分〜数時間遅れることがあります。
+
+[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated)](https://github.com/Rinrroy/Pexiov/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total)](https://github.com/Rinrroy/Pexiov/releases)
-[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov)](https://github.com/Rinrroy/Pexiov/stargazers)
+[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
+[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
 > pixiv 公式とは無関係です。データは pixiv の公開 Web API と app-api から取得し、ログインは公式の WebView PKCE を使用します（第三者サーバーは経由しません）。pixiv の利用規約を守り、リクエスト頻度は控えめにしてください。
 

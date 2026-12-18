@@ -5,12 +5,14 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue)](https://github.com/Rinrroy/Pexiov/releases/latest)
+> 徽章是动态生成的，版本 / 更新时间 / 下载量 / 星标会随仓库变化；GitHub 的图片代理会缓存一阵，最迟几小时后刷新，属正常现象。
+
+[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated)](https://github.com/Rinrroy/Pexiov/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total)](https://github.com/Rinrroy/Pexiov/releases)
-[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov)](https://github.com/Rinrroy/Pexiov/stargazers)
+[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
+[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
 > 本项目与 pixiv 官方无关。数据来自 pixiv 公开网页接口与 app-api；登录走官方 WebView PKCE，不经过任何第三方服务器。请遵守 pixiv 服务条款，控制请求频率。
 
