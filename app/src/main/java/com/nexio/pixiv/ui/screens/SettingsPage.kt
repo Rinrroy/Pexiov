@@ -65,6 +65,8 @@ import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.WebSession
+import com.nexio.pixiv.data.WebSettings
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -108,6 +110,21 @@ fun SettingsPage(
         if (!AuthManager.isLoggedIn) return
         scope.launch {
             com.nexio.pixiv.data.AccountSettings.setShowAi(AppSettings.showAi)
+        }
+    }
+    var webTick by remember { mutableIntStateOf(0) }
+    var webSummary by remember { mutableStateOf("读取中…") }
+    LaunchedEffect(webTick, WebSession.loggedIn) {
+        webSummary = if (!WebSession.loggedIn) {
+            "未登录网页版"
+        } else {
+            WebSettings.read().fold(
+                onSuccess = { snap ->
+                    // 字段名以实际响应为准：先把原始片段摆出来，确认后再收口
+                    "级别 ${snap.userXRestrict ?: "-"} · ${snap.raw.take(90)}"
+                },
+                onFailure = { e -> "读取失败：${e.message}" },
+            )
         }
     }
     val scrollState = rememberScrollState()
@@ -313,6 +330,13 @@ fun SettingsPage(
                                 title = "排行来源",
                                 summary = "pixiv.net / ranking.php",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                                title = "网页会话",
+                                summary = webSummary,
+                                modifier = Modifier
+                                    .preferenceClip(RowPosition.Middle)
+                                    .clickable { webTick++ },
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = "清理缓存",
