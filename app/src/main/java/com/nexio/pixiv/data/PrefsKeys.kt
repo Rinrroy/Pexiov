@@ -16,6 +16,9 @@ object PrefsKeys {
     const val FILE_NOTIFY = "pixiv_notify"
     const val FILE_HISTORY = "browse_history"
 
+    /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
+    const val HISTORY_ENTRIES = "history_entries"
+
     // ── app_settings ──────────────────────────────────────────
     const val MASTER_IMAGE = "master_image"
     const val HAPTIC = "haptic"

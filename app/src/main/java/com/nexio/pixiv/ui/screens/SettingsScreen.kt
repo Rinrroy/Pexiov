@@ -51,6 +51,7 @@ fun SettingsScreen(
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCollections: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -187,6 +188,12 @@ fun SettingsScreen(
                 title = "珍藏册",
                 summary = "pixiv 网页端的收藏集，跨插画与小说",
                 onClick = onOpenCollections,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = "浏览历史",
+                summary = "作品、画师、特辑与珍藏册",
+                onClick = onOpenHistory,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -25,27 +25,43 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
+import com.nexio.pixiv.ui.components.NexioSubPage
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+
+private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中…", "刷新完成")
 
 /**
- * 珍藏册：pixiv 网页端的 collections，一册里可以混放插画、漫画、小说。
+ * 珍藏册：pixiv 网页端的 collections。
  *
- * 官方没给 App 接口，这里走网页 ajax（匿名可用）：列表能翻，详情只能开浏览器。
- * 同一分类关键词再点一次会取消筛选。
+ * 官方只给了网页 ajax：列表按推荐标签筛（`tags[0]=`），详情页是服务端渲染的瓦片。
+ * 筛选标签就是网页「发现珍藏册」那一排，默认落在第一个推荐标签上。
  */
 @Composable
 fun CollectionsScreen(
@@ -55,167 +71,177 @@ fun CollectionsScreen(
     modifier: Modifier = Modifier,
 ) {
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
-    var page by remember { mutableIntStateOf(1) }
-    var word by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var endReached by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selected by remember { mutableStateOf("") }
+    var offset by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var endReached by remember { mutableStateOf(false) }
     var tagsResolved by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    // 先拿推荐标签，默认就按第一个推荐标签铺内容，等于「推荐」开屏
-    LaunchedEffect(Unit) {
-        tags = CollectionApi.recommendedTags()
-        if (word.isBlank()) word = tags.firstOrNull().orEmpty()
-        tagsResolved = true
+    suspend fun load(reset: Boolean) {
+        if (!reset && (loading || endReached)) return
+        loading = true
+        try {
+            val nextOffset = if (reset) 0 else offset
+            val batch = CollectionApi.search(
+                tags = selected.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
+                offset = nextOffset,
+            )
+            if (reset) {
+                items = batch
+                offset = batch.size
+            } else {
+                items = items + batch.filterNot { item -> items.any { it.id == item.id } }
+                offset += batch.size
+            }
+            endReached = batch.isEmpty()
+        } finally {
+            loading = false
+        }
     }
 
-    LaunchedEffect(word, tagsResolved) {
-        if (!tagsResolved) return@LaunchedEffect
-        loading = true
-        endReached = false
-        page = 1
-        val batch = CollectionApi.search(word, 1)
-        items = batch
-        endReached = batch.isEmpty()
-        loading = false
+    // 初始：拿推荐标签 → 落在第一个 → 拉一页
+    LaunchedEffect(Unit) {
+        tags = CollectionApi.recommendedTags()
+        selected = tags.firstOrNull().orEmpty()
+        tagsResolved = true
+        load(reset = true)
     }
 
     val gridState = rememberLazyStaggeredGridState()
-    LaunchedEffect(gridState, word, endReached) {
+    LaunchedEffect(gridState, selected) {
         snapshotFlow {
             val info = gridState.layoutInfo
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (!endReached && !loading && total > 0 && last >= total - 4) {
-                loading = true
-                val next = page + 1
-                val batch = CollectionApi.search(word, next)
-                if (batch.isEmpty()) {
-                    endReached = true
-                } else {
-                    items = items + batch.filterNot { item -> items.any { it.id == item.id } }
-                    page = next
-                }
-                loading = false
-            }
+            if (!endReached && !loading && total > 0 && last >= total - 4) load(reset = false)
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NexioTheme.colorScheme.surface),
-    ) {
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
-            state = gridState,
+    NexioSubPage(
+        title = "珍藏册",
+        onBack = onBack,
+        modifier = modifier,
+        recordKey = items.size,
+        endAction = { backdrop, backdropAlpha, shadowAlpha ->
+            IconButton(
+                onClick = onOpenHistory,
+                backdrop = backdrop,
+                icon = NexioIcons.ChevronForward,
+                contentDescription = "浏览历史",
+                backdropAlpha = backdropAlpha,
+                shadowAlpha = shadowAlpha,
+            )
+        },
+    ) { scrollBehavior, _ ->
+        val pullState = rememberPullToRefreshState()
+        val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
+        PullToRefresh(
+            isRefreshing = refreshing,
+            onRefresh = {
+                if (!refreshing) {
+                    refreshing = true
+                    scope.launch {
+                        load(reset = true)
+                        refreshing = false
+                    }
+                }
+            },
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 96.dp, bottom = 32.dp),
-            verticalItemSpacing = 12.dp,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            pullToRefreshState = pullState,
+            contentPadding = PaddingValues(top = topBarContentTopPadding(scrollBehavior)),
+            color = refreshColor,
+            refreshTexts = PullRefreshTexts,
+            refreshTextStyle = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = refreshColor,
+            ),
         ) {
-            if (tags.isNotEmpty()) {
-                item(key = "chips", span = StaggeredGridItemSpan.FullLine) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                    ) {
-                        tags.forEach { tag ->
-                            item(key = tag) {
-                                val selected = tag == word
-                                NexioText(
-                                    text = tag,
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = if (selected) {
-                                        NexioTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        NexioTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .continuousClip(12.dp)
-                                        .background(
-                                            if (selected) {
-                                                NexioTheme.colorScheme.primaryContainer
-                                            } else {
-                                                NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                            },
-                                        )
-                                        .clickable { word = if (selected) "" else tag }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(gridState, scrollBehavior)
+                    .collapsibleTopInset(scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topBarContentTopPadding(scrollBehavior),
+                    bottom = 32.dp,
+                ),
+                verticalItemSpacing = 12.dp,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (tags.isNotEmpty()) {
+                    item(key = "chips", span = StaggeredGridItemSpan.FullLine) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tags.forEach { tag ->
+                                item(key = tag) {
+                                    val active = tag == selected
+                                    NexioText(
+                                        text = tag,
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = if (active) {
+                                            NexioTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            NexioTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .continuousClip(12.dp)
+                                            .background(
+                                                if (active) {
+                                                    NexioTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                                },
+                                            )
+                                            .clickable {
+                                                selected = if (active) "" else tag
+                                                scope.launch { load(reset = true) }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (items.isEmpty() && !loading) {
-                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                    NexioText(
-                        text = if (word.isBlank()) "暂时没有拿到珍藏册，待会儿再试" else "没有找到「$word」相关的珍藏册",
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 24.dp),
-                    )
-                }
-            }
-            items(items, key = { it.id }) { item ->
-                CollectionCard(item = item, onClick = { onOpenCollection(item) })
-            }
-            if (items.isNotEmpty()) {
-                item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                if (items.isEmpty()) {
+                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                         NexioText(
-                            text = if (endReached) "到底了" else "加载中…",
-                            style = NexioTheme.textStyles.footnote2,
+                            text = "暂时没有拿到珍藏册，下拉刷新试试",
+                            style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 24.dp),
                         )
                     }
                 }
-            }
-            if (word.isNotBlank()) {
-                item(key = "clear", span = StaggeredGridItemSpan.FullLine) {
-                    FlatTextButton(
-                        text = "清除筛选：$word",
-                        onClick = { word = "" },
-                    )
+                items(items, key = { it.id }) { item ->
+                    CollectionCard(item = item, onClick = { onOpenCollection(item) })
+                }
+                if (items.isNotEmpty()) {
+                    item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NexioText(
+                                text = if (endReached) "到底了" else "加载中…",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NexioText(
-                text = "返回",
-                style = NexioTheme.textStyles.body1,
-                color = NexioTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .continuousClip(10.dp)
-                    .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                NexioText(text = "珍藏册", style = NexioTheme.textStyles.headline2, maxLines = 1)
-                NexioText(
-                    text = "网页端收藏集 · 点开看这一册的作品",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            SimplePill(text = "历史", onClick = onOpenHistory)
         }
     }
 }

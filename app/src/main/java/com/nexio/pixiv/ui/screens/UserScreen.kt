@@ -77,6 +77,14 @@ fun UserScreen(
         loading = true
         error = null
         profile = runCatching { repository.userProfile(userId) }.getOrNull()
+        profile?.let {
+            com.nexio.pixiv.data.HistoryStore.record(
+                kind = com.nexio.pixiv.data.HistoryKind.User,
+                id = userId.toString(),
+                title = it.name,
+                cover = it.avatarUrl,
+            )
+        }
         works = runCatching { repository.userIllusts(userId) }.getOrDefault(emptyList())
         if (profile == null && works.isEmpty()) error = ErrorText.of("加载失败")
         loading = false

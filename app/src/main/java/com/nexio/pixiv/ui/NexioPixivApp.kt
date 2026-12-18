@@ -153,9 +153,9 @@ sealed interface Page {
         override val key get() = "collection-$id"
     }
 
-    /** 浏览历史：特辑与珍藏册各一份。 */
-    data class History(val kind: com.nexio.pixiv.data.HistoryKind) : Page {
-        override val key get() = "history-${kind.key}"
+    /** 浏览历史：作品 / 画师 / 特辑 / 珍藏册 共用一份。 */
+    data object History : Page {
+        override val key get() = "history"
     }
 
     /** 珍藏册：pixiv 网页端的 collections。 */
@@ -565,7 +565,7 @@ fun NexioPixivApp(
                                     push(Page.Collection(item.id, item.title, item.coverUrl))
                                 },
                                 onOpenHistory = {
-                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Collection))
+                                    push(Page.History)
                                 },
                             )
                             is Page.Pixivision -> PixivisionDetailScreen(
@@ -579,7 +579,7 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                 onOpenHistory = {
-                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Pixivision))
+                                    push(Page.History)
                                 },
                             )
                             is Page.Collection -> CollectionDetailScreen(
@@ -589,14 +589,23 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                 onOpenHistory = {
-                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Collection))
+                                    push(Page.History)
                                 },
                             )
-                            is Page.History -> HistoryScreen(
-                                kind = page.kind,
+                            Page.History -> HistoryScreen(
                                 onBack = { pop() },
                                 onOpen = { entry ->
-                                    when (page.kind) {
+                                    when (entry.kind) {
+                                        com.nexio.pixiv.data.HistoryKind.Artwork -> push(
+                                            Page.Detail(
+                                                previewIllust(entry.id.toLongOrNull() ?: 0L),
+                                            ),
+                                        )
+
+                                        com.nexio.pixiv.data.HistoryKind.User -> push(
+                                            Page.User(entry.id.toLongOrNull() ?: 0L),
+                                        )
+
                                         com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
                                             Page.Pixivision(
                                                 entry.id.toLongOrNull() ?: 0L,

@@ -71,6 +71,7 @@ internal fun MainPagerContent(
                 onOpenSettings = { onPush(Page.Settings) },
                 onOpenAbout = { onPush(Page.About) },
                 onOpenCollections = { onPush(Page.Collections) },
+                onOpenHistory = { onPush(Page.History) },
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
         }

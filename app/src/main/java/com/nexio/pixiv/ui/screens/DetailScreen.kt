@@ -148,6 +148,12 @@ fun DetailScreen(
     val barTitle = remember(illust.title) { shortenForTopBar(illust.title) }
 
     LaunchedEffect(illust.id) {
+        com.nexio.pixiv.data.HistoryStore.record(
+            kind = com.nexio.pixiv.data.HistoryKind.Artwork,
+            id = illust.id.toString(),
+            title = illust.title,
+            cover = illust.thumbUrl,
+        )
         runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
             detail = d.copy(
                 viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,

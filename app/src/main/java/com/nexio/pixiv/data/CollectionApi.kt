@@ -41,12 +41,18 @@ object CollectionApi {
     private const val BASE = "https://www.pixiv.net/ajax/collections/search"
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
-    suspend fun search(word: String, page: Int): List<CollectionItem> = withContext(Dispatchers.IO) {
+    /**
+     * 按标签筛。服务端认的是 `tags[0]=` 这种数组参数；用 `word=` / `tags=` 都会被忽略
+     * （结果和不过滤完全一样），这也是之前「推荐和网页不一致」的原因。
+     */
+    suspend fun search(tags: List<String>, offset: Int): List<CollectionItem> = withContext(Dispatchers.IO) {
         runCatching {
             val url = buildString {
                 append(BASE)
-                append("?page=").append(page.coerceAtLeast(1))
-                if (word.isNotBlank()) append("&word=").append(Uri.encode(word))
+                append("?limit=40&offset=").append(offset.coerceAtLeast(0))
+                tags.filter { it.isNotBlank() }.forEachIndexed { index, tag ->
+                    append("&tags[").append(index).append("]=").append(Uri.encode(tag))
+                }
             }
             val request = Request.Builder()
                 .url(url)
