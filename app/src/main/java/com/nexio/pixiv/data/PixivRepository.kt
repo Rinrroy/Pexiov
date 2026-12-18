@@ -198,9 +198,10 @@ class PixivRepository(
 
         // trending 接口只给 8 个左右；不足 18 个就用固定热门标签补齐，保证一次铺满一屏，
         // 用户不用再点「显示更多」。
-        val merged = LinkedHashSet<String>(tags)
-        if (merged.size < 18) merged.addAll(TagSeeds)
-        val finalTags = merged.take(limit)
+        val merged = LinkedHashSet<String>()
+        merged.addAll(tags)
+        merged.addAll(TagSeeds)
+        val finalTags = merged.take(maxOf(limit, 18))
 
         if (finalTags.isEmpty()) return@withContext emptyList()
         val semaphore = Semaphore(8)
@@ -221,17 +222,14 @@ class PixivRepository(
         finalTags.map { RecommendedTag(it, covers[it].orEmpty(), 0) }
     }
 
-    /** 标签封面：pixpedia 优先，重定向占位图或没词条时退回该标签首图。 */
-    private suspend fun resolveTagCover(tag: String): String {
-        val pixpedia = runCatching {
-            PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag)?.coverUrl.orEmpty()
-        }.getOrDefault("")
-        // pixpedia 缺图时会给一张「転送 / Redirect」占位图，不当封面用
-        val placeholder = pixpedia.contains("/common/images/") ||
-            pixpedia.contains("redirect", ignoreCase = true)
-        if (pixpedia.isNotEmpty() && !placeholder) return pixpedia
-        return runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
-    }
+    /**
+     * 标签封面：直接用该标签搜索结果的**第一张作品缩略图**。
+     *
+     * 不走 pixpedia 的 `image` —— 缺图时它会返回一张「転送 / Redirect」蓝色占位图，
+     * URL 看起来完全正常，没法靠地址过滤；首图则一定是真作品。
+     */
+    private suspend fun resolveTagCover(tag: String): String =
+        runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
 
     /** 相关推荐：v2/illust/related，无需登录。 */
     suspend fun related(id: Long): List<Illust> = withContext(Dispatchers.IO) {

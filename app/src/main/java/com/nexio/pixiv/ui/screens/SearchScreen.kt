@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -430,7 +431,7 @@ fun SearchScreen(
                             start = 12.dp,
                             end = 12.dp,
                             top = topInset + 8.dp,
-                            bottom = 32.dp,
+                            bottom = 150.dp,
                         ),
                     )
 
@@ -450,7 +451,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 32.dp,
+                                    bottom = 150.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -486,7 +487,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 32.dp,
+                                    bottom = 150.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -540,7 +541,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 32.dp,
+                                    bottom = 150.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -578,7 +579,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 32.dp,
+                                    bottom = 150.dp,
                                 ),
                                 verticalItemSpacing = 10.dp,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -608,7 +609,67 @@ fun SearchScreen(
                     }
                 }
             },
-            overlay = { _, _ -> },
+            // 底部操作条：类型切换 / 排序 / 筛选都挪到这里，单手够得着，顶栏只留搜索框
+            overlay = { _, backdrop ->
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(NexioTheme.colorScheme.surface)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SegmentedControl(
+                        options = listOf("作品", "画师", "小说"),
+                        selectedIndex = SearchSession.searchType,
+                        selectOnPress = true,
+                        onSelect = { index ->
+                            if (index != SearchSession.searchType) {
+                                SearchSession.searchType = index
+                                if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                                    doSearch(SearchSession.lastQuery)
+                                }
+                            }
+                        },
+                        backdrop = backdrop,
+                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (AuthManager.isLoggedIn && SearchSession.searchType == 0) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SegmentedControl(
+                                options = listOf("热度", "最新"),
+                                selectedIndex = sortMode,
+                                selectOnPress = true,
+                                onSelect = { index ->
+                                    AppSettings.updateSearchSort(index)
+                                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                                        doSearch(SearchSession.lastQuery)
+                                    }
+                                },
+                                backdrop = backdrop,
+                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            FlatTextButton(
+                                text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
+                                onClick = { showFilter = true },
+                            )
+                        }
+                    } else if (!AuthManager.isLoggedIn) {
+                        NexioText(
+                            text = "未登录 · 网页接口只按最新排序，登录后可筛选",
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
             headerOverlay = { _, backdrop ->
                 // 顶栏不加实底：用一条渐进模糊垫在控件后面，穿过的内容被糊掉，就不会和
                 // 「热度 / 最新 / 筛选」叠字；模糊高度跟着 header 实测高度走。
@@ -670,64 +731,6 @@ fun SearchScreen(
                                 },
                                 backdrop = backdrop,
                                 modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        run {
-                            // 搜索类型：作品 / 画师 / 小说（小说搜索网页即可用，不需要登录）
-                            SegmentedControl(
-                                options = listOf("作品", "画师", "小说"),
-                                selectedIndex = SearchSession.searchType,
-                                selectOnPress = true,
-                                onSelect = { index ->
-                                    if (index != SearchSession.searchType) {
-                                        SearchSession.searchType = index
-                                        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                            doSearch(SearchSession.lastQuery)
-                                        }
-                                    }
-                                },
-                                backdrop = backdrop,
-                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-
-                        if (AuthManager.isLoggedIn && SearchSession.searchType == 0) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SegmentedControl(
-                                    options = listOf("热度", "最新"),
-                                    selectedIndex = sortMode,
-                                    selectOnPress = true,
-                                    onSelect = { index ->
-                                        AppSettings.updateSearchSort(index)
-                                        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                            doSearch(SearchSession.lastQuery)
-                                        }
-                                    },
-                                    backdrop = backdrop,
-                                    surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FlatTextButton(
-                                    text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
-                                    onClick = { showFilter = true },
-                                )
-                            }
-                        } else if (!AuthManager.isLoggedIn) {
-                            NexioText(
-                                text = "未登录 · 网页接口只按最新排序，登录后可筛选",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                             )
                         }
                     }
