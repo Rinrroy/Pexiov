@@ -74,6 +74,7 @@ import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AiScreen
+import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
@@ -123,6 +124,11 @@ sealed interface Page {
     /** AI 翻译设置页。 */
     data object AiSettingsPage : Page {
         override val key get() = "ai-settings"
+    }
+
+    /** 珍藏册：pixiv 网页端的 collections。 */
+    data object Collections : Page {
+        override val key get() = "collections"
     }
 
     /** 设置（二级页）：外观 / 数据 / AI / 关于。 */
@@ -520,6 +526,7 @@ fun NexioPixivApp(
                                 onOpenAi = { push(Page.AiSettingsPage) },
                             )
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                            Page.Collections -> CollectionsScreen(onBack = { pop() })
                             Page.Settings -> SettingsPage(
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },

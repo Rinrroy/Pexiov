@@ -50,6 +50,7 @@ fun SettingsScreen(
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenCollections: () -> Unit = {},
     onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -181,6 +182,12 @@ fun SettingsScreen(
                 summary = "材质、缓存、翻译设置与版本信息",
                 onClick = onOpenSettings,
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
+                title = "珍藏册",
+                summary = "pixiv 网页端的收藏集，跨插画与小说",
+                onClick = onOpenCollections,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
                 title = "关于 Pexiov",

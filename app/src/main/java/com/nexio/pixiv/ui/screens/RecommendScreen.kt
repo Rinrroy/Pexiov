@@ -20,6 +20,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
@@ -66,6 +68,7 @@ fun RecommendScreen(
         if (AuthManager.isLoggedIn) viewModel.ensureLoaded() else viewModel.clear()
     }
 
+    val uriHandler = LocalUriHandler.current
     val columns = AppSettings.gridColumns
     val topPadding = topBarContentTopPadding(scrollBehavior)
     val bottomPadding = bottomBarContentPadding()
@@ -138,6 +141,15 @@ fun RecommendScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (viewModel.pixivision.isNotEmpty()) {
+                                item(key = "pixivision") {
+                                    PixivisionCarousel(
+                                        items = viewModel.pixivision,
+                                        onOpen = { uriHandler.openUri(it.url) },
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    )
+                                }
+                            }
                             if (viewModel.items.isEmpty()) {
                                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
@@ -180,6 +192,15 @@ fun RecommendScreen(
                             verticalItemSpacing = 10.dp,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (viewModel.pixivision.isNotEmpty()) {
+                                item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
+                                    PixivisionCarousel(
+                                        items = viewModel.pixivision,
+                                        onOpen = { uriHandler.openUri(it.url) },
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    )
+                                }
+                            }
                             if (viewModel.items.isEmpty()) {
                                 // 首屏未回来：直接铺占位格（高 = 宽 × 2）+ 脉冲
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }

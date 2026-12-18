@@ -9,6 +9,8 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivisionApi
+import com.nexio.pixiv.data.PixivisionItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -38,6 +40,10 @@ class RecommendViewModel(
     var loaded by mutableStateOf(false)
         private set
 
+    /** 推荐页顶部的 pixivision 特辑卡片（抓首页 HTML，取前若干条）。 */
+    var pixivision by mutableStateOf<List<PixivisionItem>>(emptyList())
+        private set
+
     private var nextUrl: String? = null
     private var job: Job? = null
     private var moreJob: Job? = null
@@ -63,6 +69,10 @@ class RecommendViewModel(
         nextUrl = null
         endReached = false
         if (isRefresh) refreshing = true else loading = true
+        // 特辑卡片单独拉：它挂了不影响推荐列表
+        viewModelScope.launch {
+            pixivision = PixivisionApi.list(10)
+        }
         job = viewModelScope.launch {
             runCatching { repository.recommended() }
                 .onSuccess { batch ->
