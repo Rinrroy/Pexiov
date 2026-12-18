@@ -60,6 +60,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".WebViewActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NexioPixiv" />
+
         <receiver
             android:name=".notify.FollowCheckReceiver"
             android:exported="false" />

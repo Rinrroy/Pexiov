@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         // 设置里关掉「响应外部链接」就交回浏览器，不在应用内开
         val prefs = getSharedPreferences(com.nexio.pixiv.data.PrefsKeys.FILE_SETTINGS, MODE_PRIVATE)
         if (!prefs.getBoolean(com.nexio.pixiv.data.PrefsKeys.LINK_HANDLE, true)) {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, intent.data)) }
+            com.nexio.pixiv.data.ExternalOpen.open(this, intent.data.toString())
             return null
         }
         return url

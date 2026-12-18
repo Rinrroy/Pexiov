@@ -62,6 +62,7 @@ fun PixivisionDetailScreen(
 ) {
     val url = item.url.ifBlank { "https://www.pixivision.net/zh/a/${item.id}" }
     val uriHandler = LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var content by remember(item.id) { mutableStateOf<ArticleContent?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
     val listState = remember { LazyListState() }
@@ -125,7 +126,7 @@ fun PixivisionDetailScreen(
                             modifier = Modifier
                                 .continuousClip(10.dp)
                                 .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .clickable { uriHandler.openUri(url) }
+                                .clickable { com.nexio.pixiv.data.ExternalOpen.open(context, url) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -234,7 +235,9 @@ fun PixivisionDetailScreen(
                             text = "原文：pixivision",
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { uriHandler.openUri(url) },
+                            modifier = Modifier.clickable {
+                                com.nexio.pixiv.data.ExternalOpen.open(context.applicationContext, url)
+                            },
                         )
                     }
                 }

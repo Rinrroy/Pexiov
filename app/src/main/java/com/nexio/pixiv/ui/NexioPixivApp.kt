@@ -284,14 +284,7 @@ fun NexioPixivApp(
                 val link = com.nexio.pixiv.data.PixivLink.parse(raw)
                 if (link is com.nexio.pixiv.data.PixivLink.Unknown) {
                     // 认不出来的路径留在浏览器里，别在应用内开个空页
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(raw),
-                            ),
-                        )
-                    }
+                    com.nexio.pixiv.data.ExternalOpen.open(context, raw)
                     return@LaunchedEffect
                 }
                 stack.clear()
@@ -325,14 +318,7 @@ fun NexioPixivApp(
                         if (userId != null && userId > 0) {
                             push(Page.User(userId))
                         } else {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(raw),
-                                    ),
-                                )
-                            }
+                            com.nexio.pixiv.data.ExternalOpen.open(context, raw)
                         }
                     }
 
@@ -596,14 +582,10 @@ fun NexioPixivApp(
                                     push(Page.Collection(item.id, item.title, item.coverUrl))
                                 },
                                 onOpenWeb = {
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse("https://www.pixiv.net/collections"),
-                                            ),
-                                        )
-                                    }
+                                    com.nexio.pixiv.data.ExternalOpen.open(
+                                        context,
+                                        "https://www.pixiv.net/collections",
+                                    )
                                 },
                             )
                             is Page.Pixivision -> PixivisionDetailScreen(
@@ -626,14 +608,7 @@ fun NexioPixivApp(
                                         is com.nexio.pixiv.data.PixivLink.Pixivision ->
                                             push(Page.Pixivision(parsed.id, "", ""))
 
-                                        else -> runCatching {
-                                            context.startActivity(
-                                                android.content.Intent(
-                                                    android.content.Intent.ACTION_VIEW,
-                                                    android.net.Uri.parse(link),
-                                                ),
-                                            )
-                                        }
+                                        else -> com.nexio.pixiv.data.ExternalOpen.open(context, link)
                                     }
                                 },
                             )
@@ -644,16 +619,10 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                 onOpenWeb = {
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(
-                                                    "https://www.pixiv.net/collections/${page.id}",
-                                                ),
-                                            ),
-                                        )
-                                    }
+                                    com.nexio.pixiv.data.ExternalOpen.open(
+                                        context,
+                                        "https://www.pixiv.net/collections/${page.id}",
+                                    )
                                 },
                             )
                             Page.History -> HistoryScreen(

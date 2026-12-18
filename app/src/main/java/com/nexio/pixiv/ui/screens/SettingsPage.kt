@@ -370,7 +370,10 @@ fun SettingsPage(
                                 modifier = Modifier
                                     .preferenceClip(RowPosition.Middle)
                                     .clickable {
-                                        uriHandler.openUri("https://www.pixiv.net/settings/viewing")
+                                        com.nexio.pixiv.data.ExternalOpen.open(
+                                            context,
+                                            "https://www.pixiv.net/settings/viewing",
+                                        )
                                     },
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(

@@ -1,0 +1,104 @@
+package com.nexio.pixiv
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.ui.theme.NexioPixivTheme
+
+/**
+ * 系统 WebView 兜底页：设备上没有可用浏览器时，代替浏览器打开链接。
+ * 只是个壳，带一条返回条，不做任何注入。
+ */
+class WebViewActivity : ComponentActivity() {
+
+    companion object {
+        const val EXTRA_URL = "url"
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val url = intent.getStringExtra(EXTRA_URL).orEmpty()
+        if (url.isEmpty()) {
+            finish()
+            return
+        }
+        setContent {
+            NexioPixivTheme(isDark = androidx.compose.foundation.isSystemInDarkTheme()) {
+                WebViewPage(url = url, onBack = { finish() })
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Composable
+    private fun WebViewPage(url: String, onBack: () -> Unit) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NexioTheme.colorScheme.background),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NexioText(
+                    text = "返回",
+                    style = NexioTheme.textStyles.body1,
+                    color = NexioTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(onClick = onBack),
+                )
+                NexioText(
+                    text = "网页",
+                    style = NexioTheme.textStyles.headline2,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+            }
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        setBackgroundColor(Color.WHITE)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        webViewClient = WebViewClient()
+                        loadUrl(url)
+                    }
+                },
+            )
+        }
+    }
+}

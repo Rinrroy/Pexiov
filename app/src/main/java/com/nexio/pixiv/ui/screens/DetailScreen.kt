@@ -620,10 +620,7 @@ fun DetailScreen(
                     IconButton(
                         onClick = {
                             // 没有浏览器可接管时不该崩，失败就静默
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(detail.worksUrl())))
-                            } catch (_: android.content.ActivityNotFoundException) {
-                            }
+                            com.nexio.pixiv.data.ExternalOpen.open(context, detail.worksUrl())
                         },
                         backdrop = backdrop,
                         icon = NexioIcons.Link,

@@ -112,6 +112,26 @@ object AuthManager {
         if (::prefs.isInitialized) prefs.edit().putString(PrefsKeys.USER_AVATAR, url).apply()
     }
 
+    /**
+     * 用 refresh_token 直接登录：贴一串已有的令牌即可，不用走 WebView。
+     * 失败会把错误信息带回去（过期 / 复制不全最常见）。
+     */
+    suspend fun loginWithRefreshToken(token: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleaned = token.trim()
+        if (cleaned.isEmpty()) return@withContext Result.failure(IllegalArgumentException("token 为空"))
+        runCatching {
+            val body = FormBody.Builder()
+                .add("grant_type", PrefsKeys.REFRESH_TOKEN)
+                .add(PrefsKeys.REFRESH_TOKEN, cleaned)
+                .add("client_id", CLIENT_ID)
+                .add("client_secret", CLIENT_SECRET)
+                .add("include_policy", "true")
+                .build()
+            storeToken(postToken(body))
+            Unit
+        }
+    }
+
     fun logout() {
         prefs.edit().clear().apply()
         isLoggedIn = false
