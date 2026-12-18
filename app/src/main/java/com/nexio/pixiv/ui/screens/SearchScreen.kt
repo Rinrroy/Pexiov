@@ -595,6 +595,7 @@ fun SearchScreen(
                                         illust = illust,
                                         showRank = false,
                                         showBookmarks = true,
+                                        favorites = favorites,
                                         onClick = { onOpenDetail(illust) },
                                     )
                                 }

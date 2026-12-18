@@ -411,6 +411,7 @@ fun NexioPixivApp() {
                                 onOpenDetail = { push(Page.Detail(it)) },
                                 onOpenNovel = { push(Page.Novel(it)) },
                                 onOpenUser = { push(Page.User(it)) },
+                                favorites = favorites,
                             )
                             is Page.Viewer -> ImageViewerScreen(
                                 urls = page.urls,

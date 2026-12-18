@@ -426,7 +426,56 @@ class PixivRepository(
 
     /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
     suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
-        runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag) }.getOrNull()
+        val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag) }.getOrNull()
+            ?: return@withContext null
+        if (!isRealCover(info.coverUrl)) {
+            // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：
+            // 退到该标签搜索结果首图，一定是真作品
+            val fallback = runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
+            info.copy(coverUrl = fallback)
+        } else {
+            info
+        }
+    }
+
+    /**
+     * 封面是不是真作品图：pixpedia 的 Redirect 占位图固定 256×256、十几 KB；
+     * 真实作品缩略图长边 ≥540。拉前 64KB 解 JPEG 头即可判断，不用整图下载。
+     */
+    private fun isRealCover(url: String): Boolean {
+        if (url.isEmpty()) return false
+        return runCatching {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", WEB_UA)
+                .header("Referer", "https://www.pixiv.net/")
+                .header("Range", "bytes=0-65535")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching false
+                val bytes = response.body?.bytes() ?: return@runCatching false
+                val (w, h) = jpegSize(bytes) ?: return@runCatching true // 解不出就不误杀
+                maxOf(w, h) > 300
+            }
+        }.getOrDefault(true) // 探测失败按真图处理，交给 Coil 正常加载
+    }
+
+    /** 从 JPEG 字节里解宽高（SOF0/SOF2 段）；解不出返回 null。 */
+    private fun jpegSize(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return null
+        var i = 2
+        while (i + 9 < bytes.size) {
+            if (bytes[i] != 0xFF.toByte()) return null
+            val marker = bytes[i + 1].toInt() and 0xFF
+            if (marker == 0xC0 || marker == 0xC2) {
+                val h = ((bytes[i + 5].toInt() and 0xFF) shl 8) or (bytes[i + 6].toInt() and 0xFF)
+                val w = ((bytes[i + 7].toInt() and 0xFF) shl 8) or (bytes[i + 8].toInt() and 0xFF)
+                return w to h
+            }
+            val len = ((bytes[i + 2].toInt() and 0xFF) shl 8) or (bytes[i + 3].toInt() and 0xFF)
+            i += 2 + len
+        }
+        return null
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -44,6 +52,8 @@ fun IllustCard(
     showRank: Boolean = true,
     /** 搜索结果里显示收藏数，方便核对筛选门槛。 */
     showBookmarks: Boolean = false,
+    /** 传了才在缩略图左上角显示收藏按钮（与瀑布流卡片同款）。 */
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onClick: () -> Unit = {},
 ) {
     Card(
@@ -53,7 +63,12 @@ fun IllustCard(
         showIndication = true,
         insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
     ) {
-        IllustCardBody(illust = illust, showRank = showRank, showBookmarks = showBookmarks)
+        IllustCardBody(
+            illust = illust,
+            showRank = showRank,
+            showBookmarks = showBookmarks,
+            favorites = favorites,
+        )
     }
 }
 
@@ -62,6 +77,7 @@ private fun IllustCardBody(
     illust: Illust,
     showRank: Boolean,
     showBookmarks: Boolean,
+    favorites: com.nexio.pixiv.data.FavoritesStore?,
 ) {
     // 缩略图按作品真实宽高算框，别用固定 76×102 把竖长图切成方块；
     // 极端长条（比如 1:6 的条漫）夹在上下限里，免得一张卡占满整屏。
@@ -75,15 +91,41 @@ private fun IllustCardBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AsyncImage(
-            model = if (AppSettings.masterImage) illust.masterUrl else illust.thumbUrl,
-            contentDescription = illust.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(THUMB_WIDTH.dp)
-                .height(thumbHeight.dp)
-                .continuousClip(14.dp),
-        )
+        Box {
+            AsyncImage(
+                model = if (AppSettings.masterImage) illust.masterUrl else illust.thumbUrl,
+                contentDescription = illust.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(THUMB_WIDTH.dp)
+                    .height(thumbHeight.dp)
+                    .continuousClip(14.dp),
+            )
+            // 缩略图左上角收藏：与瀑布流卡片同款，点一下就地加星/取消
+            favorites?.let { store ->
+                val starred = store.contains(illust.id)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .size(24.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { store.toggle(illust) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                        contentDescription = if (starred) "取消星标" else "加星标",
+                        tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (starred) 1f else 0.9f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
