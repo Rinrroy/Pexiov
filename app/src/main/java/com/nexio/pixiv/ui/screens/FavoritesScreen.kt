@@ -64,7 +64,7 @@ fun FavoritesScreen(
                 }
             }
         } else {
-            items(favorites.items, key = { it.id }) { illust ->
+            items(com.nexio.pixiv.data.ContentFilter.visible(favorites.items), key = { it.id }) { illust ->
                 IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
             }
         }

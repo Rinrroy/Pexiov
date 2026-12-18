@@ -348,6 +348,20 @@ fun SearchScreen(
         }
     }
 
+    // 整页被过滤掉（比如全 R-18 而 R-18 关着）时自动往后翻，别让用户对着空白等
+    LaunchedEffect(
+        SearchSession.results.size,
+        SearchSession.endReached,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.showAi,
+    ) {
+        val shown = com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results)
+        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached) {
+            loadMore()
+        }
+    }
+
     LaunchedEffect(listState, SearchSession.searched) {
         snapshotFlow {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -429,6 +443,8 @@ fun SearchScreen(
                 ) {}
             },
             content = { scrollBehavior, _ ->
+                // 过滤后的可见结果：三态过滤全关时可能整页被滤空，下面按它判断空态
+                val shown = com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results)
                 when {
                     loading -> Box(
                         modifier = Modifier.fillMaxSize().padding(top = topInset),
@@ -539,7 +555,7 @@ fun SearchScreen(
                         }
                     }
 
-                    SearchSession.results.isEmpty() -> Column(
+                    shown.isEmpty() -> Column(
                         modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -590,7 +606,7 @@ fun SearchScreen(
                                 tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
                                     item(key = "tag-info") { TagInfoCard(info) }
                                 }
-                                items(com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results), key = { it.id }) { illust ->
+                                items(shown, key = { it.id }) { illust ->
                                     IllustCard(
                                         illust = illust,
                                         showRank = false,
@@ -632,7 +648,7 @@ fun SearchScreen(
                                         TagInfoCard(info)
                                     }
                                 }
-                                items(com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results), key = { it.id }) { illust ->
+                                items(shown, key = { it.id }) { illust ->
                                     IllustTile(
                                         illust = illust,
                                         favorites = favorites,
