@@ -9,63 +9,42 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import coil.compose.AsyncImage
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Hide
-import com.haooz.nexioui.icon.extended.Refresh
-import com.haooz.nexioui.icon.extended.Show
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,42 +65,6 @@ internal fun PreferenceBody(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
-}
-
-@Composable
-internal fun InfoLine(
-    label: String,
-    value: String,
-    note: String = "",
-    last: Boolean = false,
-    action: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(
-            Modifier.weight(
-                if (note.isNotBlank()) 2f else if (action ==
-                    null
-                ) 1f else 0.8f,
-            ),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            NexioText(text = label, style = NexioTheme.textStyles.body1)
-            if (note.isNotBlank()) Hint(note)
-        }
-        NexioText(
-            text = value.ifBlank { t("未获取") },
-            style = NexioTheme.textStyles.body2,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(if (note.isBlank()) 1.6f else 1f),
-        )
-        action?.invoke()
-    }
-    if (!last) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
@@ -152,132 +95,44 @@ private fun SensitiveContent(secure: Boolean, hide: () -> Unit) {
 
 @Composable
 internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val info = AuthManager.info
-    val uid = AuthManager.userId
-    var reveal by remember(uid) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    SensitiveContent(reveal) { reveal = false }
-    fun sync() {
+    fun renew() {
         if (busy || !AuthManager.isLoggedIn) return
         busy = true
-        reveal = false
         status = ""
         scope.launch {
             try {
                 val result = AuthManager.refreshAccount()
-                status = if (result.isSuccess) t("账号资料已更新") else t("同步失败，已保留原有资料")
+                status = if (result.isSuccess) t("换好了，新凭证收着") else t("没换成，旧的还能用")
             } finally {
                 busy = false
             }
         }
     }
-    LaunchedEffect(uid) {
-        if (AuthManager.isLoggedIn && info.handle.isEmpty() && info.email.isEmpty()) sync()
-    }
-    val method = when (info.method) {
-        "web" -> t("网页授权")
-        "token" -> "Refresh Token"
-        else -> t("OAuth2 令牌")
-    }
-    val expiry = when {
-        info.expiresAt == 0L -> t("未获取")
-        info.expiresAt <= System.currentTimeMillis() -> t("访问令牌已到期，请求时自动续期")
-        else -> t("自动续期") + " · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(info.expiresAt))
-    }
     NexioSubPage(
-        title = t("账号信息"),
+        title = t("登录凭证"),
         onBack = onBack,
-        recordKey = Triple(info, reveal, busy),
-        endAction = { backdrop, alpha, shadow ->
-            IconButton(
-                onClick = ::sync,
-                enabled = !busy,
-                backdrop = backdrop,
-                icon = NexioIcons.Refresh,
-                contentDescription = t("刷新账号信息"),
-                backdropAlpha = alpha,
-                shadowAlpha = shadow,
-            )
-        },
+        recordKey = busy to status,
     ) { behavior, _ ->
         PreferenceBody(behavior) {
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AsyncImage(
-                        model = AuthManager.userAvatar,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(58.dp).clip(CircleShape),
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        NexioText(
-                            text = AuthManager.userName.ifBlank { "pixiv" },
-                            style = NexioTheme.textStyles.headline2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Hint("UID $uid" + if (info.handle.isNotEmpty()) " · @${info.handle}" else "")
-                    }
-                }
-            }
-            if (busy) Hint(t("正在同步账号资料…")) else if (status.isNotEmpty()) Hint(status)
-            SettingsGroup(title = t("基本信息")) {
-                InfoLine(t("昵称"), AuthManager.userName)
-                InfoLine("Pixiv UID", uid.toString())
-                InfoLine(t("账号名"), info.handle.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty())
-                InfoLine(t("邮箱地址"), if (reveal) info.email else info.maskedEmail) {
-                    if (info.email.isNotBlank()) {
-                        FlatIconButton(onClick = { reveal = !reveal }) {
-                            Icon(
-                                imageVector = if (reveal) NexioIcons.Hide else NexioIcons.Show,
-                                contentDescription = t(if (reveal) "隐藏邮箱" else "显示邮箱"),
-                                tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-                InfoLine(t("邮箱验证"), info.verified?.let { t(if (it) "已验证" else "未验证") }.orEmpty())
-                InfoLine(t("会员状态"), info.premium?.let { if (it) "pixiv Premium" else t("普通用户") }.orEmpty())
-                val rating = when (info.rating) {
-                    0 -> t("全年龄")
-                    1 -> "R-18"
-                    2 -> "R-18 / R-18G"
-                    else -> t("未获取")
-                }
-                InfoLine(t("浏览限制"), rating, last = true)
-            }
-            SettingsGroup(title = t("令牌与安全")) {
-                InfoLine(t("登录方式"), method, expiry)
+            SettingsGroup(title = "Refresh Token") {
                 ArrowPreference(
                     title = t("导出 Token"),
-                    summary = t("查看或复制 Refresh Token，仅用于自己的设备"),
+                    summary = t("看一眼或者复制走，只给自己的设备用喵"),
                     onClick = { if (!busy) onExport() },
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 ArrowPreference(
-                    title = t("刷新凭证与同步信息"),
-                    summary = t("更新登录凭证、邮箱、会员与浏览限制"),
-                    onClick = ::sync,
+                    title = t("换一枚新凭证"),
+                    summary = t("觉得令牌旧了、不太好使，就点这里重拿一枚喵"),
+                    onClick = ::renew,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            SettingsGroup(title = t("Pixiv 账号设置")) {
-                ArrowPreference(
-                    title = t("打开账号主页"),
-                    onClick = { ExternalOpen.open(context, "https://www.pixiv.net/users/$uid") },
-                    modifier = Modifier.preferenceClip(RowPosition.First),
-                )
-                ArrowPreference(
-                    title = t("pixiv 网页版浏览设置"),
-                    onClick = { ExternalOpen.open(context, "https://www.pixiv.net/settings/viewing") },
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
-                )
-            }
+            if (busy) Hint(t("猫猫去换凭证了…")) else if (status.isNotEmpty()) Hint(status)
         }
     }
 }
@@ -314,7 +169,7 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     if (clipboard != null) {
                         clipboard.setPrimaryClip(clip)
-                        message = t("已复制，请妥善保管")
+                        message = t("复制好了，收好别弄丢喵")
                         text = ""
                         visible = false
                     }
@@ -331,7 +186,7 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
         PreferenceBody(behavior) {
             SettingsGroup(title = "Refresh Token") {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Hint(t(if (export) "持有此令牌即可登录。请勿分享给他人或粘贴到不可信的网站。" else "请粘贴自己账号的 Refresh Token，无需打开网页。"))
+                    Hint(t(if (export) "拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵" else "把令牌贴进来就行，不用开网页喵"))
                     if (export) {
                         NexioText(
                             text = if (visible) text else "••••••••••••••••••••••••",

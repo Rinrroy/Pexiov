@@ -49,7 +49,7 @@ internal fun NetworkScreen(onBack: () -> Unit) {
             SettingsGroup(title = t("连接方式")) {
                 SwitchPreference(
                     title = t("免代理直连（ECH）"),
-                    summary = t(if (supported) "对 pixiv 接口和图片启用加密握手。切换后对新请求生效。" else "需要 Android 17 或更高版本"),
+                    summary = t(if (supported) "给 pixiv 的接口和图片套上加密握手，换完只对新请求生效喵" else "要 Android 17 以上才给开喵"),
                     checked = enabled,
                     enabled = supported && !busy,
                     onCheckedChange = {
@@ -59,11 +59,11 @@ internal fun NetworkScreen(onBack: () -> Unit) {
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
             }
-            Hint(t("网页授权仍用系统 WebView。网络受限时，可在「我的」使用 Refresh Token 登录。"))
+            Hint(t("网页授权走系统 WebView。网络卡住时，能到「我的」用 Refresh Token 进喵"))
             SettingsGroup(title = t("网络自检")) {
                 ArrowPreference(
                     title = t(if (test == false) "检查中…" else "检查当前网络"),
-                    summary = t("按当前开关测试连接、排行、搜索和图片。登录后还会检查个人推荐。"),
+                    summary = t("按现在的开关试试连接、排行、搜索和图片，登录了还顺手看看个人推荐喵"),
                     onClick = { if (!busy) test = false },
                     modifier = Modifier.preferenceClip(if (supported) RowPosition.First else RowPosition.Single),
                 )
@@ -71,7 +71,7 @@ internal fun NetworkScreen(onBack: () -> Unit) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ArrowPreference(
                         title = t(if (test == true) "检查中…" else "仅用 Wi-Fi 对照"),
-                        summary = t("单次通过 Wi-Fi 测试 ECH，不经过系统 VPN。仅发匿名请求，不改变开关。"),
+                        summary = t("绕开系统 VPN，只走 Wi-Fi 试一次，发匿名请求，不动开关喵"),
                         onClick = { if (!busy) test = true },
                         modifier = Modifier.preferenceClip(RowPosition.Last),
                     )

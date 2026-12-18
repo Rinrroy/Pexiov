@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,7 +92,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onAccount), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (avatarUrl.isNotEmpty()) {
                             coil.compose.AsyncImage(
                                 model = avatarUrl,
@@ -152,8 +151,8 @@ fun SettingsScreen(
         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("账号")) {
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
-                    title = t("账号信息"),
-                    summary = t("个人资料、登录凭证与安全"),
+                    title = t("登录凭证"),
+                    summary = t("导出 Refresh Token，换个设备也能把猫猫带走喵"),
                     onClick = onAccount,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
@@ -177,7 +176,7 @@ fun SettingsScreen(
                 )
                 ArrowPreference(
                     title = t("使用 Refresh Token 登录"),
-                    summary = t("使用已有令牌，无需网页授权"),
+                    summary = t("手里有令牌就直接进，不用开网页喵"),
                     onClick = onTokenLogin,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
