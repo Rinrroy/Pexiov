@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,6 +58,7 @@ import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -668,18 +668,17 @@ fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FlatIconButton(
+                            // 顶栏两颗都是玻璃圆图标按钮，和详情页返回同一套材质
+                            IconButton(
                                 onClick = {
                                     showFilter = false
                                     onBack()
                                 },
-                            ) {
-                                Icon(
-                                    imageVector = NexioIcons.ChevronBackward,
-                                    contentDescription = "返回",
-                                    tint = NexioTheme.colorScheme.onSurface,
-                                )
-                            }
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "返回",
+                                performHapticFeedback = false,
+                            )
                             SearchBar(
                                 inputField = {
                                     InputField(
@@ -710,9 +709,10 @@ fun SearchScreen(
                                 },
                                 expanded = expanded,
                                 backdrop = backdrop,
-                                // 右侧给筛选圆留位，搜索框不会钻到它下面
-                                modifier = Modifier.weight(1f).padding(end = 62.dp),
+                                modifier = Modifier.weight(1f),
                             )
+                            // 给右上角那颗筛选圆占位，搜索框不会铺到它底下
+                            Spacer(modifier = Modifier.size(42.dp))
                         }
                         // 类型切换：作品 / 画师 / 小说
                         SegmentedControl(
@@ -739,19 +739,17 @@ fun SearchScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 12.dp)
+                            .padding(top = 8.dp, end = 16.dp)
                             .size(42.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!showFilter) {
-                            FlatIconButton(onClick = { showFilter = true }) {
-                                Icon(
-                                    imageVector = NexioIcons.Filter,
-                                    contentDescription = "筛选",
-                                    tint = NexioTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
+                        IconButton(
+                            onClick = { showFilter = true },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Filter,
+                            contentDescription = "筛选",
+                            performHapticFeedback = false,
+                        )
                         SearchFilterMenu(
                             show = showFilter,
                             backdrop = backdrop,
@@ -817,7 +815,7 @@ private fun SearchFilterMenu(
 ) {
     val density = LocalDensity.current
     // 收起态缩成一颗粒子大的圆点，展开时长成面板
-    val dotPx = with(density) { 16.dp.roundToPx() }
+    val triggerPx = with(density) { 42.dp.roundToPx() }
     val entry = DropdownEntry(
         items = buildList {
             add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
@@ -879,7 +877,7 @@ private fun SearchFilterMenu(
         liquidGlassBackdrop = backdrop,
         // 收起态不给自定义内容：库默认把面板收成 collapseSize 大小的玻璃小块，
         // 上一版用 fillMaxSize 画圆点，容器是整块面板，直接糊成了一个大灰圆
-        collapseSize = IntSize(dotPx, dotPx),
+        collapseSize = IntSize(triggerPx, triggerPx),
     )
 }
 
