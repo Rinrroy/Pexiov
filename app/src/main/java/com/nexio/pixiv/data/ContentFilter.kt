@@ -10,9 +10,21 @@ object ContentFilter {
 
     fun visible(illust: Illust): Boolean {
         if (illust.aiType == 2 && !AppSettings.showAi) return false
-        if (illust.xRestrict >= 1 && !AppSettings.r18Enabled) return false
-        if (illust.xRestrict >= 2 && !AppSettings.r18gEnabled) return false
+        val rating = ratingOf(illust)
+        if (rating >= 1 && !AppSettings.r18Enabled) return false
+        if (rating >= 2 && !AppSettings.r18gEnabled) return false
         return true
+    }
+
+    /**
+     * 分级：优先用接口给的 xRestrict；缺失（0）时退回标签兜底——
+     * 有些条目接口不带分级但确实挂着 R-18 / R-18G 标签，不兜底就会漏过去。
+     */
+    private fun ratingOf(illust: Illust): Int {
+        if (illust.xRestrict > 0) return illust.xRestrict
+        if (illust.tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
+        if (illust.tags.any { it.equals("R-18", ignoreCase = true) }) return 1
+        return 0
     }
 
     fun visible(list: List<Illust>): List<Illust> =

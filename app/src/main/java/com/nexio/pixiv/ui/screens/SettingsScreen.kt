@@ -177,6 +177,36 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClearCache by remember { mutableStateOf(false) }
+    // 账号侧过滤设置：受限模式（R-18）与 AI 展示，只有用户主动开同步时才会写
+    var accountState by remember { mutableStateOf<String?>(null) }
+    var syncing by remember { mutableStateOf(false) }
+    fun refreshAccount() {
+        if (!AuthManager.isLoggedIn) return
+        scope.launch {
+            val restricted = com.nexio.pixiv.data.AccountSettings.restrictedMode().getOrNull()
+            val ai = com.nexio.pixiv.data.AccountSettings.showAi().getOrNull()
+            accountState = if (restricted == null && ai == null) {
+                "读取失败"
+            } else {
+                buildString {
+                    append(if (restricted == true) "已过滤 R-18" else "显示 R-18")
+                    append(" · ")
+                    append(if (ai == false) "隐藏 AI" else "显示 AI")
+                }
+            }
+        }
+    }
+    fun pushAccountFilter() {
+        if (!AuthManager.isLoggedIn) return
+        scope.launch {
+            syncing = true
+            com.nexio.pixiv.data.AccountSettings.setRestrictedMode(!AppSettings.r18Enabled)
+            com.nexio.pixiv.data.AccountSettings.setShowAi(AppSettings.showAi)
+            syncing = false
+            refreshAccount()
+        }
+    }
+    LaunchedEffect(AuthManager.isLoggedIn) { if (AuthManager.isLoggedIn) refreshAccount() }
     var cacheTick by remember { mutableStateOf(0) }
     var cacheSummary by remember { mutableStateOf("统计中…") }
     LaunchedEffect(cacheTick) {
@@ -324,7 +354,10 @@ fun SettingsScreen(
             )
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
-                onCheckedChange = { AppSettings.updateR18Enabled(it) },
+                onCheckedChange = {
+                    AppSettings.updateR18Enabled(it)
+                    if (AppSettings.syncAccountFilter) pushAccountFilter()
+                },
                 title = "R-18 作品",
                 summary = if (AuthManager.isLoggedIn) {
                     "允许显示 R-18 内容与 R-18 排行"
@@ -336,7 +369,10 @@ fun SettingsScreen(
             )
             SwitchPreference(
                 checked = AppSettings.r18gEnabled,
-                onCheckedChange = { AppSettings.updateR18GEnabled(it) },
+                onCheckedChange = {
+                    AppSettings.updateR18GEnabled(it)
+                    if (AppSettings.syncAccountFilter) pushAccountFilter()
+                },
                 title = "R-18G 作品",
                 summary = "更重的分级；开启会同时打开 R-18",
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
@@ -344,9 +380,29 @@ fun SettingsScreen(
             )
             SwitchPreference(
                 checked = AppSettings.showAi,
-                onCheckedChange = { AppSettings.updateShowAi(it) },
+                onCheckedChange = {
+                    AppSettings.updateShowAi(it)
+                    if (AppSettings.syncAccountFilter) pushAccountFilter()
+                },
                 title = "AI 作品",
                 summary = "关掉则过滤掉 AI 生成的作品",
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.syncAccountFilter,
+                onCheckedChange = { on ->
+                    AppSettings.updateSyncAccountFilter(on)
+                    if (on) pushAccountFilter() else refreshAccount()
+                },
+                title = "同步到 pixiv 账号",
+                summary = when {
+                    !AuthManager.isLoggedIn -> "登录后可用"
+                    syncing -> "正在同步…"
+                    accountState == null -> "正在读取账号设置…"
+                    AppSettings.syncAccountFilter -> "账号当前：$accountState（切换过滤会同步过去）"
+                    else -> "账号当前：$accountState · 打开后切换过滤会同步过去"
+                },
+                enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             com.haooz.nexioui.basiccomponent.BasicComponent(
