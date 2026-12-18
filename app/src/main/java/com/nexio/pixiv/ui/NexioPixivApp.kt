@@ -35,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
+import com.haooz.nexioui.icon.extended.ContactsCircle
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Settings
@@ -91,7 +92,7 @@ private val Tabs = listOf(
     BottomBarItem(icon = NexioIcons.Promotions, label = "推荐"),
     BottomBarItem(icon = NexioIcons.Sort, label = "排行"),
     BottomBarItem(icon = NexioIcons.FavoritesFill, label = "星标"),
-    BottomBarItem(icon = NexioIcons.Settings, label = "设置"),
+    BottomBarItem(icon = NexioIcons.ContactsCircle, label = "我的"),
 )
 
 /** 二级页面栈条目。 */
@@ -214,7 +215,7 @@ fun NexioPixivApp() {
                 0 -> "推荐"
                 1 -> "排行"
                 2 -> "星标"
-                else -> "设置"
+                else -> "我的"
             }
 
             val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)

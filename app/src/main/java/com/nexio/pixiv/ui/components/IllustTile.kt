@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
@@ -71,6 +73,8 @@ import com.nexio.pixiv.data.Illust
 fun IllustTile(
     illust: Illust,
     modifier: Modifier = Modifier,
+    /** 传了才显示左上角收藏按钮（详情页已有星标，列表页要能就地收藏）。 */
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onClick: () -> Unit = {},
 ) {
     // 封面比例：严格用作品原始宽高比。
@@ -259,6 +263,31 @@ fun IllustTile(
                             }
                         }
                     }
+                }
+            }
+
+            // 左上角收藏：就地加星，不用进详情页。没有按压高亮，点一下只切状态。
+            favorites?.let { store ->
+                val starred = store.contains(illust.id)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(if (dense) 26.dp else 30.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { store.toggle(illust) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                        contentDescription = if (starred) "取消星标" else "加星标",
+                        tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(if (dense) 14.dp else 16.dp),
+                    )
                 }
             }
 

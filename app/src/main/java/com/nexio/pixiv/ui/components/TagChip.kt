@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
@@ -107,5 +108,46 @@ fun StatPill(
             color = NexioTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * 标签信息卡：搜某个标签时压在结果上方，展示 pixiv 官方词条（pixpedia 简介 + 官方封面）。
+ * 没有词条的标签不展示，避免占位空卡。
+ */
+@Composable
+fun TagInfoCard(
+    info: com.nexio.pixiv.data.TagInfo,
+    modifier: Modifier = Modifier,
+) {
+    if (!info.hasPixpedia) return
+    Card(modifier = modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (info.coverUrl.isNotEmpty()) {
+                coil.compose.AsyncImage(
+                    model = info.coverUrl,
+                    contentDescription = info.tag,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .continuousClip(14.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NexioText(
+                    text = "#${info.tag}",
+                    style = NexioTheme.textStyles.body1,
+                    color = NexioTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                NexioText(
+                    text = info.abstract,
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

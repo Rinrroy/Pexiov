@@ -43,6 +43,7 @@ internal fun MainPagerContent(
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
+                favorites = favorites,
             )
             1 -> RankingScreen(
                 viewModel = rankingViewModel,
@@ -51,6 +52,7 @@ internal fun MainPagerContent(
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
                 onOpenTag = onOpenTag,
+                favorites = favorites,
             )
             2 -> FavoritesScreen(
                 favorites = favorites,

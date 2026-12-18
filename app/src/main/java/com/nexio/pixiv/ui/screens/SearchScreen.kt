@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -73,8 +78,10 @@ import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
+import com.nexio.pixiv.ui.components.TagInfoCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
 
@@ -138,6 +145,8 @@ fun SearchScreen(
     onOpenNovel: (Novel) -> Unit = {},
     /** 点画师行进应用内画师主页（不再甩到浏览器）。 */
     onOpenUser: (Long) -> Unit = {},
+    /** 结果卡片左上角的收藏按钮；null 时不显示。 */
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -152,6 +161,11 @@ fun SearchScreen(
     var expanded by remember { mutableStateOf(true) }
     var showFilter by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
+    // 标签墙一屏放 8 个，「显示更多」再拉一批
+    var tagLimit by remember { mutableIntStateOf(8) }
+    /** 当前搜索词的标签信息（pixpedia 词条），没有词条为 null。 */
+    var tagInfo by remember { mutableStateOf<com.nexio.pixiv.data.TagInfo?>(null) }
+    var tagLoading by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val tagListState = rememberLazyListState()
@@ -170,15 +184,17 @@ fun SearchScreen(
     val activeFilters = (if (AppSettings.minBookmarks > 0) 1 else 0) +
         (if (AppSettings.minViews > 0) 1 else 0)
 
-    LaunchedEffect(AuthManager.isLoggedIn) {
+    LaunchedEffect(AuthManager.isLoggedIn, tagLimit) {
+        if (tags.isEmpty()) tagLoading = true
         tags = if (AuthManager.isLoggedIn) {
-            runCatching { repository.recommendedTags(8) }.getOrDefault(emptyList())
+            runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
         } else {
             // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
-            runCatching { repository.fallbackTags(8) }.getOrElse {
+            runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
                 FallbackTags.map { RecommendedTag(it, "", 0) }
             }
         }
+        tagLoading = false
     }
 
     fun doSearch(word: String) {
@@ -187,6 +203,11 @@ fun SearchScreen(
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
+        // 单词搜索时顺手拉一下标签词条；多词表达式没有对应标签
+        tagInfo = null
+        if (!w.contains(" ") && w.length <= 40) {
+            scope.launch { tagInfo = runCatching { repository.tagInfo(w) }.getOrNull() }
+        }
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
         // 纯数字且够长：当作作品 PID，直接开详情页（画师模式不拦）
@@ -396,6 +417,12 @@ fun SearchScreen(
                     !SearchSession.searched -> TagWall(
                         tags = tags,
                         history = history,
+                        onShowMore = if (tags.size < 24) {
+                            { tagLimit = 24 }
+                        } else {
+                            null
+                        },
+                        showMoreBusy = tagLoading,
                         onPickTag = { tag ->
                             SearchSession.query = tag
                             // 标签墙给的都是热门标签，点进来默认按热度看高人气作品
@@ -502,57 +529,88 @@ fun SearchScreen(
                         }
                     }
 
-                    else -> LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEdge(listState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = topInset + 8.dp,
-                            bottom = 32.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(SearchSession.results, key = { it.id }) { illust ->
-                            IllustCard(
-                                illust = illust,
-                                showRank = false,
-                                showBookmarks = true,
-                                onClick = { onOpenDetail(illust) },
-                            )
+                    else -> {
+                        val columns = AppSettings.gridColumns
+                        val endText = when {
+                            !AuthManager.isLoggedIn -> "到底啦"
+                            sortMode == 1 -> "已按最新排序加载到底"
+                            AuthManager.isPremium -> "已加载全部热度结果"
+                            else -> "热度前 30 条已加载完 · 会员可看全部"
                         }
-                        if (loadingMore) {
-                            item(key = "loading-more") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) { CircularProgressIndicator() }
-                            }
-                        } else if (!SearchSession.endReached) {
-                            item(key = "load-more") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    FlatTextButton(text = "加载更多", onClick = { loadMore() })
+                        if (columns <= 1) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scrollEdge(listState, scrollBehavior)
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = topInset + 8.dp,
+                                    bottom = 32.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
+                                    item(key = "tag-info") { TagInfoCard(info) }
+                                }
+                                items(SearchSession.results, key = { it.id }) { illust ->
+                                    IllustCard(
+                                        illust = illust,
+                                        showRank = false,
+                                        showBookmarks = true,
+                                        onClick = { onOpenDetail(illust) },
+                                    )
+                                }
+                                item(key = "tail") {
+                                    SearchResultTail(
+                                        loadingMore = loadingMore,
+                                        endReached = SearchSession.endReached,
+                                        endText = endText,
+                                        onLoadMore = { loadMore() },
+                                    )
                                 }
                             }
-                        } else if (SearchSession.endReached) {
-                            item(key = "end") {
-                                NexioText(
-                                    text = when {
-                                        !AuthManager.isLoggedIn -> "到底啦"
-                                        sortMode == 1 -> "已按最新排序加载到底"
-                                        AuthManager.isPremium -> "已加载全部热度结果"
-                                        else -> "热度前 30 条已加载完 · 会员可看全部"
-                                    },
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                )
+                        } else {
+                            // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
+                            val gridState = rememberLazyStaggeredGridState()
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Fixed(columns),
+                                state = gridState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scrollEdge(gridState, scrollBehavior)
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = topInset + 8.dp,
+                                    bottom = 32.dp,
+                                ),
+                                verticalItemSpacing = 10.dp,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
+                                    item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
+                                        TagInfoCard(info)
+                                    }
+                                }
+                                items(SearchSession.results, key = { it.id }) { illust ->
+                                    IllustTile(
+                                        illust = illust,
+                                        favorites = favorites,
+                                        onClick = { onOpenDetail(illust) },
+                                    )
+                                }
+                                item(key = "tail", span = StaggeredGridItemSpan.FullLine) {
+                                    SearchResultTail(
+                                        loadingMore = loadingMore,
+                                        endReached = SearchSession.endReached,
+                                        endText = endText,
+                                        onLoadMore = { loadMore() },
+                                    )
+                                }
                             }
                         }
                     }
@@ -755,5 +813,30 @@ fun SearchScreen(
                 }
             },
         )
+    }
+}
+
+/** 搜索结果列表尾部：加载中 / 加载更多 / 到底文案，单列与多列共用。 */
+@Composable
+private fun SearchResultTail(
+    loadingMore: Boolean,
+    endReached: Boolean,
+    endText: String,
+    onLoadMore: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            loadingMore -> CircularProgressIndicator()
+            !endReached -> FlatTextButton(text = "加载更多", onClick = onLoadMore)
+            else -> NexioText(
+                text = endText,
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
+        }
     }
 }

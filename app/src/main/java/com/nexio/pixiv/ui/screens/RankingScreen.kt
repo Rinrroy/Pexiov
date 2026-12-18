@@ -64,6 +64,7 @@ fun RankingScreen(
     modifier: Modifier = Modifier,
     onDateSheetVisibilityChange: (Boolean) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
 ) {
     // 页内的日期下拉 / 分段控件在主页采样层内，不能采 contentBackdrop
     // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
@@ -167,7 +168,7 @@ fun RankingScreen(
                     items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                 } else {
                     items(viewModel.items, key = { it.id }) { illust ->
-                        IllustTile(illust = illust, onClick = { onOpenDetail(illust) })
+                        IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                     }
                 }
             }

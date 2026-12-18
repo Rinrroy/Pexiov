@@ -58,6 +58,7 @@ fun RecommendScreen(
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     modifier: Modifier = Modifier,
 ) {
     // 数据在 ViewModel 里跨页面切换存活：切 tab / 从二级页回来直接复用，不重新请求
@@ -184,7 +185,7 @@ fun RecommendScreen(
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
                                 items(viewModel.items, key = { it.id }) { illust ->
-                                    IllustTile(illust = illust, onClick = { onOpenDetail(illust) })
+                                    IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
                                     RecommendFooter(

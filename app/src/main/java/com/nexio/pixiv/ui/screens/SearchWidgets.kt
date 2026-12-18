@@ -76,6 +76,9 @@ internal fun TagWall(
     history: SearchHistory,
     onPickTag: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** 非空时在标签墙底部显示「显示更多」，点了去拉更多热门标签。 */
+    onShowMore: (() -> Unit)? = null,
+    showMoreBusy: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
     state: LazyListState = rememberLazyListState(),
 ) {
@@ -85,6 +88,21 @@ internal fun TagWall(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (onShowMore != null) {
+            item(key = "tags-more") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FlatTextButton(
+                        text = if (showMoreBusy) "喵… 正在找更多标签" else "显示更多标签",
+                        onClick = onShowMore,
+                        enabled = !showMoreBusy,
+                    )
+                }
+            }
+        }
+
         if (history.items.isNotEmpty()) {
             item(key = "history-head") {
                 Row(
