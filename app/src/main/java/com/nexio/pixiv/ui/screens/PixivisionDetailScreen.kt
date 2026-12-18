@@ -136,6 +136,7 @@ fun PixivisionDetailScreen(
                 }
             }
             val blocks = article?.blocks.orEmpty()
+            val headerCount = if (failed) 3 else 2
             itemsIndexed(
                 items = blocks,
                 key = { index, block -> "$index-${blockKey(block)}" },
@@ -148,6 +149,54 @@ fun PixivisionDetailScreen(
                 },
             ) { _, block ->
                 when (block) {
+                    is PixivisionBlock.Toc -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(14.dp)
+                            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        NexioText(
+                            text = "目录",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        block.items.forEach { tocItem ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val target = blocks.indexOfFirst {
+                                            it is PixivisionBlock.Heading && it.anchor == tocItem.anchor
+                                        }
+                                        if (target >= 0) {
+                                            scope.launch {
+                                                gridState.animateScrollToItem(headerCount + target)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = "▸",
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.primary,
+                                )
+                                NexioText(
+                                    text = tocItem.label,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
                     is PixivisionBlock.Heading -> NexioText(
                         text = block.text,
                         style = NexioTheme.textStyles.headline2,
@@ -297,7 +346,8 @@ private fun blockKey(block: PixivisionBlock): String = when (block) {
     is PixivisionBlock.Work -> "w-${block.work.id}"
     is PixivisionBlock.Article -> "a-${block.url}"
     is PixivisionBlock.Picture -> "i-${block.url}"
-    is PixivisionBlock.Heading -> "h-${block.text.take(8)}"
+    is PixivisionBlock.Heading -> "h-${block.anchor.ifEmpty { block.text.take(8) }}"
+    is PixivisionBlock.Toc -> "toc"
     is PixivisionBlock.Paragraph -> "p-${block.text.take(8)}"
     is PixivisionBlock.Quote -> "q-${block.text.take(8)}"
 }

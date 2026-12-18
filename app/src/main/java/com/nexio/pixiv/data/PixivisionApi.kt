@@ -17,7 +17,10 @@ data class PixivisionWork(
 
 /** 正文里的一个块，按原顺序渲染。 */
 sealed interface PixivisionBlock {
-    data class Heading(val text: String) : PixivisionBlock
+    data class Heading(val text: String, val anchor: String = "") : PixivisionBlock
+
+    /** 目录：锚点 + 条目名，点一下滚到对应小标题。 */
+    data class Toc(val items: List<TocItem>) : PixivisionBlock
 
     data class Paragraph(val text: String) : PixivisionBlock
 
@@ -30,6 +33,9 @@ sealed interface PixivisionBlock {
     /** 站内文章卡（例如百科条目链接）。 */
     data class Article(val title: String, val url: String) : PixivisionBlock
 }
+
+/** 目录条目。 */
+data class TocItem(val anchor: String, val label: String)
 
 /** 特辑正文：标题、封面与按顺序排好的内容块。 */
 data class PixivisionArticle(
@@ -96,6 +102,8 @@ object PixivisionApi {
     )
     private val workIdRegex = Regex("""/artworks/(\d+)""")
     private val userIdRegex = Regex("""/users/(\d+)""")
+    private val anchorRegex = Regex("""id="(id-[^"]+)"""")
+    private val tocLinkRegex = Regex("""<a href="#(id-[^"]+)">([^<]+)</a>""")
     private val articleCardTitleRegex = Regex(
         """(?:am__work__title|ac__title|article-card__title)[^>]*>\s*(?:<a[^>]*>)?(.*?)<""",
         RegexOption.DOT_MATCHES_ALL,
@@ -125,13 +133,30 @@ object PixivisionApi {
             when {
                 block.contains("_feature-article-body__heading") -> {
                     val text = textOf(block)
-                    if (text.isNotEmpty()) out += PixivisionBlock.Heading(text)
+                    val anchor = anchorRegex.find(block)?.groupValues?.getOrNull(1).orEmpty()
+                    if (text.isNotEmpty()) out += PixivisionBlock.Heading(text, anchor)
+                }
+
+                block.contains("_feature-article-body__table_of_contents") -> {
+                    val items = tocLinkRegex.findAll(block).mapNotNull { match ->
+                        val anchor = match.groupValues[1]
+                        val label = clean(match.groupValues[2])
+                        label.takeIf { it.isNotEmpty() }?.let { TocItem(anchor, it) }
+                    }.toList()
+                    if (items.isNotEmpty()) out += PixivisionBlock.Toc(items)
                 }
 
                 block.contains("_feature-article-body__paragraph") -> {
-                    paragraphTextRegex.findAll(block).forEach { match ->
-                        val text = clean(match.groupValues[1])
+                    val paragraphs = paragraphTextRegex.findAll(block)
+                        .map { clean(it.groupValues[1]) }
+                        .filter { it.isNotEmpty() }
+                        .toList()
+                    if (paragraphs.isEmpty()) {
+                        // 有些段落没有 <p> 包裹，直接是文本
+                        val text = textOf(block)
                         if (text.isNotEmpty()) out += PixivisionBlock.Paragraph(text)
+                    } else {
+                        paragraphs.forEach { out += PixivisionBlock.Paragraph(it) }
                     }
                 }
 
