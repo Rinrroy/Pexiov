@@ -91,8 +91,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
 
-    // 液态玻璃（Kyant0 Backdrop）：折射、透镜、高光
-    implementation(libs.backdrop)
     // NexioUI 组件 + SoftGlass 玻璃引擎（底栏拖动滑块来自这里）
     implementation(libs.nexioui)
     implementation(libs.softglass)
