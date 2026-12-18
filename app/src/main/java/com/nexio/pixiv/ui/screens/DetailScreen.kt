@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +88,7 @@ import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 作品在 pixiv 上的规范地址。 */
@@ -135,7 +140,8 @@ fun DetailScreen(
     val clipboard = LocalClipboard.current
     val repository = remember { PixivRepository() }
     var saving by remember { mutableStateOf(false) }
-    var saveResult by remember { mutableStateOf<String?>(null) }
+    /** 保存提示浮层：保存中显示进度，结束显示结果，几秒后自动消失。 */
+    var saveNotice by remember { mutableStateOf<String?>(null) }
     val starred = favorites.contains(illust.id)
     // 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后按详情补一次
     var detail by remember(illust.id) { mutableStateOf(illust) }
@@ -185,12 +191,12 @@ fun DetailScreen(
     fun savePages(all: Boolean) {
         if (saving) return
         saving = true
-        saveResult = null
+        saveNotice = "喵… 正在收第 1/${if (all) detail.pageCount else 1} 张"
         scope.launch {
             val count = if (all) detail.pageCount else 1
             var ok = 0
             repeat(count) { index ->
-                saveResult = "保存中 ${index + 1} / $count"
+                saveNotice = "喵… 正在收第 ${index + 1}/$count 张"
                 val result = ImageSaver.saveOriginal(
                     context = context,
                     candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
@@ -198,15 +204,22 @@ fun DetailScreen(
                 )
                 if (result.isSuccess) ok++
             }
-            saveResult = if (ok == count) "已保存 $ok 张原图到 Pictures/NexioPixiv" else "保存了 $ok / $count 张"
+            saveNotice = if (ok == count) {
+                "喵呜～ $ok 张原图都收好啦 ♪"
+            } else {
+                "喵… 只收下 $ok/$count 张"
+            }
             saving = false
+            // 结果留 3 秒再收起来；保存中那几帧不自动清
+            delay(3000)
+            saveNotice = null
         }
     }
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(related.size, authorWorks.size, saveResult) { resampleEpoch.intValue++ }
+    LaunchedEffect(related.size, authorWorks.size) { resampleEpoch.intValue++ }
     // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
@@ -219,8 +232,8 @@ fun DetailScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(related.size, authorWorks.size, saveResult, detail.pageCount) {
-            listOf(related.size, authorWorks.size, saveResult, detail.pageCount)
+        recordKey = remember(related.size, authorWorks.size, detail.pageCount) {
+            listOf(related.size, authorWorks.size, detail.pageCount)
         },
         content = { scrollBehavior, _ ->
             LazyColumn(
@@ -437,35 +450,15 @@ fun DetailScreen(
                     }
                 }
 
-                // ── 保存 ───────────────────────────────────────────────────
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (detail.pageCount > 1) {
-                            FlatTextButton(
-                                text = "开始阅读 · 共 ${detail.pageCount} 页",
-                                onClick = { onOpenViewer(detail, pagerState.currentPage) },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                // 保存入口统一收到左下角圆钮，这里只保留「开始阅读」（多 P 时）
+                if (detail.pageCount > 1) {
+                    item {
                         FlatTextButton(
-                            text = when {
-                                saving -> saveResult ?: "保存中…"
-                                detail.pageCount > 1 -> "保存全部 · 共 ${detail.pageCount} 页"
-                                else -> "保存原图到相册"
-                            },
-                            onClick = { savePages(all = detail.pageCount > 1) },
-                            enabled = !saving,
+                            text = "开始阅读 · 共 ${detail.pageCount} 页",
+                            onClick = { onOpenViewer(detail, pagerState.currentPage) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        saveResult?.let { text ->
-                            NexioText(
-                                text = text,
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
 
@@ -560,13 +553,38 @@ fun DetailScreen(
                 )
             }
 
+            // 保存提示：浮在底部栏上方，几秒后自己收走
+            AnimatedVisibility(
+                visible = saveNotice != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp, start = 24.dp, end = 24.dp),
+            ) {
+                Card {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NexioText(text = "🐾", style = NexioTheme.textStyles.body1)
+                        NexioText(
+                            text = saveNotice.orEmpty(),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
             // 底部操作栏：底色铺到屏幕底边（否则内容会从栏下沿漏出来），
             // 圆钮采内容层（在 overlay 里，安全）；主按钮粘滞「查看大图 ↔ 回顶」。
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(NexioTheme.colorScheme.surface),
+                    .fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier

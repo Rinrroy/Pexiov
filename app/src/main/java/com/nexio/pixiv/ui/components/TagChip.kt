@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,18 +12,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 
 /**
- * 标签胶囊：点一下按该标签搜作品。
+ * 标签：纯文字，不做胶囊底板（pixiv 详情页的标签就是一串可点的文字）。
  *
- * 用实色 Card（详情页在 DetailPageBackdrop 的采样子树里，不能放玻璃控件）；
- * [count] 有值时右侧显示作品数，搜索页的标签墙用得上。
+ * [count] 有值时后面跟作品数，搜索页的标签墙用得上。
  */
 @Composable
 fun TagChip(
@@ -32,31 +31,27 @@ fun TagChip(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp),
-        pressFeedbackType = PressFeedbackType.Sink,
+    Row(
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        NexioText(
+            text = "#$tag",
+            style = NexioTheme.textStyles.footnote1,
+            color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        if (count > 0) {
             NexioText(
-                text = "#$tag",
+                text = formatCount(count),
                 style = NexioTheme.textStyles.footnote2,
-                color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
-            if (count > 0) {
-                NexioText(
-                    text = formatCount(count),
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }

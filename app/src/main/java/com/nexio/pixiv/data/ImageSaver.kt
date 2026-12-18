@@ -24,9 +24,17 @@ object ImageSaver {
                 }
 
                 val resolver = context.contentResolver
+                // MIME 必须跟扩展名对上：对不上时 MediaStore 会自作主张再补一个后缀
+                // （原图是 png 时出现过 `xxx_p0.png.jpg`），文件名就脏了。
+                val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
+                    "png" -> "image/png"
+                    "gif" -> "image/gif"
+                    "webp" -> "image/webp"
+                    else -> "image/jpeg"
+                }
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.MIME_TYPE, mime)
                     put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NexioPixiv")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
