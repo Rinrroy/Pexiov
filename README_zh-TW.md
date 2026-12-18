@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-**[下載安裝檔 · Pexiov-1.6.84.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.84/Pexiov-1.6.84.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.84)
+**[下載安裝檔 · Pexiov-1.6.85.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.85/Pexiov-1.6.85.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.85)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -54,6 +54,12 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 首次啟動時可選擇語言、閱讀使用聲明、設定啟動頁、作品欄數、材質與網路。教學頁的星標可練習輕點和長按，不會變更實際收藏。升級後可從「我的 → 設定 → 外觀 → 使用引導」重新查看。
 
 「我的 → 設定 → 外觀 → 預設啟動頁」提供**推薦、排行、動態、星標、我的**五個選項，下次啟動時生效。登入後可在「動態」依時間查看追蹤繪師的新作，或在「我的 → 追蹤的作者」依公開、匿名分組瀏覽作者與作品預覽。
+
+### 檢查更新
+
+開啟應用程式或從背景返回時，Pexiov 預設會檢查 GitHub 最新正式版。可在「我的 → 設定 → 資料 → 開啟時檢查更新」關閉，也能從「我的 → 關於 Pexiov → 檢查更新」手動檢查。
+
+自 v1.6.85 起，優先讀取 GitHub 發行頁，資訊不足時再呼叫 API。點「下載並安裝」後才會下載，驗證通過後由 Android 確認安裝。若舊版遇到請求限制，可用本頁上方的 APK 覆蓋安裝。
 
 ### 星標與收藏
 

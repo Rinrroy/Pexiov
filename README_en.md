@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.84.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.84/Pexiov-1.6.84.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.84)
+**[Download · Pexiov-1.6.85.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.85/Pexiov-1.6.85.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.85)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -54,6 +54,12 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 On first launch, choose a language, review the privacy notice and set your start page, column count, surface style and network preferences. Tap or hold the practice star without changing your bookmarks. Upgrades skip the guide. Revisit it under **Profile → Settings → Appearance → Setup guide**.
 
 Choose **For you, Ranking, Feed, Saved** or **Profile** under **Profile → Settings → Appearance → Start page**. The change applies on the next launch. Sign in to browse followed artists’ posts in chronological order in **Feed**. **Profile → Following** groups public and private follows and shows previews of each artist’s work.
+
+### App updates
+
+Pexiov checks for stable releases when you open the app or return from the background. Turn this off in **Profile → Settings → Data → Check for updates on launch**. To check manually, use **Profile → About Pexiov → Check for updates**.
+
+Starting with v1.6.85, Pexiov checks the GitHub release page first and falls back to the API if needed. Tap **Download & install** to start the download. After verification, Android asks you to confirm installation. If an older version hits a rate limit, install the APK linked above over your existing app.
 
 ### Local stars and pixiv bookmarks
 

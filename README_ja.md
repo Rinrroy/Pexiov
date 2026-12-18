@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.84.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.84/Pexiov-1.6.84.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.84)
+**[ダウンロード · Pexiov-1.6.85.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.85/Pexiov-1.6.85.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.85)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -54,6 +54,12 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 初回起動時に言語を選び、利用条件とプライバシーの説明を確認して、起動ページ、列数、質感、ネットワークを設定できます。練習用の星をタップしたり長押ししたりしても、実際のブックマークは変わりません。更新時にガイドは表示されません。「マイページ → 設定 → 外観 → 初期設定ガイド」から再度開けます。
 
 「マイページ → 設定 → 外観 → 起動時のページ」で、**おすすめ、ランキング、新着、ブックマーク、マイページ**から選べます。次回の起動から反映されます。ログインすると「新着」でフォロー中の作者の投稿を時系列で確認できます。「マイページ → フォロー中」では公開・非公開別に作者と作品のプレビューを表示します。
+
+### アプリの更新
+
+起動時とバックグラウンドから戻ったときに、GitHub の最新の正式版を確認します。「マイページ → 設定 → データ → 起動時に更新を確認」で無効にできます。手動で確認する場合は「マイページ → Pexiov について → 更新を確認」を開きます。
+
+v1.6.85 からは GitHub のリリースページを優先し、必要なときだけ API を使います。「ダウンロードしてインストール」をタップするとダウンロードが始まり、検証後に Android の確認画面が表示されます。旧版でリクエスト上限に達した場合は、このページ上部の APK で上書き更新できます。
 
 ### 端末のお気に入りと pixiv のブックマーク
 
