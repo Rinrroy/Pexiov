@@ -88,6 +88,7 @@ import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
+import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
@@ -151,6 +152,11 @@ sealed interface Page {
     /** 珍藏册详情（一册里的作品）。 */
     data class Collection(val id: String, val title: String, val cover: String) : Page {
         override val key get() = "collection-$id"
+    }
+
+    /** 彩蛋：白（しろ / Shiro）。 */
+    data object Shiro : Page {
+        override val key get() = "shiro"
     }
 
     /** 浏览历史：作品 / 画师 / 特辑 / 珍藏册 共用一份。 */
@@ -688,8 +694,10 @@ fun NexioPixivApp(
                                 onOpenDetail = { push(Page.Detail(it)) },
                                 onOpenLogin = { push(Page.Login) },
                             )
+                            Page.Shiro -> ShiroScreen(onBack = { pop() })
                             Page.About -> AboutScreen(
                                 onBack = { pop() },
+                                onOpenSecret = { push(Page.Shiro) },
                             )
                         }
                     }

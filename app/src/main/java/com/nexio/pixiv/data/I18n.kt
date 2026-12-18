@@ -104,6 +104,7 @@ object I18n {
         "划词菜单显示「用 Pexiov 打开」" to "Show \u201cOpen with Pexiov\u201d in text menu",
         "响应外部 pixiv 链接" to "Handle external pixiv links",
         "默认打开 pixiv 链接" to "Default app for pixiv links",
+        "白也喜欢你哟！" to "Shiro likes you too!",
         "监控」" to "monitor",
     )
 
@@ -151,5 +152,6 @@ object I18n {
         "划词菜单显示「用 Pexiov 打开」" to "テキストメニューに「Pexiov で開く」を表示",
         "响应外部 pixiv 链接" to "外部の pixiv リンクを開く",
         "默认打开 pixiv 链接" to "pixiv リンクの既定アプリ",
+        "白也喜欢你哟！" to "しろもあなたのことが好きだよ！",
     )
 }

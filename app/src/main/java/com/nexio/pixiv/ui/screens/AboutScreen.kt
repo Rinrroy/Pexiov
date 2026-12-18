@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.DpOffset
@@ -52,12 +54,14 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.UpdateChecker
 import com.nexio.pixiv.ui.components.SettingsGroup
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 关于页：渐变底 + 应用图标 + 名称版本 + 信息卡 + 可展开致谢。 */
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    onOpenSecret: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pageBackdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
@@ -111,7 +115,20 @@ fun AboutScreen(
                 size = 112.dp,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .continuousClip(28.dp),
+                    .continuousClip(28.dp)
+                    // 长按十秒的彩蛋入口：期间松手就取消
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                val job = scope.launch {
+                                    delay(5_000)
+                                    onOpenSecret()
+                                }
+                                tryAwaitRelease()
+                                job.cancel()
+                            },
+                        )
+                    },
             )
 
             Spacer(Modifier.height(24.dp))
