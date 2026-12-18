@@ -42,6 +42,10 @@ object ArticleHtml {
     private val imgSrcRegex = Regex("""src="([^"]+)"""")
     private val hrefRegex = Regex("""href="([^"]+)"""")
     private val titleRegex = Regex("""<title[^>]*>(.*?)</title>""", RegexOption.DOT_MATCHES_ALL)
+    private val bgImageRegex = Regex("""background-image:\s*url\(([^)]*)\)""")
+    private val classRegex = Regex("""class="([^"]*)"""")
+    /** 装饰图标：引号标记、站点 logo、动效遮罩之类，不进正文。 */
+    private val decorativeMarks = listOf("mark", "logo", "icon", "effect", "placeholder", "loading", "avatar")
     private val h1Regex = Regex("""<h1[^>]*>(.*?)</h1>""", RegexOption.DOT_MATCHES_ALL)
 
     suspend fun fetch(url: String): ArticleContent? = withContext(Dispatchers.IO) {
@@ -91,7 +95,19 @@ object ArticleHtml {
 
                 tag == "img" -> {
                     val src = imgSrcRegex.find(raw)?.groupValues?.getOrNull(1)?.let { absolute(it, baseUrl) }
-                    if (!src.isNullOrBlank()) {
+                    if (src != null && isContentImage(raw, src)) {
+                        flushText(buffer, out)
+                        out += ArticleNode.Image(src)
+                    }
+                }
+
+                // 有些插图是背景图（style="background-image:url(...)"）
+                raw.contains("background-image") -> {
+                    val src = bgImageRegex.find(raw)?.groupValues?.getOrNull(1)
+                        ?.trim()?.trim('\'', '"')
+                        ?.takeIf { it.isNotEmpty() && !it.endsWith(".svg") }
+                        ?.let { absolute(it, baseUrl) }
+                    if (src != null) {
                         flushText(buffer, out)
                         out += ArticleNode.Image(src)
                     }
@@ -150,6 +166,15 @@ object ArticleHtml {
         val text = cleanText(buffer.toString())
         buffer.setLength(0)
         if (text.isNotEmpty()) out += ArticleNode.Text(text)
+    }
+
+    /** 过滤装饰图：svg 图标、引号标记、logo 之类。 */
+    private fun isContentImage(rawTag: String, src: String): Boolean {
+        if (src.endsWith(".svg") || src.startsWith("data:")) return false
+        val cls = classRegex.find(rawTag)?.groupValues?.getOrNull(1)?.lowercase().orEmpty()
+        if (decorativeMarks.any { cls.contains(it) }) return false
+        if (rawTag.contains("alt=\"&ldquo;") || rawTag.contains("alt=\"&rdquo;")) return false
+        return true
     }
 
     /** 只取文章本体那一块，避开导航与站点公告。 */

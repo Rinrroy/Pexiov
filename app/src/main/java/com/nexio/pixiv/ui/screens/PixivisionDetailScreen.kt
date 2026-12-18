@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -182,10 +183,11 @@ fun PixivisionDetailScreen(
                     is ArticleNode.Image -> AsyncImage(
                         model = node.url,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        // 按图片自身比例铺满整行，太高就封顶，不裁画面
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1.3f)
+                            .heightIn(max = 560.dp)
                             .continuousClip(14.dp),
                     )
 
