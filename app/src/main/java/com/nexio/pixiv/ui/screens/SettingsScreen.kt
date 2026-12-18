@@ -66,6 +66,8 @@ fun SettingsScreen(
             repository.userWorks(AuthManager.userId, limit = 8)
         }.getOrDefault(emptyList())
     }
+    // 资料请求失败时退回登录时存下的头像，别让卡片空着
+    val avatarUrl = profile?.avatarUrl?.takeIf { it.isNotEmpty() } ?: AuthManager.userAvatar
     val scrollState = rememberScrollState()
     val bottomPadding = bottomBarContentPadding()
 
@@ -86,9 +88,9 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!profile?.avatarUrl.isNullOrEmpty()) {
+                        if (avatarUrl.isNotEmpty()) {
                             coil.compose.AsyncImage(
-                                model = profile?.avatarUrl,
+                                model = avatarUrl,
                                 contentDescription = "头像",
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier

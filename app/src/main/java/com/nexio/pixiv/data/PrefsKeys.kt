@@ -46,6 +46,7 @@ object PrefsKeys {
     const val REFRESH_TOKEN = "refresh_token"
     const val EXPIRES_AT = "expires_at"
     const val USER_NAME = "user_name"
+    const val USER_AVATAR = "user_avatar"
     const val USER_ID = "user_id"
     const val IS_PREMIUM = "is_premium"
 

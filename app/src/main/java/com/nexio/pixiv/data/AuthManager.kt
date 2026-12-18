@@ -41,6 +41,8 @@ object AuthManager {
     var userId by mutableStateOf(0L)
         private set
     var isPremium by mutableStateOf(false)
+    /** 登录响应里的头像（px_170x170），拿不到就是空串。 */
+    var userAvatar by mutableStateOf("")
         private set
 
     private var codeVerifier: String = ""
@@ -51,6 +53,7 @@ object AuthManager {
         userName = prefs.getString(PrefsKeys.USER_NAME, "").orEmpty()
         userId = prefs.getLong(PrefsKeys.USER_ID, 0L)
         isPremium = prefs.getBoolean(PrefsKeys.IS_PREMIUM, false)
+        userAvatar = prefs.getString(PrefsKeys.USER_AVATAR, "").orEmpty()
     }
 
     /** 生成 PKCE 并返回 WebView 登录地址。 */
@@ -102,12 +105,20 @@ object AuthManager {
         }.getOrNull()
     }
 
+    /** 从任何来源解析到头像都存一份，网络抽风时界面还能用上次的。 */
+    fun rememberAvatar(url: String) {
+        if (url.isBlank() || url == userAvatar) return
+        userAvatar = url
+        if (::prefs.isInitialized) prefs.edit().putString(PrefsKeys.USER_AVATAR, url).apply()
+    }
+
     fun logout() {
         prefs.edit().clear().apply()
         isLoggedIn = false
         userName = ""
         userId = 0L
         isPremium = false
+        userAvatar = ""
     }
 
     private fun postToken(body: FormBody): JsonObject {
@@ -141,6 +152,8 @@ object AuthManager {
         val name = user?.get("name")?.asString.orEmpty()
         val id = user?.get("id")?.asString?.toLongOrNull() ?: 0L
         val premium = user?.get(PrefsKeys.IS_PREMIUM)?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+        val avatar = user?.getAsJsonObject("profile_image_urls")
+            ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
         prefs.edit()
             .putString(PrefsKeys.ACCESS_TOKEN, access)
             .putString(PrefsKeys.REFRESH_TOKEN, refresh)
@@ -148,11 +161,13 @@ object AuthManager {
             .putString(PrefsKeys.USER_NAME, name)
             .putLong(PrefsKeys.USER_ID, id)
             .putBoolean(PrefsKeys.IS_PREMIUM, premium)
+            .putString(PrefsKeys.USER_AVATAR, avatar)
             .apply()
         isLoggedIn = true
         userName = name
         userId = id
         isPremium = premium
+        userAvatar = avatar
     }
 
     private fun md5(input: String): String {

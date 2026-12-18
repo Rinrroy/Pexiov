@@ -453,8 +453,32 @@ class PixivRepository(
             }
         }.getOrNull() ?: MyProfile(uid, AuthManager.userName, "", "", 0)
 
-        // 只拿 App API 稳定给到的字段；头像为空就不显示，不为了原图再打网页接口
-        info
+        // 头像兜底：v2 → v1 → 网页 ajax（匿名也能用）→ 登录时存的那张
+        val resolved = info.avatarUrl
+            .ifBlank { fetchAvatarV1(uid) }
+            .ifBlank { userAvatar(uid) }
+            .ifBlank { AuthManager.userAvatar }
+        AuthManager.rememberAvatar(resolved)
+        info.copy(avatarUrl = resolved)
+    }
+
+    /** v1 用户详情里的头像（部分账号只有这个接口给 profile_image_urls）。 */
+    private suspend fun fetchAvatarV1(uid: Long): String = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext ""
+        runCatching {
+            val request = Request.Builder()
+                .url("https://app-api.pixiv.net/v1/user/detail?user_id=$uid&filter=for_android")
+                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+                .header("Authorization", "Bearer $token")
+                .build()
+            AppHttp.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                val root = AppJson.gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
+                root?.getAsJsonObject("body")?.getAsJsonObject("user")
+                    ?.getAsJsonObject("profile_image_urls")
+                    ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            }
+        }.getOrDefault("")
     }
 
     /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
