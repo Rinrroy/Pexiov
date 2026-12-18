@@ -61,6 +61,10 @@ object I18n {
         buildString(text.length) { text.forEach { append(hanMap[it] ?: it) } }
 
     private val hant = mapOf(
+        "GitHub 请求受限，请稍后重试" to "GitHub 請求受限，請稍後重試",
+        "检查更新超时，请稍后重试" to "檢查更新逾時，請稍後重試",
+        "无法连接 GitHub，请检查网络后重试" to "無法連線至 GitHub，請檢查網路後重試",
+        "无法读取版本信息，请稍后重试" to "無法讀取版本資訊，請稍後重試",
         "打开应用时检查更新" to "開啟時檢查更新",
         "有新版再提醒，点下载才会取回安装包喵" to "有新版再提醒，點下載才會取得安裝檔喵",
         "发现新版本" to "發現新版本",
@@ -322,6 +326,10 @@ object I18n {
     )
 
     private val en = mapOf(
+        "GitHub 请求受限，请稍后重试" to "GitHub rate limit reached. Try again later.",
+        "检查更新超时，请稍后重试" to "Update check timed out. Try again later.",
+        "无法连接 GitHub，请检查网络后重试" to "Can’t reach GitHub. Check your connection and retry.",
+        "无法读取版本信息，请稍后重试" to "Couldn’t read release information. Try again later.",
         "打开应用时检查更新" to "Check for updates on launch",
         "有新版再提醒，点下载才会取回安装包喵" to "Only notify for new releases. Download starts when you tap.",
         "发现新版本" to "Update available",
@@ -609,6 +617,10 @@ object I18n {
     )
 
     private val ja = mapOf(
+        "GitHub 请求受限，请稍后重试" to "GitHub のリクエスト上限に達しました。しばらくしてから再試行してください。",
+        "检查更新超时，请稍后重试" to "更新の確認がタイムアウトしました。しばらくしてから再試行してください。",
+        "无法连接 GitHub，请检查网络后重试" to "GitHub に接続できません。通信環境を確認してください。",
+        "无法读取版本信息，请稍后重试" to "バージョン情報を読み込めません。しばらくしてから再試行してください。",
         "打开应用时检查更新" to "起動時に更新を確認",
         "有新版再提醒，点下载才会取回安装包喵" to "新版があるときだけお知らせ。タップするとダウンロードが始まるにゃ",
         "发现新版本" to "新しいバージョン",

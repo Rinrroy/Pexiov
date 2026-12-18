@@ -25,8 +25,8 @@ android {
         applicationId = "com.nexio.pixiv"
         minSdk = 33
         targetSdk = 37
-        versionCode = 254
-        versionName = "1.6.84"
+        versionCode = 255
+        versionName = "1.6.85"
     }
 
     signingConfigs {

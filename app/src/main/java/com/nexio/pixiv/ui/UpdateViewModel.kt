@@ -13,6 +13,7 @@ import com.nexio.pixiv.data.InvalidUpdate
 import com.nexio.pixiv.data.UpdateChecker
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
+import com.nexio.pixiv.data.UpdateRateLimit
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ internal enum class CheckStatus { Idle, Checking, Latest, Available, Failed }
 
 internal class UpdateViewModel : ViewModel() {
     private var status by mutableStateOf(CheckStatus.Idle)
+    private var failureLabel by mutableStateOf("检查失败，点一下重试")
     private var manualRequest = false
     private var task: Job? = null
     private val percent = MutableStateFlow(0)
@@ -50,7 +52,7 @@ internal class UpdateViewModel : ViewModel() {
             CheckStatus.Checking -> t("正在检查更新…")
             CheckStatus.Latest -> t("已是最新版本")
             CheckStatus.Available -> "${t("发现新版本")} ${info?.tag.orEmpty()}"
-            CheckStatus.Failed -> t("检查失败，点一下重试")
+            CheckStatus.Failed -> t(failureLabel)
         }
 
     fun check(manual: Boolean) {
@@ -70,7 +72,15 @@ internal class UpdateViewModel : ViewModel() {
             }
             val latest = result.getOrNull()
             status = when {
-                latest == null -> CheckStatus.Failed
+                latest == null -> {
+                    failureLabel = when (result.exceptionOrNull()) {
+                        is UpdateRateLimit -> "GitHub 请求受限，请稍后重试"
+                        is java.io.InterruptedIOException -> "检查更新超时，请稍后重试"
+                        is java.io.IOException -> "无法连接 GitHub，请检查网络后重试"
+                        else -> "无法读取版本信息，请稍后重试"
+                    }
+                    CheckStatus.Failed
+                }
                 !UpdateChecker.isNewer(latest.tag, BuildConfig.VERSION_NAME) -> CheckStatus.Latest
                 else -> {
                     if (info?.asset != latest.asset || apk?.isFile != true) apk = null
