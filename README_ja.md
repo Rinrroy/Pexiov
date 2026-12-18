@@ -1,6 +1,6 @@
 # Pexiov
 
-非公式の pixiv クライアント（ランキング・検索・ブックマーク・コレクション）。
+プロキシなしの直接接続（ECH）、ランキング、検索、ブックマーク、コレクションに対応した非公式の Android 用 pixiv クライアントです。
 Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI) と [SoftGlass](https://github.com/HaoZai000/SoftGlass) のリキッドグラスで構成しています。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
@@ -14,7 +14,19 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 [![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
 [![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
-> pixiv 公式とは無関係です。データは pixiv の公開 Web API と app-api から取得し、ログインは公式の WebView PKCE を使用します（第三者サーバーは経由しません）。pixiv の利用規約を守り、リクエスト頻度は控えめにしてください。
+> 本プロジェクトは pixiv 公式とは無関係です。データは pixiv の公開 Web API と app-api から取得します。pixiv の利用規約を守り、リクエスト頻度は控えめにしてください。
+
+## プロキシなしで直接接続（ECH）
+
+**Android 17 以降**では「マイページ → 設定 → ネットワーク」で「直接接続（ECH）」を有効にできます。初期設定はオフです。有効にすると、pixiv の API や画像への新しい接続でハンドシェイクの一部を暗号化します。接続の可否はネットワーク環境によります。Android 13～16 では従来の接続を利用できます。
+
+- **現在のネットワークを確認**では、現在の設定で作品詳細、ランキング、検索、画像のダウンロードをテストします。ログイン中はおすすめも確認します。
+- **Wi-Fi のみで比較**では、システム VPN を経由せず、Wi-Fi で匿名の ECH テストを 1 回行います。設定は変わりません。
+- Web 認証には引き続きシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。
+
+<p align="center">
+  <img src="docs/screenshots/network-ech.jpg" width="280" alt="ネットワーク設定と ECH 接続テスト（簡体字中国語）">
+</p>
 
 <table>
   <tr>

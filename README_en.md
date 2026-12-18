@@ -1,6 +1,6 @@
 # Pexiov
 
-An unofficial pixiv client for Android — ranking, search, bookmarks and collections.
+An unofficial Android client for pixiv with optional direct connections via ECH, rankings, search, bookmarks and collections.
 Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github.com/HaoZai000/NexioUI) and [SoftGlass](https://github.com/HaoZai000/SoftGlass).
 
 **[English]** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
@@ -14,7 +14,19 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 [![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
 [![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
-> Not affiliated with pixiv. Data comes from pixiv's public web endpoints and app-api; login uses the official WebView PKCE flow and never touches a third-party server. Please respect pixiv's terms of service and keep request rates reasonable.
+> Pexiov is independent of pixiv. It uses pixiv’s public web endpoints and app-api. Please respect pixiv’s terms of service and keep request rates reasonable.
+
+## Connect without a proxy using ECH
+
+On **Android 17 or later**, go to **Profile → Settings → Network** and turn on **Direct connection (ECH)**. This option is off by default. It encrypts the client hello for new pixiv API and image connections. Availability depends on your network. Android 13–16 still support standard connections.
+
+- **Test current network** checks artwork details, rankings, search and image downloads with your current settings. It also checks recommendations when you’re signed in.
+- **Test over Wi-Fi only** runs a single anonymous ECH check over Wi-Fi, bypassing the system VPN without changing your settings.
+- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private.
+
+<p align="center">
+  <img src="docs/screenshots/network-ech.jpg" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
+</p>
 
 <table>
   <tr>

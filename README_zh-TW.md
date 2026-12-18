@@ -1,6 +1,6 @@
 # Pexiov
 
-非官方 pixiv 用戶端：排行、搜尋、收藏與珍藏冊。
+非官方 Android pixiv 用戶端，支援免代理直連（ECH）、排行、搜尋、收藏與珍藏冊。
 Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/NexioUI) 與 [SoftGlass](https://github.com/HaoZai000/SoftGlass) 液態玻璃。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
@@ -14,7 +14,19 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 [![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
 [![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
 
-> 與 pixiv 官方無關。資料取自 pixiv 公開網頁介面與 app-api，登入走官方 WebView PKCE，不經第三方伺服器。請遵守 pixiv 服務條款並控制請求頻率。
+> 本專案與 pixiv 官方無關。資料取自 pixiv 公開網頁介面與 app-api。請遵守 pixiv 服務條款並控制請求頻率。
+
+## 免代理直連（ECH）
+
+**Android 17 以上**可在「我的 → 設定 → 網路」開啟「免代理直連（ECH）」。此功能預設關閉，開啟後，新發出的 pixiv 介面和圖片請求會使用加密交握。能否直連取決於目前的網路。Android 13–16 仍可使用一般連線。
+
+- **檢查目前網路**會依目前設定測試作品詳情、排行、搜尋和圖片下載。登入後也會檢查個人推薦。
+- **僅使用 Wi-Fi 比對**會略過系統 VPN，透過 Wi-Fi 匿名測試一次 ECH，不會變更開關。
+- 網頁授權仍使用系統 WebView。若登入頁面無法開啟，可在「我的」選擇「使用 Refresh Token 登入」。請只使用自己的權杖，切勿分享。
+
+<p align="center">
+  <img src="docs/screenshots/network-ech.jpg" width="280" alt="網路設定與 ECH 直連自我檢查">
+</p>
 
 <table>
   <tr>
