@@ -621,7 +621,13 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
-                                    item(key = "tag-info") { TagInfoCard(info) }
+                                    item(key = "tag-info") {
+                                        TagInfoCard(
+                                            info = info,
+                                            favorite = tagFavorites.contains(info.tag),
+                                            onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                        )
+                                    }
                                 }
                                 items(shown, key = { it.id }) { illust ->
                                     IllustCard(
@@ -662,7 +668,11 @@ fun SearchScreen(
                             ) {
                                 tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
                                     item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
-                                        TagInfoCard(info)
+                                        TagInfoCard(
+                                            info = info,
+                                            favorite = tagFavorites.contains(info.tag),
+                                            onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                        )
                                     }
                                 }
                                 items(shown, key = { it.id }) { illust ->

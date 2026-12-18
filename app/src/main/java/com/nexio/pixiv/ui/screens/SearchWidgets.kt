@@ -63,8 +63,6 @@ internal fun TagWall(
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
     state: LazyListState = rememberLazyListState(),
 ) {
-    // 长按某颗历史胶囊后进入「可删」状态；状态必须留在 Composable 里，不能写进 LazyListScope
-    var editingWord by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         state = state,
         modifier = modifier.fillMaxSize(),
@@ -123,64 +121,39 @@ internal fun TagWall(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
+                    NexioText(
+                        text = "长按删除",
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                     FlatTextButton(text = "清空", onClick = { history.clear() })
                 }
             }
             item(key = "history-flow") {
-                // 胶囊流：一行挤多个，比一人一行的列表省一大截高度。
-                // 长按某一颗 → 它换成「词 + ×」，点 × 删这条；点词本身取消编辑状态。
+                // 胶囊流：一行挤多个；点搜索、长按直接删，和「我的标签」同一套手势
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     history.items.forEach { word ->
-                        val editing = editingWord == word
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (editing) {
-                                        NexioTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                    } else {
-                                        NexioTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-                                    },
+                                .background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+                                .combinedClickable(
+                                    onClick = { onPickTag(word) },
+                                    onLongClick = { history.remove(word) },
                                 )
-                                .pointerInput(word, editing) {
-                                    detectTapGestures(
-                                        onLongPress = { editingWord = word },
-                                        onTap = {
-                                            if (editing) {
-                                                editingWord = null
-                                            } else {
-                                                onPickTag(word)
-                                            }
-                                        },
-                                    )
-                                }
-                                .padding(start = 14.dp, end = if (editing) 6.dp else 14.dp, top = 7.dp, bottom = 7.dp),
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             NexioText(
                                 text = word,
                                 style = NexioTheme.textStyles.footnote1,
                                 maxLines = 1,
                             )
-                            if (editing) {
-                                Icon(
-                                    imageVector = NexioIcons.Basic.Close,
-                                    contentDescription = "删除这条历史",
-                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            history.remove(word)
-                                            editingWord = null
-                                        },
-                                )
-                            }
                         }
                     }
                 }

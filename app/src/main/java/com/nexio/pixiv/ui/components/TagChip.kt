@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
@@ -119,6 +122,10 @@ fun StatPill(
 fun TagInfoCard(
     info: com.nexio.pixiv.data.TagInfo,
     modifier: Modifier = Modifier,
+    /** 是否已收藏该标签。 */
+    favorite: Boolean = false,
+    /** 传了才显示收藏星标。 */
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     if (!info.hasPixpedia) return
     Card(modifier = modifier.fillMaxWidth()) {
@@ -134,12 +141,32 @@ fun TagInfoCard(
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                NexioText(
-                    text = "#${info.tag}",
-                    style = NexioTheme.textStyles.body1,
-                    color = NexioTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NexioText(
+                        text = "#${info.tag}",
+                        style = NexioTheme.textStyles.body1,
+                        color = NexioTheme.colorScheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 收藏这个标签：加进搜索页的「我的标签」，方便下次叠加搜索
+                    onToggleFavorite?.let { toggle ->
+                        androidx.compose.material3.Icon(
+                            imageVector = if (favorite) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                            contentDescription = if (favorite) "取消收藏标签" else "收藏标签",
+                            tint = if (favorite) {
+                                NexioTheme.colorScheme.primary
+                            } else {
+                                NexioTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .clickable { toggle() }
+                                .padding(2.dp),
+                        )
+                    }
+                }
                 NexioText(
                     text = info.abstract,
                     style = NexioTheme.textStyles.footnote2,
