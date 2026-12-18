@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,11 +27,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -35,9 +44,12 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionArticle
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.data.PixivisionWork
 import com.nexio.pixiv.ui.components.NexioSubPage
 
 /**
@@ -51,6 +63,7 @@ fun PixivisionDetailScreen(
     item: PixivisionItem,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
+    favorites: FavoritesStore? = null,
     modifier: Modifier = Modifier,
 ) {
     var article by remember(item.id) { mutableStateOf<PixivisionArticle?>(null) }
@@ -130,14 +143,41 @@ fun PixivisionDetailScreen(
                         .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                         .clickable { onOpenIllust(work.id) },
                 ) {
-                    AsyncImage(
-                        model = work.imageUrl,
-                        contentDescription = work.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(if (columns == 1) 0.8f else cardRatio(work.id)),
-                    )
+                    Box {
+                        AsyncImage(
+                            model = work.imageUrl,
+                            contentDescription = work.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(if (columns == 1) 0.8f else cardRatio(work.id)),
+                        )
+                        // 左上角星标：就地收藏，和列表页同款交互
+                        favorites?.let { store ->
+                            val illust = remember(work) { workIllust(work) }
+                            val starred = store.contains(work.id)
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(8.dp)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { store.toggle(illust) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                                    contentDescription = if (starred) "取消星标" else "加星标",
+                                    tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
                     Column(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -174,6 +214,20 @@ fun PixivisionDetailScreen(
         }
     }
 }
+
+/** 收藏用的占位作品：星标只认 id 与展示字段，其余留空。 */
+private fun workIllust(work: PixivisionWork): Illust = Illust(
+    rank = 0,
+    id = work.id,
+    title = work.title,
+    userName = work.userName,
+    userId = 0,
+    tags = emptyList(),
+    width = 0,
+    height = 0,
+    viewCount = 0,
+    thumbUrl = work.imageUrl,
+)
 
 /** 卡片宽高比：按 id 稳定取 0.62 ~ 0.86 之间的几档，做出错落感。 */
 private fun cardRatio(id: Long): Float = 0.62f + (id % 5) * 0.06f

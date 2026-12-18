@@ -575,6 +575,7 @@ fun NexioPixivApp(
                                 ),
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                favorites = favorites,
                             )
                             is Page.Collection -> CollectionDetailScreen(
                                 id = page.id,
