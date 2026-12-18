@@ -65,6 +65,16 @@ internal object PixivUrls {
 
     fun illustDetail(illustId: Long): String = "$WEB_BASE/ajax/illust/$illustId"
 
+    /** 标签信息（pixpedia 简介 + 官方封面），未登录可用。 */
+    fun tagInfo(tag: String): String = "$WEB_BASE/ajax/search/tags/${encode(tag)}"
+
+    /** 作者的作品列表（网页，未登录可用）：先取全部 id，再按 id 批量水合。 */
+    fun userWorkIds(userId: Long): String = "$WEB_BASE/ajax/user/$userId/profile/all"
+
+    /** 按 id 批量拉作品详情（`ajax/illust/{id}` 的批量版）。 */
+    fun userWorks(userId: Long, ids: String): String =
+        "$WEB_BASE/ajax/user/$userId/profile/illusts?$ids&work_category=illustManga&is_first_page=1"
+
     fun userInfo(userId: Long): String = "$WEB_BASE/ajax/user/$userId?full=1&lang=zh"
 
     /**

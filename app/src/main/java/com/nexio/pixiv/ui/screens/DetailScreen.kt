@@ -1,9 +1,11 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,17 +15,19 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,14 +36,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -47,17 +56,20 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
+import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
@@ -65,13 +77,47 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.ImageSaver
 import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.StatPill
+import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.formatCount
 import kotlinx.coroutines.launch
 
+/** 作品在 pixiv 上的规范地址。 */
+private fun Illust.worksUrl(): String = "https://www.pixiv.net/artworks/$id"
+
+/** 分享文案：标题 + 画师 + PID + 链接（对齐 pixiv 官方客户端的口径）。 */
+private fun Illust.shareText(): String = buildString {
+    if (title.isNotBlank()) append(title).append('\n')
+    if (userName.isNotBlank()) append("画师：").append(userName)
+    if (userId > 0) append("（UID ").append(userId).append("）")
+    if (userName.isNotBlank()) append('\n')
+    append("PID：").append(id).append('\n')
+    append(worksUrl())
+}
+
+/** 去掉简介里的 HTML 标签（`illustComment` 是富文本，直接展示会看到 `<br />`）。 */
+private fun stripHtml(html: String): String =
+    html.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+
 /**
- * 作品二级预览页：
- * 顶栏 = 渐进模糊条 + 玻璃返回圆钮 + 星标圆钮（单击直接切换）。
+ * 作品二级预览页。
+ *
+ * 结构（自上而下）：多 P 主图（可左右滑）→ 浏览 / 收藏 / 点赞数据卡 → 标题 · 作者 · 标签 ·
+ * PID · 简介 → 系列连读 → 保存 → 作者其他作品 → 相关推荐。
+ * 底部常驻操作栏：下载 / 浏览器打开 / 分享（玻璃圆钮，采内容层）+ 主按钮在「查看大图」与
+ * 「回顶」之间随滚动粘滞切换。
  */
 @Composable
 fun DetailScreen(
@@ -81,44 +127,46 @@ fun DetailScreen(
     onOpenViewer: (Illust, Int) -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
+    onOpenTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     val repository = remember { PixivRepository() }
     var saving by remember { mutableStateOf(false) }
     var saveResult by remember { mutableStateOf<String?>(null) }
     val starred = favorites.contains(illust.id)
-    // 列表里的 pageCount 可能缺失（搜索接口不给），进页后按详情补一次，漫画才能被识别成多页
+    // 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后按详情补一次
     var detail by remember(illust.id) { mutableStateOf(illust) }
-    // 顶栏标题：折叠大标题是 30sp、不限行，长标题会撑出三四行把内容顶下去。
-    // 这里截到 ~20 个字符（两行左右），完整标题仍在下面卡片里。
     val barTitle = remember(illust.title) { shortenForTopBar(illust.title) }
-    // 详情页里点缩略图只是切换主图显示的页码，点主图才进全屏
-    var pageIndex by remember(illust.id) { mutableIntStateOf(0) }
-    // 主图占位比例：优先原始宽高，缺失时用竖图兜底
-    val mainRatio = remember(detail.width, detail.height) {
-        if (detail.width > 0 && detail.height > 0) {
-            detail.width.toFloat() / detail.height.toFloat()
-        } else {
-            0.7f
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(illust.id) {
+
+    LaunchedEffect(illust.id) {
         runCatching { repository.illustDetail(illust.id) }.getOrNull()?.let { d ->
-            detail = illust.copy(
-                pageCount = d.pageCount.coerceAtLeast(1),
-                type = d.type,
+            detail = d.copy(
+                viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,
+                bookmarkCount = d.bookmarkCount.takeIf { it > 0 } ?: illust.bookmarkCount,
                 width = d.width.takeIf { it > 0 } ?: illust.width,
                 height = d.height.takeIf { it > 0 } ?: illust.height,
-                // 详情返回的是 custom-thumb，命名规则一致（_p0_）；不认识的格式就沿用列表图，免得页码替换失效
+                // 详情返回的是 custom-thumb，命名规则一致（_p0_）；不认识的格式就沿用列表图
                 thumbUrl = d.thumbUrl.takeIf { it.contains("_p0_") } ?: illust.thumbUrl,
+                userName = d.userName.ifBlank { illust.userName },
+                userId = d.userId.takeIf { it > 0 } ?: illust.userId,
+                tags = d.tags.ifEmpty { illust.tags },
             )
         }
     }
     var related by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
-    androidx.compose.runtime.LaunchedEffect(illust.id) {
+    LaunchedEffect(illust.id) {
         related = runCatching { repository.related(illust.id) }.getOrDefault(emptyList()).take(12)
+    }
+    var authorWorks by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
+    LaunchedEffect(illust.id, detail.userId) {
+        if (detail.userId > 0) {
+            authorWorks = runCatching {
+                repository.userWorks(detail.userId, excludeId = illust.id, limit = 10)
+            }.getOrDefault(emptyList())
+        }
     }
 
     fun toggleStar() {
@@ -134,24 +182,47 @@ fun DetailScreen(
         }
     }
 
-    val listState = rememberLazyListState()
-    // 顶栏渐进模糊的采样重录指纹：滚动开始/结束、相关推荐到达、保存结果变化时自增，
-    // 折叠进度由库在 draw 阶段跟踪，不拿它当 key（否则每帧重组整棵树）
-    val resampleEpoch = remember { mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(listState.isScrollInProgress) {
-        resampleEpoch.intValue++
+    fun savePages(all: Boolean) {
+        if (saving) return
+        saving = true
+        saveResult = null
+        scope.launch {
+            val count = if (all) detail.pageCount else 1
+            var ok = 0
+            repeat(count) { index ->
+                saveResult = "保存中 ${index + 1} / $count"
+                val result = ImageSaver.saveOriginal(
+                    context = context,
+                    candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
+                    fileNameBase = "pixiv_${detail.id}_p$index",
+                )
+                if (result.isSuccess) ok++
+            }
+            saveResult = if (ok == count) "已保存 $ok 张原图到 Pictures/NexioPixiv" else "保存了 $ok / $count 张"
+            saving = false
+        }
     }
-    androidx.compose.runtime.LaunchedEffect(related.size, saveResult) {
-        resampleEpoch.intValue++
+
+    val listState = rememberLazyListState()
+    val resampleEpoch = remember { mutableIntStateOf(0) }
+    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
+    LaunchedEffect(related.size, authorWorks.size, saveResult) { resampleEpoch.intValue++ }
+    // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
+    val scrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
+    }
+
+    val pagerState = rememberPagerState(pageCount = { detail.pageCount.coerceAtLeast(1) })
+    LaunchedEffect(detail.pageCount) {
+        if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
 
     DetailPageBackdrop(
         modifier = modifier,
-        // 相关推荐到达 / 保存结果变化时补录一帧，顶栏模糊不会停在旧内容上
-        recordKey = remember(related.size, saveResult) { listOf(related.size, saveResult) },
-        content = { scrollBehavior, backdrop ->
-            // 内容：LazyColumn + scrollEdge + collapsibleTopInset（Nexio 二级页同款），
-            // 顶栏材质、渐进模糊与预测性返回时的采样都由它驱动
+        recordKey = remember(related.size, authorWorks.size, saveResult, detail.pageCount) {
+            listOf(related.size, authorWorks.size, saveResult, detail.pageCount)
+        },
+        content = { scrollBehavior, _ ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -162,184 +233,287 @@ fun DetailScreen(
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(
                     top = topBarContentTopPadding(scrollBehavior),
-                    bottom = 24.dp,
+                    bottom = 200.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // ── 主图：多 P 可左右滑，点击进全屏 ─────────────────────────
                 item {
-                    AsyncImage(
-                        model = detail.pageUrl(pageIndex),
-                        contentDescription = illust.title,
-                        // Fit：比例对不上时宁可留一点边，也不裁掉画面
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // 已知比例先占位：加载前就把高度撑住，图片回来不再顶动下面的缩略条与正文
-                            .aspectRatio(mainRatio)
-                            .continuousClip(20.dp)
-                            .clickable { onOpenViewer(detail, pageIndex) },
-                    )
+                    Box {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { page ->
+                            val ratio = remember(detail.width, detail.height) {
+                                if (detail.width > 0 && detail.height > 0) {
+                                    detail.width.toFloat() / detail.height.toFloat()
+                                } else {
+                                    0.7f
+                                }
+                            }
+                            AsyncImage(
+                                model = detail.pageUrl(page),
+                                contentDescription = illust.title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(ratio)
+                                    .continuousClip(20.dp)
+                                    .pointerInput(page) {
+                                        detectTapGestures { onOpenViewer(detail, page) }
+                                    },
+                            )
+                        }
+                        if (detail.pageCount > 1) {
+                            NexioText(
+                                text = "${pagerState.currentPage + 1}/${detail.pageCount}",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .continuousClip(10.dp)
+                                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
                 }
-                item {
-                    AnimatedVisibility(visible = detail.pageCount > 1) {
+
+                // 分 P 缩略条（多 P 才有），点一下跳对应页
+                if (detail.pageCount > 1) {
+                    item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            itemsIndexed(detail.pageUrls) { index, _ ->
-                                val selected = index == pageIndex
+                            items(detail.pageCount) { index ->
+                                val selected = index == pagerState.currentPage
                                 AsyncImage(
                                     model = detail.pageUrl(index, thumb = true),
                                     contentDescription = "第 ${index + 1} 页",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(64.dp)
+                                        .size(60.dp)
                                         .continuousClip(12.dp)
                                         .then(
                                             if (selected) {
-                                                Modifier.border(
-                                                    width = 2.dp,
-                                                    color = NexioTheme.colorScheme.primary,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                )
+                                                Modifier.clip(RoundedCornerShape(12.dp))
                                             } else {
                                                 Modifier
                                             },
                                         )
-                                        .clickable { pageIndex = index },
+                                        .pointerInput(index) {
+                                            detectTapGestures {
+                                                scope.launch { pagerState.animateScrollToPage(index) }
+                                            }
+                                        },
                                 )
                             }
                         }
                     }
                 }
+
+                // ── 数据卡：浏览 / 收藏 / 点赞 + 类型 · 比例 · 时间 ─────────
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            NexioText(text = illust.title, style = NexioTheme.textStyles.headline1)
-                            com.nexio.pixiv.ui.components.AuthorRow(
-                                userName = illust.userName,
-                                userId = illust.userId,
-                                meta = "#${illust.rank} · ${illust.viewCount} 浏览",
-                                onOpenUser = onOpenUser,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                StatPill(value = formatCount(detail.viewCount), label = "浏览")
+                                StatPill(value = formatCount(detail.bookmarkCount), label = "收藏")
+                                if (detail.likeCount > 0) {
+                                    StatPill(value = formatCount(detail.likeCount), label = "点赞")
+                                }
+                            }
+                            val meta = buildList {
+                                add(detail.typeLabel)
+                                add("${detail.width}×${detail.height}")
+                                detail.createDateLabel.takeIf { it.isNotEmpty() }?.let { add(it) }
+                                detail.ratingLabel?.let { add(it) }
+                                if (detail.aiType == 2) add("AI 生成")
+                            }.joinToString(" · ")
                             NexioText(
-                                text = illust.tags.joinToString("  ") { "#$it" },
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            NexioText(
-                                text = if (detail.pageCount > 1) {
-                                    "${detail.width}×${detail.height} · 共 ${detail.pageCount} 页 · PID ${detail.id}"
-                                } else {
-                                    "${detail.width}×${detail.height} · PID ${detail.id}"
-                                },
+                                text = meta,
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
-                if (detail.pageCount > 1) {
+
+                // ── 标题 · 作者 · 标签 · PID · 简介 ─────────────────────────
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NexioText(text = detail.title, style = NexioTheme.textStyles.headline1)
+                            AuthorRow(
+                                userName = detail.userName,
+                                userId = detail.userId,
+                                meta = if (detail.userId > 0) "" else "UID 未知",
+                                onOpenUser = onOpenUser,
+                            )
+                            TagFlow(tags = detail.tags, onPick = onOpenTag, maxRows = 3)
+                            // PID：长按复制，点一下同样是复制（没有跳转语义，复制最实用）
+                            NexioText(
+                                text = "PID ${detail.id}　长按复制",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().pointerInput(detail.id) {
+                                    detectTapGestures(
+                                        onLongPress = {
+                                            scope.launch {
+                                                clipboard.setClipEntry(
+                                                    ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                )
+                                            }
+                                        },
+                                        onTap = {
+                                            scope.launch {
+                                                clipboard.setClipEntry(
+                                                    ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                )
+                                            }
+                                        },
+                                    )
+                                },
+                            )
+                            val intro = remember(detail.comment) { stripHtml(detail.comment) }
+                            if (intro.isNotEmpty()) {
+                                NexioText(
+                                    text = intro,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                    maxLines = 6,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ── 系列连读（有系列才显示）：上一话 / 下一话 ───────────────
+                detail.seriesLabel?.let { label ->
                     item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = label,
+                                    style = NexioTheme.textStyles.body2,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FlatTextButton(
+                                        text = "上一话",
+                                        enabled = detail.seriesPrevId > 0,
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repository.illustDetail(detail.seriesPrevId) }
+                                                    .getOrNull()?.let { onOpenDetail(it) }
+                                            }
+                                        },
+                                    )
+                                    FlatTextButton(
+                                        text = "下一话",
+                                        enabled = detail.seriesNextId > 0,
+                                        onClick = {
+                                            scope.launch {
+                                                runCatching { repository.illustDetail(detail.seriesNextId) }
+                                                    .getOrNull()?.let { onOpenDetail(it) }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── 保存 ───────────────────────────────────────────────────
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (detail.pageCount > 1) {
+                            FlatTextButton(
+                                text = "开始阅读 · 共 ${detail.pageCount} 页",
+                                onClick = { onOpenViewer(detail, pagerState.currentPage) },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         FlatTextButton(
-                            text = "开始阅读 · 共 ${detail.pageCount} 页",
-                            onClick = { onOpenViewer(detail, pageIndex) },
+                            text = when {
+                                saving -> saveResult ?: "保存中…"
+                                detail.pageCount > 1 -> "保存全部 · 共 ${detail.pageCount} 页"
+                                else -> "保存原图到相册"
+                            },
+                            onClick = { savePages(all = detail.pageCount > 1) },
+                            enabled = !saving,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        saveResult?.let { text ->
+                            NexioText(
+                                text = text,
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-                item {
-                    val multi = detail.pageCount > 1
-                    FlatTextButton(
-                        text = when {
-                            saving -> saveResult ?: "保存中…"
-                            multi -> "保存全部 · 共 ${detail.pageCount} 页"
-                            else -> "保存原图到相册"
-                        },
-                        onClick = {
-                            if (saving) return@FlatTextButton
-                            saving = true
-                            saveResult = null
-                            scope.launch {
-                                // 存的是 img-original 原图（不是 1200px 的 master）
-                                val count = if (multi) detail.pageCount else 1
-                                var ok = 0
-                                repeat(count) { index ->
-                                    saveResult = "保存中 ${index + 1} / $count"
-                                    val result = ImageSaver.saveOriginal(
-                                        context = context,
-                                        candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
-                                        fileNameBase = "pixiv_${detail.id}_p$index",
-                                    )
-                                    if (result.isSuccess) ok++
-                                }
-                                saveResult = if (ok == count) {
-                                    "已保存 $ok 张原图到相册 Pictures/NexioPixiv"
-                                } else {
-                                    "保存了 $ok / $count 张原图，其余失败"
-                                }
-                                saving = false
+
+                // ── 作者的其他作品 ─────────────────────────────────────────
+                if (authorWorks.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SmallTitle(text = "作者的其他作品", modifier = Modifier.weight(1f))
+                            FlatTextButton(
+                                text = "全部",
+                                onClick = { if (detail.userId > 0) onOpenUser(detail.userId) },
+                            )
+                        }
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(authorWorks, key = { it.id }) { work ->
+                                AsyncImage(
+                                    model = work.coverUrl,
+                                    contentDescription = work.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .aspectRatio(0.72f)
+                                        .continuousClip(14.dp)
+                                        .pointerInput(work.id) {
+                                            detectTapGestures { onOpenDetail(work) }
+                                        },
+                                )
                             }
-                        },
-                        enabled = !saving,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (detail.pageCount > 1) {
-                    item {
-                        FlatTextButton(
-                            text = "只保存第 1 页",
-                            onClick = {
-                                if (saving) return@FlatTextButton
-                                saving = true
-                                saveResult = null
-                                scope.launch {
-                                    val result = ImageSaver.saveOriginal(
-                                        context = context,
-                                        candidates = PixivOriginal.candidates(detail.pageUrl(0), 0),
-                                        fileNameBase = "pixiv_${detail.id}_p0",
-                                    )
-                                    saveResult = if (result.isSuccess) {
-                                        "已保存第 1 页到相册 Pictures/NexioPixiv"
-                                    } else {
-                                        "保存失败：${result.exceptionOrNull()?.message}"
-                                    }
-                                    saving = false
-                                }
-                            },
-                            enabled = !saving,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        }
                     }
                 }
-                saveResult?.let { text ->
-                    item {
-                        NexioText(
-                            text = text,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+
+                // ── 相关推荐 ───────────────────────────────────────────────
                 if (related.isNotEmpty()) {
                     item { SmallTitle(text = "相关推荐") }
-                    items(related.size) { i ->
-                        com.nexio.pixiv.ui.components.IllustCard(
-                            illust = related[i],
-                            onClick = { onOpenDetail(related[i]) },
-                        )
+                    items(related, key = { "rel-${it.id}" }) { item ->
+                        IllustCard(illust = item, onClick = { onOpenDetail(item) })
                     }
                 }
-                item { Box(modifier = Modifier.navigationBarsPadding().padding(bottom = 24.dp)) }
             }
         },
         overlay = { scrollBehavior, backdrop ->
-            // 顶栏：渐进模糊条包着折叠标题栏（Nexio 同款结构），采内容层，滚动时图片在标题下虚化
             val material = rememberTopBarMaterialState(scrollBehavior)
-            // 真机走 RenderEffect 分支，模糊层透明度只认 blurAlpha（maskAlpha 只管渐变遮罩）
             val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
@@ -347,9 +521,7 @@ fun DetailScreen(
                 tintIntensity = 0.12f,
                 blurAlpha = blurAlpha,
                 maskAlpha = { blurAlpha },
-                // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
                 resampleKey = resampleEpoch.intValue,
-                // 折叠进度 / 滚动位移在 draw 阶段跟手重采样
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -386,6 +558,73 @@ fun DetailScreen(
                         )
                     },
                 )
+            }
+
+            // 底部操作栏：底色铺到屏幕底边（否则内容会从栏下沿漏出来），
+            // 圆钮采内容层（在 overlay 里，安全）；主按钮粘滞「查看大图 ↔ 回顶」。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(NexioTheme.colorScheme.surface),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    IconButton(
+                        onClick = { savePages(all = detail.pageCount > 1) },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Download,
+                        contentDescription = "保存",
+                        enabled = !saving,
+                    )
+                    IconButton(
+                        onClick = {
+                            // 没有浏览器可接管时不该崩，失败就静默
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(detail.worksUrl())))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                            }
+                        },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Link,
+                        contentDescription = "在浏览器打开",
+                    )
+                    IconButton(
+                        onClick = {
+                            try {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, detail.shareText())
+                                }
+                                context.startActivity(Intent.createChooser(send, "分享作品"))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                            }
+                        },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Share,
+                        contentDescription = "分享",
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        TextButton(
+                            text = if (scrolled) "回到顶部" else "查看大图",
+                            backdrop = backdrop,
+                            primary = true,
+                            onClick = {
+                                if (scrolled) {
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                } else {
+                                    onOpenViewer(detail, pagerState.currentPage)
+                                }
+                            },
+                        )
+                    }
+                }
             }
         },
     )

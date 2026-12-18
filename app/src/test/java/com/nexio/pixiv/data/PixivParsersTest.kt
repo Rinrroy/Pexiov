@@ -160,6 +160,30 @@ class PixivParsersTest {
         assertEquals(77, illust?.bookmarkCount)
     }
 
+    /**
+     * 回归：`seriesNavData` 无系列时是 JSON null。
+     * 以前直接 getAsJsonObject 会 ClassCastException，被上层 runCatching 吞掉后
+     * 整条详情都解析失败 —— 页码、发布时间、点赞、简介全丢，只剩列表里的旧字段。
+     */
+    @Test
+    fun parseWebIllust_tolerates_null_seriesNavData() {
+        val body = """
+            {"body":{"id":"777","title":"多页","userId":"88","userName":"作者",
+             "pageCount":3,"likeCount":646,"createDate":"2026-05-29T12:35:00+00:00",
+             "xRestrict":1,"aiType":2,"illustComment":"<p>简介<br />换行</p>",
+             "seriesNavData":null,
+             "tags":{"tags":[]},"urls":{"thumb":"https://i.pximg.net/t.jpg"}}}
+        """.trimIndent()
+        val illust = PixivParsers.parseWebIllust(body)
+        assertEquals(3, illust?.pageCount)
+        assertEquals(646, illust?.likeCount)
+        assertEquals("2026-05-29", illust?.createDateLabel)
+        assertEquals("R-18", illust?.ratingLabel)
+        assertEquals(2, illust?.aiType)
+        assertEquals(0L, illust?.seriesId)
+        assertNull(illust?.seriesLabel)
+    }
+
     @Test
     fun parseWebIllust_missing_body_or_zero_id_returns_null() {
         assertNull(PixivParsers.parseWebIllust("{}"))

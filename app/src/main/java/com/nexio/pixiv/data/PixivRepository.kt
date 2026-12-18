@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -353,6 +354,34 @@ class PixivRepository(
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
         runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id))) }.getOrNull()
     }
+
+    /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
+    suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
+        runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag) }.getOrNull()
+    }
+
+    /**
+     * 作者的其他作品（网页，未登录可用）。
+     * 两步：先拿该作者全部作品 id，再按 id 批量水合；[excludeId] 用于排除当前这篇。
+     */
+    suspend fun userWorks(userId: Long, excludeId: Long = 0L, limit: Int = 12): List<Illust> =
+        withContext(Dispatchers.IO) {
+            val ids = runCatching {
+                val root = AppJson.gson.fromJson(webGet(PixivUrls.userWorkIds(userId)), JsonObject::class.java)
+                root.getAsJsonObject("body")
+                    ?.getAsJsonObject("illusts")
+                    ?.keySet()
+                    ?.mapNotNull { it.toLongOrNull() }
+                    ?.filter { it != excludeId }
+                    ?.sortedDescending()
+                    ?.take(limit)
+                    .orEmpty()
+            }.getOrDefault(emptyList())
+            if (ids.isEmpty()) return@withContext emptyList()
+            val query = ids.joinToString("&") { "ids%5B%5D=$it" }
+            runCatching { PixivParsers.parseUserWorks(webGet(PixivUrls.userWorks(userId, query)), limit) }
+                .getOrDefault(emptyList())
+        }
 
     /** 用户搜索：网页没有该接口，只能走 app-api（需登录）。 */
     suspend fun searchUsers(query: String): List<PixivUser> = withContext(Dispatchers.IO) {

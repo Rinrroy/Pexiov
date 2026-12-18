@@ -397,6 +397,13 @@ fun NexioPixivApp() {
                                 },
                                 onOpenDetail = { push(Page.Detail(it)) },
                                 onOpenUser = { push(Page.User(it)) },
+                                // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
+                                onOpenTag = { tag ->
+                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                    AppSettings.updateSearchSort(0)
+                                    push(Page.Search)
+                                },
                             )
                             Page.Search -> SearchScreen(
                                 onBack = { pop() },

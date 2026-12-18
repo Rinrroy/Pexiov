@@ -51,13 +51,13 @@ internal object PixivParsers {
         val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
         return illusts.mapIndexed { index, element ->
             val obj = element.asJsonObject
-            val images = obj.getAsJsonObject("image_urls")
+            val images = obj.obj("image_urls")
             Illust(
                 rank = index + 1,
                 id = obj.longOrZero("id"),
                 title = obj.stringOrEmpty("title"),
-                userName = obj.getAsJsonObject("user")?.stringOrEmpty("name").orEmpty(),
-                userId = obj.getAsJsonObject("user")?.longOrZero("id") ?: 0L,
+                userName = obj.obj("user")?.stringOrEmpty("name").orEmpty(),
+                userId = obj.obj("user")?.longOrZero("id") ?: 0L,
                 tags = obj.getAsJsonArray("tags")?.mapNotNull {
                     it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
                 } ?: emptyList(),
@@ -75,8 +75,8 @@ internal object PixivParsers {
     /** 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。 */
     fun parseWebSearch(body: String): List<Illust> {
         val root = parseObject(body) ?: return emptyList()
-        val data = root.getAsJsonObject("body")
-            ?.getAsJsonObject("illustManga")
+        val data = root.obj("body")
+            ?.obj("illustManga")
             ?.getAsJsonArray("data") ?: return emptyList()
         return data.mapIndexed { index, element ->
             val obj = element.asJsonObject
@@ -102,26 +102,86 @@ internal object PixivParsers {
     /** 网页作品详情 `ajax/illust/{id}`：`tags` 是对象 `{ tags: [{ tag }] }`，不是数组。 */
     fun parseWebIllust(body: String): Illust? {
         val root = parseObject(body) ?: return null
-        val b = root.getAsJsonObject("body") ?: return null
+        val b = root.obj("body") ?: return null
         val id = b.stringOrEmpty("id").toLongOrNull() ?: return null
         if (id == 0L) return null
+        // seriesNavData 无系列时是 JSON null：直接 getAsJsonObject 会 ClassCastException，
+        // 被上层 runCatching 吞掉后整条详情都解析失败（页码 / 日期 / 点赞全丢）。
+        val series = b.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
         return Illust(
             rank = 1,
             id = id,
             title = b.stringOrEmpty("title"),
             userName = b.stringOrEmpty("userName"),
             userId = b.stringOrEmpty("userId").toLongOrNull() ?: 0L,
-            tags = b.getAsJsonObject("tags")?.getAsJsonArray("tags")?.mapNotNull {
+            tags = b.obj("tags")?.getAsJsonArray("tags")?.mapNotNull {
                 it.asJsonObject?.stringOrEmpty("tag")?.takeIf { tag -> tag.isNotEmpty() }
             } ?: emptyList(),
             width = b.intOrZero("width"),
             height = b.intOrZero("height"),
             viewCount = b.intOrZero("viewCount"),
-            thumbUrl = b.getAsJsonObject("urls")?.stringOrEmpty("thumb").orEmpty(),
+            thumbUrl = b.obj("urls")?.stringOrEmpty("thumb").orEmpty(),
             bookmarkCount = b.intOrZero("bookmarkCount"),
             type = b.intOrZero("illustType"),
             pageCount = b.flexIntOr("pageCount", 1).coerceAtLeast(1),
+            likeCount = b.intOrZero("likeCount"),
+            createDate = b.stringOrEmpty("createDate"),
+            xRestrict = b.intOrZero("xRestrict"),
+            aiType = b.intOrZero("aiType"),
+            comment = b.stringOrEmpty("illustComment"),
+            seriesId = series?.stringOrEmpty("seriesId")?.toLongOrNull() ?: 0L,
+            seriesTitle = series?.stringOrEmpty("title").orEmpty(),
+            seriesOrder = series?.intOrZero("order") ?: 0,
+            seriesPrevId = series?.obj("prev")?.stringOrEmpty("id")?.toLongOrNull() ?: 0L,
+            seriesNextId = series?.obj("next")?.stringOrEmpty("id")?.toLongOrNull() ?: 0L,
         )
+    }
+
+    /** 标签信息 `ajax/search/tags/{tag}` 的 `pixpedia` 块。 */
+    fun parseTagInfo(body: String, fallbackTag: String): TagInfo? {
+        val root = parseObject(body) ?: return null
+        val b = root.obj("body") ?: return null
+        val tag = b.stringOrEmpty("tag").ifBlank { fallbackTag }
+        val pixpedia = b.obj("pixpedia")
+        return TagInfo(
+            tag = tag,
+            abstract = pixpedia?.stringOrEmpty("abstract").orEmpty(),
+            coverUrl = pixpedia?.stringOrEmpty("image").orEmpty(),
+            hasPixpedia = pixpedia != null && !pixpedia.stringOrEmpty("abstract").isNullOrBlank(),
+        )
+    }
+
+    /**
+     * 作者作品 `ajax/user/{id}/profile/illusts` 的 `body.works`（map：id -> work）。
+     * 按 id 降序（新的在前），最多取 [limit] 条。
+     */
+    fun parseUserWorks(body: String, limit: Int = 12): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        val works = root.obj("body")?.obj("works") ?: return emptyList()
+        return works.entrySet()
+            .mapNotNull { entry ->
+                val w = entry.value.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val id = w.stringOrEmpty("id").toLongOrNull() ?: entry.key.toLongOrNull() ?: return@mapNotNull null
+                val url = w.stringOrEmpty("url")
+                if (url.isEmpty()) return@mapNotNull null
+                Illust(
+                    rank = 1,
+                    id = id,
+                    title = w.stringOrEmpty("title"),
+                    userName = "",
+                    userId = 0L,
+                    tags = emptyList(),
+                    width = 0,
+                    height = 0,
+                    viewCount = 0,
+                    thumbUrl = url.replace("/c/250x250_80_a2/", "/c/540x540_70/"),
+                    type = w.intOrZero("illustType"),
+                    pageCount = 1,
+                    xRestrict = w.intOrZero("xRestrict"),
+                )
+            }
+            .sortedByDescending { it.id }
+            .take(limit)
     }
 
     /** 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。 */
@@ -137,18 +197,18 @@ internal object PixivParsers {
         val root = parseObject(body) ?: return emptyList()
         return root.getAsJsonArray("user_previews")?.mapNotNull { el ->
             val obj = el.asJsonObject ?: return@mapNotNull null
-            val user = obj.getAsJsonObject("user") ?: return@mapNotNull null
+            val user = obj.obj("user") ?: return@mapNotNull null
             PixivUser(
                 userId = user.longOrZero("id"),
                 name = user.stringOrEmpty("name"),
-                avatarUrl = user.getAsJsonObject("profile_image_urls")?.stringOrEmpty("px_170x170").orEmpty(),
+                avatarUrl = user.obj("profile_image_urls")?.stringOrEmpty("px_170x170").orEmpty(),
             )
         } ?: emptyList()
     }
 
     /** 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。 */
     fun parseUserProfile(body: String): UserProfile? {
-        val root = parseObject(body)?.getAsJsonObject("body") ?: return null
+        val root = parseObject(body)?.obj("body") ?: return null
         val id = root.stringOrEmpty("userId").toLongOrNull() ?: return null
         if (id == 0L) return null
         return UserProfile(
@@ -165,7 +225,7 @@ internal object PixivParsers {
     /** 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。 */
     fun parseUserAvatar(body: String): String {
         val root = parseObject(body) ?: return ""
-        return root.getAsJsonObject("body")?.stringOrEmpty("image").orEmpty()
+        return root.obj("body")?.stringOrEmpty("image").orEmpty()
     }
 
     private fun parseObject(body: String): JsonObject? =
@@ -187,4 +247,12 @@ internal object PixivParsers {
 
     private fun JsonObject.stringOrEmpty(key: String): String =
         get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+
+/**
+     * 安全取子对象：Gson 的 `getAsJsonObject` 遇到 JSON null 会抛 ClassCastException，
+     * 而 pixiv 的 `seriesNavData` / `pixpedia` / `prev` 这些字段经常就是 null。
+     * 一律走这里，别直接调 getAsJsonObject。
+     */
+    internal fun com.google.gson.JsonObject.obj(key: String): com.google.gson.JsonObject? =
+        get(key)?.takeIf { it.isJsonObject }?.asJsonObject
 }

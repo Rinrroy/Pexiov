@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -58,6 +59,11 @@ fun FollowButton(
         else -> "关注"
     }
 
+    // NexioUI TextButton 内部固定 fillMaxWidth，套一层定宽容器控制成胶囊小按钮；
+    // backdrop 用「从不录制」的空采样层：这里在详情页采样子树内，采样真实层会递归崩溃。
+    // 这里在 DetailPageBackdrop 的采样子树内，NexioUI 的玻璃 TextButton 采不到 backdrop，
+    // 渲染出来是一团发白磨砂（文字几乎不可见）。改用同族的 FlatTextButton：纯实色胶囊，
+    // 在这类场景里是库内推荐做法，也才看得清「关注 / 已关注」。
     FlatTextButton(
         text = hint ?: label,
         onClick = {
@@ -86,6 +92,11 @@ fun FollowButton(
             }
         },
         enabled = !busy,
+        colors = if (following == true) {
+            ButtonDefaults.textButtonColors()
+        } else {
+            ButtonDefaults.textButtonColorsPrimary()
+        },
         modifier = modifier,
     )
 }

@@ -17,9 +17,55 @@ data class Illust(
     val type: Int = 0,
     /** 总页数，多页漫画 > 1。 */
     val pageCount: Int = 1,
+    /** 点赞数（只有网页 `ajax/illust/{id}` 给，app-api 恒 0）。 */
+    val likeCount: Int = 0,
+    /** 发布时间 ISO8601（`createDate`），列表接口不返回时为空。 */
+    val createDate: String = "",
+    /** 年龄分级：0 全年龄、1 R-18、2 R-18G（`xRestrict`）。 */
+    val xRestrict: Int = 0,
+    /** AI 生成标记：1 非 AI、2 AI 生成（`aiType`）。 */
+    val aiType: Int = 0,
+    /** 作品说明（`illustComment` HTML），插画通常为空。 */
+    val comment: String = "",
+    /** 所属系列 id，无系列为 0。 */
+    val seriesId: Long = 0L,
+    /** 系列标题（`seriesNavData.title`）。 */
+    val seriesTitle: String = "",
+    /** 本篇在系列里的序号（从 1 起）。 */
+    val seriesOrder: Int = 0,
+    /** 系列内的上一话 / 下一话 id，0 表示没有。 */
+    val seriesPrevId: Long = 0L,
+    val seriesNextId: Long = 0L,
 ) {
     val isManga: Boolean get() = type == 1
     val isUgoira: Boolean get() = type == 2
+
+    /** 类型文案：插画 / 漫画 / 动图。 */
+    val typeLabel: String
+        get() = when (type) {
+            1 -> "漫画"
+            2 -> "动图"
+            else -> "插画"
+        }
+
+    /** 发布时间只留日期（`2026-02-08`）。 */
+    val createDateLabel: String
+        get() = createDate.take(10).takeIf { it.length == 10 } ?: ""
+
+    /** 系列行文案：`系列「标题」第 3 话`。 */
+    val seriesLabel: String?
+        get() = if (seriesId == 0L) null else {
+            val name = seriesTitle.ifBlank { "连载" }
+            if (seriesOrder > 0) "系列「$name」第 $seriesOrder 话" else "系列「$name」"
+        }
+
+    /** 分级角标：R-18 / R-18G，全年龄为 null。 */
+    val ratingLabel: String?
+        get() = when (xRestrict) {
+            1 -> "R-18"
+            2 -> "R-18G"
+            else -> null
+        }
 
     /** 多页作品角标文案（`3P` / `12P`），单页返回 null。 */
     val pageLabel: String? get() = pageCount.takeIf { it > 1 }?.let { "${it}P" }

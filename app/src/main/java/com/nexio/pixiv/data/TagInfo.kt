@@ -1,0 +1,15 @@
+package com.nexio.pixiv.data
+
+/**
+ * 一个标签的元信息（网页 `ajax/search/tags/{tag}` 的 `pixpedia` 块）。
+ *
+ * pixiv 没有独立的「标签详情页」接口，这份数据就是能拿到的全部：
+ * 官方简介、官方封面图、以及标签本身。计数由搜索结果里的 total 另取。
+ */
+data class TagInfo(
+    val tag: String,
+    val abstract: String = "",
+    val coverUrl: String = "",
+    /** 是否有官方 pixpedia 词条（没有时 abstract 为空，前端不展示简介卡）。 */
+    val hasPixpedia: Boolean = false,
+)
