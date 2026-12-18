@@ -178,6 +178,7 @@ fun SearchScreen(
     var tagLoading by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
+    val gridState = rememberLazyStaggeredGridState()
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
     val novelListState = rememberLazyListState()
@@ -614,7 +615,6 @@ fun SearchScreen(
                             }
                         } else {
                             // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
-                            val gridState = rememberLazyStaggeredGridState()
                             LazyVerticalStaggeredGrid(
                                 columns = StaggeredGridCells.Fixed(columns),
                                 state = gridState,
@@ -659,10 +659,12 @@ fun SearchScreen(
             headerOverlay = { scrollBehavior, backdrop ->
                 // 顶栏两行：搜索行 + 类型胶囊。滚动离开顶部后搜索框收成圆钮，
                 // 模糊只由 DetailPageBackdrop 的 headerBlur 出一层。
-                val density = LocalDensity.current
+                // SharedScrollBehavior 的 edge 只供模糊层采样；收圆钮直接看各列表真实滚动位置
                 val collapsed by remember {
                     derivedStateOf {
-                        scrollBehavior.edge.scrolledPx > with(density) { 6.dp.toPx() }
+                        listOf(listState, tagListState, userListState, novelListState)
+                            .any { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 8 } ||
+                            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 8
                     }
                 }
                 var searchBarOpen by remember { mutableStateOf(false) }
@@ -738,31 +740,66 @@ fun SearchScreen(
                                 )
                             }
                             // 筛选：玻璃圆钮，展开时漏斗转 90°
-                            Box(
-                                modifier = Modifier.size(42.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                IconButton(
-                                    onClick = { showFilter = true },
-                                    backdrop = backdrop,
-                                    contentDescription = "筛选",
-                                    performHapticFeedback = false,
+                            Column {
+                                Box(
+                                    modifier = Modifier.size(42.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    val angle by animateFloatAsState(
-                                        targetValue = if (showFilter) 90f else 0f,
-                                        label = "filter-angle",
-                                    )
-                                    Icon(
-                                        imageVector = NexioIcons.Filter,
-                                        contentDescription = null,
-                                        tint = if (NexioTheme.isDark) {
-                                            Color.White.copy(alpha = 0.85f)
-                                        } else {
-                                            Color.Black.copy(alpha = 0.85f)
+                                    IconButton(
+                                        onClick = { showFilter = true },
+                                        backdrop = backdrop,
+                                        contentDescription = "筛选",
+                                        performHapticFeedback = false,
+                                    ) {
+                                        val angle by animateFloatAsState(
+                                            targetValue = if (showFilter) 90f else 0f,
+                                            label = "filter-angle",
+                                        )
+                                        Icon(
+                                            imageVector = NexioIcons.Filter,
+                                            contentDescription = null,
+                                            tint = if (NexioTheme.isDark) {
+                                                Color.White.copy(alpha = 0.85f)
+                                            } else {
+                                                Color.Black.copy(alpha = 0.85f)
+                                            },
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .graphicsLayer { rotationZ = angle },
+                                        )
+                                    }
+                                }
+                                // 零高锚点贴在按钮下沿：弹层从这里向下展开，不盖顶栏
+                                Box(modifier = Modifier.size(width = 42.dp, height = 0.dp)) {
+                                    SearchFilterMenu(
+                                        show = showFilter,
+                                        backdrop = backdrop,
+                                        sortMode = sortMode,
+                                        onShowChange = { showFilter = it },
+                                        onSort = { value ->
+                                            showFilter = false
+                                            AppSettings.updateSearchSort(value)
+                                            rerunSearch()
                                         },
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .graphicsLayer { rotationZ = angle },
+                                        onMinBookmarks = { value ->
+                                            showFilter = false
+                                            AppSettings.updateMinBookmarks(value)
+                                            rerunSearch()
+                                        },
+                                        onMinViews = { value ->
+                                            showFilter = false
+                                            AppSettings.updateMinViews(value)
+                                            rerunSearch()
+                                        },
+                                        onPeriod = { value ->
+                                            showFilter = false
+                                            AppSettings.updateSearchPeriod(value)
+                                            rerunSearch()
+                                        },
+                                        onRefresh = {
+                                            showFilter = false
+                                            refreshResults()
+                                        },
                                     )
                                 }
                             }
@@ -787,44 +824,6 @@ fun SearchScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         )
-                        // 菜单锚点单独放在列尾并上移到按钮高度：面板从按钮处向下展开，
-                        // 直接挂在按钮里的话锚点太高，面板会被顶出屏幕。
-                        Box(
-                            modifier = Modifier
-                                .size(1.dp)
-                                .offset(y = (-46).dp),
-                        ) {
-                            SearchFilterMenu(
-                                show = showFilter,
-                                backdrop = backdrop,
-                                sortMode = sortMode,
-                                onShowChange = { showFilter = it },
-                                onSort = { value ->
-                                    showFilter = false
-                                    AppSettings.updateSearchSort(value)
-                                    rerunSearch()
-                                },
-                                onMinBookmarks = { value ->
-                                    showFilter = false
-                                    AppSettings.updateMinBookmarks(value)
-                                    rerunSearch()
-                                },
-                                onMinViews = { value ->
-                                    showFilter = false
-                                    AppSettings.updateMinViews(value)
-                                    rerunSearch()
-                                },
-                                onPeriod = { value ->
-                                    showFilter = false
-                                    AppSettings.updateSearchPeriod(value)
-                                    rerunSearch()
-                                },
-                                onRefresh = {
-                                    showFilter = false
-                                    refreshResults()
-                                },
-                            )
-                        }
                     }
                 }
             },
