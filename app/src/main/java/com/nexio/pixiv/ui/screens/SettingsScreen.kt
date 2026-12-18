@@ -188,10 +188,11 @@ fun SettingsScreen(
             accountState = if (restricted == null && ai == null) {
                 "读取失败"
             } else {
+                // 受限模式是账号的另一套开关，和网页「浏览与显示」不是一回事，措辞要分开
                 buildString {
-                    append(if (restricted == true) "已过滤 R-18" else "显示 R-18")
+                    append(if (restricted == true) "受限模式开" else "受限模式关")
                     append(" · ")
-                    append(if (ai == false) "隐藏 AI" else "显示 AI")
+                    append(if (ai == false) "账号隐藏 AI" else "账号显示 AI")
                 }
             }
         }
@@ -200,7 +201,9 @@ fun SettingsScreen(
         if (!AuthManager.isLoggedIn) return
         scope.launch {
             syncing = true
-            com.nexio.pixiv.data.AccountSettings.setRestrictedMode(!AppSettings.r18Enabled)
+            // AI 展示有官方接口，能真正同步；
+            // R-18 / R-18G 的「浏览与显示」pixiv 只在网页版开放（官方帮助写明 App 无法变更），
+            // 这里不去写受限模式，免得看起来"同步了"其实改的是另一个设置。
             com.nexio.pixiv.data.AccountSettings.setShowAi(AppSettings.showAi)
             syncing = false
             refreshAccount()
@@ -399,11 +402,19 @@ fun SettingsScreen(
                     !AuthManager.isLoggedIn -> "登录后可用"
                     syncing -> "正在同步…"
                     accountState == null -> "正在读取账号设置…"
-                    AppSettings.syncAccountFilter -> "账号当前：$accountState（切换过滤会同步过去）"
-                    else -> "账号当前：$accountState · 打开后切换过滤会同步过去"
+                    else -> "AI 展示会同步到账号；R-18 / R-18G 受 pixiv 限制只能网页改 · $accountState"
                 },
                 enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            com.haooz.nexioui.basiccomponent.BasicComponent(
+                title = "pixiv 网页版浏览设置",
+                summary = "R-18 / R-18G 的显示开关只能在网页端修改",
+                modifier = Modifier
+                    .preferenceClip(RowPosition.Middle)
+                    .clickable {
+                        uriHandler.openUri("https://www.pixiv.net/settings/viewing")
+                    },
             )
             com.haooz.nexioui.basiccomponent.BasicComponent(
                 title = "排行来源",
