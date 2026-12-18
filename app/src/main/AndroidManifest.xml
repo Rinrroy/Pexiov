@@ -36,6 +36,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="www.pixiv.net" />
                 <data android:scheme="https" android:host="pixiv.net" />
+                <data android:scheme="https" android:host="touch.pixiv.net" />
+                <data android:scheme="https" android:host="www.pixivision.net" />
+                <data android:scheme="https" android:host="pixivision.net" />
+                <data android:scheme="https" android:host="www.pixiv.me" />
+                <data android:scheme="https" android:host="pixiv.me" />
+                <data android:scheme="http" android:host="pixiv.me" />
+                <data android:scheme="http" android:host="www.pixiv.me" />
             </intent-filter>
         </activity>
 

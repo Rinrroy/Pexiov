@@ -309,6 +309,26 @@ fun NexioPixivApp(
 
                     is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(link.id))
 
+                    is com.nexio.pixiv.data.PixivLink.Pixivision -> push(
+                        Page.Pixivision(link.id, "", ""),
+                    )
+
+                    is com.nexio.pixiv.data.PixivLink.Me -> {
+                        val userId = runCatching { repository.resolvePixivMe(link.name) }.getOrNull()
+                        if (userId != null && userId > 0) {
+                            push(Page.User(userId))
+                        } else {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(raw),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
                     is com.nexio.pixiv.data.PixivLink.Tag -> {
                         com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = link.name
                         com.nexio.pixiv.ui.screens.SearchSession.searchType = 0

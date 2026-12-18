@@ -3,11 +3,11 @@ package com.nexio.pixiv.data
 import android.net.Uri
 
 /**
- * pixiv.net 站内链接 → 应用内页面。
+ * pixiv 站内链接 → 应用内页面。
  *
- * 只认几类稳定路径：作品（`/artworks/{id}`、短链 `/i/{id}`）、画师（`/users/{id}`、
- * 旧版 `member.php?id=`）、标签（`/tags/{名字}`）。语言前缀（`/en/`、`/zh-tw/`）先剥掉。
- * 其余交给浏览器，不硬塞。
+ * 认几类稳定路径：作品（`/artworks/{id}`、短链 `/i/{id}`）、画师（`/users/{id}`、
+ * 旧版 `member.php?id=`）、标签（`/tags/{名字}`）、pixivision 文章（`/a/{id}`）、
+ * pixiv.me 短链（`/{用户名}`）。语言前缀（`/en/`、`/zh-tw/`）先剥掉。
  */
 sealed interface PixivLink {
     /** 作品详情。 */
@@ -18,6 +18,12 @@ sealed interface PixivLink {
 
     /** 标签搜索结果。 */
     data class Tag(val name: String) : PixivLink
+
+    /** pixivision 特辑正文。 */
+    data class Pixivision(val id: Long) : PixivLink
+
+    /** pixiv.me 短链：只有用户名，需要再解析成 UID。 */
+    data class Me(val name: String) : PixivLink
 
     /** 认不出来：留在浏览器里。 */
     data object Unknown : PixivLink
@@ -31,13 +37,29 @@ sealed interface PixivLink {
             val scheme = uri.scheme?.lowercase().orEmpty()
             if (scheme != "https" && scheme != "http") return Unknown
             val host = uri.host?.lowercase().orEmpty()
-            if (host != "pixiv.net" && !host.endsWith(".pixiv.net")) return Unknown
-
             val segments = uri.pathSegments.filter { it.isNotEmpty() }
             // `/en/artworks/123` 这类语言前缀剥一层
             val path = segments.dropWhile { localePrefix.matches(it) }.ifEmpty { segments }
-            val head = path.firstOrNull()?.lowercase().orEmpty()
 
+            return when {
+                host.endsWith("pixivision.net") -> pathPixivision(path)
+                host.endsWith("pixiv.me") -> path.getOrNull(0)?.let { Me(it) } ?: Unknown
+                host == "pixiv.net" || host.endsWith(".pixiv.net") -> pathPixiv(path, uri)
+                else -> Unknown
+            }
+        }
+
+        /** pixivision：`/a/{id}` 是文章，`/c/{分类}`、`/t/{标签}` 交给浏览器。 */
+        private fun pathPixivision(path: List<String>): PixivLink {
+            val head = path.firstOrNull()?.lowercase().orEmpty()
+            return when (head) {
+                "a" -> path.getOrNull(1)?.toLongOrNull()?.let { Pixivision(it) } ?: Unknown
+                else -> Unknown
+            }
+        }
+
+        private fun pathPixiv(path: List<String>, uri: Uri): PixivLink {
+            val head = path.firstOrNull()?.lowercase().orEmpty()
             return when (head) {
                 "artworks", "i" -> path.getOrNull(1)?.toLongOrNull()
                     ?.let { Artwork(it) }

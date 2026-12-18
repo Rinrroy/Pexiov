@@ -202,6 +202,9 @@ fun AboutScreen(
                             ThanksRow("图标设计", "Alittlejelly") {
                                 uriHandler.openUri("https://github.com/Alittlejelly")
                             }
+                            ThanksRow("功能与数据层参考", "Hikari-Pixiv") {
+                                uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
+                            }
                             ThanksRow("UI 修改与横屏适配", "Sennagi") {
                                 uriHandler.openUri("https://github.com/Sennagi")
                             }

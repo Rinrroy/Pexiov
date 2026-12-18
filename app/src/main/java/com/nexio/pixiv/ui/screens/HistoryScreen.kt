@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -22,9 +25,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Settings
+import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -38,7 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 全局浏览历史：作品 / 画师 / 特辑 / 珍藏册按时间倒序混排。 */
+/** 全局浏览历史：作品与画师按时间倒序混排。 */
 @Composable
 fun HistoryScreen(
     onBack: () -> Unit,
@@ -49,6 +57,7 @@ fun HistoryScreen(
     val entries = remember(version) { HistoryStore.all() }
     val formatter = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
     val listState = remember { LazyListState() }
+    var confirmClear by remember { mutableStateOf(false) }
 
     NexioSubPage(
         title = "浏览历史",
@@ -58,9 +67,9 @@ fun HistoryScreen(
         endAction = { backdrop, backdropAlpha, shadowAlpha ->
             if (entries.isNotEmpty()) {
                 IconButton(
-                    onClick = { HistoryStore.clear() },
+                    onClick = { confirmClear = true },
                     backdrop = backdrop,
-                    icon = NexioIcons.Settings,
+                    icon = NexioIcons.Delete,
                     contentDescription = "清空历史",
                     backdropAlpha = backdropAlpha,
                     shadowAlpha = shadowAlpha,
@@ -68,6 +77,7 @@ fun HistoryScreen(
             }
         },
     ) { scrollBehavior, _ ->
+        val popupBackdrop = LocalOverlayDialogBackdrop.current
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -86,7 +96,7 @@ fun HistoryScreen(
             if (entries.isEmpty()) {
                 item {
                     NexioText(
-                        text = "还没有记录",
+                        text = "还没有记录喵",
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -124,6 +134,38 @@ fun HistoryScreen(
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+        }
+
+        if (popupBackdrop != null) {
+            OverlayDialog(
+                show = confirmClear,
+                title = "清空浏览历史？",
+                summary = "看过的作品和画师都会被忘掉喵，删了找不回来哦",
+                liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
+                onDismissRequest = { confirmClear = false },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FlatTextButton(
+                        text = "取消",
+                        onClick = { confirmClear = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = "清空",
+                        onClick = {
+                            confirmClear = false
+                            HistoryStore.clear()
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

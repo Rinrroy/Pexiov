@@ -107,7 +107,7 @@ fun PixivisionDetailScreen(
         ) {
             item(key = "cover", span = StaggeredGridItemSpan.FullLine) {
                 AsyncImage(
-                    model = item.coverUrl,
+                    model = item.coverUrl.ifBlank { article?.coverUrl.orEmpty() },
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

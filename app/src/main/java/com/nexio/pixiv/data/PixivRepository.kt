@@ -594,6 +594,22 @@ class PixivRepository(
         }.getOrDefault(emptyList())
     }
 
+    /** pixiv.me/{用户名} 会 302 到 /users/{id}，跟着跳转把 UID 读出来。 */
+    suspend fun resolvePixivMe(name: String): Long? = withContext(Dispatchers.IO) {
+        if (name.isBlank()) return@withContext null
+        runCatching {
+            val request = Request.Builder()
+                .url("https://pixiv.me/$name")
+                .header("User-Agent", UA)
+                .build()
+            AppHttp.client.newCall(request).execute().use { response ->
+                val finalUrl = response.request.url.toString()
+                Regex("""/users/(\d+)""").find(finalUrl)
+                    ?.groupValues?.getOrNull(1)?.toLongOrNull()
+            }
+        }.getOrNull()
+    }
+
     /** 单独取画师头像（网页 ajax/user，未登录也能用）。 */
     suspend fun userAvatar(userId: Long): String = withContext(Dispatchers.IO) {
         if (userId <= 0L) return@withContext ""
