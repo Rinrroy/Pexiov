@@ -10,6 +10,7 @@ data class PixivisionWork(
     val id: Long,
     val title: String,
     val userName: String,
+    val userId: Long,
     val imageUrl: String,
     val userAvatar: String,
 )
@@ -73,6 +74,7 @@ object PixivisionApi {
         RegexOption.DOT_MATCHES_ALL,
     )
     private val workIdRegex = Regex("""/artworks/(\d+)""")
+    private val userIdRegex = Regex("""/users/(\d+)""")
 
     /** 取某个 class 的 img 的 src：`src` 和 `class` 的先后顺序不固定，只能整个标签读完再挑。 */
     private fun imageByClass(html: String, className: String, exclude: String? = null): String =
@@ -102,6 +104,7 @@ object PixivisionApi {
                 id = id,
                 title = workTitleRegex.find(block)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
                 userName = workUserRegex.find(block)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
+                userId = userIdRegex.find(block)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L,
                 imageUrl = image,
                 userAvatar = imageByClass(block, "am__work__uesr-icon"),
             )

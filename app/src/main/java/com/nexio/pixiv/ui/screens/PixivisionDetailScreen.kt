@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,11 +47,13 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionArticle
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.data.PixivisionWork
 import com.nexio.pixiv.ui.components.NexioSubPage
+import kotlinx.coroutines.launch
 
 /**
  * 特辑正文页：封面 + 引言 + 作品瀑布流。
@@ -69,6 +72,8 @@ fun PixivisionDetailScreen(
     var article by remember(item.id) { mutableStateOf<PixivisionArticle?>(null) }
     var failed by remember(item.id) { mutableStateOf(false) }
     val gridState = rememberLazyStaggeredGridState()
+    val scope = rememberCoroutineScope()
+    val repository = remember { PixivRepository() }
     val columns = AppSettings.gridColumns.coerceIn(1, 5)
 
     LaunchedEffect(item.id) {
@@ -166,7 +171,15 @@ fun PixivisionDetailScreen(
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                    ) { store.toggle(illust) },
+                                    ) {
+                                        // 占位作品缺收藏数 / 比例，星标时补一次详情再存
+                                        scope.launch {
+                                            val full = runCatching {
+                                                repository.illustDetail(work.id)
+                                            }.getOrNull()
+                                            store.toggle(full ?: illust)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -221,7 +234,7 @@ private fun workIllust(work: PixivisionWork): Illust = Illust(
     id = work.id,
     title = work.title,
     userName = work.userName,
-    userId = 0,
+    userId = work.userId,
     tags = emptyList(),
     width = 0,
     height = 0,
