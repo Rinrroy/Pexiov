@@ -198,9 +198,10 @@ fun UserScreen(
                 }
 
                 // 两列作品：每两个一行，瀑布流高度交给 IllustTile 自己的比例
-                items((works.size + 1) / 2) { rowIndex ->
-                    val left = works.getOrNull(rowIndex * 2)
-                    val right = works.getOrNull(rowIndex * 2 + 1)
+                val shownWorks = com.nexio.pixiv.data.ContentFilter.visible(works)
+                items((shownWorks.size + 1) / 2) { rowIndex ->
+                    val left = shownWorks.getOrNull(rowIndex * 2)
+                    val right = shownWorks.getOrNull(rowIndex * 2 + 1)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (left != null) {
                             IllustTile(

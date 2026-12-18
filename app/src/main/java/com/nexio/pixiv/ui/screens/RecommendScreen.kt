@@ -141,7 +141,7 @@ fun RecommendScreen(
                             if (viewModel.items.isEmpty()) {
                                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
-                                items(viewModel.items, key = { it.id }) { illust ->
+                                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
                                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer") {
@@ -184,7 +184,7 @@ fun RecommendScreen(
                                 // 首屏未回来：直接铺占位格（高 = 宽 × 2）+ 脉冲
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
-                                items(viewModel.items, key = { it.id }) { illust ->
+                                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
                                     IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {

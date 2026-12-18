@@ -24,6 +24,8 @@ object PrefsKeys {
     const val SEARCH_SORT = "search_sort"
     const val SEARCH_PERIOD = "search_period"
     const val RENAME_ON_SAVE = "rename_on_save"
+    const val R18G_ENABLED = "r18g_enabled"
+    const val SHOW_AI = "show_ai"
     const val POPULAR_SEARCH = "popular_search"
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"

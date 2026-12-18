@@ -142,7 +142,7 @@ fun RankingScreen(
                 // 未加载：占位格（高 = 宽 × 2）+ 脉冲，与推荐页同款
                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
             } else {
-                items(viewModel.items, key = { it.id }) { illust ->
+                items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
                     IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
                 }
             }
@@ -167,7 +167,7 @@ fun RankingScreen(
                     // 未加载：占位格（高 = 宽 × 2）+ 脉冲，数据回来后卡片高度动画到位
                     items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                 } else {
-                    items(viewModel.items, key = { it.id }) { illust ->
+                    items(com.nexio.pixiv.data.ContentFilter.visible(viewModel.items), key = { it.id }) { illust ->
                         IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                     }
                 }

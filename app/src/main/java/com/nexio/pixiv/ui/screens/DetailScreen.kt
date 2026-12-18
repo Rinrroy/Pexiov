@@ -484,7 +484,7 @@ fun DetailScreen(
                     }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(authorWorks, key = { it.id }) { work ->
+                            items(com.nexio.pixiv.data.ContentFilter.visible(authorWorks), key = { it.id }) { work ->
                                 AsyncImage(
                                     model = work.coverUrl,
                                     contentDescription = work.title,
@@ -505,7 +505,7 @@ fun DetailScreen(
                 // ── 相关推荐 ───────────────────────────────────────────────
                 if (related.isNotEmpty()) {
                     item { SmallTitle(text = "相关推荐") }
-                    items(related, key = { "rel-${it.id}" }) { item ->
+                    items(com.nexio.pixiv.data.ContentFilter.visible(related), key = { "rel-${it.id}" }) { item ->
                         IllustCard(illust = item, onClick = { onOpenDetail(item) })
                     }
                 }

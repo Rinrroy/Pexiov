@@ -12,7 +12,10 @@ object AppSettings {
 
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
+    /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
     var r18Enabled by mutableStateOf(false)
+    var r18gEnabled by mutableStateOf(false)
+    var showAi by mutableStateOf(true)
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
@@ -50,6 +53,10 @@ object AppSettings {
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
         r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)
+        r18gEnabled = prefs.getBoolean(PrefsKeys.R18G_ENABLED, false)
+        // R-18G 必须依托 R-18：旧数据里只开了 G 的，补开 R-18
+        if (r18gEnabled) r18Enabled = true
+        showAi = prefs.getBoolean(PrefsKeys.SHOW_AI, true)
         gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
@@ -125,8 +132,28 @@ object AppSettings {
         prefs.edit().putInt(PrefsKeys.MIN_VIEWS, minViews).apply()
     }
 
+    /** 关掉 R-18 时连带关掉 R-18G，避免出现「只开 G 不开 R」的错位状态。 */
     fun updateR18Enabled(value: Boolean) {
         r18Enabled = value
-        prefs.edit().putBoolean(PrefsKeys.R18_ENABLED, value).apply()
+        if (!value) r18gEnabled = false
+        prefs.edit()
+            .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
+            .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
+            .apply()
+    }
+
+    /** 开 R-18G 时默认把 R-18 一起打开。 */
+    fun updateR18GEnabled(value: Boolean) {
+        r18gEnabled = value
+        if (value) r18Enabled = true
+        prefs.edit()
+            .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
+            .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
+            .apply()
+    }
+
+    fun updateShowAi(value: Boolean) {
+        showAi = value
+        prefs.edit().putBoolean(PrefsKeys.SHOW_AI, value).apply()
     }
 }

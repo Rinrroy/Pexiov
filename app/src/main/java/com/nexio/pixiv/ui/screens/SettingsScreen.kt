@@ -325,9 +325,28 @@ fun SettingsScreen(
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
                 onCheckedChange = { AppSettings.updateR18Enabled(it) },
-                title = "R-18 排行",
-                summary = if (AuthManager.isLoggedIn) "在主页显示 R-18 折叠区" else "登录后可用",
+                title = "R-18 作品",
+                summary = if (AuthManager.isLoggedIn) {
+                    "允许显示 R-18 内容与 R-18 排行"
+                } else {
+                    "登录后可用"
+                },
                 enabled = AuthManager.isLoggedIn,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.r18gEnabled,
+                onCheckedChange = { AppSettings.updateR18GEnabled(it) },
+                title = "R-18G 作品",
+                summary = "更重的分级；开启会同时打开 R-18",
+                enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.showAi,
+                onCheckedChange = { AppSettings.updateShowAi(it) },
+                title = "AI 作品",
+                summary = "关掉则过滤掉 AI 生成的作品",
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             com.haooz.nexioui.basiccomponent.BasicComponent(

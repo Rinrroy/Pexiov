@@ -590,7 +590,7 @@ fun SearchScreen(
                                 tagInfo?.takeIf { it.hasPixpedia }?.let { info ->
                                     item(key = "tag-info") { TagInfoCard(info) }
                                 }
-                                items(SearchSession.results, key = { it.id }) { illust ->
+                                items(com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results), key = { it.id }) { illust ->
                                     IllustCard(
                                         illust = illust,
                                         showRank = false,
@@ -632,7 +632,7 @@ fun SearchScreen(
                                         TagInfoCard(info)
                                     }
                                 }
-                                items(SearchSession.results, key = { it.id }) { illust ->
+                                items(com.nexio.pixiv.data.ContentFilter.visible(SearchSession.results), key = { it.id }) { illust ->
                                     IllustTile(
                                         illust = illust,
                                         favorites = favorites,
