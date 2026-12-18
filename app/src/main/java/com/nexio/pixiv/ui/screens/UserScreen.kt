@@ -36,6 +36,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -68,6 +69,7 @@ fun UserScreen(
     modifier: Modifier = Modifier,
 ) {
     val repository = remember { PixivRepository() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var profile by remember(userId) { mutableStateOf<UserProfile?>(null) }
     var works by remember(userId) { mutableStateOf<List<Illust>>(emptyList()) }
     var loading by remember(userId) { mutableStateOf(true) }
@@ -265,6 +267,21 @@ fun UserScreen(
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                    endAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = {
+                                com.nexio.pixiv.data.ExternalOpen.open(
+                                    context,
+                                    "https://www.pixiv.net/users/$userId",
+                                )
+                            },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Link,
+                            contentDescription = "在浏览器打开",
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
