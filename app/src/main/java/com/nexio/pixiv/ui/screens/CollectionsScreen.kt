@@ -59,8 +59,18 @@ fun CollectionsScreen(
     var word by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
+    var tags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var tagsResolved by remember { mutableStateOf(false) }
 
-    LaunchedEffect(word) {
+    // 先拿推荐标签，默认就按第一个推荐标签铺内容，等于「推荐」开屏
+    LaunchedEffect(Unit) {
+        tags = CollectionApi.recommendedTags()
+        if (word.isBlank()) word = tags.firstOrNull().orEmpty()
+        tagsResolved = true
+    }
+
+    LaunchedEffect(word, tagsResolved) {
+        if (!tagsResolved) return@LaunchedEffect
         loading = true
         endReached = false
         page = 1
@@ -104,6 +114,41 @@ fun CollectionsScreen(
             verticalItemSpacing = 12.dp,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (tags.isNotEmpty()) {
+                item(key = "chips", span = StaggeredGridItemSpan.FullLine) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                    ) {
+                        tags.forEach { tag ->
+                            item(key = tag) {
+                                val selected = tag == word
+                                NexioText(
+                                    text = tag,
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = if (selected) {
+                                        NexioTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        NexioTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .continuousClip(12.dp)
+                                        .background(
+                                            if (selected) {
+                                                NexioTheme.colorScheme.primaryContainer
+                                            } else {
+                                                NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            },
+                                        )
+                                        .clickable { word = if (selected) "" else tag }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (items.isEmpty() && !loading) {
                 item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                     NexioText(

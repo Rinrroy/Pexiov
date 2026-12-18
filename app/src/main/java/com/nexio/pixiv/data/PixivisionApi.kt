@@ -28,6 +28,8 @@ data class PixivisionArticle(
  * 首页卡片是 `<article class="_article-card">`，正文按 `_feature-article-body__*` 分块。
  */
 object PixivisionApi {
+    private const val MARK_WORK = "_feature-article-body__pixiv_illust"
+    private const val MARK_ITEM = "class=\"article-item"
     // 站点按 UA 分流：移动端/自定义 UA 只给一页 JS 壳，桌面 UA 才是服务端渲染的完整卡片
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
@@ -63,15 +65,49 @@ object PixivisionApi {
         RegexOption.DOT_MATCHES_ALL,
     )
     private val paragraphTextRegex = Regex("""<p[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
-    private val workBlockRegex = Regex(
-        """_feature-article-body__pixiv_illust[^>]*>(.*?)</div></div></div>""",
+    private val imgTagRegex = Regex("""<img[^>]*>""")
+    private val srcRegex = Regex("""src="([^"]+)"""")
+    private val workTitleRegex = Regex("""am__work__title[^>]*>\s*<a[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
+    private val workUserRegex = Regex(
+        """am__work__user-name[^>]*>\s*by\s*<a[^>]*>(.*?)</a>""",
         RegexOption.DOT_MATCHES_ALL,
     )
-    private val workImageRegex = Regex("""class="am__work__illust[^"]*"\s*src="([^"]+)"""")
-    private val workTitleRegex = Regex("""am__work__title[^>]*>\s*<a[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
-    private val workUserRegex = Regex("""am__work__user-name[^>]*>\s*by\s*<a[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
     private val workIdRegex = Regex("""/artworks/(\d+)""")
-    private val workAvatarRegex = Regex("""am__work__uesr-icon"\s*src="([^"]+)"""")
+
+    /** 取某个 class 的 img 的 src：`src` 和 `class` 的先后顺序不固定，只能整个标签读完再挑。 */
+    private fun imageByClass(html: String, className: String, exclude: String? = null): String =
+        imgTagRegex.findAll(html).firstNotNullOfOrNull { match ->
+            val tag = match.value
+            if (!tag.contains(className)) return@firstNotNullOfOrNull null
+            if (exclude != null && tag.contains(exclude)) return@firstNotNullOfOrNull null
+            srcRegex.find(tag)?.groupValues?.getOrNull(1)
+        }.orEmpty()
+
+    /** 正文里的作品块：从每个 `_feature-article-body__pixiv_illust` 标号切到下一个 article-item。 */
+    private fun worksOf(html: String): List<PixivisionWork> {
+        val out = ArrayList<PixivisionWork>()
+        var from = 0
+        while (true) {
+            val start = html.indexOf(MARK_WORK, from)
+            if (start < 0) break
+            val next = html.indexOf(MARK_ITEM, start + MARK_WORK.length)
+            val end = if (next > 0) next else minOf(html.length, start + 8000)
+            val block = html.substring(start, end)
+            from = end
+            val id = workIdRegex.find(block)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                ?: continue
+            val image = imageByClass(block, "am__work__illust", exclude = "seasonal-effect")
+            if (image.isEmpty()) continue
+            out += PixivisionWork(
+                id = id,
+                title = workTitleRegex.find(block)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
+                userName = workUserRegex.find(block)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
+                imageUrl = image,
+                userAvatar = imageByClass(block, "am__work__uesr-icon"),
+            )
+        }
+        return out.distinctBy { it.id }
+    }
 
     /** 抓一篇特辑的正文。 */
     suspend fun detail(id: Long): PixivisionArticle? = withContext(Dispatchers.IO) {
@@ -90,29 +126,14 @@ object PixivisionApi {
             val title = (headingRegex.find(html) ?: titleTagRegex.find(html))
                 ?.groupValues?.getOrNull(1)?.let(::clean)
                 .orEmpty()
-            val cover = Regex("""class="aie__image"\s*src="([^"]+)"""")
-                .find(html)?.groupValues?.getOrNull(1).orEmpty()
+            val cover = imageByClass(html, "aie__image")
             val paragraphs = paragraphBlockRegex.findAll(html)
                 .flatMap { block -> paragraphTextRegex.findAll(block.groupValues[1]) }
                 .map { clean(it.groupValues[1]) }
                 .filter { it.isNotEmpty() }
                 .take(6)
                 .toList()
-            val works = workBlockRegex.findAll(html).mapNotNull { block ->
-                val body = block.groupValues[1]
-                val image = workImageRegex.find(body)?.groupValues?.getOrNull(1)
-                    ?.takeIf { it.isNotBlank() && !it.contains("seasonal-effect") }
-                    ?: return@mapNotNull null
-                val workId = workIdRegex.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                    ?: return@mapNotNull null
-                PixivisionWork(
-                    id = workId,
-                    title = workTitleRegex.find(body)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
-                    userName = workUserRegex.find(body)?.groupValues?.getOrNull(1)?.let(::clean).orEmpty(),
-                    imageUrl = image,
-                    userAvatar = workAvatarRegex.find(body)?.groupValues?.getOrNull(1).orEmpty(),
-                )
-            }.distinctBy { it.id }.toList()
+            val works = worksOf(html)
             PixivisionArticle(id = id, title = title, coverUrl = cover, paragraphs = paragraphs, works = works)
         }.getOrNull()
     }

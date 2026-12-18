@@ -99,6 +99,27 @@ object CollectionApi {
         }.getOrDefault(emptyList())
     }
 
+    /** 官方给的推荐标签，用来当「推荐内容」的入口。 */
+    suspend fun recommendedTags(): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("https://www.pixiv.net/ajax/collections/search/recommended_tags")
+                .header("User-Agent", UA)
+                .header("Referer", "https://www.pixiv.net/")
+                .header("Accept-Language", "zh-CN")
+                .build()
+            val body = AppHttp.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                response.body?.string().orEmpty()
+            }
+            if (body.isBlank()) return@runCatching emptyList()
+            val root = JsonParser.parseString(body).asJsonObject
+            root.getAsJsonObject("body")?.getAsJsonArray("recommendedTags")
+                ?.mapNotNull { it.asString }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
     private fun parse(body: String): List<CollectionItem> {
         if (body.isBlank()) return emptyList()
         val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
