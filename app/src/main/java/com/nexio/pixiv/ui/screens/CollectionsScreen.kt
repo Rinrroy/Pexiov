@@ -30,7 +30,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -51,9 +50,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun CollectionsScreen(
     onBack: () -> Unit,
+    onOpenCollection: (CollectionItem) -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
     var word by remember { mutableStateOf("") }
@@ -115,7 +115,7 @@ fun CollectionsScreen(
                 }
             }
             items(items, key = { it.id }) { item ->
-                CollectionCard(item = item, onClick = { uriHandler.openUri(item.webUrl) })
+                CollectionCard(item = item, onClick = { onOpenCollection(item) })
             }
             if (items.isNotEmpty()) {
                 item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
@@ -164,12 +164,13 @@ fun CollectionsScreen(
             Column(modifier = Modifier.weight(1f)) {
                 NexioText(text = "珍藏册", style = NexioTheme.textStyles.headline2, maxLines = 1)
                 NexioText(
-                    text = "网页端收藏集 · 点开在浏览器里看",
+                    text = "网页端收藏集 · 点开看这一册的作品",
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
+            SimplePill(text = "历史", onClick = onOpenHistory)
         }
     }
 }

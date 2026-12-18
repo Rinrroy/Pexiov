@@ -60,6 +60,7 @@ fun RecommendScreen(
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
+    onOpenPixivision: (com.nexio.pixiv.data.PixivisionItem) -> Unit = {},
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -145,7 +146,7 @@ fun RecommendScreen(
                                 item(key = "pixivision") {
                                     PixivisionCarousel(
                                         items = viewModel.pixivision,
-                                        onOpen = { uriHandler.openUri(it.url) },
+                                        onOpen = onOpenPixivision,
                                         modifier = Modifier.padding(bottom = 6.dp),
                                     )
                                 }
@@ -196,7 +197,7 @@ fun RecommendScreen(
                                 item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
                                     PixivisionCarousel(
                                         items = viewModel.pixivision,
-                                        onOpen = { uriHandler.openUri(it.url) },
+                                        onOpen = onOpenPixivision,
                                         modifier = Modifier.padding(bottom = 6.dp),
                                     )
                                 }

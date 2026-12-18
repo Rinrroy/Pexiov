@@ -43,6 +43,9 @@ internal fun MainPagerContent(
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
+                onOpenPixivision = { item ->
+                    onPush(Page.Pixivision(item.id, item.title, item.coverUrl))
+                },
                 favorites = favorites,
             )
             1 -> RankingScreen(

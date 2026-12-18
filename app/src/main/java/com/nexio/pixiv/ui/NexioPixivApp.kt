@@ -74,12 +74,15 @@ import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AiScreen
+import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
+import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
+import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
@@ -95,6 +98,20 @@ private val Tabs = listOf(
     BottomBarItem(icon = NexioIcons.Sort, label = "排行"),
     BottomBarItem(icon = NexioIcons.FavoritesFill, label = "星标"),
     BottomBarItem(icon = NexioIcons.ContactsCircle, label = "我的"),
+)
+
+/** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
+private fun previewIllust(id: Long): Illust = Illust(
+    rank = 0,
+    id = id,
+    title = "",
+    userName = "",
+    userId = 0,
+    tags = emptyList(),
+    width = 0,
+    height = 0,
+    viewCount = 0,
+    thumbUrl = "",
 )
 
 /** 二级页面栈条目。 */
@@ -124,6 +141,21 @@ sealed interface Page {
     /** AI 翻译设置页。 */
     data object AiSettingsPage : Page {
         override val key get() = "ai-settings"
+    }
+
+    /** pixivision 特辑正文。 */
+    data class Pixivision(val id: Long, val title: String, val cover: String) : Page {
+        override val key get() = "pixivision-$id"
+    }
+
+    /** 珍藏册详情（一册里的作品）。 */
+    data class Collection(val id: String, val title: String, val cover: String) : Page {
+        override val key get() = "collection-$id"
+    }
+
+    /** 浏览历史：特辑与珍藏册各一份。 */
+    data class History(val kind: com.nexio.pixiv.data.HistoryKind) : Page {
+        override val key get() = "history-${kind.key}"
     }
 
     /** 珍藏册：pixiv 网页端的 collections。 */
@@ -172,6 +204,7 @@ fun NexioPixivApp(
         AuthManager.init(context.applicationContext)
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
         com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
+        com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
     // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
@@ -526,7 +559,58 @@ fun NexioPixivApp(
                                 onOpenAi = { push(Page.AiSettingsPage) },
                             )
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
-                            Page.Collections -> CollectionsScreen(onBack = { pop() })
+                            Page.Collections -> CollectionsScreen(
+                                onBack = { pop() },
+                                onOpenCollection = { item ->
+                                    push(Page.Collection(item.id, item.title, item.coverUrl))
+                                },
+                                onOpenHistory = {
+                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Collection))
+                                },
+                            )
+                            is Page.Pixivision -> PixivisionDetailScreen(
+                                item = com.nexio.pixiv.data.PixivisionItem(
+                                    id = page.id,
+                                    title = page.title,
+                                    category = "",
+                                    coverUrl = page.cover,
+                                    url = "https://www.pixivision.net/zh/a/${page.id}",
+                                ),
+                                onBack = { pop() },
+                                onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                onOpenHistory = {
+                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Pixivision))
+                                },
+                            )
+                            is Page.Collection -> CollectionDetailScreen(
+                                id = page.id,
+                                title = page.title,
+                                cover = page.cover,
+                                onBack = { pop() },
+                                onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                onOpenHistory = {
+                                    push(Page.History(com.nexio.pixiv.data.HistoryKind.Collection))
+                                },
+                            )
+                            is Page.History -> HistoryScreen(
+                                kind = page.kind,
+                                onBack = { pop() },
+                                onOpen = { entry ->
+                                    when (page.kind) {
+                                        com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
+                                            Page.Pixivision(
+                                                entry.id.toLongOrNull() ?: 0L,
+                                                entry.title,
+                                                entry.cover,
+                                            ),
+                                        )
+
+                                        com.nexio.pixiv.data.HistoryKind.Collection -> push(
+                                            Page.Collection(entry.id, entry.title, entry.cover),
+                                        )
+                                    }
+                                },
+                            )
                             Page.Settings -> SettingsPage(
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },

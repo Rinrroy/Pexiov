@@ -24,6 +24,15 @@ data class CollectionItem(
     val webUrl: String get() = "https://www.pixiv.net/collections/$id"
 }
 
+/** 珍藏册里的一件作品（插画或小说）。 */
+data class CollectionWork(
+    val id: Long,
+    val kind: String,
+    val title: String,
+    val userName: String,
+    val imageUrl: String,
+)
+
 /**
  * 珍藏册接口。官方只在网页端提供，走 `/ajax/collections/search`（匿名可用）。
  * 详情页没有 JSON 接口，点开交给浏览器。
@@ -50,6 +59,43 @@ object CollectionApi {
                 response.body?.string().orEmpty()
             }
             parse(body)
+        }.getOrDefault(emptyList())
+    }
+
+    private val tileRegex = Regex(
+        """data-ga4-entity-id="(illust|novel)/(\d+)".*?<img src="([^"]+)" alt="([^"]*)"""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
+
+    /** 一册里的作品：详情页是服务端渲染的瓦片，直接抓 id / 图 / alt。 */
+    suspend fun detail(id: String): List<CollectionWork> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("https://www.pixiv.net/collections/$id")
+                .header("User-Agent", UA)
+                .header("Referer", "https://www.pixiv.net/")
+                .header("Accept-Language", "zh-CN")
+                .build()
+            val html = AppHttp.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                response.body?.string().orEmpty()
+            }
+            tileRegex.findAll(html).mapNotNull { match ->
+                val kind = match.groupValues[1]
+                val workId = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
+                val image = match.groupValues[3]
+                val alt = match.groupValues[4]
+                // alt 形如「标题 - 画师名のイラスト」
+                val title = alt.substringBefore(" - ").trim()
+                val userName = alt.substringAfter(" - ", "").substringBefore("の").trim()
+                CollectionWork(
+                    id = workId,
+                    kind = kind,
+                    title = title,
+                    userName = userName,
+                    imageUrl = image,
+                )
+            }.distinctBy { it.id }.toList()
         }.getOrDefault(emptyList())
     }
 

@@ -14,6 +14,7 @@ object PrefsKeys {
     const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
     const val FILE_NOTIFY = "pixiv_notify"
+    const val FILE_HISTORY = "browse_history"
 
     // ── app_settings ──────────────────────────────────────────
     const val MASTER_IMAGE = "master_image"
