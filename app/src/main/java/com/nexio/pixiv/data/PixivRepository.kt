@@ -424,6 +424,45 @@ class PixivRepository(
         runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id))) }.getOrNull()
     }
 
+    /** 自己的资料：头像、昵称、简介、作品数。未登录或失败返回 null。 */
+    suspend fun myProfile(): MyProfile? = withContext(Dispatchers.IO) {
+        val uid = AuthManager.userId
+        val token = AuthManager.accessToken() ?: return@withContext null
+        if (uid == 0L) return@withContext null
+        val request = Request.Builder()
+            .url("https://app-api.pixiv.net/v2/user/detail?user_id=$uid&filter=for_android")
+            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+            .header("Accept-Language", "zh-CN")
+            .header("Authorization", "Bearer $token")
+            .build()
+        val info = runCatching {
+            AppHttp.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val root = AppJson.gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
+                val body = root.getAsJsonObject("body") ?: return@use null
+                val user = body.getAsJsonObject("user") ?: return@use null
+                val profile = body.getAsJsonObject("profile")
+                MyProfile(
+                    userId = uid,
+                    name = user.get("name")?.takeIf { !it.isJsonNull }?.asString ?: AuthManager.userName,
+                    avatarUrl = user.getAsJsonObject("profile_image_urls")
+                        ?.get("px_170x170")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    comment = user.get("comment")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
+                    totalIllusts = profile?.get("total_illusts")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+                )
+            }
+        }.getOrNull() ?: MyProfile(uid, AuthManager.userName, "", "", 0)
+
+        // App API 偶尔拿不到头像：退回网页版的头像接口补一次
+        if (info.avatarUrl.isEmpty()) {
+            val avatar = runCatching { PixivParsers.parseUserAvatar(webGet(PixivUrls.userInfo(uid))) }
+                .getOrDefault("")
+            if (avatar.isNotEmpty()) info.copy(avatarUrl = avatar) else info
+        } else {
+            info
+        }
+    }
+
     /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
     suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
         val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag) }.getOrNull()

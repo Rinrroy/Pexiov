@@ -2,26 +2,35 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -41,10 +50,22 @@ fun SettingsScreen(
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
     var confirmLogout by remember { mutableStateOf(false) }
+    // 自己的主页内容：资料卡 + 最近作品
+    val repository = remember { com.nexio.pixiv.data.PixivRepository() }
+    var profile by remember { mutableStateOf<com.nexio.pixiv.data.MyProfile?>(null) }
+    var myWorks by remember { mutableStateOf<List<com.nexio.pixiv.data.Illust>>(emptyList()) }
+    LaunchedEffect(AuthManager.isLoggedIn) {
+        if (!AuthManager.isLoggedIn) return@LaunchedEffect
+        profile = runCatching { repository.myProfile() }.getOrNull()
+        myWorks = runCatching {
+            repository.userWorks(AuthManager.userId, limit = 8)
+        }.getOrDefault(emptyList())
+    }
     val scrollState = rememberScrollState()
     val bottomPadding = bottomBarContentPadding()
 
@@ -58,6 +79,68 @@ fun SettingsScreen(
             .padding(top = topBarContentTopPadding(scrollBehavior), bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (AuthManager.isLoggedIn) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!profile?.avatarUrl.isNullOrEmpty()) {
+                            coil.compose.AsyncImage(
+                                model = profile?.avatarUrl,
+                                contentDescription = "头像",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            NexioText(
+                                text = profile?.name ?: AuthManager.userName.ifEmpty { "已登录" },
+                                style = NexioTheme.textStyles.body1,
+                                maxLines = 1,
+                            )
+                            NexioText(
+                                text = "UID ${AuthManager.userId}" +
+                                    ((profile?.totalIllusts ?: 0).takeIf { it > 0 }?.let { " · $it 作品" } ?: ""),
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (!profile?.comment.isNullOrBlank()) {
+                        NexioText(
+                            text = profile?.comment.orEmpty(),
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                        )
+                    }
+                    if (myWorks.isNotEmpty()) {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(myWorks.size) { index ->
+                                val work = myWorks[index]
+                                com.nexio.pixiv.ui.components.IllustTile(
+                                    illust = work,
+                                    modifier = Modifier.width(112.dp),
+                                    onClick = { onOpenDetail(work) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         SettingsGroup(title = "账号") {
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
