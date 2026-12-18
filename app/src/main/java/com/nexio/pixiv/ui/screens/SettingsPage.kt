@@ -1,8 +1,10 @@
 package com.nexio.pixiv.ui.screens
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
@@ -107,227 +110,268 @@ fun SettingsPage(
         }
     }
     val scrollState = rememberScrollState()
+    // 选项弹层自己的采样层：只录一层纯色底，绝不录页面内容，
+    // 这样 OptionDropdownMenu 的玻璃面板既能浮起来，也不会在 content 采样子树里递归。
+    val menuBand = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
 
-    DetailPageBackdrop(
-        modifier = modifier,
-        headerBlur = { scrollBehavior, backdrop ->
-            val material = rememberTopBarMaterialState(scrollBehavior)
-            ProgressiveBlurTopBar(
-                backdrop = backdrop,
-                height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
-                blurAlpha = 1f,
-                maskAlpha = { 1f },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                CollapsibleTopAppBar(
-                    title = "设置",
-                    largeTitle = "设置",
-                    showLargeTitle = true,
-                    titleModifier = Modifier.padding(horizontal = 56.dp),
-                    scrollBehavior = scrollBehavior,
-                    materialState = material,
-                    startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    },
-                )
-            }
-        },
-        content = { scrollBehavior, backdrop ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(scrollState, scrollBehavior)
-                    .collapsibleTopInset(scrollBehavior)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = topBarContentTopPadding(scrollBehavior), bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SettingsGroup(title = "外观") {
-                    SwitchPreference(
-                        checked = AppSettings.monetColor,
-                        onCheckedChange = { AppSettings.updateMonetColor(it) },
-                        title = "莫奈取色",
-                        summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            "跟随系统壁纸对应用配色"
-                        } else {
-                            "需要 Android 12 及以上"
-                        },
-                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                        modifier = Modifier.preferenceClip(RowPosition.First),
-                    )
-                    SwitchPreference(
-                        checked = haptic,
-                        onCheckedChange = { AppSettings.updateHaptic(it) },
-                        title = "触感反馈",
-                        summary = "拖动底栏与按压卡片时振动",
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
-                    MaterialEntriesPage(backdrop = backdrop)
-                    ChoiceRow(
-                        title = "排列列数",
-                        summary = when (columns) {
-                            1 -> "单列大卡"
-                            2 -> "两列"
-                            3 -> "三列"
-                            4 -> "四列"
-                            else -> "五列"
-                        },
-                        options = listOf(
-                            "1" to "单列大卡",
-                            "2" to "两列",
-                            "3" to "三列",
-                            "4" to "四列",
-                            "5" to "五列",
-                        ),
-                        selectedKey = columns.toString(),
-                        onSelect = { AppSettings.updateGridColumns(it.toInt()) },
-                        rowPosition = RowPosition.Middle,
-                    )
-                    ChoiceRow(
-                        title = "排列行高",
-                        summary = when (rowScale) {
-                            0 -> "紧凑"
-                            2 -> "宽松"
-                            else -> "标准"
-                        },
-                        options = listOf("0" to "紧凑", "1" to "标准", "2" to "宽松"),
-                        selectedKey = rowScale.toString(),
-                        onSelect = { AppSettings.updateGridRowScale(it.toInt()) },
-                        rowPosition = RowPosition.Middle,
-                    )
-                    BlurStyleEntryPage(backdrop = backdrop)
-                }
-                SettingsGroup(title = "数据") {
-                    SwitchPreference(
-                        checked = masterImage,
-                        onCheckedChange = { AppSettings.updateMasterImage(it) },
-                        title = "加载大图",
-                        summary = "列表用 1200px 长边图，关掉则用 540px 缩略图",
-                        modifier = Modifier.preferenceClip(RowPosition.First),
-                    )
-                    SwitchPreference(
-                        checked = AppSettings.renameOnSave,
-                        onCheckedChange = { AppSettings.updateRenameOnSave(it) },
-                        title = "保存时用标题命名",
-                        summary = "画师 - 标题 - id_p页；关掉则用 pixiv_id_p页",
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    SwitchPreference(
-                        checked = AppSettings.r18Enabled,
-                        onCheckedChange = { AppSettings.updateR18Enabled(it) },
-                        title = "R-18 作品",
-                        summary = if (AuthManager.isLoggedIn) {
-                            "允许显示 R-18 内容与 R-18 排行"
-                        } else {
-                            "登录后可用"
-                        },
-                        enabled = AuthManager.isLoggedIn,
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    SwitchPreference(
-                        checked = AppSettings.r18gEnabled,
-                        onCheckedChange = { AppSettings.updateR18GEnabled(it) },
-                        title = "R-18G 作品",
-                        summary = "更重的分级；开启会同时打开 R-18",
-                        enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    SwitchPreference(
-                        checked = AppSettings.showAi,
-                        onCheckedChange = {
-                            AppSettings.updateShowAi(it)
-                            // 不用开关：AI 展示直接同步到账号
-                            pushShowAi()
-                        },
-                        title = "AI 作品",
-                        summary = "关掉则过滤掉 AI 生成的作品",
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = "pixiv 网页版浏览设置",
-                        summary = "R-18 / R-18G 的显示开关只能在网页端修改",
-                        modifier = Modifier
-                            .preferenceClip(RowPosition.Middle)
-                            .clickable {
-                                uriHandler.openUri("https://www.pixiv.net/settings/viewing")
-                            },
-                    )
-                    com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = "排行来源",
-                        summary = "pixiv.net / ranking.php",
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = "清理缓存",
-                        summary = cacheSummary,
-                        modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
-                    )
-                }
-                SettingsGroup(title = "AI") {
-                    com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = "AI 翻译",
-                        summary = when {
-                            !AiSettings.enabled -> "未启用"
-                            AiSettings.apiKey.isBlank() -> "已启用 · 还没填 API Key"
-                            else -> "已启用 · ${AiSettings.model}"
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
-                    )
-                }
-            }
-
-            OverlayDialog(
-                show = confirmClearCache,
-                title = "清理缓存？",
-                summary = "会删掉译文缓存与图片缓存，译文需要重新翻译",
-                liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-                onDismissRequest = { confirmClearCache = false },
-            ) {
-                androidx.compose.foundation.layout.Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // 选项弹层要宿主：二级页自己起一个 popupHost，否则 OptionDropdownMenu 点开什么都不出
+    com.haooz.nexioui.scaffold.Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
+    ) {
+        DetailPageBackdrop(
+            modifier = Modifier.fillMaxSize(),
+            headerBlur = { scrollBehavior, backdrop ->
+                val material = rememberTopBarMaterialState(scrollBehavior)
+                ProgressiveBlurTopBar(
+                    backdrop = backdrop,
+                    height = documentTopBarBlurHeight(),
+                    tintIntensity = 0.12f,
+                    blurAlpha = 1f,
+                    maskAlpha = { 1f },
+                    modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    FlatTextButton(
-                        text = "取消",
-                        onClick = { confirmClearCache = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatTextButton(
-                        text = "清理",
-                        onClick = {
-                            confirmClearCache = false
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    AiTranslationCache.clear(context)
-                                    context.imageLoader.memoryCache?.clear()
-                                    context.imageLoader.diskCache?.clear()
-                                }
-                                cacheTick++
-                            }
+                    CollapsibleTopAppBar(
+                        title = "设置",
+                        largeTitle = "设置",
+                        showLargeTitle = true,
+                        titleModifier = Modifier.padding(horizontal = 56.dp),
+                        scrollBehavior = scrollBehavior,
+                        materialState = material,
+                        startAction = { backdropAlpha, shadowAlpha ->
+                            IconButton(
+                                onClick = onBack,
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "返回",
+                                performHapticFeedback = false,
+                                iconSize = 25.dp,
+                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
                         },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
-        },
-        overlay = { _, _ -> },
-    )
+            },
+            content = { scrollBehavior, backdrop ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .layerBackdrop(
+                                menuBand,
+                                recordKey = NexioTheme.isDark,
+                            ),
+                    ) {
+                        Box(Modifier.matchParentSize().background(NexioTheme.colorScheme.surface))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollEdge(scrollState, scrollBehavior)
+                            .collapsibleTopInset(scrollBehavior)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 16.dp)
+                            .padding(top = topBarContentTopPadding(scrollBehavior), bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SettingsGroup(title = "外观") {
+                            SwitchPreference(
+                                checked = AppSettings.monetColor,
+                                onCheckedChange = { AppSettings.updateMonetColor(it) },
+                                title = "莫奈取色",
+                                summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    "跟随系统壁纸对应用配色"
+                                } else {
+                                    "需要 Android 12 及以上"
+                                },
+                                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            SwitchPreference(
+                                checked = haptic,
+                                onCheckedChange = { AppSettings.updateHaptic(it) },
+                                title = "触感反馈",
+                                summary = "拖动底栏与按压卡片时振动",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
+                            MaterialEntriesPage(backdrop = menuBand)
+                            OptionDropdownMenu(
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = listOf(
+                                            "1" to "单列大卡",
+                                            "2" to "两列",
+                                            "3" to "三列",
+                                            "4" to "四列",
+                                            "5" to "五列",
+                                        ).map { (value, name) ->
+                                            DropdownItem(
+                                                text = name,
+                                                selected = value == columns.toString(),
+                                                onClick = { AppSettings.updateGridColumns(value.toInt()) },
+                                            )
+                                        },
+                                    ),
+                                ),
+                                title = "排列列数",
+                                summary = when (columns) {
+                                    1 -> "单列大卡"
+                                    2 -> "两列"
+                                    3 -> "三列"
+                                    4 -> "四列"
+                                    else -> "五列"
+                                },
+                                liquidGlassBackdrop = menuBand,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            OptionDropdownMenu(
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = listOf("0" to "紧凑", "1" to "标准", "2" to "宽松").map { (value, name) ->
+                                            DropdownItem(
+                                                text = name,
+                                                selected = value == rowScale.toString(),
+                                                onClick = { AppSettings.updateGridRowScale(value.toInt()) },
+                                            )
+                                        },
+                                    ),
+                                ),
+                                title = "排列行高",
+                                summary = when (rowScale) {
+                                    0 -> "紧凑"
+                                    2 -> "宽松"
+                                    else -> "标准"
+                                },
+                                liquidGlassBackdrop = menuBand,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            BlurStyleEntryPage(backdrop = menuBand)
+                        }
+                        SettingsGroup(title = "数据") {
+                            SwitchPreference(
+                                checked = masterImage,
+                                onCheckedChange = { AppSettings.updateMasterImage(it) },
+                                title = "加载大图",
+                                summary = "列表用 1200px 长边图，关掉则用 540px 缩略图",
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.renameOnSave,
+                                onCheckedChange = { AppSettings.updateRenameOnSave(it) },
+                                title = "保存时用标题命名",
+                                summary = "画师 - 标题 - id_p页；关掉则用 pixiv_id_p页",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.r18Enabled,
+                                onCheckedChange = { AppSettings.updateR18Enabled(it) },
+                                title = "R-18 作品",
+                                summary = if (AuthManager.isLoggedIn) {
+                                    "允许显示 R-18 内容与 R-18 排行"
+                                } else {
+                                    "登录后可用"
+                                },
+                                enabled = AuthManager.isLoggedIn,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.r18gEnabled,
+                                onCheckedChange = { AppSettings.updateR18GEnabled(it) },
+                                title = "R-18G 作品",
+                                summary = "更重的分级；开启会同时打开 R-18",
+                                enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            SwitchPreference(
+                                checked = AppSettings.showAi,
+                                onCheckedChange = {
+                                    AppSettings.updateShowAi(it)
+                                    // 不用开关：AI 展示直接同步到账号
+                                    pushShowAi()
+                                },
+                                title = "AI 作品",
+                                summary = "关掉则过滤掉 AI 生成的作品",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                                title = "pixiv 网页版浏览设置",
+                                summary = "R-18 / R-18G 的显示开关只能在网页端修改",
+                                modifier = Modifier
+                                    .preferenceClip(RowPosition.Middle)
+                                    .clickable {
+                                        uriHandler.openUri("https://www.pixiv.net/settings/viewing")
+                                    },
+                            )
+                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                                title = "排行来源",
+                                summary = "pixiv.net / ranking.php",
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                                title = "清理缓存",
+                                summary = cacheSummary,
+                                modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
+                            )
+                        }
+                        SettingsGroup(title = "AI") {
+                            com.haooz.nexioui.basiccomponent.BasicComponent(
+                                title = "AI 翻译",
+                                summary = when {
+                                    !AiSettings.enabled -> "未启用"
+                                    AiSettings.apiKey.isBlank() -> "已启用 · 还没填 API Key"
+                                    else -> "已启用 · ${AiSettings.model}"
+                                },
+                                modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
+                            )
+                        }
+                    }
+                }
+
+                OverlayDialog(
+                    show = confirmClearCache,
+                    title = "清理缓存？",
+                    summary = "会删掉译文缓存与图片缓存，译文需要重新翻译",
+                    liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+                    onDismissRequest = { confirmClearCache = false },
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        FlatTextButton(
+                            text = "取消",
+                            onClick = { confirmClearCache = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        FlatTextButton(
+                            text = "清理",
+                            onClick = {
+                                confirmClearCache = false
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        AiTranslationCache.clear(context)
+                                        context.imageLoader.memoryCache?.clear()
+                                        context.imageLoader.diskCache?.clear()
+                                    }
+                                    cacheTick++
+                                }
+                            },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            },
+            overlay = { _, _ -> },
+        )
+    }
 }
 
 /**
@@ -385,25 +429,16 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
             ),
         )
     }
-    ChoiceRow(
+    OptionDropdownMenu(
+        entries = listOf(DropdownEntry(items = items)),
         title = "应用材质效果",
         summary = when {
             materialLocked -> "当前系统版本不支持其他效果"
             !softTierAvailable -> "当前系统版本仅支持清透磨砂"
             else -> AppMaterialSettings.labelOf(effectiveLevel)
         },
-        options = buildList {
-            if (softTierAvailable) {
-                add(AppMaterialSettings.BEST to AppMaterialSettings.labelOf(AppMaterialSettings.BEST))
-                add(AppMaterialSettings.LIQUID to AppMaterialSettings.labelOf(AppMaterialSettings.LIQUID))
-            }
-            add(AppMaterialSettings.BALANCED to AppMaterialSettings.labelOf(AppMaterialSettings.BALANCED))
-            add(AppMaterialSettings.NONE to AppMaterialSettings.labelOf(AppMaterialSettings.NONE))
-        },
-        selectedKey = effectiveLevel,
-        onSelect = { selectAppMaterial(it) },
-        enabled = !materialLocked,
-        rowPosition = RowPosition.Middle,
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Middle),
     )
 }
 
@@ -412,14 +447,28 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
 private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
     val defaultStyle = AppMaterialSettings.trueProgressiveBlur
     val blurDisabled = AppMaterialSettings.isNoneTier()
-    ChoiceRow(
+    OptionDropdownMenu(
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "默认样式",
+                        selected = defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
+                    ),
+                    DropdownItem(
+                        text = "COUI 样式",
+                        selected = !defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
+                    ),
+                ),
+            ),
+        ),
         title = "渐进模糊样式",
         summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
-        options = listOf("true" to "默认样式", "false" to "COUI 样式"),
-        selectedKey = defaultStyle.toString(),
-        onSelect = { AppMaterialSettings.persistProgressiveBlurStyle(it == "true") },
         enabled = !blurDisabled,
-        rowPosition = RowPosition.Last,
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Last),
     )
 }
 
@@ -429,65 +478,4 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024)
     bytes >= 1024L -> "%d KB".format(bytes / 1024)
     else -> "$bytes B"
-}
-
-/** 设置项的下拉：点一行展开实色选项列表，再点收起（不走玻璃弹层）。 */
-@Composable
-private fun ChoiceRow(
-    title: String,
-    summary: String,
-    options: List<Pair<String, String>>,
-    selectedKey: String,
-    onSelect: (String) -> Unit,
-    rowPosition: RowPosition = RowPosition.Middle,
-    enabled: Boolean = true,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Column {
-        com.haooz.nexioui.basiccomponent.BasicComponent(
-            title = title,
-            summary = summary,
-            enabled = enabled,
-            onClick = { expanded = !expanded },
-            modifier = Modifier.preferenceClip(rowPosition),
-            endActions = {
-                androidx.compose.material3.Icon(
-                    imageVector = NexioIcons.ChevronForward,
-                    contentDescription = null,
-                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .graphicsLayer { rotationZ = if (expanded) 90f else 0f },
-                )
-            },
-        )
-        if (expanded) {
-            options.forEach { (key, label) ->
-                com.haooz.nexioui.basiccomponent.BasicComponent(
-                    title = label,
-                    onClick = {
-                        onSelect(key)
-                        expanded = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                        start = 28.dp,
-                        end = 16.dp,
-                        top = 6.dp,
-                        bottom = 6.dp,
-                    ),
-                    endActions = {
-                        if (key == selectedKey) {
-                            androidx.compose.material3.Icon(
-                                imageVector = NexioIcons.Basic.Check,
-                                contentDescription = "已选",
-                                tint = NexioTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
-            }
-        }
-    }
 }
