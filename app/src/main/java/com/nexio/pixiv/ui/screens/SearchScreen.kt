@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +41,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -59,10 +56,8 @@ import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -178,7 +173,6 @@ fun SearchScreen(
     var tagLoading by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
-    val gridState = rememberLazyStaggeredGridState()
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
     val novelListState = rememberLazyListState()
@@ -615,6 +609,7 @@ fun SearchScreen(
                             }
                         } else {
                             // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
+                            val gridState = rememberLazyStaggeredGridState()
                             LazyVerticalStaggeredGrid(
                                 columns = StaggeredGridCells.Fixed(columns),
                                 state = gridState,
@@ -656,21 +651,9 @@ fun SearchScreen(
                     }
                 }
             },
-            headerOverlay = { scrollBehavior, backdrop ->
-                // 顶栏两行：搜索行 + 类型胶囊。滚动离开顶部后搜索框收成圆钮，
-                // 模糊只由 DetailPageBackdrop 的 headerBlur 出一层。
-                // SharedScrollBehavior 的 edge 只供模糊层采样；收圆钮直接看各列表真实滚动位置
-                val collapsed by remember {
-                    derivedStateOf {
-                        listOf(listState, tagListState, userListState, novelListState)
-                            .any { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 8 } ||
-                            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 8
-                    }
-                }
-                var searchBarOpen by remember { mutableStateOf(false) }
-                LaunchedEffect(collapsed) {
-                    if (collapsed) searchBarOpen = false
-                }
+            headerOverlay = { _, backdrop ->
+                // 顶栏三行：搜索 / 类型 / 排序。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
+                // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -680,129 +663,55 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                                .padding(start = 16.dp, top = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            // 顶栏按钮都是玻璃圆图标，和详情页返回同一套材质
-                            IconButton(
+                            FlatIconButton(
                                 onClick = {
                                     showFilter = false
                                     onBack()
                                 },
-                                backdrop = backdrop,
-                                icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
-                                performHapticFeedback = false,
-                            )
-                            if (!collapsed || searchBarOpen) {
-                                SearchBar(
-                                    inputField = {
-                                        InputField(
-                                            query = SearchSession.query,
-                                            onQueryChange = { text ->
-                                                // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
-                                                if (!(text.isEmpty() && !expanded)) {
-                                                    SearchSession.query = text
-                                                    // 点输入框里的清除叉＝回到标签墙
-                                                    if (text.isEmpty() && SearchSession.searched) {
-                                                        SearchSession.resetResults()
-                                                    }
+                            ) {
+                                Icon(
+                                    imageVector = NexioIcons.ChevronBackward,
+                                    contentDescription = "返回",
+                                    tint = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
+                            SearchBar(
+                                inputField = {
+                                    InputField(
+                                        query = SearchSession.query,
+                                        onQueryChange = { text ->
+                                            // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
+                                            if (!(text.isEmpty() && !expanded)) {
+                                                SearchSession.query = text
+                                                // 点输入框里的清除叉＝回到标签墙
+                                                if (text.isEmpty() && SearchSession.searched) {
+                                                    SearchSession.resetResults()
                                                 }
-                                            },
-                                            onSearch = { doSearch(it) },
-                                            expanded = expanded,
-                                            onExpandedChange = {
-                                                expanded = it
-                                                showFilter = false
-                                            },
-                                            label = "标签 / PID / 画师名",
-                                            backdrop = backdrop,
-                                        )
-                                    },
-                                    onExpandedChange = {
-                                        expanded = it
-                                        showFilter = false
-                                    },
-                                    expanded = expanded,
-                                    backdrop = backdrop,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else {
-                                // 滚动后：搜索框收成圆钮，点一下再展开
-                                Spacer(modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = { searchBarOpen = true },
-                                    backdrop = backdrop,
-                                    icon = NexioIcons.Basic.Search,
-                                    contentDescription = "搜索",
-                                    performHapticFeedback = false,
-                                )
-                            }
-                            // 筛选：玻璃圆钮，展开时漏斗转 90°
-                            Column {
-                                Box(
-                                    modifier = Modifier.size(42.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    IconButton(
-                                        onClick = { showFilter = true },
+                                            }
+                                        },
+                                        onSearch = { doSearch(it) },
+                                        expanded = expanded,
+                                        onExpandedChange = {
+                                            expanded = it
+                                            showFilter = false
+                                        },
+                                        label = "标签 / PID / 画师名",
                                         backdrop = backdrop,
-                                        contentDescription = "筛选",
-                                        performHapticFeedback = false,
-                                    ) {
-                                        val angle by animateFloatAsState(
-                                            targetValue = if (showFilter) 90f else 0f,
-                                            label = "filter-angle",
-                                        )
-                                        Icon(
-                                            imageVector = NexioIcons.Filter,
-                                            contentDescription = null,
-                                            tint = if (NexioTheme.isDark) {
-                                                Color.White.copy(alpha = 0.85f)
-                                            } else {
-                                                Color.Black.copy(alpha = 0.85f)
-                                            },
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .graphicsLayer { rotationZ = angle },
-                                        )
-                                    }
-                                }
-                                // 零高锚点贴在按钮下沿：弹层从这里向下展开，不盖顶栏
-                                Box(modifier = Modifier.size(width = 42.dp, height = 0.dp)) {
-                                    SearchFilterMenu(
-                                        show = showFilter,
-                                        backdrop = backdrop,
-                                        sortMode = sortMode,
-                                        onShowChange = { showFilter = it },
-                                        onSort = { value ->
-                                            showFilter = false
-                                            AppSettings.updateSearchSort(value)
-                                            rerunSearch()
-                                        },
-                                        onMinBookmarks = { value ->
-                                            showFilter = false
-                                            AppSettings.updateMinBookmarks(value)
-                                            rerunSearch()
-                                        },
-                                        onMinViews = { value ->
-                                            showFilter = false
-                                            AppSettings.updateMinViews(value)
-                                            rerunSearch()
-                                        },
-                                        onPeriod = { value ->
-                                            showFilter = false
-                                            AppSettings.updateSearchPeriod(value)
-                                            rerunSearch()
-                                        },
-                                        onRefresh = {
-                                            showFilter = false
-                                            refreshResults()
-                                        },
                                     )
-                                }
-                            }
+                                },
+                                onExpandedChange = {
+                                    expanded = it
+                                    showFilter = false
+                                },
+                                expanded = expanded,
+                                backdrop = backdrop,
+                                // 右侧给筛选圆留位，搜索框不会钻到它下面
+                                modifier = Modifier.weight(1f).padding(end = 62.dp),
+                            )
                         }
                         // 类型切换：作品 / 画师 / 小说
                         SegmentedControl(
@@ -823,6 +732,52 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                    // 筛选：和返回同款的无底图标，点开由 OverlayDropdownPopup 出面板
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 12.dp)
+                            .size(42.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        FlatIconButton(onClick = { showFilter = true }) {
+                            Icon(
+                                imageVector = NexioIcons.Filter,
+                                contentDescription = "筛选",
+                                tint = NexioTheme.colorScheme.onSurface,
+                            )
+                        }
+                        SearchFilterMenu(
+                            show = showFilter,
+                            backdrop = backdrop,
+                            sortMode = sortMode,
+                            onShowChange = { showFilter = it },
+                            onSort = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchSort(value)
+                                rerunSearch()
+                            },
+                            onMinBookmarks = { value ->
+                                showFilter = false
+                                AppSettings.updateMinBookmarks(value)
+                                rerunSearch()
+                            },
+                            onMinViews = { value ->
+                                showFilter = false
+                                AppSettings.updateMinViews(value)
+                                rerunSearch()
+                            },
+                            onPeriod = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchPeriod(value)
+                                rerunSearch()
+                            },
+                            onRefresh = {
+                                showFilter = false
+                                refreshResults()
+                            },
                         )
                     }
                 }
@@ -858,7 +813,6 @@ private fun SearchFilterMenu(
     onRefresh: () -> Unit,
 ) {
     val density = LocalDensity.current
-    // 收起态缩成一颗粒子大的圆点，展开时长成面板
     val triggerPx = with(density) { 42.dp.roundToPx() }
     val entry = DropdownEntry(
         items = buildList {
@@ -915,12 +869,10 @@ private fun SearchFilterMenu(
         show = show,
         onDismiss = { onShowChange(false) },
         onDismissFinished = {},
-        maxHeight = 420.dp,
+        maxHeight = 460.dp,
         dropdownColors = DropdownDefaults.dropdownColors(),
         renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,
-        // 收起态不给自定义内容：库默认把面板收成 collapseSize 大小的玻璃小块，
-        // 上一版用 fillMaxSize 画圆点，容器是整块面板，直接糊成了一个大灰圆
         collapseSize = IntSize(triggerPx, triggerPx),
     )
 }
