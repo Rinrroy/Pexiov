@@ -1,0 +1,463 @@
+package com.nexio.pixiv.ui.screens
+
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.annotation.ExperimentalCoilApi
+import coil.imageLoader
+import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.AiSettings
+import com.nexio.pixiv.data.AiTranslationCache
+import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 设置（二级页）：外观 / 数据 / AI / 关于。
+ *
+ * 先把页面骨架立起来，设置项随后一组一组搬过来。
+ */
+@OptIn(ExperimentalCoilApi::class)
+@Composable
+fun SettingsPage(
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit = {},
+    onOpenAiTranslate: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val haptic = AppSettings.haptic
+    val masterImage = AppSettings.masterImage
+    val columns = AppSettings.gridColumns
+    val rowScale = AppSettings.gridRowScale
+    val context = LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var cacheTick by remember { mutableIntStateOf(0) }
+    var cacheSummary by remember { mutableStateOf("统计中…") }
+    LaunchedEffect(cacheTick) {
+        cacheSummary = withContext(Dispatchers.IO) {
+            val (count, bytes) = AiTranslationCache.stats(context)
+            val disk = context.imageLoader.diskCache?.size ?: 0L
+            "译文 $count 篇 ${formatBytes(bytes)} · 图片缓存 ${formatBytes(disk)}"
+        }
+    }
+    /** AI 展示走 App API 的 ai-show-settings，和网页同一套设置，直接写。 */
+    fun pushShowAi() {
+        if (!AuthManager.isLoggedIn) return
+        scope.launch {
+            com.nexio.pixiv.data.AccountSettings.setShowAi(AppSettings.showAi)
+        }
+    }
+    val scrollState = rememberScrollState()
+
+    DetailPageBackdrop(
+        modifier = modifier,
+        headerBlur = { scrollBehavior, backdrop ->
+            val material = rememberTopBarMaterialState(scrollBehavior)
+            ProgressiveBlurTopBar(
+                backdrop = backdrop,
+                height = documentTopBarBlurHeight(),
+                tintIntensity = 0.12f,
+                blurAlpha = 1f,
+                maskAlpha = { 1f },
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                CollapsibleTopAppBar(
+                    title = "设置",
+                    largeTitle = "设置",
+                    showLargeTitle = true,
+                    titleModifier = Modifier.padding(horizontal = 56.dp),
+                    scrollBehavior = scrollBehavior,
+                    materialState = material,
+                    startAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            performHapticFeedback = false,
+                            iconSize = 25.dp,
+                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                )
+            }
+        },
+        content = { scrollBehavior, backdrop ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(scrollState, scrollBehavior)
+                    .collapsibleTopInset(scrollBehavior)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = topBarContentTopPadding(scrollBehavior), bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SettingsGroup(title = "外观") {
+                    SwitchPreference(
+                        checked = AppSettings.monetColor,
+                        onCheckedChange = { AppSettings.updateMonetColor(it) },
+                        title = "莫奈取色",
+                        summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            "跟随系统壁纸对应用配色"
+                        } else {
+                            "需要 Android 12 及以上"
+                        },
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                        modifier = Modifier.preferenceClip(RowPosition.First),
+                    )
+                    SwitchPreference(
+                        checked = haptic,
+                        onCheckedChange = { AppSettings.updateHaptic(it) },
+                        title = "触感反馈",
+                        summary = "拖动底栏与按压卡片时振动",
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
+                    MaterialEntriesPage(backdrop = backdrop)
+                    // 排列：列数 + 行高，共同决定瀑布流的错落密度
+                    OptionDropdownMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                items = listOf(
+                                    Triple(1, "单列大卡", "1"),
+                                    Triple(2, "两列", "2"),
+                                    Triple(3, "三列", "3"),
+                                    Triple(4, "四列", "4"),
+                                    Triple(5, "五列", "5"),
+                                ).map { (value, name, _) ->
+                                    DropdownItem(
+                                        text = name,
+                                        selected = value == columns,
+                                        onClick = { AppSettings.updateGridColumns(value) },
+                                    )
+                                },
+                            ),
+                        ),
+                        title = "排列列数",
+                        summary = when (columns) {
+                            1 -> "单列大卡"
+                            2 -> "两列"
+                            3 -> "三列"
+                            4 -> "四列"
+                            else -> "五列"
+                        },
+                        liquidGlassBackdrop = backdrop,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    OptionDropdownMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                items = listOf(0 to "紧凑", 1 to "标准", 2 to "宽松").map { (value, name) ->
+                                    DropdownItem(
+                                        text = name,
+                                        selected = value == rowScale,
+                                        onClick = { AppSettings.updateGridRowScale(value) },
+                                    )
+                                },
+                            ),
+                        ),
+                        title = "排列行高",
+                        summary = when (rowScale) {
+                            0 -> "紧凑"
+                            2 -> "宽松"
+                            else -> "标准"
+                        },
+                        liquidGlassBackdrop = backdrop,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    // 「渐进模糊样式」紧跟在材质档后面（与上游同一张卡片），无材质档时置灰
+                    BlurStyleEntryPage(backdrop = backdrop)
+                }
+                SettingsGroup(title = "数据") {
+                    SwitchPreference(
+                        checked = masterImage,
+                        onCheckedChange = { AppSettings.updateMasterImage(it) },
+                        title = "加载大图",
+                        summary = "列表用 1200px 长边图，关掉则用 540px 缩略图",
+                        modifier = Modifier.preferenceClip(RowPosition.First),
+                    )
+                    SwitchPreference(
+                        checked = AppSettings.renameOnSave,
+                        onCheckedChange = { AppSettings.updateRenameOnSave(it) },
+                        title = "保存时用标题命名",
+                        summary = "画师 - 标题 - id_p页；关掉则用 pixiv_id_p页",
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    SwitchPreference(
+                        checked = AppSettings.r18Enabled,
+                        onCheckedChange = { AppSettings.updateR18Enabled(it) },
+                        title = "R-18 作品",
+                        summary = if (AuthManager.isLoggedIn) {
+                            "允许显示 R-18 内容与 R-18 排行"
+                        } else {
+                            "登录后可用"
+                        },
+                        enabled = AuthManager.isLoggedIn,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    SwitchPreference(
+                        checked = AppSettings.r18gEnabled,
+                        onCheckedChange = { AppSettings.updateR18GEnabled(it) },
+                        title = "R-18G 作品",
+                        summary = "更重的分级；开启会同时打开 R-18",
+                        enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    SwitchPreference(
+                        checked = AppSettings.showAi,
+                        onCheckedChange = {
+                            AppSettings.updateShowAi(it)
+                            // 不用开关：AI 展示直接同步到账号
+                            pushShowAi()
+                        },
+                        title = "AI 作品",
+                        summary = "关掉则过滤掉 AI 生成的作品",
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    com.haooz.nexioui.basiccomponent.BasicComponent(
+                        title = "pixiv 网页版浏览设置",
+                        summary = "R-18 / R-18G 的显示开关只能在网页端修改",
+                        modifier = Modifier
+                            .preferenceClip(RowPosition.Middle)
+                            .clickable {
+                                uriHandler.openUri("https://www.pixiv.net/settings/viewing")
+                            },
+                    )
+                    com.haooz.nexioui.basiccomponent.BasicComponent(
+                        title = "排行来源",
+                        summary = "pixiv.net / ranking.php",
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                    com.haooz.nexioui.basiccomponent.BasicComponent(
+                        title = "清理缓存",
+                        summary = cacheSummary,
+                        modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
+                    )
+                }
+                SettingsGroup(title = "AI") {
+                    com.haooz.nexioui.basiccomponent.BasicComponent(
+                        title = "AI 翻译",
+                        summary = when {
+                            !AiSettings.enabled -> "未启用"
+                            AiSettings.apiKey.isBlank() -> "已启用 · 还没填 API Key"
+                            else -> "已启用 · ${AiSettings.model}"
+                        },
+                        modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
+                    )
+                }
+
+                SettingsGroup(title = "关于") {
+                    ArrowPreference(
+                        title = "关于 Pexiov",
+                        summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
+                        onClick = onOpenAbout,
+                        modifier = Modifier.preferenceClip(RowPosition.Single),
+                    )
+                }
+            }
+
+            OverlayDialog(
+                show = confirmClearCache,
+                title = "清理缓存？",
+                summary = "会删掉译文缓存与图片缓存，译文需要重新翻译",
+                liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+                onDismissRequest = { confirmClearCache = false },
+            ) {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FlatTextButton(
+                        text = "取消",
+                        onClick = { confirmClearCache = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = "清理",
+                        onClick = {
+                            confirmClearCache = false
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    AiTranslationCache.clear(context)
+                                    context.imageLoader.memoryCache?.clear()
+                                    context.imageLoader.diskCache?.clear()
+                                }
+                                cacheTick++
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        },
+        overlay = { _, _ -> },
+    )
+}
+
+/**
+ * 材质档入口：柔光 / 液态 / 清透磨砂 / 无材质四项平铺（不收二级菜单）。
+ * 缺 AGSL 着色时玻璃两档不出现；本机只支持磨砂时 summary 给出原因；
+ * 写盘走 [AppMaterialSettings.persistAndApply]（字符串键 + 能力降级 + NexioMaterial 同步）。
+ */
+@Composable
+private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
+    val effectiveLevel = AppMaterialSettings.level
+    val softTierAvailable = AppMaterialSettings.isGlassCapable()
+    val materialLocked = !AppMaterialSettings.isMaterialSelectable()
+
+    fun selectAppMaterial(value: String) {
+        AppMaterialSettings.persistAndApply(value)
+    }
+
+    val items = if (materialLocked) {
+        listOf(
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
+                selected = effectiveLevel == AppMaterialSettings.NONE,
+                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
+            ),
+        )
+    } else {
+        listOfNotNull(
+            if (softTierAvailable) {
+                DropdownItem(
+                    text = AppMaterialSettings.labelOf(AppMaterialSettings.BEST),
+                    selected = effectiveLevel == AppMaterialSettings.BEST,
+                    onClick = { selectAppMaterial(AppMaterialSettings.BEST) },
+                )
+            } else {
+                null
+            },
+            if (softTierAvailable) {
+                DropdownItem(
+                    text = AppMaterialSettings.labelOf(AppMaterialSettings.LIQUID),
+                    selected = effectiveLevel == AppMaterialSettings.LIQUID,
+                    onClick = { selectAppMaterial(AppMaterialSettings.LIQUID) },
+                )
+            } else {
+                null
+            },
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.BALANCED),
+                selected = effectiveLevel == AppMaterialSettings.BALANCED,
+                onClick = { selectAppMaterial(AppMaterialSettings.BALANCED) },
+            ),
+            DropdownItem(
+                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
+                selected = effectiveLevel == AppMaterialSettings.NONE,
+                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
+            ),
+        )
+    }
+    OptionDropdownMenu(
+        entries = listOf(DropdownEntry(items = items)),
+        title = "应用材质效果",
+        summary = when {
+            materialLocked -> "当前系统版本不支持其他效果"
+            !softTierAvailable -> "当前系统版本仅支持清透磨砂"
+            else -> AppMaterialSettings.labelOf(effectiveLevel)
+        },
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Middle),
+    )
+}
+
+/** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */
+@Composable
+private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
+    val defaultStyle = AppMaterialSettings.trueProgressiveBlur
+    val blurDisabled = AppMaterialSettings.isNoneTier()
+    OptionDropdownMenu(
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "默认样式",
+                        selected = defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
+                    ),
+                    DropdownItem(
+                        text = "COUI 样式",
+                        selected = !defaultStyle,
+                        onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
+                    ),
+                ),
+            ),
+        ),
+        title = "渐进模糊样式",
+        summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
+        enabled = !blurDisabled,
+        liquidGlassBackdrop = backdrop,
+        modifier = Modifier.preferenceClip(RowPosition.Last),
+    )
+}
+
+/** 字节数给人看的写法：1.2 MB / 34 KB。 */
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> "%.1f GB".format(bytes / 1024.0 / 1024 / 1024)
+    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024)
+    bytes >= 1024L -> "%d KB".format(bytes / 1024)
+    else -> "$bytes B"
+}

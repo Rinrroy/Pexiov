@@ -82,6 +82,7 @@ import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
+import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -120,6 +121,11 @@ sealed interface Page {
     /** AI 翻译设置页。 */
     data object AiSettingsPage : Page {
         override val key get() = "ai-settings"
+    }
+
+    /** 设置（二级页）：外观 / 数据 / AI / 关于。 */
+    data object Settings : Page {
+        override val key get() = "settings"
     }
 
     /** 画师主页。 */
@@ -439,6 +445,11 @@ fun NexioPixivApp() {
                                 onOpenAi = { push(Page.AiSettingsPage) },
                             )
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                            Page.Settings -> SettingsPage(
+                                onBack = { pop() },
+                                onOpenAbout = { push(Page.About) },
+                                onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                            )
                             is Page.User -> UserScreen(
                                 userId = page.userId,
                                 onBack = { pop() },

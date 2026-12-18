@@ -62,11 +62,10 @@ internal fun MainPagerContent(
             else -> SettingsScreen(
                 backdrop = contentBackdrop,
                 scrollBehavior = scrollBehavior,
-                onOpenAbout = { onPush(Page.About) },
                 onLogin = { onPush(Page.Login) },
                 onLogout = onLogout,
                 onSyncFavorites = onSyncFavorites,
-                onOpenAiTranslate = onOpenAiTranslate,
+                onOpenSettings = { onPush(Page.Settings) },
             )
         }
     }
