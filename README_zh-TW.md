@@ -1,11 +1,11 @@
 # Pexiov
 
-非官方 Android pixiv 用戶端，支援免代理直連（ECH）、排行、搜尋、收藏與珍藏冊。
+Pexiov 是非官方 Android pixiv 用戶端，支援瀏覽插畫、播放動圖、追蹤漫畫與小說系列，也可在 Android 17 以上嘗試 ECH 直連。
 Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/NexioUI) 與 [SoftGlass](https://github.com/HaoZai000/SoftGlass) 液態玻璃。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-> 徽章為動態產生，版本 / 更新時間 / 下載數 / 星標會隨倉庫變化；GitHub 圖片代理會暫存一段時間，屬正常現象。
+**[下載安裝檔 · Pexiov-1.6.81.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.81/Pexiov-1.6.81.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.81)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -28,6 +28,8 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
   <img src="docs/screenshots/network-ech.jpg" width="280" alt="網路設定與 ECH 直連自我檢查">
 </p>
 
+## 介面預覽（部分截圖來自舊版）
+
 <table>
   <tr>
     <td><img src="docs/screenshots/recommend.png" width="200" alt="推薦"></td>
@@ -47,64 +49,67 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 ## 功能
 
-### 首頁與首次使用
+### 首次使用
 
-- 登入後開啟「動態」，依時間瀏覽追蹤作者的插畫、漫畫和動圖。支援下拉重新整理、翻頁、前往作者頁與加星標。系統通知由新作提醒單獨控制。
-- 在「我的 → 設定 → 外觀 → 預設啟動頁」選擇推薦、排行、動態、星標或我的，下次啟動時生效。
-- 首次使用時選擇語言、閱讀使用聲明和隱私權說明，再設定啟動頁、作品欄數、材質與 ECH。可在「設定 → 外觀 → 使用引導」重新查看。
+首次啟動時可選擇語言、閱讀使用聲明、設定啟動頁、作品欄數、材質與網路。教學頁的星標可練習輕點和長按，不會變更實際收藏。升級後可從「我的 → 設定 → 外觀 → 使用引導」重新查看。
 
-### 瀏覽與閱讀
+「我的 → 設定 → 外觀 → 預設啟動頁」提供**推薦、排行、動態、星標、我的**五個選項，下次啟動時生效。登入後可在「動態」依時間查看追蹤繪師的新作，或在「我的 → 追蹤的作者」依公開、匿名分組瀏覽作者與作品預覽。
 
-- 首頁推薦：依帳號口味取 `v1/illust/recommended`，上滑觸底依 `next_url` 續接並去除重複
-- 推薦頁頂部 pixivision 輪播：無限循環、甩動跟手，點開進入特輯
-- 特輯內文原生呈現：抓取原文 HTML 後依標籤語意轉為標題 / 段落 / 引用 / 清單 / 圖片 / 連結，網站改版仍能取得內容；文中 pixiv 連結回到 App 內
-- 日 / 週 / 月 / 原創排行，可依日曆選期
-- 排版可調：1~5 欄（單欄大卡 / 非對稱瀑布流，高度依原始比例），行高緊湊 / 標準 / 寬鬆
-- 卡片：完整封面 + 底部倒影玻璃模糊帶（標題 / 作者 / 收藏數 / 名次）
-- 作品詳情 + 全螢幕看圖（雙擊 / 捏合縮放）+ 相關推薦多層返回
-- 漫畫多頁閱讀：縮圖列切頁、左右翻頁或縱向連續閱讀、頁碼角標、儲存當前 / 全部
-- 繪師頁面：資料卡 + 作品流，可追蹤 / 取消追蹤
-- 搜尋：作品 / 繪師 / 小說，最低收藏數與瀏覽量篩選、排序與時間範圍、PID 直開詳情、搜尋紀錄單筆刪除
-- 小說：搜尋 / 閱讀 / 儲存 txt，支援 AI 整篇翻譯（OpenAI 相容介面，金鑰僅存本機並以 Keystore 加密）
+### 星標與收藏
 
-### 珍藏冊與歷史
+| 操作 | 結果 |
+| --- | --- |
+| 輕點作品星標 | 先存到本機。已登入時同步該作品至 pixiv，**新收藏預設為私人**。既有收藏的公開範圍與標籤不變。 |
+| 再點亮起的星標 | 只移除本機星標，保留 pixiv 收藏。 |
+| 長按星標 | 登入後可選擇公開或私人、編輯標籤，或確認刪除帳號收藏。 |
+| 開啟「星標」 | 切換本機、公開和私人清單。帳號收藏可依標籤或未分類篩選。未能確認同步時可在本機清單重試。 |
+| 我的 → 同步公開收藏 | 只更新目前帳號的公開收藏副本，不會批次上傳本機星標。 |
 
-- 珍藏冊（網頁版 collections）：依官方推薦標籤篩選、下拉重新整理、翻頁；點入查看冊內作品，插畫進詳情，小說開瀏覽器
-- 結構化資料取不到時，一鍵退回原網頁，不會白屏
-- 全域瀏覽歷史：作品與繪師依時間倒序，可一鍵清空（二次確認）
+### 瀏覽、搜尋與封鎖
 
-### 收藏與下載
+- 登入後可查看個人化推薦。排行支援日、週、月及原創榜，可用日曆選日期。清單保留原圖比例，可選 1–5 欄和不同行距。
+- 搜尋作品、繪師、小說或輸入作品 PID。作品搜尋支援排序、日期與人氣篩選。輸入標籤時，已登入可使用線上聯想，未登入或連線失敗時顯示本機候選。
+- 長按熱門標籤即可收藏，輕點「我的標籤」中的項目可組合搜尋。長按搜尋紀錄可單筆刪除。
+- 在作品詳情或繪師頁面封鎖作品、標籤或繪師，從「我的 → 封鎖管理」解除。本機所有帳號共用規則。另有 R-18、R-18G 和 AI 內容篩選，成人排行需登入並手動開啟。
+- 推薦頁可閱讀原生排版的 pixivision 特輯。「我的 → 珍藏冊」支援依標籤篩選、重新整理和翻頁，冊內插畫在應用程式內開啟，小說則以瀏覽器開啟。
 
-- 星標本地收藏，登入後與帳號公開收藏雙向同步；列表卡片可就地加星
-- 原圖儲存：反推 `img-original`，依序嘗試 jpg / png / gif，命中即停
-- 依類型分目錄：插畫 / 漫畫 / 動圖存入 `Pictures/NexioPixiv/<類型>`，小說存入 `Download/NexioPixiv/小说`
-- 檔名可選「繪師 - 標題 - id_p頁」
+### 閱讀、追更與翻譯
 
-### 提醒與跳轉
+- 大圖支援雙指縮放。漫畫可左右翻頁或直向連續閱讀，點縮圖跳頁。動圖依原始影格時間播放，輕點可暫停或繼續，下載只儲存靜態封面。
+- 小說支援匯出 TXT，從「我的 → 瀏覽紀錄」回到上次閱讀的段落。**清空瀏覽紀錄也會清除小說閱讀進度。**
+- 登入後從漫畫或小說詳情開啟「系列目錄與追更」。追更紀錄依帳號保存在本機，開啟「我的 → 系列追更」時會檢查更新，也可手動重新整理。繪師新作通知可另外開啟。
+- 翻譯支援兩組 OpenAI 相容服務與 Ollama，可匯入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 規則。支援接續翻譯、辨識拒譯與單段重試。原文會傳送至所選服務，API 金鑰在本機加密儲存。
 
-- 追蹤新作提醒：背景定時查詢追蹤時間軸，本地比對作品 id，有新作才發系統通知（可關閉，需通知權限）
-- 站內連結接管：`pixiv.net`、`touch.pixiv.net`、`pixivision.net`、`pixiv.me`，支援選字選單「用 Pexiov 開啟」，也可設為系統預設開啟方式
-- 多語系：简体中文 / 繁體中文 / English / 日本語，切換即時生效，不打斷當前頁面
-- R-18 / R-18G / AI 三態過濾；R-18 排行需登入並手動開啟
+### 下載與其他設定
 
-### 視覺
-
-- 液態玻璃底欄（SoftGlass 客製參數，拖曳帶果凍回彈）、折疊大標題、漸進模糊頂欄、頁面轉場
-- 材質四檔：液態玻璃 / 柔光玻璃 / 清透磨砂 / 無材質；暖色莫內取色（Android 12+）
+- 在作品詳情儲存目前頁或全部原圖，全螢幕檢視時可指定頁碼。「我的 → 下載佇列」支援暫停、繼續、單筆或批次重試。重新開啟應用程式可接續等待中的工作，清除已完成紀錄會保留相簿圖片。
+- 圖片存至 `Pictures/NexioPixiv`，小說存至 `Download/NexioPixiv`。可依類型分資料夾，圖片可用「繪師 - 標題 - id_p頁」命名。
+- 支援站內連結、選取文字後開啟、簡體中文、繁體中文、英文及日文切換、液態玻璃底欄、漸進模糊頂欄、四種材質及桌布取色。
 
 ## 建置
 
 ```bash
-echo "sdk.dir=/path/to/android-sdk" > local.properties
+export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:assembleDebug
 
 export PEXIOV_KEYSTORE=/path/to/pexiov.jks
-export PEXIOV_STOREPASS=yourpass
+read -rsp "Keystore password: " PEXIOV_STOREPASS
+export PEXIOV_STOREPASS
 ./gradlew :app:assembleRelease
+unset PEXIOV_STOREPASS
 ```
+
+請使用自己的金鑰庫簽署發行版，別名為 `pexiov`，金鑰與金鑰庫使用相同密碼。不同簽章的安裝檔無法直接覆蓋安裝。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
+
+## 檢查與測試
+
+```bash
+bash tools/check_rules.sh
+./gradlew :app:ktlintCheck :app:testDebugUnitTest
+```
 
 ## 致謝
 

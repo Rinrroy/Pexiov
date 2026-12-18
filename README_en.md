@@ -1,11 +1,11 @@
 # Pexiov
 
-An unofficial Android client for pixiv with optional direct connections via ECH, rankings, search, bookmarks and collections.
+Pexiov is an unofficial Android client for pixiv. Browse illustrations, play Ugoira, follow manga and novel series, and optionally connect via ECH on Android 17 or later.
 Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github.com/HaoZai000/NexioUI) and [SoftGlass](https://github.com/HaoZai000/SoftGlass).
 
-**[English]** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
+**English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-> Badges are generated dynamically; GitHub's image proxy may cache them for a while (minutes to hours) — that is expected.
+**[Download · Pexiov-1.6.81.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.81/Pexiov-1.6.81.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.81)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -28,6 +28,8 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
   <img src="docs/screenshots/network-ech.jpg" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
 </p>
 
+## Screenshots (some show earlier versions)
+
 <table>
   <tr>
     <td><img src="docs/screenshots/recommend.png" width="200" alt="For you"></td>
@@ -47,60 +49,57 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 
 ## Features
 
-### Home and first launch
+### Getting started
 
-- Sign in to browse illustrations, manga and Ugoira posts from artists you follow in **Feed**. Pull to refresh, scroll for older works, visit artists or add favorites. Alerts are optional and controlled separately.
-- Choose **Profile → Settings → Appearance → Start page** to select any of the five tabs for the next launch.
-- The setup guide covers language, terms, privacy, the start page, grid columns, surface style and ECH. Reopen it under **Settings → Appearance → Setup guide**.
+On first launch, choose a language, review the privacy notice and set your start page, column count, surface style and network preferences. Tap or hold the practice star without changing your bookmarks. Upgrades skip the guide. Revisit it under **Profile → Settings → Appearance → Setup guide**.
 
-### Browse & read
+Choose **For you, Ranking, Feed, Saved** or **Profile** under **Profile → Settings → Appearance → Start page**. The change applies on the next launch. Sign in to browse followed artists’ posts in chronological order in **Feed**. **Profile → Following** groups public and private follows and shows previews of each artist’s work.
 
-- **For you** — personalised feed from `v1/illust/recommended`, infinite scroll via `next_url`, de-duplicated
-- **pixivision carousel** on top of For you: looping pager, opens the feature article
-- **Article reader** — the original HTML is parsed into native headings, paragraphs, quotes, lists, images and links, so site layout changes don't break the content; pixiv links inside open in-app
-- **Ranking** — daily / weekly / monthly / original, jump to any date with the calendar
-- **Grid** — 1–5 columns, true staggered layout by image ratio, row density compact / standard / relaxed
-- **Cards** — full cover with a glass reflection band holding title, artist, bookmark count and rank
-- **Detail & viewer** — pinch / double-tap zoom, related works, manga paging or vertical reading, save current or all
-- **Artist page** — profile card plus works, follow / unfollow
-- **Search** — works / artists / novels, min bookmarks and views filters, sort and date range, open by PID, per-item history delete
-- **Novels** — read, save as txt, whole-novel AI translation (OpenAI-compatible endpoints, key stored locally with Keystore)
+### Local stars and pixiv bookmarks
 
-### Collections & history
+| Action | Result |
+| --- | --- |
+| Tap a work’s star | Saves it locally first. If signed in, Pexiov also bookmarks it on pixiv. **New bookmarks are private by default.** Existing visibility and tags stay intact. |
+| Tap a filled star | Removes only the local star. The pixiv bookmark stays in place. |
+| Hold the star | When signed in, choose public or private, edit tags or confirm removal from pixiv. |
+| Open Saved | Switch between Local, Public and Private. Filter account bookmarks by tag or view untagged works. Retry unconfirmed syncs in Local. |
+| Profile → Sync public bookmarks | Refreshes the current account’s local copy of public bookmarks. It never uploads your local collection in bulk. |
 
-- **Collections** (web collections): official recommended tags, pull to refresh, paging; open a collection to see its works, illustrations open in-app, novels open in the browser
-- One-tap fallback to the original web page whenever structured data can't be parsed — never a blank screen
-- **History** — artworks and artists, newest first, clearable with confirmation
+### Browse, search and mute
 
-### Bookmarks & downloads
+- Sign in for personalized recommendations. Browse daily, weekly, monthly and original rankings by date. Choose 1–5 columns and adjust spacing while preserving image proportions.
+- Search for works, artists and novels, or open a work by PID. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline.
+- Hold a trending tag to save it. Tap saved tags to combine search terms. Hold a search history entry to remove it.
+- Mute artists, tags or individual works from a work or artist page. Undo mutes under **Profile → Manage mutes**. All accounts on the device share these rules. Separate filters cover R-18, R-18G and AI-generated content. Adult rankings require sign-in and opt-in.
+- Read pixivision features in the app. Collections support tag filters, pull to refresh and pagination. Illustrations in collections open in Pexiov and novels open in a browser.
 
-- Local bookmarks, two-way sync with your public pixiv bookmarks once signed in; star directly on grid cards
-- Original image saving: probes `img-original`, tries jpg / png / gif and stops on the first hit
-- Downloads are sorted by type: illustrations / manga / ugoira into `Pictures/NexioPixiv/<type>`, novels into `Download/NexioPixiv/小说`
-- Optional naming: `artist - title - id_pN`
+### Reading, series and translation
 
-### Alerts & links
+- Pinch to zoom. Read manga horizontally or vertically and jump via thumbnails. Tap a Ugoira on its detail page to pause or resume playback. Downloads save the still cover only.
+- Export novels as TXT or resume reading from **Profile → History**. **Clearing history also clears novel reading positions.**
+- Sign in and open **Chapters and tracking** on a manga or novel page. The series list is stored locally per account. **Profile → Followed series** checks for updates on entry and supports manual refresh. Artist notifications are a separate option.
+- Configure two OpenAI-compatible services and Ollama. Import `prompt-inject.md` or dsh-purge `/override` JSON rules. Resume interrupted translations, identify refusals and retry individual paragraphs. Translation sends the source text to the selected service. API keys are encrypted locally.
 
-- **New works from followed artists** — background polling of the follow timeline, local id diffing, system notification only when something is new (toggleable, needs notification permission); no official push channel is used
-- **Link handling** — `pixiv.net`, `touch.pixiv.net`, `pixivision.net`, `pixiv.me`, plus “Open with Pexiov” in the text selection menu and default-app setup
-- **Languages** — Simplified Chinese / Traditional Chinese / English / Japanese, applied instantly without recreating the current page
-- R-18 / R-18G / AI three-way filtering; R-18 ranking needs login and the switch on
+### Downloads and preferences
 
-### Visuals
-
-- Liquid glass bottom bar (tuned SoftGlass parameters, jelly-like drag), collapsible large title, progressive blur top bar, stack transitions
-- Four material levels: liquid glass / frosted / clear / none; warm Monet color extraction (Android 12+)
+- Save the current page or all pages from a work, or select individual pages in the full-screen viewer. **Profile → Download queue** supports pause, resume and individual or batch retries. Pending work resumes when you reopen the app. Clearing completed entries keeps gallery files intact.
+- Images go to `Pictures/NexioPixiv` and novels to `Download/NexioPixiv`. Optional type folders and artist, title and page-based image names are available.
+- Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors.
 
 ## Build
 
 ```bash
-echo "sdk.dir=/path/to/android-sdk" > local.properties
+export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:assembleDebug
 
 export PEXIOV_KEYSTORE=/path/to/pexiov.jks
-export PEXIOV_STOREPASS=yourpass
+read -rsp "Keystore password: " PEXIOV_STOREPASS
+export PEXIOV_STOREPASS
 ./gradlew :app:assembleRelease
+unset PEXIOV_STOREPASS
 ```
+
+For a signed release, use your own keystore with the alias `pexiov` and matching key and store passwords. APKs signed with a different certificate cannot update an existing installation in place.
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11, SoftGlass 0.1.9 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
