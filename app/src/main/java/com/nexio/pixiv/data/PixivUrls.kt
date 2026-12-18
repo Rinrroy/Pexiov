@@ -47,6 +47,11 @@ internal object PixivUrls {
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/illust/recommended") }
             ?: "$APP_API_BASE/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
 
+    fun following(owner: Long, visibility: FollowVisibility, offset: Int): String {
+        require(owner > 0 && offset >= 0)
+        return "$APP_API_BASE/v1/user/following?user_id=$owner&restrict=${visibility.value}&filter=for_android&offset=$offset"
+    }
+
     fun bookmarks(userId: Long): String =
         "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
 

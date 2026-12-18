@@ -61,6 +61,15 @@ object I18n {
         buildString(text.length) { text.forEach { append(hanMap[it] ?: it) } }
 
     private val hant = mapOf(
+        "关注的作者" to "追蹤的作者",
+        "看看关注的作者最近画了什么喵" to "看看追蹤的作者最近畫了什麼喵",
+        "公开" to "公開",
+        "匿名" to "匿名",
+        "刷新关注列表" to "重新整理追蹤清單",
+        "这里还没有关注的作者喵" to "這裡還沒有追蹤的作者喵",
+        "关注的作者都在这里了喵" to "追蹤的作者都在這裡了喵",
+        "关注列表没加载好，再试一次喵" to "追蹤清單沒載入成功，再試一次喵",
+        "重试" to "重試",
         "登录凭证" to "登入憑證",
         "导出 Refresh Token，换个设备也能把猫猫带走喵" to "匯出 Refresh Token，換台裝置也能把貓貓帶走喵",
         "使用 Refresh Token 登录" to "使用 Refresh Token 登入",
@@ -130,6 +139,15 @@ object I18n {
     )
 
     private val en = mapOf(
+        "关注的作者" to "Following",
+        "看看关注的作者最近画了什么喵" to "See recent works by artists you follow",
+        "公开" to "Public",
+        "匿名" to "Private",
+        "刷新关注列表" to "Refresh following list",
+        "这里还没有关注的作者喵" to "No authors followed here yet",
+        "关注的作者都在这里了喵" to "You’ve reached the end of this list",
+        "关注列表没加载好，再试一次喵" to "Couldn’t load the list. Try again.",
+        "重试" to "Retry",
         "登录凭证" to "Sign-in credentials",
         "导出 Refresh Token，换个设备也能把猫猫带走喵" to "Export the refresh token to bring things over to a new device",
         "使用 Refresh Token 登录" to "Sign in with a refresh token",
@@ -247,6 +265,15 @@ object I18n {
     )
 
     private val ja = mapOf(
+        "关注的作者" to "フォロー中",
+        "看看关注的作者最近画了什么喵" to "フォロー中の作者の新作を見にいくにゃ",
+        "公开" to "公開",
+        "匿名" to "非公開",
+        "刷新关注列表" to "フォロー一覧を更新",
+        "这里还没有关注的作者喵" to "ここにはまだフォロー中の作者がいませんにゃ",
+        "关注的作者都在这里了喵" to "フォロー一覧はここまでにゃ",
+        "关注列表没加载好，再试一次喵" to "一覧を読み込めませんでした。もう一度試してにゃ",
+        "重试" to "再試行",
         "登录凭证" to "ログイン資格情報",
         "导出 Refresh Token，换个设备也能把猫猫带走喵" to "Refresh Token を書き出せば、別の端末にも連れて行けますにゃ",
         "使用 Refresh Token 登录" to "リフレッシュトークンでログイン",

@@ -7,4 +7,5 @@ data class MyProfile(
     val avatarUrl: String,
     val comment: String,
     val totalIllusts: Int = 0,
+    val followingCount: Int? = null,
 )

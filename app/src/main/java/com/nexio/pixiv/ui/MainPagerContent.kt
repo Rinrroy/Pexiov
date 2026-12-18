@@ -68,6 +68,7 @@ internal fun MainPagerContent(
                 onLogin = { onPush(Page.Login) },
                 onTokenLogin = { onPush(Page.TokenLogin) },
                 onAccount = { onPush(Page.Account) },
+                onOpenFollowing = { onPush(Page.Following) },
                 onLogout = onLogout,
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },

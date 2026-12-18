@@ -48,6 +48,7 @@ fun SettingsScreen(
     onLogin: () -> Unit,
     onTokenLogin: () -> Unit,
     onAccount: () -> Unit,
+    onOpenFollowing: () -> Unit,
     onLogout: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
@@ -146,6 +147,14 @@ fun SettingsScreen(
                         }
                     }
                 }
+                com.haooz.nexioui.divider.HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val count = profile?.takeIf { it.userId == AuthManager.userId }?.followingCount
+                ArrowPreference(
+                    title = t("关注的作者") + (count?.let { " · $it" } ?: ""),
+                    summary = t("看看关注的作者最近画了什么喵"),
+                    onClick = onOpenFollowing,
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                )
             }
         }
         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("账号")) {

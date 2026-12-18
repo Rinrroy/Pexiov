@@ -79,6 +79,7 @@ import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
+import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
@@ -185,6 +186,10 @@ sealed interface Page {
     /** 小说阅读页。 */
     data class Novel(val novel: com.nexio.pixiv.data.Novel) : Page {
         override val key get() = "novel-${novel.id}"
+    }
+
+    data object Following : Page {
+        override val key get() = "following"
     }
 
     data object Account : Page {
@@ -585,6 +590,11 @@ fun NexioPixivApp(
                                 onDismiss = { pop() },
                             )
                             Page.Network -> NetworkScreen(onBack = { pop() })
+                            Page.Following -> FollowingScreen(
+                                onBack = { pop() },
+                                onOpenUser = { push(Page.User(it)) },
+                                onOpenDetail = { push(Page.Detail(it)) },
+                            )
                             Page.Account -> AccountScreen(
                                 onBack = { pop() },
                                 onExport = { push(Page.TokenExport) },

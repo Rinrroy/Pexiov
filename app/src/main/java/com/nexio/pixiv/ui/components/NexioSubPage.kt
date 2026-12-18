@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ fun NexioSubPage(
     modifier: Modifier = Modifier,
     recordKey: Any? = null,
     endAction: (@Composable BoxScope.(backdrop: GlassBackdrop, backdropAlpha: Float, shadowAlpha: Float) -> Unit)? = null,
+    headerOverlay: (@Composable ColumnScope.(SharedScrollBehavior, GlassBackdrop) -> Unit)? = null,
     content: @Composable (scrollBehavior: SharedScrollBehavior, resample: Int) -> Unit,
 ) {
     val scrollBehavior = rememberSharedScrollBehavior()
@@ -46,6 +48,7 @@ fun NexioSubPage(
     DetailPageBackdrop(
         modifier = modifier,
         recordKey = recordKey ?: resampleEpoch,
+        headerOverlay = headerOverlay,
         content = { sb, _ ->
             content(sb, resampleEpoch)
         },

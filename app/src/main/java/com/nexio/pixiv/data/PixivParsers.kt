@@ -51,28 +51,32 @@ internal object PixivParsers {
         val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
         return illusts.mapIndexed { index, element ->
             val obj = element.asJsonObject
-            val images = obj.obj("image_urls")
-            Illust(
-                rank = index + 1,
-                id = obj.longOrZero("id"),
-                title = obj.stringOrEmpty("title"),
-                userName = obj.obj("user")?.stringOrEmpty("name").orEmpty(),
-                userId = obj.obj("user")?.longOrZero("id") ?: 0L,
-                tags = obj.getAsJsonArray("tags")?.mapNotNull {
-                    it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
-                } ?: emptyList(),
-                width = obj.intOrZero("width"),
-                height = obj.intOrZero("height"),
-                viewCount = obj.intOrZero("total_view"),
-                thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
-                bookmarkCount = obj.intOrZero("total_bookmarks"),
-                type = obj.intOrZero("illustType"),
-                pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
-                // 三态过滤靠这两个字段，App API 是下划线命名
-                xRestrict = obj.intOrZero("x_restrict"),
-                aiType = obj.intOrZero("ai_type"),
-            )
+            parseAppIllust(obj, index + 1)
         }
+    }
+
+    internal fun parseAppIllust(obj: JsonObject, rank: Int): Illust {
+        val images = obj.obj("image_urls")
+        return Illust(
+            rank = rank,
+            id = obj.longOrZero("id"),
+            title = obj.stringOrEmpty("title"),
+            userName = obj.obj("user")?.stringOrEmpty("name").orEmpty(),
+            userId = obj.obj("user")?.longOrZero("id") ?: 0L,
+            tags = obj.getAsJsonArray("tags")?.mapNotNull {
+                it.asJsonObject?.get("name")?.takeIf { n -> !n.isJsonNull }?.asString
+            } ?: emptyList(),
+            width = obj.intOrZero("width"),
+            height = obj.intOrZero("height"),
+            viewCount = obj.intOrZero("total_view"),
+            thumbUrl = images?.stringOrEmpty("medium").orEmpty(),
+            bookmarkCount = obj.intOrZero("total_bookmarks"),
+            type = obj.intOrZero("illustType"),
+            pageCount = obj.flexIntOr("pageCount", 1).coerceAtLeast(1),
+            // 三态过滤靠这两个字段，App API 是下划线命名
+            xRestrict = obj.intOrZero("x_restrict"),
+            aiType = obj.intOrZero("ai_type"),
+        )
     }
 
     /** 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。 */

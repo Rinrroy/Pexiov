@@ -458,6 +458,8 @@ class PixivRepository(
                         ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
                     comment = user.get("comment")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
                     totalIllusts = profile?.get("total_illusts")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+                    followingCount = profile?.get("total_follow_users")?.takeIf { it.isJsonPrimitive }
+                        ?.asString?.toIntOrNull()?.takeIf { it >= 0 },
                 )
             }
         }.getOrNull() ?: MyProfile(uid, AuthManager.userName, "", "", 0)
@@ -566,6 +568,27 @@ class PixivRepository(
             val query = ids.joinToString("&") { "ids%5B%5D=$it" }
             runCatching { PixivParsers.parseUserWorks(webGet(PixivUrls.userWorks(userId, query)), limit) }
                 .getOrDefault(emptyList())
+        }
+
+    /** 只向固定的 pixiv 接口发送当前账号的令牌，翻页时仅取返回地址里的数字偏移量。 */
+    internal suspend fun following(owner: Long, visibility: FollowVisibility, offset: Int): FollowingPage =
+        withContext(Dispatchers.IO) {
+            check(owner > 0 && owner == AuthManager.userId && AuthManager.isLoggedIn)
+            val token = AuthManager.accessToken() ?: error("HTTP 401")
+            check(owner == AuthManager.userId)
+            val request = Request.Builder()
+                .url(PixivUrls.following(owner, visibility, offset))
+                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+                .header("Accept-Language", "zh-CN")
+                .header("Authorization", "Bearer $token")
+                .build()
+            val http = client.newBuilder().followRedirects(false).build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                val result = FollowingPage.parse(response.body?.string().orEmpty(), owner, visibility, offset)
+                check(owner == AuthManager.userId && AuthManager.isLoggedIn)
+                result
+            }
         }
 
     /** 用户搜索：网页没有该接口，只能走 app-api（需登录）。 */
