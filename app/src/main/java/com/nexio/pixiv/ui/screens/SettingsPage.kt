@@ -147,7 +147,7 @@ fun SettingsPage(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     CollapsibleTopAppBar(
-                        title = "设置",
+                        title = com.nexio.pixiv.data.I18n.t("设置"),
                         largeTitle = "设置",
                         showLargeTitle = true,
                         titleModifier = Modifier.padding(horizontal = 56.dp),
@@ -192,24 +192,46 @@ fun SettingsPage(
                             .padding(top = topBarContentTopPadding(scrollBehavior), bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SettingsGroup(title = "外观") {
+                        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("外观")) {
+                            OptionDropdownMenu(
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = com.nexio.pixiv.data.AppLanguage.entries.map { lang ->
+                                            DropdownItem(
+                                                text = lang.nativeLabel,
+                                                selected = com.nexio.pixiv.data.LangSettings.current == lang,
+                                                onClick = {
+                                                    com.nexio.pixiv.data.LangSettings.select(
+                                                        context.applicationContext,
+                                                        lang,
+                                                    )
+                                                },
+                                            )
+                                        },
+                                    ),
+                                ),
+                                title = com.nexio.pixiv.data.I18n.t("语言"),
+                                summary = com.nexio.pixiv.data.LangSettings.current.nativeLabel,
+                                liquidGlassBackdrop = menuBand,
+                                modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
                             SwitchPreference(
                                 checked = AppSettings.monetColor,
                                 onCheckedChange = { AppSettings.updateMonetColor(it) },
-                                title = "莫奈取色",
+                                title = com.nexio.pixiv.data.I18n.t("莫奈取色"),
                                 summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                     "跟着系统壁纸取色，Android 12 以上才会动"
                                 } else {
                                     "需要 Android 12 及以上"
                                 },
                                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                                modifier = Modifier.preferenceClip(RowPosition.First),
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = haptic,
                                 onCheckedChange = { AppSettings.updateHaptic(it) },
-                                title = "触感反馈",
-                                summary = "拖底栏、按卡片的时候轻轻震一下喵",
+                                title = com.nexio.pixiv.data.I18n.t("触感反馈"),
+                                summary = com.nexio.pixiv.data.I18n.t("拖底栏、按卡片的时候轻轻震一下喵"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             // 材质档：四档平铺 + 能力降级，写盘与生效走 AppMaterialSettings
@@ -232,7 +254,7 @@ fun SettingsPage(
                                         },
                                     ),
                                 ),
-                                title = "排列列数",
+                                title = com.nexio.pixiv.data.I18n.t("排列列数"),
                                 summary = when (columns) {
                                     1 -> "单列大卡"
                                     2 -> "两列"
@@ -255,7 +277,7 @@ fun SettingsPage(
                                         },
                                     ),
                                 ),
-                                title = "排列行高",
+                                title = com.nexio.pixiv.data.I18n.t("排列行高"),
                                 summary = when (rowScale) {
                                     0 -> "紧凑"
                                     2 -> "宽松"
@@ -266,26 +288,26 @@ fun SettingsPage(
                             )
                             BlurStyleEntryPage(backdrop = menuBand)
                         }
-                        SettingsGroup(title = "数据") {
+                        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("数据")) {
                             SwitchPreference(
                                 checked = masterImage,
                                 onCheckedChange = { AppSettings.updateMasterImage(it) },
-                                title = "加载大图",
-                                summary = "列表用 1200px 的长边大图，关掉就退回 540px 小图喵～",
+                                title = com.nexio.pixiv.data.I18n.t("加载大图"),
+                                summary = com.nexio.pixiv.data.I18n.t("列表用 1200px 的长边大图，关掉就退回 540px 小图喵～"),
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = AppSettings.renameOnSave,
                                 onCheckedChange = { AppSettings.updateRenameOnSave(it) },
-                                title = "保存时用标题命名",
-                                summary = "存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦",
+                                title = com.nexio.pixiv.data.I18n.t("保存时用标题命名"),
+                                summary = com.nexio.pixiv.data.I18n.t("存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = AppSettings.saveByType,
                                 onCheckedChange = { AppSettings.updateSaveByType(it) },
-                                title = "按类型分文件夹",
-                                summary = "插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵",
+                                title = com.nexio.pixiv.data.I18n.t("按类型分文件夹"),
+                                summary = com.nexio.pixiv.data.I18n.t("插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
@@ -302,7 +324,7 @@ fun SettingsPage(
                                     }
                                     FollowNotify.setEnabled(context.applicationContext, on)
                                 },
-                                title = "关注新作提醒",
+                                title = com.nexio.pixiv.data.I18n.t("关注新作提醒"),
                                 summary = if (AuthManager.isLoggedIn) {
                                     "后台每半小时悄悄看一眼关注的画师，有新作才叫你喵"
                                 } else {
@@ -314,7 +336,7 @@ fun SettingsPage(
                             SwitchPreference(
                                 checked = AppSettings.r18Enabled,
                                 onCheckedChange = { AppSettings.updateR18Enabled(it) },
-                                title = "R-18 作品",
+                                title = com.nexio.pixiv.data.I18n.t("R-18 作品"),
                                 summary = if (AuthManager.isLoggedIn) {
                                     "允许显示 R-18 内容和 R-18 排行喵"
                                 } else {
@@ -326,8 +348,8 @@ fun SettingsPage(
                             SwitchPreference(
                                 checked = AppSettings.r18gEnabled,
                                 onCheckedChange = { AppSettings.updateR18GEnabled(it) },
-                                title = "R-18G 作品",
-                                summary = "比 R-18 更重一档，打开会顺手把 R-18 也开上喵",
+                                title = com.nexio.pixiv.data.I18n.t("R-18G 作品"),
+                                summary = com.nexio.pixiv.data.I18n.t("比 R-18 更重一档，打开会顺手把 R-18 也开上喵"),
                                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
@@ -338,13 +360,13 @@ fun SettingsPage(
                                     // 不用开关：AI 展示直接同步到账号
                                     pushShowAi()
                                 },
-                                title = "AI 作品",
-                                summary = "关掉就把 AI 生成的家伙筛掉",
+                                title = com.nexio.pixiv.data.I18n.t("AI 作品"),
+                                summary = com.nexio.pixiv.data.I18n.t("关掉就把 AI 生成的家伙筛掉"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
-                                title = "pixiv 网页版浏览设置",
-                                summary = "这两个开关只认网页端喵，点了会带你去改",
+                                title = com.nexio.pixiv.data.I18n.t("pixiv 网页版浏览设置"),
+                                summary = com.nexio.pixiv.data.I18n.t("这两个开关只认网页端喵，点了会带你去改"),
                                 modifier = Modifier
                                     .preferenceClip(RowPosition.Middle)
                                     .clickable {
@@ -352,34 +374,34 @@ fun SettingsPage(
                                     },
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
-                                title = "排行来源",
-                                summary = "pixiv.net 的 ranking.php 呀",
+                                title = com.nexio.pixiv.data.I18n.t("排行来源"),
+                                summary = com.nexio.pixiv.data.I18n.t("pixiv.net 的 ranking.php 呀"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             com.haooz.nexioui.basiccomponent.BasicComponent(
-                                title = "清理缓存",
+                                title = com.nexio.pixiv.data.I18n.t("清理缓存"),
                                 summary = cacheSummary,
                                 modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
                             )
                         }
-                        SettingsGroup(title = "外部链接与跳转") {
+                        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("外部链接与跳转")) {
                             SwitchPreference(
                                 checked = AppSettings.linkProcessText,
                                 onCheckedChange = { AppSettings.updateLinkProcessText(it) },
-                                title = "划词菜单显示「用 Pexiov 打开」",
-                                summary = "在别的应用里长按选中 pixiv 链接或 PID 时，菜单里会冒出这个入口喵",
+                                title = com.nexio.pixiv.data.I18n.t("划词菜单显示「用 Pexiov 打开」"),
+                                summary = com.nexio.pixiv.data.I18n.t("在别的应用里长按选中 pixiv 链接或 PID 时，菜单里会冒出这个入口喵"),
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = AppSettings.linkHandleExternal,
                                 onCheckedChange = { AppSettings.updateLinkHandleExternal(it) },
-                                title = "响应外部 pixiv 链接",
-                                summary = "从浏览器点到 pixiv、pixiv.me、pixivision 的链接，直接钻进应用里打开喵",
+                                title = com.nexio.pixiv.data.I18n.t("响应外部 pixiv 链接"),
+                                summary = com.nexio.pixiv.data.I18n.t("从浏览器点到 pixiv、pixiv.me、pixivision 的链接，直接钻进应用里打开喵"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             ArrowPreference(
-                                title = "默认打开 pixiv 链接",
-                                summary = "得去系统「默认打开 → 添加链接」里勾上 Pexiov 的域名哦，不然点网页链接会先跑浏览器",
+                                title = com.nexio.pixiv.data.I18n.t("默认打开 pixiv 链接"),
+                                summary = com.nexio.pixiv.data.I18n.t("得去系统「默认打开 → 添加链接」里勾上 Pexiov 的域名哦，不然点网页链接会先跑浏览器"),
                                 onClick = {
                                     val app = context.applicationContext
                                     val pkgs = "package:" + app.packageName
@@ -409,9 +431,9 @@ fun SettingsPage(
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
-                        SettingsGroup(title = "AI") {
+                        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("AI")) {
                             com.haooz.nexioui.basiccomponent.BasicComponent(
-                                title = "AI 翻译",
+                                title = com.nexio.pixiv.data.I18n.t("AI 翻译"),
                                 summary = when {
                                     !AiSettings.enabled -> "未启用"
                                     AiSettings.apiKey.isBlank() -> "已启用 · 还没填 API Key"
@@ -425,8 +447,8 @@ fun SettingsPage(
 
                 OverlayDialog(
                     show = confirmClearCache,
-                    title = "清理缓存？",
-                    summary = "会删掉译文缓存与图片缓存，译文需要重新翻译",
+                    title = com.nexio.pixiv.data.I18n.t("清理缓存？"),
+                    summary = com.nexio.pixiv.data.I18n.t("会删掉译文缓存与图片缓存，译文需要重新翻译"),
                     liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
                     onDismissRequest = { confirmClearCache = false },
                 ) {
@@ -437,12 +459,12 @@ fun SettingsPage(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         FlatTextButton(
-                            text = "取消",
+                            text = com.nexio.pixiv.data.I18n.t("取消"),
                             onClick = { confirmClearCache = false },
                             modifier = Modifier.weight(1f),
                         )
                         FlatTextButton(
-                            text = "清理",
+                            text = com.nexio.pixiv.data.I18n.t("清理"),
                             onClick = {
                                 confirmClearCache = false
                                 scope.launch {
@@ -522,7 +544,7 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
     }
     OptionDropdownMenu(
         entries = listOf(DropdownEntry(items = items)),
-        title = "应用材质效果",
+        title = com.nexio.pixiv.data.I18n.t("应用材质效果"),
         summary = when {
             materialLocked -> "当前系统版本不支持其他效果"
             !softTierAvailable -> "当前系统版本仅支持清透磨砂"
@@ -543,19 +565,19 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
             DropdownEntry(
                 items = listOf(
                     DropdownItem(
-                        text = "默认样式",
+                        text = com.nexio.pixiv.data.I18n.t("默认样式"),
                         selected = defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
                     ),
                     DropdownItem(
-                        text = "COUI 样式",
+                        text = com.nexio.pixiv.data.I18n.t("COUI 样式"),
                         selected = !defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
                     ),
                 ),
             ),
         ),
-        title = "渐进模糊样式",
+        title = com.nexio.pixiv.data.I18n.t("渐进模糊样式"),
         summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
         enabled = !blurDisabled,
         liquidGlassBackdrop = backdrop,

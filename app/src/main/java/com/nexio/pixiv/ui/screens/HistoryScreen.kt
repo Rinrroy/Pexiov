@@ -60,7 +60,7 @@ fun HistoryScreen(
     var confirmClear by remember { mutableStateOf(false) }
 
     NexioSubPage(
-        title = "浏览历史",
+        title = com.nexio.pixiv.data.I18n.t("浏览历史"),
         onBack = onBack,
         modifier = modifier,
         recordKey = entries.size,
@@ -96,7 +96,7 @@ fun HistoryScreen(
             if (entries.isEmpty()) {
                 item {
                     NexioText(
-                        text = "还没有记录喵",
+                        text = com.nexio.pixiv.data.I18n.t("还没有记录喵"),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -141,8 +141,8 @@ fun HistoryScreen(
         if (popupBackdrop != null) {
             OverlayDialog(
                 show = confirmClear,
-                title = "清空浏览历史？",
-                summary = "看过的作品和画师都会被忘掉喵，删了找不回来哦",
+                title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
+                summary = com.nexio.pixiv.data.I18n.t("看过的作品和画师都会被忘掉喵，删了找不回来哦"),
                 liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
                 onDismissRequest = { confirmClear = false },
             ) {
@@ -153,12 +153,12 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = "取消",
+                        text = com.nexio.pixiv.data.I18n.t("取消"),
                         onClick = { confirmClear = false },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = "清空",
+                        text = com.nexio.pixiv.data.I18n.t("清空"),
                         onClick = {
                             confirmClear = false
                             HistoryStore.clear()

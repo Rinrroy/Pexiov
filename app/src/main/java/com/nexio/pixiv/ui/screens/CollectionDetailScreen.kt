@@ -87,7 +87,7 @@ fun CollectionDetailScreen(
             if (works.isEmpty() && !loading) {
                 item {
                     NexioText(
-                        text = "这一册没拿到内容，去浏览器里看吧",
+                        text = com.nexio.pixiv.data.I18n.t("这一册没拿到内容，去浏览器里看吧"),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )

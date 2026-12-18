@@ -205,6 +205,7 @@ fun NexioPixivApp(
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
         com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
         com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
+        com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
     // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
@@ -347,12 +348,14 @@ fun NexioPixivApp(
                 }
             }
 
-            val title = when (tab) {
-                0 -> "推荐"
-                1 -> "排行"
-                2 -> "星标"
-                else -> "我的"
-            }
+            val title = com.nexio.pixiv.data.I18n.t(
+                when (tab) {
+                    0 -> "推荐"
+                    1 -> "排行"
+                    2 -> "星标"
+                    else -> "我的"
+                },
+            )
 
             val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
             LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
@@ -419,7 +422,9 @@ fun NexioPixivApp(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         PexiovBottomBar(
-                                            items = Tabs,
+                                            items = Tabs.map { item ->
+                                                item.copy(label = com.nexio.pixiv.data.I18n.t(item.label))
+                                            },
                                             selectedIndex = tab,
                                             onSelect = { tab = it },
                                             backdrop = contentBackdrop,

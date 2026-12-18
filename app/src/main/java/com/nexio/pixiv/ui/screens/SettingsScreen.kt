@@ -112,7 +112,7 @@ fun SettingsScreen(
                                 maxLines = 1,
                             )
                             NexioText(
-                                text = "UID ${AuthManager.userId}" +
+                                text = com.nexio.pixiv.data.I18n.t("UID ${AuthManager.userId}") +
                                     ((profile?.totalIllusts ?: 0).takeIf { it > 0 }?.let { " · $it 作品" } ?: ""),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -145,11 +145,11 @@ fun SettingsScreen(
                 }
             }
         }
-        SettingsGroup(title = "账号") {
+        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("账号")) {
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
                     title = AuthManager.userName.ifEmpty { "已登录" },
-                    summary = "打开 pixiv 账号主页 · R18 已经解锁喵",
+                    summary = com.nexio.pixiv.data.I18n.t("打开 pixiv 账号主页 · R18 已经解锁喵"),
                     onClick = {
                         if (AuthManager.userId != 0L) {
                             uriHandler.openUri("https://www.pixiv.net/users/${AuthManager.userId}")
@@ -158,49 +158,49 @@ fun SettingsScreen(
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = "同步账号收藏",
-                    summary = "把账号里的公开收藏并进本地星标喵",
+                    title = com.nexio.pixiv.data.I18n.t("同步账号收藏"),
+                    summary = com.nexio.pixiv.data.I18n.t("把账号里的公开收藏并进本地星标喵"),
                     onClick = onSyncFavorites,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = "退出登录",
+                    title = com.nexio.pixiv.data.I18n.t("退出登录"),
                     onClick = { confirmLogout = true },
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             } else {
                 ArrowPreference(
-                    title = "登录 pixiv",
-                    summary = "同步收藏、解锁 R18 排行喵",
+                    title = com.nexio.pixiv.data.I18n.t("登录 pixiv"),
+                    summary = com.nexio.pixiv.data.I18n.t("同步收藏、解锁 R18 排行喵"),
                     onClick = onLogin,
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
             }
         }
-        SettingsGroup(title = "浏览") {
+        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("浏览")) {
             ArrowPreference(
-                title = "珍藏册",
-                summary = "网页端的收藏集，插画小说都能装喵",
+                title = com.nexio.pixiv.data.I18n.t("珍藏册"),
+                summary = com.nexio.pixiv.data.I18n.t("网页端的收藏集，插画小说都能装喵"),
                 onClick = onOpenCollections,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
-                title = "浏览历史",
-                summary = "看过哪些作品和画师，都记着",
+                title = com.nexio.pixiv.data.I18n.t("浏览历史"),
+                summary = com.nexio.pixiv.data.I18n.t("看过哪些作品和画师，都记着"),
                 onClick = onOpenHistory,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = "设置") {
+        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("设置")) {
             ArrowPreference(
-                title = "设置",
-                summary = "材质、缓存、翻译和提醒，都在里面喵",
+                title = com.nexio.pixiv.data.I18n.t("设置"),
+                summary = com.nexio.pixiv.data.I18n.t("材质、缓存、翻译和提醒，都在里面喵"),
                 onClick = onOpenSettings,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
-                title = "关于 Pexiov",
-                summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
+                title = com.nexio.pixiv.data.I18n.t("关于 Pexiov"),
+                summary = com.nexio.pixiv.data.I18n.t("v${com.nexio.pixiv.BuildConfig.VERSION_NAME}"),
                 onClick = onOpenAbout,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
@@ -209,8 +209,8 @@ fun SettingsScreen(
 
     OverlayDialog(
         show = confirmLogout,
-        title = "退出登录？",
-        summary = "本地星标会保留，账号同步与 R18 排行将不可用",
+        title = com.nexio.pixiv.data.I18n.t("退出登录？"),
+        summary = com.nexio.pixiv.data.I18n.t("本地星标会保留，账号同步与 R18 排行将不可用"),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         onDismissRequest = { confirmLogout = false },
     ) {
@@ -221,12 +221,12 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlatTextButton(
-                text = "取消",
+                text = com.nexio.pixiv.data.I18n.t("取消"),
                 onClick = { confirmLogout = false },
                 modifier = Modifier.weight(1f),
             )
             FlatTextButton(
-                text = "退出",
+                text = com.nexio.pixiv.data.I18n.t("退出"),
                 onClick = {
                     confirmLogout = false
                     onLogout()

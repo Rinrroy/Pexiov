@@ -117,7 +117,7 @@ fun CollectionsScreen(
     }
 
     NexioSubPage(
-        title = "珍藏册",
+        title = com.nexio.pixiv.data.I18n.t("珍藏册"),
         onBack = onBack,
         modifier = modifier,
         recordKey = items.size,
@@ -201,7 +201,7 @@ fun CollectionsScreen(
                 if (items.isEmpty()) {
                     item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                         NexioText(
-                            text = "暂时没有拿到珍藏册，下拉刷新试试",
+                            text = com.nexio.pixiv.data.I18n.t("暂时没有拿到珍藏册，下拉刷新试试"),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 24.dp),

@@ -133,7 +133,7 @@ fun PixivisionDetailScreen(
             if (failed) {
                 item(key = "failed", span = StaggeredGridItemSpan.FullLine) {
                     NexioText(
-                        text = "正文没拿到，稍后重试",
+                        text = com.nexio.pixiv.data.I18n.t("正文没拿到，稍后重试"),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -217,7 +217,7 @@ fun PixivisionDetailScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioText(
-                            text = "这篇没有附作品图",
+                            text = com.nexio.pixiv.data.I18n.t("这篇没有附作品图"),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
