@@ -453,11 +453,8 @@ class PixivRepository(
             }
         }.getOrNull() ?: MyProfile(uid, AuthManager.userName, "", "", 0)
 
-        // 头像要原图：App API 最大只给 170×170，放大到 56dp 会糊；
-        // 网页接口的 imageBig 是原图，取到就用它，取不到再退回 170。
-        val bigAvatar = runCatching { PixivParsers.parseUserAvatar(webGet(PixivUrls.userInfo(uid))) }
-            .getOrDefault("")
-        info.copy(avatarUrl = bigAvatar.ifBlank { info.avatarUrl })
+        // 只拿 App API 稳定给到的字段；头像为空就不显示，不为了原图再打网页接口
+        info
     }
 
     /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */

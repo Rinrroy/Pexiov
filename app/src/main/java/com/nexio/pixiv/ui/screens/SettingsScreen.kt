@@ -92,7 +92,7 @@ fun SettingsScreen(
                                 contentDescription = "头像",
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(44.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape),
                             )
                         }
