@@ -154,7 +154,7 @@ sealed interface Page {
         override val key get() = "collection-$id"
     }
 
-    /** 彩蛋：白（しろ / Shiro）。 */
+    /** 关于页长按进入的署名页。 */
     data object Shiro : Page {
         override val key get() = "shiro"
     }

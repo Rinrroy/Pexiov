@@ -116,7 +116,7 @@ fun AboutScreen(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .continuousClip(28.dp)
-                    // 长按十秒的彩蛋入口：期间松手就取消
+                    // 长按入口：按住计时，松手即取消
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {

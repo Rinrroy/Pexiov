@@ -38,7 +38,7 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.NexioSubPage
 
-/** 隐藏页：白（しろ / Shiro）。 */
+/** 署名页：白（しろ / Shiro）。 */
 private const val ARTWORK_ID = 143296095L
 
 @Composable
