@@ -89,6 +89,7 @@ import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
+import com.nexio.pixiv.ui.screens.WebPageScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,6 +152,11 @@ sealed interface Page {
     /** 珍藏册详情（一册里的作品）。 */
     data class Collection(val id: String, val title: String, val cover: String) : Page {
         override val key get() = "collection-$id"
+    }
+
+    /** 通用网页兜底：结构化数据取不到时按原网页展示。 */
+    data class Web(val url: String, val title: String = "") : Page {
+        override val key get() = "web-$url"
     }
 
     /** 浏览历史：作品 / 画师 / 特辑 / 珍藏册 共用一份。 */
@@ -589,6 +595,7 @@ fun NexioPixivApp(
                                 onOpenCollection = { item ->
                                     push(Page.Collection(item.id, item.title, item.coverUrl))
                                 },
+                                onOpenWeb = { push(Page.Web("https://www.pixiv.net/collections", "珍藏册")) },
                             )
                             is Page.Pixivision -> PixivisionDetailScreen(
                                 item = com.nexio.pixiv.data.PixivisionItem(
@@ -607,6 +614,16 @@ fun NexioPixivApp(
                                 cover = page.cover,
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                onOpenWeb = {
+                                    push(Page.Web("https://www.pixiv.net/collections/${page.id}", page.title))
+                                },
+                            )
+                            is Page.Web -> WebPageScreen(
+                                url = page.url,
+                                title = page.title.ifBlank { "Web" },
+                                onBack = { pop() },
+                                onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                onOpenUser = { push(Page.User(it)) },
                             )
                             Page.History -> HistoryScreen(
                                 onBack = { pop() },

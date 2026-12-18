@@ -64,6 +64,7 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
 fun CollectionsScreen(
     onBack: () -> Unit,
     onOpenCollection: (CollectionItem) -> Unit = {},
+    onOpenWeb: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
@@ -200,12 +201,26 @@ fun CollectionsScreen(
                 }
                 if (items.isEmpty()) {
                     item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                        NexioText(
-                            text = com.nexio.pixiv.data.I18n.t("暂时没有拿到珍藏册，下拉刷新试试"),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        Column(
                             modifier = Modifier.padding(top = 24.dp),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            NexioText(
+                                text = com.nexio.pixiv.data.I18n.t("暂时没有拿到珍藏册，下拉刷新试试"),
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            NexioText(
+                                text = "在网页里打开",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .continuousClip(10.dp)
+                                    .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .clickable(onClick = onOpenWeb)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
                 items(items, key = { it.id }) { item ->
