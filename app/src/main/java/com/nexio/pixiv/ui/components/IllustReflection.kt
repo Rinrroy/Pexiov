@@ -66,13 +66,6 @@ private val ReflectionNormalizedMesh = floatArrayOf(
 )
 
 /**
- * 由封面位图造一张倒影位图。可能耗时，调用方放后台线程。
- * 只读 [source]，不会改动或回收它；中间产物在函数内回收。
- */
-internal fun createIllustReflection(source: Bitmap): Bitmap =
-    createIllustReflectionFromSmall(source.centerCropAndScale(ReflectionSizePx))
-
-/**
  * 由已裁方缩到 [ReflectionSizePx] 的小图造倒影。
  * 同一张小图同时可用于取主色，避免对 512px 位图扫两遍。
  */

@@ -61,6 +61,13 @@ object I18n {
         buildString(text.length) { text.forEach { append(hanMap[it] ?: it) } }
 
     private val hant = mapOf(
+        "推荐" to "推薦",
+        "星标" to "星標",
+        "动态" to "動態",
+        "默认启动页" to "預設啟動頁",
+        "使用引导" to "使用引導",
+        "重看使用声明，重新选择偏好喵" to "重看使用聲明，重新選擇偏好喵",
+        "下次启动时生效喵" to "下次啟動時生效喵",
         "关注的作者" to "追蹤的作者",
         "看看关注的作者最近画了什么喵" to "看看追蹤的作者最近畫了什麼喵",
         "公开" to "公開",
@@ -139,6 +146,11 @@ object I18n {
     )
 
     private val en = mapOf(
+        "动态" to "Feed",
+        "默认启动页" to "Start page",
+        "使用引导" to "Setup guide",
+        "重看使用声明，重新选择偏好喵" to "Review the notice and adjust your preferences",
+        "下次启动时生效喵" to "Applies on next launch",
         "关注的作者" to "Following",
         "看看关注的作者最近画了什么喵" to "See recent works by artists you follow",
         "公开" to "Public",
@@ -265,6 +277,11 @@ object I18n {
     )
 
     private val ja = mapOf(
+        "动态" to "新着",
+        "默认启动页" to "起動時のページ",
+        "使用引导" to "初期設定ガイド",
+        "重看使用声明，重新选择偏好喵" to "利用条件を確認して設定を見直せますにゃ",
+        "下次启动时生效喵" to "次の起動時に反映されます",
         "关注的作者" to "フォロー中",
         "看看关注的作者最近画了什么喵" to "フォロー中の作者の新作を見にいくにゃ",
         "公开" to "公開",

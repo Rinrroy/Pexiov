@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.ui.screens.FavoritesScreen
+import com.nexio.pixiv.ui.screens.FeedScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SettingsScreen
@@ -17,7 +19,9 @@ import com.nexio.pixiv.ui.screens.SettingsScreen
 @Composable
 internal fun MainPagerContent(
     pagerState: PagerState,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    recommendScroll: LazyListState,
+    rankingScroll: LazyListState,
+    feedViewModel: FeedViewModel,
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
     recommendViewModel: RecommendViewModel,
     rankingViewModel: RankingViewModel,
@@ -36,10 +40,10 @@ internal fun MainPagerContent(
         modifier = Modifier.fillMaxSize(),
         beyondViewportPageCount = 0,
     ) { current ->
-        when (current) {
-            0 -> RecommendScreen(
+        when (HomeTab.entries[current]) {
+            HomeTab.RECOMMEND -> RecommendScreen(
                 viewModel = recommendViewModel,
-                listState = listState,
+                listState = recommendScroll,
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
@@ -48,21 +52,29 @@ internal fun MainPagerContent(
                 },
                 favorites = favorites,
             )
-            1 -> RankingScreen(
+            HomeTab.RANKING -> RankingScreen(
                 viewModel = rankingViewModel,
-                listState = listState,
+                listState = rankingScroll,
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
                 onOpenTag = onOpenTag,
                 favorites = favorites,
             )
-            2 -> FavoritesScreen(
+            HomeTab.FEED -> FeedScreen(
+                viewModel = feedViewModel,
+                scrollBehavior = scrollBehavior,
+                favorites = favorites,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onOpenUser = { onPush(Page.User(it)) },
+                onOpenLogin = { onPush(Page.Login) },
+            )
+            HomeTab.FAVORITES -> FavoritesScreen(
                 favorites = favorites,
                 scrollBehavior = scrollBehavior,
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
-            else -> SettingsScreen(
+            HomeTab.PROFILE -> SettingsScreen(
                 backdrop = contentBackdrop,
                 scrollBehavior = scrollBehavior,
                 onLogin = { onPush(Page.Login) },

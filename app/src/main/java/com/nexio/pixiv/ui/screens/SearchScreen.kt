@@ -174,7 +174,6 @@ fun SearchScreen(
     var tagLimit by remember { mutableIntStateOf(8) }
     /** 当前搜索词的标签信息（pixpedia 词条），没有词条为 null。 */
     var tagInfo by remember { mutableStateOf<com.nexio.pixiv.data.TagInfo?>(null) }
-    var tagLoading by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val tagListState = rememberLazyListState()

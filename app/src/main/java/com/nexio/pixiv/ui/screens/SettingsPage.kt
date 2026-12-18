@@ -74,6 +74,7 @@ import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FollowNotify
+import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -94,6 +95,7 @@ fun SettingsPage(
     onBack: () -> Unit,
     onOpenAiTranslate: () -> Unit = {},
     onOpenNetwork: () -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -217,6 +219,27 @@ fun SettingsPage(
                                 summary = com.nexio.pixiv.data.LangSettings.current.nativeLabel,
                                 liquidGlassBackdrop = menuBand,
                                 modifier = Modifier.preferenceClip(RowPosition.First),
+                            )
+                            OptionDropdownMenu(
+                                entry = DropdownEntry(
+                                    items = HomeTab.entries.map { page ->
+                                        DropdownItem(
+                                            text = t(page.label),
+                                            selected = page == AppSettings.startTab,
+                                            onClick = { AppSettings.updateStartTab(page) },
+                                        )
+                                    },
+                                ),
+                                title = t("默认启动页"),
+                                summary = t("下次启动时生效喵"),
+                                liquidGlassBackdrop = menuBand,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
+                            )
+                            ArrowPreference(
+                                title = t("使用引导"),
+                                summary = t("重看使用声明，重新选择偏好喵"),
+                                onClick = onOpenGuide,
+                                modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(
                                 checked = AppSettings.monetColor,

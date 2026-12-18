@@ -20,6 +20,8 @@ object PrefsKeys {
     const val HISTORY_ENTRIES = "history_entries"
 
     // ── app_settings ──────────────────────────────────────────
+    const val START_TAB = "home_start_tab"
+    const val GUIDE_STATE = "initial_guide_state"
     const val DIRECT_ECH = "direct_ech"
     const val AI_ENABLED = "ai_translate_enabled"
     const val AI_TARGET = "ai_translate_target"
@@ -58,7 +60,6 @@ object PrefsKeys {
     const val SAVE_BY_TYPE = "save_by_type"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
-    const val POPULAR_SEARCH = "popular_search"
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
 

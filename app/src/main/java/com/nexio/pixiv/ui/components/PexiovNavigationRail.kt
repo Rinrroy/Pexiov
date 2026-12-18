@@ -28,18 +28,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.FavoritesFill
-import com.haooz.nexioui.icon.extended.Promotions
-import com.haooz.nexioui.icon.extended.Settings
-import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.tabletnav.TabletNavItem
 import com.haooz.nexioui.tabletnav.TabletNavState
 import com.haooz.nexioui.tabletnav.TabletNavigation
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.PrefsKeys
+import com.nexio.pixiv.ui.navigationItem
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 
@@ -281,12 +278,10 @@ fun PexiovNavigationRail(
     onTabSelected: (Int) -> Unit,
     backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
-    items: List<TabletNavItem> = listOf(
-        TabletNavItem(icon = NexioIcons.Promotions, label = "推荐", inTopBar = true),
-        TabletNavItem(icon = NexioIcons.Sort, label = "排行", inTopBar = true),
-        TabletNavItem(icon = NexioIcons.FavoritesFill, label = "星标", inTopBar = true),
-        TabletNavItem(icon = NexioIcons.Settings, label = "设置", inTopBar = true),
-    ),
+    items: List<TabletNavItem> = HomeTab.entries.map { tab ->
+        val item = tab.navigationItem()
+        TabletNavItem(icon = item.icon, label = item.label, inTopBar = true)
+    },
 ) {
     rememberTabletNavStatePersistence()
 

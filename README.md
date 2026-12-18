@@ -47,6 +47,12 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 ## 功能
 
+### 首页与首次使用
+
+- 登录后打开「动态」，按时间浏览关注画师发布的插画、漫画和动图。支持下拉刷新、翻页、进入画师主页和加星标。系统通知仍由「关注新作提醒」单独控制。
+- 在「我的 → 设置 → 外观 → 默认启动页」选择推荐、排行、动态、星标或我的，下次启动时生效。
+- 首次使用可选择语言，阅读使用声明和隐私说明，再设置启动页、作品列数、材质和 ECH。老用户可在「设置 → 外观 → 使用引导」重看。
+
 ### 浏览与阅读
 
 - 首页推荐：登录后按账号口味取 `v1/illust/recommended`，上滑触底按 `next_url` 续接，去重追加
@@ -115,6 +121,7 @@ bash tools/check_rules.sh          # 规范护栏
 | 图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能与数据层参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 修改与横屏适配 | [Sennagi](https://github.com/Sennagi) |
+| 首次引导设计参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |

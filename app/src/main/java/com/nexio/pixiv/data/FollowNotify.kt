@@ -20,7 +20,6 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.notify.FollowCheckReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import okhttp3.Request
 
 /**
  * 关注画师新作提醒。
@@ -115,18 +114,8 @@ object FollowNotify {
 
     private fun fetch(context: Context): List<Illust> = runBlocking(Dispatchers.IO) {
         AuthManager.init(context)
-        val token = AuthManager.accessToken() ?: return@runBlocking emptyList()
-        val request = Request.Builder()
-            .url("https://app-api.pixiv.net/v2/illust/follow?restrict=all")
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-            .header("Authorization", "Bearer $token")
-            .build()
-        val body = AppHttp.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use ""
-            response.body?.string().orEmpty()
-        }
-        PixivParsers.parseAppRanking(body).filter { visibleUnderPrefs(context, it) }
+        val owner = FollowFeed.owner.takeIf { it > 0 } ?: return@runBlocking emptyList()
+        FollowFeed.load(owner).entries.map { it.work }.filter { visibleUnderPrefs(context, it) }
     }
 
     /** 后台进程里没有 Compose 状态，直接照偏好文件判定 R-18 / AI。 */

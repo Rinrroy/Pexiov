@@ -10,6 +10,21 @@ import androidx.compose.runtime.setValue
 object AppSettings {
     private lateinit var prefs: SharedPreferences
 
+    var startTab by mutableStateOf(HomeTab.RECOMMEND)
+        private set
+    internal var guideState by mutableStateOf(GuideState.PENDING)
+        private set
+
+    fun updateStartTab(value: HomeTab) {
+        startTab = value
+        persistString(PrefsKeys.START_TAB, value.id)
+    }
+
+    internal fun completeGuide() {
+        persistString(PrefsKeys.GUIDE_STATE, GuideState.COMPLETE.name)
+        guideState = GuideState.COMPLETE
+    }
+
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
     /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
@@ -39,8 +54,6 @@ object AppSettings {
     var linkProcessText by mutableStateOf(true)
 
     var saveByType by mutableStateOf(true)
-    /** 搜索是否按热度排序；关掉就退回日期序。 */
-    var popularSearch by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableStateOf(0)
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
@@ -59,6 +72,15 @@ object AppSettings {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        val previous = prefs.getString(PrefsKeys.GUIDE_STATE, null)
+        val existing = previous == null && (
+            prefs.all.isNotEmpty() || AuthManager.isLoggedIn ||
+                context.getSharedPreferences(PrefsKeys.FILE_HISTORY, Context.MODE_PRIVATE).contains(PrefsKeys.HISTORY_ENTRIES) ||
+                context.getSharedPreferences(PrefsKeys.FILE_FAVORITES, Context.MODE_PRIVATE).contains(PrefsKeys.ITEMS)
+            )
+        guideState = GuideState.resolve(previous, existing)
+        if (previous == null) persistString(PrefsKeys.GUIDE_STATE, guideState.name)
+        startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
         r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)
@@ -76,7 +98,6 @@ object AppSettings {
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
         linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
-        popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
@@ -112,11 +133,6 @@ object AppSettings {
     fun updateReadMode(value: Int) {
         readMode = value.coerceIn(0, 1)
         prefs.edit().putInt(PrefsKeys.READ_MODE, readMode).apply()
-    }
-
-    fun updatePopularSearch(value: Boolean) {
-        popularSearch = value
-        prefs.edit().putBoolean(PrefsKeys.POPULAR_SEARCH, value).apply()
     }
 
     fun updateSearchSort(value: Int) {

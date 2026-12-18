@@ -47,6 +47,12 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 ## 功能
 
+### 首頁與首次使用
+
+- 登入後開啟「動態」，依時間瀏覽追蹤作者的插畫、漫畫和動圖。支援下拉重新整理、翻頁、前往作者頁與加星標。系統通知由新作提醒單獨控制。
+- 在「我的 → 設定 → 外觀 → 預設啟動頁」選擇推薦、排行、動態、星標或我的，下次啟動時生效。
+- 首次使用時選擇語言、閱讀使用聲明和隱私權說明，再設定啟動頁、作品欄數、材質與 ECH。可在「設定 → 外觀 → 使用引導」重新查看。
+
 ### 瀏覽與閱讀
 
 - 首頁推薦：依帳號口味取 `v1/illust/recommended`，上滑觸底依 `next_url` 續接並去除重複
@@ -107,6 +113,7 @@ export PEXIOV_STOREPASS=yourpass
 | 圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能與資料層參考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整與橫向適配 | [Sennagi](https://github.com/Sennagi) |
+| 首次引導設計參考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |

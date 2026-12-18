@@ -29,8 +29,8 @@ val BottomBarHeight: Dp = 56.dp
 /** 底栏与屏幕底边的间隙。 */
 val BottomBarBottomGap: Dp = 8.dp
 
-/** 液态底栏每格占屏宽的比例（Nexio 同款：0.21 × 格数，整条居中悬浮）。 */
-const val BottomBarTabWidthFraction = 0.21f
+/** 沿用原四格底栏 84% 的总宽，五项共享同一视觉宽度与手势坐标。 */
+private const val PillWidthFraction = 0.84f
 
 /** 当前主界面是否有底栏（平板走侧栏时为 false）；列表底部留白按它算。 */
 val LocalHasBottomBar = staticCompositionLocalOf { true }
@@ -69,9 +69,8 @@ fun PexiovBottomBar(
     val iconTint = NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
 
     if (AppMaterialSettings.isLiquidTier()) {
-        // Nexio 同款几何：每格占屏宽 0.21，整条居中悬浮，不铺满 —— 两侧留白是设计的一部分
         BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val pillWidth = maxWidth * (BottomBarTabWidthFraction * items.size)
+            val pillWidth = maxWidth * PillWidthFraction
             LiquidGlassBottomBar(
                 selectedTabIndex = { selectedIndex },
                 onTabSelected = onSelect,
@@ -89,7 +88,7 @@ fun PexiovBottomBar(
                             modifier = Modifier.size(24.dp),
                             tint = iconTint,
                         )
-                        NexioText(text = item.label, fontSize = 11.sp, color = iconTint)
+                        NexioText(text = item.label, fontSize = 11.sp, color = iconTint, maxLines = 1)
                     }
                 }
             }
@@ -102,6 +101,7 @@ fun PexiovBottomBar(
             backdrop = backdrop,
             modifier = modifier,
             height = height,
+            tabWidthFraction = PillWidthFraction / items.size,
         )
     }
 }

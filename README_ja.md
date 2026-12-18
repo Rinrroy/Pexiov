@@ -47,6 +47,12 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 ## 機能
 
+### ホームと初期設定
+
+- ログインすると「新着」でフォロー中の作者のイラスト、漫画、うごイラを時系列で確認できます。引いて更新、追加読み込み、作者ページへの移動、ブックマークに対応。新着通知は個別に設定できます。
+- 「マイページ → 設定 → 外観 → 起動時のページ」で、次回起動時に開くタブを 5 つから選べます。
+- 初回は言語を選んで利用条件とプライバシーの説明を読み、起動ページ、列数、質感、ECH を設定します。「設定 → 外観 → 初期設定ガイド」で再表示できます。
+
 ### 閲覧・読書
 
 - **おすすめ**：アカウントに合わせた `v1/illust/recommended` を取得し、末尾で `next_url` により自動読み込み（重複除去）
@@ -106,6 +112,7 @@ export PEXIOV_STOREPASS=yourpass
 | アプリアイコン | [Alittlejelly](https://github.com/Alittlejelly) |
 | 機能・データ層の参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整・横画面対応 | [Sennagi](https://github.com/Sennagi) |
+| 初期設定ガイドのデザイン参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |

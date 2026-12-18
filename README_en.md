@@ -47,6 +47,12 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 
 ## Features
 
+### Home and first launch
+
+- Sign in to browse illustrations, manga and Ugoira posts from artists you follow in **Feed**. Pull to refresh, scroll for older works, visit artists or add favorites. Alerts are optional and controlled separately.
+- Choose **Profile → Settings → Appearance → Start page** to select any of the five tabs for the next launch.
+- The setup guide covers language, terms, privacy, the start page, grid columns, surface style and ECH. Reopen it under **Settings → Appearance → Setup guide**.
+
 ### Browse & read
 
 - **For you** — personalised feed from `v1/illust/recommended`, infinite scroll via `next_url`, de-duplicated
@@ -113,6 +119,7 @@ bash tools/check_rules.sh
 | App icon | [Alittlejelly](https://github.com/Alittlejelly) |
 | Feature & data-layer reference | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI tweaks & landscape | [Sennagi](https://github.com/Sennagi) |
+| Setup guide design reference | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |

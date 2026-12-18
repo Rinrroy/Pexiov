@@ -1,0 +1,28 @@
+package com.nexio.pixiv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class HomeTabTest {
+    @Test
+    fun allNavigationTargetsRoundTripById() {
+        assertEquals(listOf("recommend", "ranking", "feed", "favorites", "profile"), HomeTab.entries.map { it.id })
+        HomeTab.entries.forEach { assertEquals(it, HomeTab.fromId(it.id)) }
+        assertEquals(HomeTab.RECOMMEND, HomeTab.fromId(null))
+        assertEquals(HomeTab.RECOMMEND, HomeTab.fromId("removed"))
+    }
+
+    @Test
+    fun firstRunSurvivesLanguageChangesAndRestarts() {
+        assertEquals(GuideState.PENDING, GuideState.resolve(null, false))
+        assertEquals(GuideState.PENDING, GuideState.resolve("PENDING", true))
+        assertEquals(GuideState.PENDING, GuideState.resolve("unknown", true))
+        assertEquals(GuideState.COMPLETE, GuideState.resolve("COMPLETE", false))
+    }
+
+    @Test
+    fun existingProfilesDoNotAcquireConsentByUpgrading() {
+        assertEquals(GuideState.EXISTING, GuideState.resolve(null, true))
+        assertEquals(GuideState.EXISTING, GuideState.resolve("EXISTING", false))
+    }
+}

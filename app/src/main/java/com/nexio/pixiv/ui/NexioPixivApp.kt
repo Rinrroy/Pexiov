@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
+import com.haooz.nexioui.icon.extended.Community
 import com.haooz.nexioui.icon.extended.ContactsCircle
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Promotions
@@ -63,6 +65,9 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.GuideState
+import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.PexiovBottomBar
@@ -85,6 +90,7 @@ import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
+import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
@@ -98,12 +104,16 @@ import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Tabs = listOf(
-    BottomBarItem(icon = NexioIcons.Promotions, label = "推荐"),
-    BottomBarItem(icon = NexioIcons.Sort, label = "排行"),
-    BottomBarItem(icon = NexioIcons.FavoritesFill, label = "星标"),
-    BottomBarItem(icon = NexioIcons.ContactsCircle, label = "我的"),
-)
+internal fun HomeTab.navigationItem(): BottomBarItem {
+    val icon = when (this) {
+        HomeTab.RECOMMEND -> NexioIcons.Promotions
+        HomeTab.RANKING -> NexioIcons.Sort
+        HomeTab.FEED -> NexioIcons.Community
+        HomeTab.FAVORITES -> NexioIcons.FavoritesFill
+        HomeTab.PROFILE -> NexioIcons.ContactsCircle
+    }
+    return BottomBarItem(icon = icon, label = t(label))
+}
 
 /** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
 private fun previewIllust(id: Long): Illust = Illust(
@@ -173,7 +183,11 @@ sealed interface Page {
         override val key get() = "collections"
     }
 
-    /** 设置（二级页）：外观 / 数据 / AI / 关于。 */
+    /** 从设置重看首次引导，不重置已选偏好。 */
+    data object Guide : Page {
+        override val key get() = "guide"
+    }
+
     data object Settings : Page {
         override val key get() = "settings"
     }
@@ -230,12 +244,23 @@ fun NexioPixivApp(
     val isDark = isSystemInDarkTheme()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
+    var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         AuthManager.init(context.applicationContext)
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
         com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
         com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
         com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
+        initialized = true
+    }
+    // 首次完成前不创建主页、不发起作品请求，也不提前消费外链。
+    if (!initialized) return
+    if (AppSettings.guideState == GuideState.PENDING) {
+        NexioPixivTheme(isDark = isDark) {
+            OnboardingScreen(onFinish = AppSettings::completeGuide, onExit = { activity?.finish() })
+        }
+        return
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
     // 每次点星都同步到账号（本地仍然先存，网络失败不影响本地状态）
@@ -259,18 +284,27 @@ fun NexioPixivApp(
         }
         val recommendViewModel: RecommendViewModel = viewModel()
         val rankingViewModel: RankingViewModel = viewModel()
-        val listState = rememberLazyListState()
+        val feedViewModel: FeedViewModel = viewModel()
+        val recommendScroll = rememberLazyListState()
+        val rankingScroll = rememberLazyListState()
         val scrollBehavior = rememberSharedScrollBehavior()
-        // 主页唯一采样层：四个 tab 的内容都录进去；顶栏 / 底栏 / 侧栏 / 页内下拉与弹层
+        // 主页唯一采样层：五个 tab 的内容都录进去；顶栏 / 底栏 / 侧栏 / 页内下拉与弹层
         // 一律画在它之外并采它（Nexio 三层分离：内容 → 采样 → 玻璃控件）。
         val contentBackdrop = rememberLayerBackdrop()
         // 弹窗（OverlayDialog 等）采主页内容：没有它弹窗会采到空底
         CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop) {
             val isTablet = isTabletWidth()
-            var tab by remember { mutableIntStateOf(0) }
+            val initialTab = remember { AppSettings.startTab.ordinal }
+            val pagerState = rememberPagerState(initialPage = initialTab) { HomeTab.entries.size }
+            var tab by remember { mutableIntStateOf(pagerState.settledPage) }
+            val activeTab = HomeTab.entries[tab]
+            val listState = when (activeTab) {
+                HomeTab.RANKING -> rankingScroll
+                HomeTab.FEED -> feedViewModel.scroll
+                else -> recommendScroll
+            }
             var dateSheetOpen by remember { mutableStateOf(false) }
             // 左右滑动切页：点底栏和滑动手势共用同一个 tab
-            val pagerState = rememberPagerState(initialPage = tab) { 4 }
             LaunchedEffect(tab) {
                 if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
             }
@@ -364,15 +398,7 @@ fun NexioPixivApp(
                 }
             }
 
-            val title = com.nexio.pixiv.data.I18n.t(
-                when (tab) {
-                    0 -> "推荐"
-                    1 -> "排行"
-                    2 -> "星标"
-                    else -> "我的"
-                },
-            )
-
+            val title = t(activeTab.label)
             val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
             LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
             // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」「切页」「二级页进出」
@@ -424,7 +450,7 @@ fun NexioPixivApp(
                                     resampleEpoch = topBarResampleEpoch.intValue,
                                     sampleTrack = tabletNavExpandSampleTrack,
                                     onSearch = { push(Page.Search) },
-                                    showActions = tab == 0 || tab == 1,
+                                    showActions = activeTab != HomeTab.FAVORITES && activeTab != HomeTab.PROFILE,
                                 )
                             },
                             bottomBar = {
@@ -438,9 +464,7 @@ fun NexioPixivApp(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         PexiovBottomBar(
-                                            items = Tabs.map { item ->
-                                                item.copy(label = com.nexio.pixiv.data.I18n.t(item.label))
-                                            },
+                                            items = HomeTab.entries.map { it.navigationItem() },
                                             selectedIndex = tab,
                                             onSelect = { tab = it },
                                             backdrop = contentBackdrop,
@@ -481,7 +505,9 @@ fun NexioPixivApp(
                                         ) {
                                             MainPagerContent(
                                                 pagerState = pagerState,
-                                                listState = listState,
+                                                recommendScroll = recommendScroll,
+                                                rankingScroll = rankingScroll,
+                                                feedViewModel = feedViewModel,
                                                 scrollBehavior = scrollBehavior,
                                                 recommendViewModel = recommendViewModel,
                                                 rankingViewModel = rankingViewModel,
@@ -689,7 +715,15 @@ fun NexioPixivApp(
                                     }
                                 },
                             )
+                            Page.Guide -> OnboardingScreen(
+                                onFinish = {
+                                    AppSettings.completeGuide()
+                                    pop()
+                                },
+                                onExit = { pop() },
+                            )
                             Page.Settings -> SettingsPage(
+                                onOpenGuide = { push(Page.Guide) },
                                 onOpenNetwork = { push(Page.Network) },
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },

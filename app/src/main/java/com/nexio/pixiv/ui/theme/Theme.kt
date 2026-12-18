@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -123,7 +122,3 @@ private fun NexioColorScheme.fromMaterial(material: ColorScheme): NexioColorSche
     sliderKeyPoint = material.primary,
     sliderKeyPointForeground = material.onPrimary,
 )
-
-/** 系统是否处于深色（供调用方一次取值）。 */
-@Composable
-fun systemDarkTheme(): Boolean = isSystemInDarkTheme()
