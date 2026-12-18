@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -417,8 +419,8 @@ fun SearchScreen(
                 // 顶栏渐进模糊：采搜索页内容层，位于头部玻璃控件之下，只糊穿过的列表内容
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
-                    height = statusBar + headerHeight + 20.dp,
-                    tintIntensity = 0.14f,
+                    height = statusBar + headerHeight + 4.dp,
+                    tintIntensity = 0.10f,
                     resampleKey = resampleEpoch.intValue,
                     sampleTrack = {
                         scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
@@ -471,7 +473,7 @@ fun SearchScreen(
                             start = 12.dp,
                             end = 12.dp,
                             top = topInset + 8.dp,
-                            bottom = 150.dp,
+                            bottom = 24.dp,
                         ),
                     )
 
@@ -491,7 +493,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 150.dp,
+                                    bottom = 24.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -527,7 +529,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 150.dp,
+                                    bottom = 24.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -582,7 +584,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 150.dp,
+                                    bottom = 24.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -620,7 +622,7 @@ fun SearchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = topInset + 8.dp,
-                                    bottom = 150.dp,
+                                    bottom = 24.dp,
                                 ),
                                 verticalItemSpacing = 10.dp,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -650,77 +652,40 @@ fun SearchScreen(
                     }
                 }
             },
-            // 底部操作条：类型切换 / 排序 / 筛选都挪到这里，单手够得着，顶栏只留搜索框。
-            // 两条胶囊自己就是玻璃材质、直接浮在内容上，不做通屏实底。
-            overlay = { _, backdrop ->
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    SegmentedControl(
-                        options = listOf("作品", "画师", "小说"),
-                        selectedIndex = SearchSession.searchType,
-                        selectOnPress = true,
-                        onSelect = { index ->
-                            if (index != SearchSession.searchType) {
-                                SearchSession.searchType = index
-                                if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                    doSearch(SearchSession.lastQuery)
-                                }
-                            }
-                        },
-                        backdrop = backdrop,
-                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (SearchSession.searchType == 0) {
-                        SegmentedControl(
-                            options = listOf("热门", "最新"),
-                            selectedIndex = if (sortMode == 0) 0 else 1,
-                            selectOnPress = true,
-                            onSelect = { index ->
-                                AppSettings.updateSearchSort(if (index == 0) 0 else 1)
-                                rerunSearch()
+            // 底部不再挂任何控件：菜单展开时铺一层透明遮罩，点内容任意处就收回
+            overlay = { _, _ ->
+                if (showFilter) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures { showFilter = false }
                             },
-                            backdrop = backdrop,
-                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    )
                 }
             },
             headerOverlay = { _, backdrop ->
-                // 顶栏不加实底：用一条渐进模糊垫在控件后面，穿过的内容被糊掉，就不会和
-                // 「热度 / 最新 / 筛选」叠字；模糊高度跟着 header 实测高度走。
-                val headerDp = with(density) { headerHeightPx.toDp() }
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    if (headerHeightPx > 0) {
-                        ProgressiveBlurTopBar(
-                            backdrop = backdrop,
-                            height = headerDp,
-                            tintIntensity = 0.06f,
-                            blurAlpha = 1f,
-                            maskAlpha = { 1f },
-                            modifier = Modifier.matchParentSize(),
-                        ) {}
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { headerHeightPx = it.height },
-                    ) {
+                // 顶栏三行：搜索 / 类型 / 排序。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
+                // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { headerHeightPx = it.height },
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(start = 16.dp, top = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FlatIconButton(onClick = onBack) {
+                            FlatIconButton(
+                                onClick = {
+                                    showFilter = false
+                                    onBack()
+                                },
+                            ) {
                                 Icon(
                                     imageVector = NexioIcons.ChevronBackward,
                                     contentDescription = "返回",
@@ -735,66 +700,110 @@ fun SearchScreen(
                                             // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
                                             if (!(text.isEmpty() && !expanded)) {
                                                 SearchSession.query = text
+                                                // 点输入框里的清除叉＝回到标签墙
+                                                if (text.isEmpty() && SearchSession.searched) {
+                                                    SearchSession.resetResults()
+                                                }
                                             }
                                         },
                                         onSearch = { doSearch(it) },
                                         expanded = expanded,
-                                        onExpandedChange = { expanded = it },
+                                        onExpandedChange = {
+                                            expanded = it
+                                            showFilter = false
+                                        },
                                         label = "标签 / PID / 画师名",
                                         backdrop = backdrop,
                                     )
                                 },
-                                onExpandedChange = { expanded = it },
+                                onExpandedChange = {
+                                    expanded = it
+                                    showFilter = false
+                                },
                                 expanded = expanded,
-                                actionIcon = NexioIcons.Basic.Close,
-                                onActionClick = {
-                                    SearchSession.query = ""
-                                    SearchSession.resetResults()
-                                    focus.clearFocus()
+                                backdrop = backdrop,
+                                // 右侧给筛选圆留位，搜索框不会钻到它下面
+                                modifier = Modifier.weight(1f).padding(end = 54.dp),
+                            )
+                        }
+                        // 类型切换：作品 / 画师 / 小说
+                        SegmentedControl(
+                            options = listOf("作品", "画师", "小说"),
+                            selectedIndex = SearchSession.searchType,
+                            selectOnPress = true,
+                            onSelect = { index ->
+                                showFilter = false
+                                if (index != SearchSession.searchType) {
+                                    SearchSession.searchType = index
+                                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                                        doSearch(SearchSession.lastQuery)
+                                    }
+                                }
+                            },
+                            backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        if (SearchSession.searchType == 0) {
+                            SegmentedControl(
+                                options = listOf("热门", "最新"),
+                                selectedIndex = if (sortMode == 0) 0 else 1,
+                                selectOnPress = true,
+                                onSelect = { index ->
+                                    showFilter = false
+                                    AppSettings.updateSearchSort(if (index == 0) 0 else 1)
+                                    rerunSearch()
                                 },
                                 backdrop = backdrop,
-                                modifier = Modifier.weight(1f),
+                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
                             )
-                            // 42dp 的固定壳：菜单展开后比触发器大得多，用无界测量让它溢出绘制，
-                            // 否则会把顶栏撑高、把搜索框和内容顶走
-                            Box(modifier = Modifier.size(42.dp).offset(y = (-25).dp)) {
-                                SearchFilterMenu(
-                                    show = showFilter,
-                                    backdrop = backdrop,
-                                    sortMode = sortMode,
-                                    activeCount = activeFilters,
-                                    onShowChange = { showFilter = it },
-                                    onSort = { value ->
-                                        showFilter = false
-                                        AppSettings.updateSearchSort(value)
-                                        rerunSearch()
-                                    },
-                                    onMinBookmarks = { value ->
-                                        showFilter = false
-                                        AppSettings.updateMinBookmarks(value)
-                                        rerunSearch()
-                                    },
-                                    onMinViews = { value ->
-                                        showFilter = false
-                                        AppSettings.updateMinViews(value)
-                                        rerunSearch()
-                                    },
-                                    onPeriod = { value ->
-                                        showFilter = false
-                                        AppSettings.updateSearchPeriod(value)
-                                        rerunSearch()
-                                    },
-                                    onRefresh = {
-                                        showFilter = false
-                                        refreshResults()
-                                    },
-                                    modifier = Modifier.wrapContentSize(
-                                        Alignment.TopEnd,
-                                        unbounded = true,
-                                    ),
-                                )
-                            }
                         }
+                    }
+                    // 菜单排在 Column 之后：绘制顺序压在三条玻璃胶囊上面，展开时不会被它们盖住
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 12.dp)
+                            .offset(y = (-23).dp)
+                            .size(42.dp),
+                    ) {
+                        SearchFilterMenu(
+                            show = showFilter,
+                            backdrop = backdrop,
+                            sortMode = sortMode,
+                            activeCount = activeFilters,
+                            onShowChange = { showFilter = it },
+                            onSort = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchSort(value)
+                                rerunSearch()
+                            },
+                            onMinBookmarks = { value ->
+                                showFilter = false
+                                AppSettings.updateMinBookmarks(value)
+                                rerunSearch()
+                            },
+                            onMinViews = { value ->
+                                showFilter = false
+                                AppSettings.updateMinViews(value)
+                                rerunSearch()
+                            },
+                            onPeriod = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchPeriod(value)
+                                rerunSearch()
+                            },
+                            onRefresh = {
+                                showFilter = false
+                                refreshResults()
+                            },
+                            modifier = Modifier.wrapContentSize(Alignment.TopEnd, unbounded = true),
+                        )
                     }
                 }
             },
