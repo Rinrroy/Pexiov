@@ -425,9 +425,9 @@ fun SettingsPage(
                             com.haooz.nexioui.basiccomponent.BasicComponent(
                                 title = com.nexio.pixiv.data.I18n.t("AI 翻译"),
                                 summary = when {
-                                    !AiSettings.enabled -> "未启用"
-                                    AiSettings.apiKey.isBlank() -> "已启用 · 还没填 API Key"
-                                    else -> "已启用 · ${AiSettings.model}"
+                                    !AiSettings.enabled -> "未启用 · ${AiSettings.engineLabel}"
+                                    !AiSettings.isReady() -> "${AiSettings.engineLabel} · 配置未完成"
+                                    else -> "${AiSettings.engineLabel} · ${AiSettings.model}"
                                 },
                                 modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
                             )

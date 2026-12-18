@@ -21,6 +21,20 @@ object PrefsKeys {
 
     // ── app_settings ──────────────────────────────────────────
     const val DIRECT_ECH = "direct_ech"
+    const val AI_ENABLED = "ai_translate_enabled"
+    const val AI_TARGET = "ai_translate_target"
+    const val AI_NO_THINKING = "ai_translate_no_thinking"
+    const val AI_ENGINE = "ai_translate_engine"
+    // 第一个兼容服务沿用旧版键名。
+    const val AI_ENDPOINT = "ai_translate_endpoint"
+    const val AI_KEY = "ai_translate_key"
+    const val AI_MODEL = "ai_translate_model"
+    const val AI_SECOND_ENDPOINT = "ai_translate_second_endpoint"
+    const val AI_SECOND_KEY = "ai_translate_second_key"
+    const val AI_SECOND_MODEL = "ai_translate_second_model"
+    const val AI_OLLAMA_ENDPOINT = "ai_translate_ollama_endpoint"
+    const val AI_OLLAMA_KEY = "ai_translate_ollama_key"
+    const val AI_OLLAMA_MODEL = "ai_translate_ollama_model"
     const val TRANSLATION_RULES = "translation_rules"
     const val TRANSLATION_RULES_ENABLED = "translation_rules_enabled"
     const val MASTER_IMAGE = "master_image"

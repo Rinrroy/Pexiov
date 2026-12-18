@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,11 +66,16 @@ import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.TranslationProgress
+import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 小说阅读页：结构与作品详情页（DetailScreen）一致。
@@ -92,27 +98,6 @@ fun NovelScreen(
     var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
     var error by remember(novel.id) { mutableStateOf<String?>(null) }
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
-    // AI 翻译：整篇译文（段落用 \u0000 对齐原文），以及当前显示原文还是译文
-    var translating by remember(novel.id) { mutableStateOf(false) }
-    /** 正在跑的翻译协程，用来「取消」。 */
-    var translateJob by remember(novel.id) { mutableStateOf<Job?>(null) }
-    var translateProgress by remember(novel.id) { mutableStateOf("") }
-    /** 翻译进度（0–1），给进度条用；批次完成几路就往前挪几格。 */
-    var translateRatio by remember(novel.id) { mutableStateOf(0f) }
-    val language = AiSettings.targetLang
-    val rules = AiSettings.activeRules
-    var translated by remember(novel.id, language, rules) { mutableStateOf<List<String>?>(null) }
-    var showingTranslation by remember(novel.id, language, rules) { mutableStateOf(false) }
-
-    // 有缓存就直接用，省掉一整轮等待
-    LaunchedEffect(novel.id, language, rules) {
-        val cached = AiTranslationCache.load(context, novel.id, language, rules)
-        if (cached != null) {
-            translated = cached
-            showingTranslation = true
-        }
-    }
-
     LaunchedEffect(novel.id) {
         val loaded = runCatching { repository.novelDetail(novel.id) }.getOrNull()
         if (loaded == null) error = ErrorText.of("加载失败") else detail = loaded
@@ -125,15 +110,66 @@ fun NovelScreen(
             ?.filter { it.isNotBlank() }
             ?: emptyList()
     }
-    val translatedParagraphs: List<String> = translated ?: emptyList()
-    val shownParagraphs = if (showingTranslation && translatedParagraphs.isNotEmpty()) {
-        translatedParagraphs
-    } else {
-        paragraphs
+    val language = AiSettings.targetLang
+    val rules = AiSettings.activeRules
+    var store by remember(novel.id, language, rules, paragraphs) { mutableStateOf<TranslationStore?>(null) }
+    var progress by remember(novel.id, language, rules, paragraphs) {
+        mutableStateOf(TranslationProgress(List(paragraphs.size) { null }))
+    }
+    var showingTranslation by remember(novel.id, language, rules, paragraphs) { mutableStateOf(false) }
+    var translateJob by remember(novel.id, language, rules, paragraphs) { mutableStateOf<Job?>(null) }
+    var saved by remember(novel.id, language, rules, paragraphs) { mutableStateOf(true) }
+    val translating = translateJob != null
+    LaunchedEffect(novel.id, language, rules, paragraphs) {
+        if (paragraphs.isEmpty()) return@LaunchedEffect
+        val (cache, snapshot) = withContext(Dispatchers.IO) {
+            val cache = AiTranslationCache.open(context, novel.id, language, rules, paragraphs)
+            cache to cache.load()
+        }
+        if (snapshot != null) {
+            progress = snapshot
+            showingTranslation = true
+        }
+        store = cache
+    }
+    DisposableEffect(novel.id, language, rules, paragraphs) {
+        onDispose { translateJob?.cancel() }
     }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    fun translate(only: Int? = null) {
+        val cache = store ?: return
+        if (translateJob != null || progress.complete) return
+        if (!AiSettings.isReady()) {
+            toast("先启用翻译并配置当前引擎喵")
+            onOpenAi()
+            return
+        }
+        val engine = AiSettings.snapshot()
+        val before = progress
+        showingTranslation = true
+        translateJob = scope.launch {
+            try {
+                AiTranslator.translateNovel(paragraphs, before, engine, rules, language, only) { snapshot ->
+                    withContext(NonCancellable) {
+                        val persisted = cache.save(snapshot)
+                        withContext(Dispatchers.Main.immediate) {
+                            progress = snapshot
+                            saved = persisted
+                        }
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                toast("翻译中断，请检查当前服务配置")
+            } finally {
+                translateJob = null
+            }
+        }
     }
 
     fun saveTxt() {
@@ -179,7 +215,7 @@ fun NovelScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(paragraphs.size, hint) { listOf(paragraphs.size, hint) },
+        recordKey = listOf(paragraphs.size, hint, progress.done, translating, showingTranslation, progress.issues.size),
         content = { scrollBehavior, backdrop ->
             LazyColumn(
                 state = listState,
@@ -264,110 +300,70 @@ fun NovelScreen(
                     }
                 }
 
-                if (detail != null) {
+                if (paragraphs.isNotEmpty()) {
                     item {
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                FlatTextButton(
-                                    text = when {
-                                        translating -> "取消翻译"
-                                        translated == null -> "AI 翻译"
-                                        showingTranslation -> "看原文"
-                                        else -> "看译文"
-                                    },
-                                    onClick = {
-                                        when {
-                                            translating -> {
-                                                // 取消：已发出的批次等它回来就不再继续下一批
-                                                translateJob?.cancel()
-                                                translateJob = null
-                                                translating = false
-                                                translateProgress = ""
-                                                hint = "已取消翻译"
-                                            }
-                                            translated != null -> showingTranslation = !showingTranslation
-                                            !AiSettings.isReady() -> {
-                                                hint = "先到 AI 翻译页里启用并填 Key"
-                                                toast("先配置 AI 翻译")
-                                                onOpenAi()
-                                            }
-                                            else -> {
-                                                translating = true
-                                                translateProgress = "翻译中…"
-                                                translateRatio = 0f
-                                                translateJob = scope.launch {
-                                                    try {
-                                                        val result = AiTranslator.translateNovel(
-                                                            detail?.content.orEmpty(),
-                                                            rules = rules,
-                                                            targetLang = language,
-                                                        ) { done, total ->
-                                                            translateProgress = "已完成 $done/$total 段"
-                                                            translateRatio = if (total > 0) {
-                                                                done.toFloat() / total
-                                                            } else {
-                                                                0f
-                                                            }
-                                                        }
-                                                        val paragraphs = result.getOrNull()
-                                                        if (paragraphs != null && paragraphs.isNotEmpty()) {
-                                                            translated = paragraphs
-                                                            showingTranslation = true
-                                                            AiTranslationCache.save(
-                                                                context,
-                                                                novel.id,
-                                                                language,
-                                                                paragraphs,
-                                                                rules,
-                                                            )
-                                                            hint = "已翻译并缓存"
-                                                        } else {
-                                                            hint = "翻译失败：${result.exceptionOrNull()?.message}"
-                                                        }
-                                                    } catch (cancel: CancellationException) {
-                                                        hint = "已取消翻译"
-                                                        throw cancel
-                                                    } finally {
-                                                        translating = false
-                                                        translateJob = null
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                )
-                                androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+                                val count = "${progress.done}/${paragraphs.size} 段"
                                 val status = when {
-                                    translating -> translateProgress.ifBlank { "翻译中…" }
-                                    translated != null -> if (showingTranslation) "译文 · 已缓存" else "原文"
+                                    store == null -> "读取进度中…"
+                                    translating -> "翻译中 · $count"
+                                    progress.complete -> "已完成 · $count"
+                                    progress.done > 0 || progress.issues.isNotEmpty() -> "已译 $count · 待译 ${progress.remaining} 段"
                                     !AiSettings.isReady() -> "未配置"
-                                    else -> null
+                                    else -> "待译 ${paragraphs.size} 段"
                                 }
-                                status?.let {
-                                    NexioText(
-                                        text = it,
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                Hint(status)
+                                if (!progress.complete) {
+                                    val model = AiSettings.model.ifBlank { "未选模型" }
+                                    Hint("${AiSettings.engineLabel} · $model · $language")
+                                }
+                                if (!saved) Hint("本次进度写入失败，离开后可能需要重译")
+                                if (progress.issues.isNotEmpty()) {
+                                    Hint(
+                                        progress.issues.values.groupingBy { it }.eachCount().entries.joinToString(" · ") {
+                                            "${it.key.label} ${it.value} 段"
+                                        },
                                     )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!progress.complete) {
+                                        FlatTextButton(
+                                            text = when {
+                                                translating -> "取消翻译"
+                                                progress.done > 0 || progress.issues.isNotEmpty() -> "继续翻译"
+                                                else -> "AI 翻译"
+                                            },
+                                            enabled = store != null,
+                                            onClick = {
+                                                if (translating) translateJob?.cancel() else translate()
+                                            },
+                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        )
+                                    }
+                                    if (progress.done > 0 || progress.issues.isNotEmpty()) {
+                                        FlatTextButton(
+                                            text = if (showingTranslation) "看原文" else "看译文",
+                                            onClick = { showingTranslation = !showingTranslation },
+                                        )
+                                    }
+                                }
+                                if (!translating && !progress.complete) {
+                                    FlatTextButton(text = "切换引擎", onClick = onOpenAi)
                                 }
                             }
                         }
                     }
-                }
-
-                // 长篇要翻十几批，光一行「翻译中 3/12」看不出还剩多久，配一条 NexioUI 进度条
-                if (translating) {
-                    item {
-                        ProgressBar(
-                            progress = translateRatio,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
+                    if (translating) {
+                        item {
+                            ProgressBar(
+                                progress = progress.done.toFloat() / paragraphs.size,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
 
@@ -390,15 +386,23 @@ fun NovelScreen(
                     }
                 }
 
-                itemsIndexed(shownParagraphs) { index, paragraph ->
+                itemsIndexed(paragraphs) { index, paragraph ->
+                    val line = if (showingTranslation) progress.lines[index] else null
+                    if (showingTranslation && line == null && (!translating || index in progress.issues)) {
+                        val reason = progress.issues[index]?.label ?: "待翻译"
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Hint("第 ${index + 1} 段 · $reason · 原文")
+                            if (!translating) FlatTextButton(text = "重试此段", onClick = { translate(index) })
+                        }
+                    }
                     Text(
-                        text = paragraph,
+                        text = line ?: paragraph,
                         color = NexioTheme.colorScheme.onSurface,
                         fontSize = 16.sp,
                         lineHeight = 28.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (index == shownParagraphs.lastIndex) {
+                    if (index == paragraphs.lastIndex) {
                         Text(
                             text = "— 完 —",
                             color = NexioTheme.colorScheme.onSurfaceVariant,

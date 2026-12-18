@@ -27,7 +27,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +73,7 @@ import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
+import com.nexio.pixiv.data.EngineSlot
 import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -102,9 +105,10 @@ fun AiScreen(
 ) {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(AiSettings.enabled) }
-    var endpoint by remember { mutableStateOf(AiSettings.endpoint) }
-    var apiKey by remember { mutableStateOf(AiSettings.apiKey) }
-    var model by remember { mutableStateOf(AiSettings.model) }
+    var selected by remember { mutableStateOf(AiSettings.profile.slot) }
+    val drafts = remember { mutableStateMapOf(selected to AiSettings.profile) }
+    val slot = selected
+    val draft = drafts.getValue(slot)
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
     var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
     val context = LocalContext.current
@@ -141,31 +145,34 @@ fun AiScreen(
         rulesEnabled = AiSettings.rulesEnabled
         rules = AiSettings.rules
     }
-    /** Key 默认掩码显示，点「显示」才可编辑（NexioUI TextField 没有 transformation 参数）。 */
-    var showKey by remember { mutableStateOf(false) }
-    /** 0 = 配置，1 = 模型。 */
-    var tab by remember { mutableIntStateOf(0) }
-    /** 目标语言列表是否展开（行内展开，不走玻璃下拉）。 */
-    var langExpanded by remember { mutableStateOf(false) }
 
-    var models by remember { mutableStateOf<List<String>>(emptyList()) }
-    var fetching by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var showModels by remember { mutableStateOf(false) }
+    var showKey by remember(slot, draft.endpoint) { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
+    var langExpanded by remember { mutableStateOf(false) }
+    var engineExpanded by remember { mutableStateOf(false) }
+
+    // 切换或修改草稿后，旧请求即使返回也只能写旧状态，不能覆盖当前服务的结果。
+    val engine = remember(draft, noThinking) { draft.engine(noThinking) }
+    val requestScope = key(engine) { rememberCoroutineScope() }
+    var models by remember(engine) { mutableStateOf<List<String>>(emptyList()) }
+    var busy by remember(engine) { mutableStateOf(false) }
+    var message by remember(engine) { mutableStateOf<String?>(null) }
+    val unsaved = draft != AiSettings.profile || enabled != AiSettings.enabled ||
+        targetLang != AiSettings.targetLang || noThinking != AiSettings.noThinking
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
 
     fun persist() {
-        AiSettings.update(
-            enabled = enabled,
-            endpoint = endpoint,
-            apiKey = apiKey,
-            model = model,
-            targetLang = targetLang,
-            noThinking = noThinking,
-        )
+        AiSettings.update(draft, enabled, targetLang, noThinking)
+        drafts[slot] = AiSettings.profile
+        val status = when {
+            !enabled -> "已保存，翻译未启用"
+            !AiSettings.isReady() -> "已保存，${slot.label} 配置未完成"
+            else -> "已保存并启用${slot.label}"
+        }
+        Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
     }
 
     var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -173,7 +180,9 @@ fun AiScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = remember(tab, showModels, models.size, langExpanded) { listOf(tab, showModels, models.size, langExpanded) },
+        recordKey = remember(tab, slot, engineExpanded, models.size, langExpanded) {
+            listOf(tab, slot, engineExpanded, models.size, langExpanded)
+        },
         // 分段控件是玻璃控件，不能写进采样子树（规则 5）：挂在 headerOverlay，采内容层
         headerOverlay = { _, backdrop ->
             Box(
@@ -209,50 +218,75 @@ fun AiScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item {
+                    SettingsGroup(title = "翻译引擎") {
+                        val saved = when {
+                            !AiSettings.enabled -> "已保存 ${AiSettings.engineLabel} · 未启用"
+                            !AiSettings.isReady() -> "已保存 ${AiSettings.engineLabel} · 配置未完成"
+                            else -> "使用中 ${AiSettings.engineLabel} · ${AiSettings.model}"
+                        }
+                        InlineChoice(
+                            title = if (unsaved) "草稿 · 未保存" else "当前服务",
+                            summary = saved,
+                            selected = slot,
+                            options = EngineSlot.entries,
+                            label = { it.label },
+                            expanded = engineExpanded,
+                            onExpand = { engineExpanded = it },
+                            onSelect = {
+                                if (it !in drafts) drafts[it] = AiSettings.loadProfile(it)
+                                selected = it
+                            },
+                            modifier = Modifier.preferenceClip(RowPosition.Single),
+                        )
+                    }
+                }
                 if (tab == 0) {
-                    item {
+                    item(key = "connection-${slot.id}") {
                         SettingsGroup(title = "连接配置") {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TextField(
-                                    value = endpoint,
-                                    onValueChange = { endpoint = it },
+                                    value = draft.endpoint,
+                                    onValueChange = { drafts[slot] = drafts.getValue(slot).editEndpoint(it) },
                                     label = "Base URL",
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 NexioText(
-                                    text = "POST ${AiSettings.chatUrl()}",
+                                    text = engine.chatUrl.takeIf { it.isNotBlank() }?.let { "POST $it" } ?: "请填写有效的服务地址",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                     // 和输入框里的文字同一条左基线（输入框自身有 16dp 内边距）
                                     modifier = Modifier.padding(start = 16.dp),
                                 )
-                                // NexioUI TextField 没有密码掩码参数，之前拿 readOnly 硬糊了一串圆点，
-                                // 结果整个输入框点不进去、也没法改。改用库里的 NativeTextField：
-                                // 原生 EditText 支持 PasswordTransformationMethod，随时可点可编辑，
-                                // 小眼睛只切 password 开关。
                                 ApiKeyField(
-                                    value = apiKey,
-                                    onValueChange = { apiKey = it },
+                                    label = if (slot == EngineSlot.OLLAMA) "API Key（可选）" else "API Key",
+                                    value = draft.apiKey,
+                                    onValueChange = remember(slot) {
+                                        { value -> drafts[slot] = drafts.getValue(slot).copy(apiKey = value) }
+                                    },
                                     visible = showKey,
                                     onToggleVisible = { showKey = !showKey },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+                                Hint("修改地址会清空草稿中的密钥。测试与获取模型使用当前输入，保存后才切换服务。")
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     FlatTextButton(
                                         text = "测试连接",
+                                        enabled = !busy,
                                         onClick = {
-                                            persist()
-                                            message = "测试中…"
-                                            scope.launch {
-                                                val result = AiTranslator.translateNovel("こんにちは、世界。", rules = "")
+                                            busy = true
+                                            message = "正在测试 ${slot.label}…"
+                                            requestScope.launch {
+                                                val result = AiTranslator.testConnection(engine)
+                                                busy = false
                                                 message = if (result.isSuccess) {
-                                                    "连通正常：${result.getOrNull()?.joinToString(" ").orEmpty().take(60)}"
+                                                    "${slot.label} 测试成功 · ${result.getOrNull()?.joinToString(" ").orEmpty().take(60)}"
                                                 } else {
-                                                    "失败：${result.exceptionOrNull()?.message}"
+                                                    "测试失败 · ${result.exceptionOrNull()?.message}"
                                                 }
                                             }
                                         },
@@ -263,10 +297,10 @@ fun AiScreen(
                                         onClick = {
                                             persist()
                                             saveRules()
-                                            message = "已保存"
                                         },
                                     )
                                 }
+                                RequestMessage(message)
                             }
                         }
                     }
@@ -277,80 +311,25 @@ fun AiScreen(
                                 checked = enabled,
                                 onCheckedChange = { enabled = it },
                                 title = "启用",
-                                summary = "小说页可整篇翻译；Key 只存本机",
+                                summary = "语言和翻译规则各引擎共用，密钥分开保存喵",
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = noThinking,
                                 onCheckedChange = { noThinking = it },
                                 title = "不思考（更快）",
-                                summary = "给推理模型带 enable_thinking=false，只输出译文",
+                                summary = "请求服务关闭思考，具体效果取决于所选模型喵",
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
-                            // 不用 OptionDropdownMenu：它带玻璃、会采 backdrop，放在采样子树里会让
-                            // RenderThread 递归到栈溢出（tombstone 12/13 就是这么崩的）。
-                            // 改成行内展开的纯实色选项列表，不碰任何采样层。
-                            BasicComponent(
+                            InlineChoice(
                                 title = "目标语言",
                                 summary = "译文使用的语言",
-                                endActions = {
-                                    NexioText(
-                                        text = targetLang,
-                                        style = NexioTheme.textStyles.footnote1,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    // 库里的 ExpandMore 是四个角标、不像箭头，这里把 ChevronForward 转 90° 当展开箭头
-                                    Icon(
-                                        imageVector = NexioIcons.ChevronForward,
-                                        contentDescription = if (langExpanded) "收起" else "展开",
-                                        tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .rotate(if (langExpanded) -90f else 90f),
-                                    )
-                                },
-                                onClick = { langExpanded = !langExpanded },
-                                bottomAction = {
-                                    AnimatedVisibility(
-                                        visible = langExpanded,
-                                        enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
-                                        exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
-                                    ) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            TargetLangs.forEach { lang ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable {
-                                                            targetLang = lang
-                                                            langExpanded = false
-                                                        }
-                                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    NexioText(
-                                                        text = lang,
-                                                        style = NexioTheme.textStyles.body2,
-                                                        color = if (lang == targetLang) {
-                                                            NexioTheme.colorScheme.primary
-                                                        } else {
-                                                            NexioTheme.colorScheme.onSurface
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    if (lang == targetLang) {
-                                                        Icon(
-                                                            imageVector = NexioIcons.Basic.Check,
-                                                            contentDescription = "已选",
-                                                            tint = NexioTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(18.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
+                                selected = targetLang,
+                                options = TargetLangs,
+                                label = { it },
+                                expanded = langExpanded,
+                                onExpand = { langExpanded = it },
+                                onSelect = { targetLang = it },
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
@@ -425,41 +404,35 @@ fun AiScreen(
                         }
                     }
                 } else {
-                    item {
+                    item(key = "model-${slot.id}") {
                         SettingsGroup(title = "模型") {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TextField(
-                                    value = model,
-                                    onValueChange = { model = it },
+                                    value = draft.model,
+                                    onValueChange = { drafts[slot] = drafts.getValue(slot).copy(model = it) },
                                     label = "模型 ID",
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     FlatTextButton(
-                                        text = if (fetching) "获取中…" else "获取模型",
-                                        enabled = !fetching,
+                                        text = "获取模型",
+                                        enabled = !busy,
                                         onClick = {
-                                            if (apiKey.isBlank()) {
-                                                message = "先填 API Key"
-                                                return@FlatTextButton
-                                            }
-                                            fetching = true
-                                            message = null
-                                            // 让接口地址与 Key 立即生效，避免用旧配置去请求
-                                            AiSettings.update(endpoint = endpoint, apiKey = apiKey)
-                                            scope.launch {
-                                                val result = AiTranslator.fetchModels()
-                                                fetching = false
-                                                if (result.isSuccess) {
-                                                    models = result.getOrDefault(emptyList())
-                                                    showModels = models.isNotEmpty()
-                                                    message = if (models.isEmpty()) "接口没有返回模型" else null
-                                                } else {
-                                                    message = "获取失败：${result.exceptionOrNull()?.message}"
+                                            busy = true
+                                            models = emptyList()
+                                            message = "正在获取 ${slot.label} 的模型…"
+                                            requestScope.launch {
+                                                val result = AiTranslator.fetchModels(engine)
+                                                busy = false
+                                                models = result.getOrDefault(emptyList())
+                                                message = when {
+                                                    result.isFailure -> "获取失败 · ${result.exceptionOrNull()?.message}"
+                                                    models.isEmpty() -> "接口没有返回模型"
+                                                    else -> null
                                                 }
                                             }
                                         },
@@ -467,15 +440,12 @@ fun AiScreen(
                                     FlatTextButton(
                                         text = "保存",
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        onClick = {
-                                            persist()
-                                            message = "已保存"
-                                        },
+                                        onClick = { persist() },
                                     )
                                 }
-
+                                RequestMessage(message)
                                 AnimatedVisibility(
-                                    visible = showModels && models.isNotEmpty(),
+                                    visible = models.isNotEmpty(),
                                     enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
                                     exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
                                 ) {
@@ -489,7 +459,7 @@ fun AiScreen(
                                             NexioText(
                                                 text = name,
                                                 style = NexioTheme.textStyles.footnote1,
-                                                color = if (name == model) {
+                                                color = if (name == draft.model) {
                                                     NexioTheme.colorScheme.primary
                                                 } else {
                                                     NexioTheme.colorScheme.onSurface
@@ -497,8 +467,8 @@ fun AiScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clickable {
-                                                        model = name
-                                                        showModels = false
+                                                        drafts[slot] = draft.copy(model = name)
+                                                        models = emptyList()
                                                     }
                                                     .padding(vertical = 6.dp),
                                             )
@@ -510,22 +480,13 @@ fun AiScreen(
                     }
                 }
 
-                message?.let { text ->
-                    item {
-                        AnimatedVisibility(visible = true, enter = fadeIn(FadeSpring)) {
-                            NexioText(
-                                text = text,
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
                 item {
                     NexioText(
-                        text = "说明：走 OpenAI 兼容的 /chat/completions；Base URL 填到 /v1 即可，" +
-                            "自动补 /chat/completions。",
+                        text = when {
+                            tab == 1 -> "获取模型使用当前服务的草稿。选择或填写模型 ID 后，点保存生效。"
+                            slot == EngineSlot.OLLAMA -> "先启动 Ollama 服务，再到模型页选择已安装的模型喵"
+                            else -> "支持 OpenAI 兼容接口，Base URL 填到 /v1 即可。"
+                        },
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
@@ -577,6 +538,86 @@ fun AiScreen(
             }
         },
         overlay = { _, _ -> },
+    )
+}
+
+@Composable
+private fun RequestMessage(message: String?) {
+    if (message != null) {
+        AnimatedVisibility(visible = true, enter = fadeIn(FadeSpring)) {
+            Hint(message)
+        }
+    }
+}
+
+/** 在采样子树里只展开实色列表，避免玻璃下拉菜单递归采样。 */
+@Composable
+private fun <T> InlineChoice(
+    title: String,
+    summary: String,
+    selected: T,
+    options: List<T>,
+    label: (T) -> String,
+    expanded: Boolean,
+    onExpand: (Boolean) -> Unit,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BasicComponent(
+        title = title,
+        summary = summary,
+        endActions = {
+            NexioText(
+                text = label(selected),
+                style = NexioTheme.textStyles.footnote1,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                imageVector = NexioIcons.ChevronForward,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp).rotate(if (expanded) -90f else 90f),
+            )
+        },
+        onClick = { onExpand(!expanded) },
+        bottomAction = {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
+                exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    options.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelect(option)
+                                    onExpand(false)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(
+                                text = label(option),
+                                style = NexioTheme.textStyles.body2,
+                                color = if (option == selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (option == selected) {
+                                Icon(
+                                    imageVector = NexioIcons.Basic.Check,
+                                    contentDescription = "已选",
+                                    tint = NexioTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        modifier = modifier,
     )
 }
 
