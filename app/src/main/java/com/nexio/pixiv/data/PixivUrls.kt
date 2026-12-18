@@ -79,24 +79,60 @@ internal object PixivUrls {
 
     /**
      * 登录态搜索接口。
-     * 第 1 页热度走 popular-preview；后续页只有会员才走 popular_desc 全量热度，
+     * [sort]：0 = 热门、1 = 日期递减、2 = 日期递增。
+     * 热门第 1 页走 popular-preview；后续页只有会员才走 popular_desc 全量热度，
      * 非会员请求 popular_desc 会被服务端静默退回日期序，混进无关图片，所以返回 null
-     * 表示「非会员热度已到底」。按最新走 date_desc。
+     * 表示「非会员热度已到底」。
      */
-    fun appSearch(query: String, page: Int, popular: Boolean, isPremium: Boolean): String? {
-        if (popular && page == 1) return popularPreview(query)
-        if (popular && !isPremium) return null
-        val sort = if (popular) "popular_desc" else "date_desc"
+    fun appSearch(
+        query: String,
+        page: Int,
+        sort: Int,
+        isPremium: Boolean,
+        startDate: String? = null,
+        endDate: String? = null,
+    ): String? {
+        if (sort == 0 && page == 1) return popularPreview(query)
+        if (sort == 0 && !isPremium) return null
+        val order = when (sort) {
+            0 -> "popular_desc"
+            1 -> "date_desc"
+            else -> "date_asc"
+        }
         val offset = (page - 1) * 30
-        return "$APP_API_BASE/v1/search/illust?word=${encode(query)}&sort=$sort" +
-            "&search_target=partial_match_for_tags&filter=for_android&offset=$offset"
+        return "$APP_API_BASE/v1/search/illust?word=${encode(query)}&sort=$order" +
+            "&search_target=partial_match_for_tags&filter=for_android&offset=$offset" +
+            dateRange("start_date", "end_date", startDate, endDate)
     }
 
-    /** 未登录网页搜索：order 只支持 date_d，每页约 36 条。 */
-    fun webSearch(query: String, page: Int): String {
+    /** `&k1=a&k2=b` 形式的日期区间；两端都缺省时返回空串。 */
+    private fun dateRange(startKey: String, endKey: String, start: String?, end: String?): String {
+        val builder = StringBuilder()
+        if (!start.isNullOrEmpty()) builder.append("&").append(startKey).append("=").append(start)
+        if (!end.isNullOrEmpty()) builder.append("&").append(endKey).append("=").append(end)
+        return builder.toString()
+    }
+
+    /**
+     * 网页搜索：每页约 36 条。[sort] 与 [appSearch] 同义，
+     * 网页侧 order 取 `popular_d` / `date_d` / `date`；日期区间用 `scd` / `ecd`。
+     */
+    fun webSearch(
+        query: String,
+        page: Int,
+        sort: Int = 1,
+        startDate: String? = null,
+        endDate: String? = null,
+    ): String {
         val q = encode(query)
-        return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=date_d&mode=all" +
-            "&p=$page&s_mode=s_tag_full&type=all&lang=zh"
+        val order = when (sort) {
+            0 -> "popular_d"
+            1 -> "date_d"
+            else -> "date"
+        }
+        return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=$order&mode=all" +
+            "&p=$page&s_mode=s_tag_full&type=all&lang=zh" +
+            dateRange("scd", "ecd", startDate, endDate)
     }
 
     /** 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。 */

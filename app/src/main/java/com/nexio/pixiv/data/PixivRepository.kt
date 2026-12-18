@@ -204,7 +204,7 @@ class PixivRepository(
         val finalTags = merged.take(maxOf(limit, 18))
 
         if (finalTags.isEmpty()) return@withContext emptyList()
-        val semaphore = Semaphore(8)
+        val semaphore = Semaphore(4)
         val covers = coroutineScope {
             finalTags.map { tag ->
                 async {
@@ -212,7 +212,8 @@ class PixivRepository(
                         val now = System.currentTimeMillis()
                         val cached = TagCoverCache.peek(tag, now)
                         val cover = cached ?: resolveTagCover(tag).also {
-                            TagCoverCache.put(tag, it, System.currentTimeMillis())
+                            // 空封面不缓存，下次进页面还会重试（限流时偶发）
+                            if (it.isNotEmpty()) TagCoverCache.put(tag, it, System.currentTimeMillis())
                         }
                         tag to cover
                     }
@@ -228,8 +229,42 @@ class PixivRepository(
      * 不走 pixpedia 的 `image` —— 缺图时它会返回一张「転送 / Redirect」蓝色占位图，
      * URL 看起来完全正常，没法靠地址过滤；首图则一定是真作品。
      */
-    private suspend fun resolveTagCover(tag: String): String =
-        runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
+    private suspend fun resolveTagCover(tag: String): String {
+        repeat(2) {
+            val cover = runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
+            if (cover.isNotEmpty()) return cover
+            kotlinx.coroutines.delay(400)
+        }
+        return ""
+    }
+
+    /**
+     * 给已有标签列表里缺封面的那几项补图。
+     *
+     * 首屏 18 个标签并发拉封面，偶发限流会让其中几个是空的；进页面几秒后拿这份名单
+     * 低并发补一轮，补到的写进 [TagCoverCache]，下次进页面直接命中。
+     */
+    suspend fun fillTagCovers(tags: List<RecommendedTag>): List<RecommendedTag> = withContext(Dispatchers.IO) {
+        val missing = tags.filter { it.thumbUrl.isEmpty() }
+        if (missing.isEmpty()) return@withContext tags
+        val semaphore = Semaphore(2)
+        val covers = coroutineScope {
+            missing.map { tag ->
+                async {
+                    semaphore.withPermit {
+                        val cover = resolveTagCover(tag.tag)
+                        if (cover.isNotEmpty()) {
+                            TagCoverCache.put(tag.tag, cover, System.currentTimeMillis())
+                        }
+                        tag.tag to cover
+                    }
+                }
+            }.awaitAll()
+        }.toMap()
+        tags.map { tag ->
+            if (tag.thumbUrl.isEmpty()) tag.copy(thumbUrl = covers[tag.tag].orEmpty()) else tag
+        }
+    }
 
     /** 相关推荐：v2/illust/related，无需登录。 */
     suspend fun related(id: Long): List<Illust> = withContext(Dispatchers.IO) {
@@ -245,19 +280,22 @@ class PixivRepository(
     }
 
     /**
-     * 搜索：默认热度。
+     * 搜索：[sort] 0 = 热门（默认）、1 = 日期递减、2 = 日期递增，可带时间区间。
      * 登录后第 1 页走 popular-preview（非会员可拿收藏最高前 30）；
      * 后续页只有确认会员时才走 popular_desc 全量热度——非会员请求 popular_desc
      * 会被服务端静默退回日期序，混进无关图片，所以非会员直接返回空表示到底。
-     * 未登录退回日期序。
+     * 未登录退回网页接口（order 随之切换）。
      */
     suspend fun search(
         query: String,
         page: Int = 1,
-        popular: Boolean = true,
+        sort: Int = 0,
+        startDate: String? = null,
+        endDate: String? = null,
     ): List<Illust> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext searchWeb(query, page)
-        val url = PixivUrls.appSearch(query, page, popular, AuthManager.isPremium)
+        val token = AuthManager.accessToken()
+            ?: return@withContext searchWeb(query, page, sort, startDate, endDate)
+        val url = PixivUrls.appSearch(query, page, sort, AuthManager.isPremium, startDate, endDate)
             ?: return@withContext emptyList()
         val builder = Request.Builder()
             .url(url)
@@ -280,9 +318,11 @@ class PixivRepository(
     suspend fun searchFiltered(
         query: String,
         startPage: Int = 1,
-        popular: Boolean = true,
+        sort: Int = 0,
         minBookmarks: Int = 0,
         minViews: Int = 0,
+        startDate: String? = null,
+        endDate: String? = null,
         target: Int = 20,
         pageBudget: Int = 6,
     ): SearchBatch = withContext(Dispatchers.IO) {
@@ -293,7 +333,7 @@ class PixivRepository(
         var used = 0
         val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget)
         while (used < budget) {
-            val batch = search(query, page, popular)
+            val batch = search(query, page, sort, startDate, endDate)
             if (batch.isEmpty()) {
                 end = true
                 break
@@ -359,8 +399,14 @@ class PixivRepository(
     }
 
     /** 网页搜索（未登录可用）：order 只支持 date_d，收藏数筛不了。 */
-    suspend fun searchWeb(query: String, page: Int = 1): List<Illust> = withContext(Dispatchers.IO) {
-        PixivParsers.parseWebSearch(webGet(PixivUrls.webSearch(query, page)))
+    suspend fun searchWeb(
+        query: String,
+        page: Int = 1,
+        sort: Int = 1,
+        startDate: String? = null,
+        endDate: String? = null,
+    ): List<Illust> = withContext(Dispatchers.IO) {
+        PixivParsers.parseWebSearch(webGet(PixivUrls.webSearch(query, page, sort, startDate, endDate)))
     }
 
     /** 小说搜索（网页，未登录可用）。 */

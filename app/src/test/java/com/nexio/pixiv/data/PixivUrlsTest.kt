@@ -50,25 +50,25 @@ class PixivUrlsTest {
 
     @Test
     fun appSearch_first_page_popular_uses_popular_preview_for_everyone() {
-        val url = PixivUrls.appSearch("blue sky", 1, popular = true, isPremium = false)
+        val url = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)
         assertEquals(
             "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky" +
                 "&search_target=partial_match_for_tags&filter=for_android",
             url,
         )
-        assertEquals(url, PixivUrls.appSearch("blue sky", 1, popular = true, isPremium = true))
+        assertEquals(url, PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true))
     }
 
     @Test
     fun appSearch_popular_page2_non_premium_returns_null_to_stop_paging() {
         // 非会员请求 popular_desc 会被服务端静默退回日期序 → 直接到底
-        assertNull(PixivUrls.appSearch("blue sky", 2, popular = true, isPremium = false))
-        assertNull(PixivUrls.appSearch("blue sky", 6, popular = true, isPremium = false))
+        assertNull(PixivUrls.appSearch("blue sky", 2, sort = 0, isPremium = false))
+        assertNull(PixivUrls.appSearch("blue sky", 6, sort = 0, isPremium = false))
     }
 
     @Test
     fun appSearch_popular_page2_premium_uses_popular_desc_with_offset() {
-        val url = PixivUrls.appSearch("blue sky", 2, popular = true, isPremium = true)
+        val url = PixivUrls.appSearch("blue sky", 2, sort = 0, isPremium = true)
         assertTrue(url!!.startsWith("https://app-api.pixiv.net/v1/search/illust?"))
         assertTrue(url.contains("word=blue+sky"))
         assertTrue(url.contains("sort=popular_desc"))
@@ -77,9 +77,25 @@ class PixivUrlsTest {
 
     @Test
     fun appSearch_date_order_uses_date_desc() {
-        val url = PixivUrls.appSearch("blue sky", 1, popular = false, isPremium = false)
+        val url = PixivUrls.appSearch("blue sky", 1, sort = 1, isPremium = false)
         assertTrue(url!!.contains("sort=date_desc"))
         assertTrue(url.contains("offset=0"))
+    }
+
+    @Test
+    fun appSearch_oldest_order_uses_date_asc_and_date_range() {
+        val url = PixivUrls.appSearch(
+            "blue sky",
+            2,
+            sort = 2,
+            isPremium = false,
+            startDate = "2026-01-01",
+            endDate = "2026-01-31",
+        )
+        assertTrue(url!!.contains("sort=date_asc"))
+        assertTrue(url.contains("offset=30"))
+        assertTrue(url.contains("start_date=2026-01-01"))
+        assertTrue(url.contains("end_date=2026-01-31"))
     }
 
     @Test
@@ -90,6 +106,30 @@ class PixivUrlsTest {
                 "&p=4&s_mode=s_tag_full&type=all&lang=zh",
             url,
         )
+    }
+
+    @Test
+    fun webSearch_oldest_order_and_range_use_date_and_scd_ecd() {
+        val url = PixivUrls.webSearch(
+            "a b",
+            2,
+            sort = 2,
+            startDate = "2026-02-01",
+            endDate = "2026-02-10",
+        )
+        assertTrue(url.contains("order=date&"))
+        assertTrue(url.contains("&p=2&"))
+        assertTrue(url.contains("&scd=2026-02-01"))
+        assertTrue(url.contains("&ecd=2026-02-10"))
+    }
+
+    @Test
+    fun searchPeriod_range_covers_week_month_year_and_leaves_all_empty() {
+        val today = java.time.LocalDate.of(2026, 3, 10)
+        assertNull(SearchPeriod.range(SearchPeriod.ALL, today))
+        assertEquals("2026-03-03" to "2026-03-10", SearchPeriod.range(SearchPeriod.WEEK, today))
+        assertEquals("2026-02-10" to "2026-03-10", SearchPeriod.range(SearchPeriod.MONTH, today))
+        assertEquals("2025-03-10" to "2026-03-10", SearchPeriod.range(SearchPeriod.YEAR, today))
     }
 
     @Test

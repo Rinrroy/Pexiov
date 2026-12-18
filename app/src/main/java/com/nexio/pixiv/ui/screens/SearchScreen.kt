@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,8 +28,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,14 +48,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
-import com.haooz.nexioui.blurbottomsheet.BlurBottomSheetTablet
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -63,10 +65,9 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
-import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.nexioui.window.isTabletWidth
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
@@ -76,6 +77,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
+import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
@@ -84,6 +86,7 @@ import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val FallbackTags = listOf(
@@ -196,6 +199,14 @@ fun SearchScreen(
         }
     }
 
+    // 首屏封面偶发被限流拉空：停几秒后只对空的那几格低并发补一轮
+    LaunchedEffect(tags) {
+        if (tags.isEmpty() || tags.none { it.thumbUrl.isEmpty() }) return@LaunchedEffect
+        delay(3500)
+        val filled = runCatching { repository.fillTagCovers(tags) }.getOrDefault(tags)
+        if (filled.any { it.thumbUrl.isNotEmpty() }) tags = filled
+    }
+
     fun doSearch(word: String) {
         val w = word.trim()
         if (w.isEmpty() || loading) return
@@ -238,7 +249,8 @@ fun SearchScreen(
                 return@launch
             }
             // 现读设置：刚点完排序时组合还没重组，读旧值会导致要点两下
-            val popular = AppSettings.searchSort == 0
+            val sort = AppSettings.searchSort
+            val range = SearchPeriod.range(AppSettings.searchPeriod)
             val minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0
             val minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0
             if (wantUser) {
@@ -252,9 +264,11 @@ fun SearchScreen(
                     repository.searchFiltered(
                         query = w,
                         startPage = 1,
-                        popular = popular,
+                        sort = sort,
                         minBookmarks = minBookmarks,
                         minViews = minViews,
+                        startDate = range?.first,
+                        endDate = range?.second,
                     )
                 }.onSuccess { batch ->
                     SearchSession.results = batch.items
@@ -283,19 +297,45 @@ fun SearchScreen(
         }
     }
 
+    /** 排序 / 时间 / 筛选变了就重跑同一次搜索；现读设置，避免拿到旧值。 */
+    fun rerunSearch() {
+        val word = SearchSession.lastQuery.ifBlank { SearchSession.query }
+        if (SearchSession.searched && word.isNotBlank()) doSearch(word)
+    }
+
+    /** 菜单里的「刷新当前结果」：搜过就重搜，没搜过就重拉一遍标签墙。 */
+    fun refreshResults() {
+        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+            doSearch(SearchSession.lastQuery)
+        } else {
+            scope.launch {
+                tags = if (AuthManager.isLoggedIn) {
+                    runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
+                } else {
+                    runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
+                        FallbackTags.map { RecommendedTag(it, "", 0) }
+                    }
+                }
+            }
+        }
+    }
+
     fun loadMore() {
         if (loading || loadingMore || !SearchSession.searched ||
             SearchSession.endReached || SearchSession.error != null
         ) return
         loadingMore = true
         scope.launch {
+            val range = SearchPeriod.range(AppSettings.searchPeriod)
             runCatching {
                 repository.searchFiltered(
                     query = SearchSession.lastQuery,
                     startPage = SearchSession.page,
-                    popular = AppSettings.searchSort == 0,
+                    sort = AppSettings.searchSort,
                     minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
                     minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
+                    startDate = range?.first,
+                    endDate = range?.second,
                 )
             }.onSuccess { batch ->
                 val seen = SearchSession.results.map { it.id }.toHashSet()
@@ -505,8 +545,8 @@ fun SearchScreen(
                         StateCard(
                             text = when {
                                 AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
-                                    if (AppSettings.searchSort == 1) {
-                                        "按最新里很少有这么高门槛的作品，换热度或放宽筛选试试"
+                                    if (AppSettings.searchSort != 0) {
+                                        "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
                                     } else {
                                         "没有满足筛选条件的作品，试试放宽门槛"
                                     }
@@ -527,6 +567,7 @@ fun SearchScreen(
                         val endText = when {
                             !AuthManager.isLoggedIn -> "到底啦"
                             sortMode == 1 -> "已按最新排序加载到底"
+                            sortMode == 2 -> "已按最早排序加载到底"
                             AuthManager.isPremium -> "已加载全部热度结果"
                             else -> "热度前 30 条已加载完 · 会员可看全部"
                         }
@@ -609,15 +650,15 @@ fun SearchScreen(
                     }
                 }
             },
-            // 底部操作条：类型切换 / 排序 / 筛选都挪到这里，单手够得着，顶栏只留搜索框
+            // 底部操作条：类型切换 / 排序 / 筛选都挪到这里，单手够得着，顶栏只留搜索框。
+            // 两条胶囊自己就是玻璃材质、直接浮在内容上，不做通屏实底。
             overlay = { _, backdrop ->
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(NexioTheme.colorScheme.surface)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SegmentedControl(
@@ -636,36 +677,18 @@ fun SearchScreen(
                         surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (AuthManager.isLoggedIn && SearchSession.searchType == 0) {
-                        Row(
+                    if (SearchSession.searchType == 0) {
+                        SegmentedControl(
+                            options = listOf("热门", "最新"),
+                            selectedIndex = if (sortMode == 0) 0 else 1,
+                            selectOnPress = true,
+                            onSelect = { index ->
+                                AppSettings.updateSearchSort(if (index == 0) 0 else 1)
+                                rerunSearch()
+                            },
+                            backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SegmentedControl(
-                                options = listOf("热度", "最新"),
-                                selectedIndex = sortMode,
-                                selectOnPress = true,
-                                onSelect = { index ->
-                                    AppSettings.updateSearchSort(index)
-                                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                        doSearch(SearchSession.lastQuery)
-                                    }
-                                },
-                                backdrop = backdrop,
-                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                                modifier = Modifier.weight(1f),
-                            )
-                            FlatTextButton(
-                                text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
-                                onClick = { showFilter = true },
-                            )
-                        }
-                    } else if (!AuthManager.isLoggedIn) {
-                        NexioText(
-                            text = "未登录 · 网页接口只按最新排序，登录后可筛选",
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -732,82 +755,153 @@ fun SearchScreen(
                                 backdrop = backdrop,
                                 modifier = Modifier.weight(1f),
                             )
+                            // 42dp 的固定壳：菜单展开后比触发器大得多，用无界测量让它溢出绘制，
+                            // 否则会把顶栏撑高、把搜索框和内容顶走
+                            Box(modifier = Modifier.size(42.dp).offset(y = (-25).dp)) {
+                                SearchFilterMenu(
+                                    show = showFilter,
+                                    backdrop = backdrop,
+                                    sortMode = sortMode,
+                                    activeCount = activeFilters,
+                                    onShowChange = { showFilter = it },
+                                    onSort = { value ->
+                                        showFilter = false
+                                        AppSettings.updateSearchSort(value)
+                                        rerunSearch()
+                                    },
+                                    onMinBookmarks = { value ->
+                                        showFilter = false
+                                        AppSettings.updateMinBookmarks(value)
+                                        rerunSearch()
+                                    },
+                                    onMinViews = { value ->
+                                        showFilter = false
+                                        AppSettings.updateMinViews(value)
+                                        rerunSearch()
+                                    },
+                                    onPeriod = { value ->
+                                        showFilter = false
+                                        AppSettings.updateSearchPeriod(value)
+                                        rerunSearch()
+                                    },
+                                    onRefresh = {
+                                        showFilter = false
+                                        refreshResults()
+                                    },
+                                    modifier = Modifier.wrapContentSize(
+                                        Alignment.TopEnd,
+                                        unbounded = true,
+                                    ),
+                                )
+                            }
                         }
-                    }
-                }
-
-                // 筛选弹层：玻璃采样层直接用搜索页自己的 contentBackdrop（不再经根部主页采样层），
-                // 平板走居中弹窗版式，手机走底部弹层版式；随选项变化补录采样帧。
-                var pendingBookmarks by remember { mutableIntStateOf(AppSettings.minBookmarks) }
-                var pendingViews by remember { mutableIntStateOf(AppSettings.minViews) }
-                LaunchedEffect(showFilter) {
-                    if (showFilter) {
-                        pendingBookmarks = AppSettings.minBookmarks
-                        pendingViews = AppSettings.minViews
-                    }
-                }
-                val filterScroll = rememberScrollState()
-                val sheetRecordKey = remember(pendingBookmarks, pendingViews) {
-                    listOf(pendingBookmarks, pendingViews)
-                }
-                val applyFilters: () -> Unit = {
-                    AppSettings.updateMinBookmarks(pendingBookmarks)
-                    AppSettings.updateMinViews(pendingViews)
-                    showFilter = false
-                    if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                        doSearch(SearchSession.lastQuery)
-                    }
-                }
-                if (isTabletWidth()) {
-                    BlurBottomSheetTablet(
-                        show = showFilter,
-                        title = "筛选",
-                        liquidGlassBackdrop = backdrop,
-                        dimBackground = true,
-                        isBottomAligned = true,
-                        onDismissRequest = { showFilter = false },
-                        contentRecordKey = sheetRecordKey,
-                        contentMustRecord = { filterScroll.isScrollInProgress },
-                    ) {
-                        FilterSheetBody(
-                            pendingBookmarks = pendingBookmarks,
-                            pendingViews = pendingViews,
-                            onBookmarks = { pendingBookmarks = it },
-                            onViews = { pendingViews = it },
-                            onReset = {
-                                pendingBookmarks = 0
-                                pendingViews = 0
-                            },
-                            onApply = applyFilters,
-                            scrollState = filterScroll,
-                        )
-                    }
-                } else {
-                    BlurBottomSheet(
-                        show = showFilter,
-                        title = "筛选",
-                        liquidGlassBackdrop = backdrop,
-                        dimBackground = true,
-                        onDismissRequest = { showFilter = false },
-                        contentRecordKey = sheetRecordKey,
-                        contentMustRecord = { filterScroll.isScrollInProgress },
-                    ) {
-                        FilterSheetBody(
-                            pendingBookmarks = pendingBookmarks,
-                            pendingViews = pendingViews,
-                            onBookmarks = { pendingBookmarks = it },
-                            onViews = { pendingViews = it },
-                            onReset = {
-                                pendingBookmarks = 0
-                                pendingViews = 0
-                            },
-                            onApply = applyFilters,
-                            scrollState = filterScroll,
-                        )
                     }
                 }
             },
         )
+    }
+}
+
+/** 搜索菜单里的分组细线：面板本身不带分隔，用一条极淡的横线把排序 / 筛选 / 时间分开。 */
+@Composable
+private fun FilterMenuDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 3.dp)
+            .height(1.dp)
+            .background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+    )
+}
+
+/** 时间范围选项文案，菜单收起态也用它当摘要。 */
+private fun periodLabel(period: Int): String = when (period) {
+    SearchPeriod.WEEK -> "最近一周"
+    SearchPeriod.MONTH -> "最近一月"
+    SearchPeriod.YEAR -> "最近一年"
+    else -> "全部时间"
+}
+
+/**
+ * 搜索筛选菜单：顶栏一个玻璃圆点开，原地长成面板（排序 / 收藏 / 浏览 / 时间范围 / 刷新）。
+ *
+ * 用 MorphDropdownMenu 而不是自己拼 Popup —— 面板、勾选、二级菜单与跟手滑选都由库管，
+ * 放在 headerOverlay 里也不会落进 DetailPageBackdrop 的 content 采样子树。
+ */
+@Composable
+private fun SearchFilterMenu(
+    show: Boolean,
+    backdrop: GlassBackdrop,
+    sortMode: Int,
+    activeCount: Int,
+    onShowChange: (Boolean) -> Unit,
+    onSort: (Int) -> Unit,
+    onMinBookmarks: (Int) -> Unit,
+    onMinViews: (Int) -> Unit,
+    onPeriod: (Int) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MorphDropdownMenu(
+        show = show,
+        backdrop = backdrop,
+        modifier = modifier,
+        onExpand = { onShowChange(true) },
+        onDismiss = { onShowChange(false) },
+        triggerIcon = NexioIcons.Filter,
+        triggerContentDescription = if (activeCount > 0) "筛选 · $activeCount" else "筛选",
+    ) {
+        MorphDropdownMenuItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) })
+        MorphDropdownMenuItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) })
+        MorphDropdownMenuItem(text = "热门排序", selected = sortMode == 0, onClick = { onSort(0) })
+        FilterMenuDivider()
+        if (AuthManager.isLoggedIn) {
+            MorphDropdownMenuItem(
+                text = "收藏筛选",
+                summary = if (AppSettings.minBookmarks > 0) "≥ ${AppSettings.minBookmarks}" else "不限",
+                submenuKey = "min-bookmarks",
+                children = {
+                    listOf(0, 250, 500, 1000, 5000).forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = if (value == 0) "不限" else "$value+",
+                            selected = AppSettings.minBookmarks == value,
+                            onClick = { onMinBookmarks(value) },
+                        )
+                    }
+                },
+            )
+            MorphDropdownMenuItem(
+                text = "浏览筛选",
+                summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else "不限",
+                submenuKey = "min-views",
+                children = {
+                    listOf(0, 1000, 5000, 10000).forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = if (value == 0) "不限" else "$value+",
+                            selected = AppSettings.minViews == value,
+                            onClick = { onMinViews(value) },
+                        )
+                    }
+                },
+            )
+            FilterMenuDivider()
+        }
+        MorphDropdownMenuItem(
+            text = "时间范围",
+            summary = periodLabel(AppSettings.searchPeriod),
+            submenuKey = "period",
+            children = {
+                listOf("全部时间", "最近一周", "最近一月", "最近一年").forEachIndexed { index, label ->
+                    MorphDropdownMenuItem(
+                        text = label,
+                        selected = AppSettings.searchPeriod == index,
+                        onClick = { onPeriod(index) },
+                    )
+                }
+            },
+        )
+        FilterMenuDivider()
+        MorphDropdownMenuItem(text = "刷新当前结果", onClick = onRefresh)
     }
 }
 

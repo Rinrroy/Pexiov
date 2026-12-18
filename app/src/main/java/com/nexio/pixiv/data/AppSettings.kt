@@ -21,8 +21,10 @@ object AppSettings {
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
     var minViews by mutableStateOf(0)
-    /** 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新。 */
+    /** 搜索排序：0 = 热门（服务端收藏序前 30），1 = 日期递减（最新），2 = 日期递增（最早）。 */
     var searchSort by mutableStateOf(0)
+    /** 搜索时间范围：0 = 全部，1 = 最近一周，2 = 最近一月，3 = 最近一年。 */
+    var searchPeriod by mutableStateOf(0)
     /** 搜索是否按热度排序；关掉就退回日期序。 */
     var popularSearch by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
@@ -50,7 +52,8 @@ object AppSettings {
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
-        searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 1)
+        searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
+        searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
@@ -95,8 +98,13 @@ object AppSettings {
     }
 
     fun updateSearchSort(value: Int) {
-        searchSort = value.coerceIn(0, 1)
+        searchSort = value.coerceIn(0, 2)
         prefs.edit().putInt(PrefsKeys.SEARCH_SORT, searchSort).apply()
+    }
+
+    fun updateSearchPeriod(value: Int) {
+        searchPeriod = value.coerceIn(0, 3)
+        prefs.edit().putInt(PrefsKeys.SEARCH_PERIOD, searchPeriod).apply()
     }
 
     fun updateMinBookmarks(value: Int) {

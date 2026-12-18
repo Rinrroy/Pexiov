@@ -22,6 +22,7 @@ object PrefsKeys {
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"
+    const val SEARCH_PERIOD = "search_period"
     const val POPULAR_SEARCH = "popular_search"
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"

@@ -47,39 +47,6 @@ import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.ui.components.TagTile
 
-/** 筛选选项：竖排单选行（miuix 设置行风格），行高压紧，靠滚动区限高。 */
-@Composable
-internal fun FilterChipRows(
-    options: List<Pair<Int, String>>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-        Column(modifier = Modifier.padding(vertical = 2.dp)) {
-            options.forEach { (value, label) ->
-                com.haooz.nexioui.basiccomponent.BasicComponent(
-                    title = label,
-                    onClick = { onSelect(value) },
-                    role = androidx.compose.ui.semantics.Role.RadioButton,
-                    // 默认 insideMargin 太高，压到 6dp 才能一屏放下两组
-                    insideMargin = PaddingValues(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                    endActions = {
-                        if (value == selected) {
-                            Icon(
-                                imageVector = NexioIcons.Basic.Check,
-                                contentDescription = "已选",
-                                tint = NexioTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
 /** 标签墙：四列两行，每列上下两格高度互补，整块上下边缘齐平但仍不对称。 */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)

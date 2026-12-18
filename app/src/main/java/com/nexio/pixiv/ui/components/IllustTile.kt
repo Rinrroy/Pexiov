@@ -23,8 +23,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
@@ -55,6 +59,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 网格卡片：照搬 MGAide「近期上新」卡片的倒影玻璃口径，并按瀑布流改成「完整封面 + 下方倒影带」：
@@ -325,6 +331,9 @@ fun TagTile(
     aspectRatio: Float? = 1.1f,
     onClick: () -> Unit = {},
 ) {
+    // 封面偶发被限流/超时拉空：失败后换个 key 再拉两次，别让格子留白。
+    var retry by remember(tag, thumbUrl) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     Card(
         onClick = onClick,
         modifier = modifier,
@@ -337,28 +346,36 @@ fun TagTile(
                 Modifier.fillMaxSize()
             },
         ) {
-            if (thumbUrl.isEmpty()) {
-                // 未登录没有缩略图：用主题色渐变兜底，不做灰块
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    NexioTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                    NexioTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                ),
+            // 渐变底一直垫在图片下面：加载中、加载失败都能看到颜色与标签名，不会是一块空白
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                NexioTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                NexioTheme.colorScheme.primary.copy(alpha = 0.45f),
                             ),
                         ),
-                )
-            }
+                    ),
+            )
             if (thumbUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = thumbUrl,
-                    contentDescription = tag,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(retry) {
+                    AsyncImage(
+                        model = thumbUrl,
+                        contentDescription = tag,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        onState = { state ->
+                            if (state is AsyncImagePainter.State.Error && retry < 2) {
+                                scope.launch {
+                                    delay(900)
+                                    retry += 1
+                                }
+                            }
+                        },
+                    )
+                }
             }
             Box(
                 modifier = Modifier
