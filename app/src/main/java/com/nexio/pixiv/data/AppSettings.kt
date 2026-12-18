@@ -25,6 +25,8 @@ object AppSettings {
     var searchSort by mutableStateOf(0)
     /** 搜索时间范围：0 = 全部，1 = 最近一周，2 = 最近一月，3 = 最近一年。 */
     var searchPeriod by mutableStateOf(0)
+    /** 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。 */
+    var renameOnSave by mutableStateOf(true)
     /** 搜索是否按热度排序；关掉就退回日期序。 */
     var popularSearch by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
@@ -54,6 +56,7 @@ object AppSettings {
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
+        renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
         popularSearch = prefs.getBoolean(PrefsKeys.POPULAR_SEARCH, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
@@ -100,6 +103,11 @@ object AppSettings {
     fun updateSearchSort(value: Int) {
         searchSort = value.coerceIn(0, 2)
         prefs.edit().putInt(PrefsKeys.SEARCH_SORT, searchSort).apply()
+    }
+
+    fun updateRenameOnSave(value: Boolean) {
+        renameOnSave = value
+        prefs.edit().putBoolean(PrefsKeys.RENAME_ON_SAVE, value).apply()
     }
 
     fun updateSearchPeriod(value: Int) {

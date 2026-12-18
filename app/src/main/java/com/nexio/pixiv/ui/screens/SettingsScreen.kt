@@ -316,6 +316,13 @@ fun SettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
+                checked = AppSettings.renameOnSave,
+                onCheckedChange = { AppSettings.updateRenameOnSave(it) },
+                title = "保存时用标题命名",
+                summary = "画师 - 标题 - id_p页；关掉则用 pixiv_id_p页",
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
                 checked = AppSettings.r18Enabled,
                 onCheckedChange = { AppSettings.updateR18Enabled(it) },
                 title = "R-18 排行",

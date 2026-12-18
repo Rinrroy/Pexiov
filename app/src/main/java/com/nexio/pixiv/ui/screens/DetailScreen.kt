@@ -200,7 +200,13 @@ fun DetailScreen(
                 val result = ImageSaver.saveOriginal(
                     context = context,
                     candidates = PixivOriginal.candidates(detail.pageUrl(index), index),
-                    fileNameBase = "pixiv_${detail.id}_p$index",
+                    fileNameBase = com.nexio.pixiv.data.SaveFileName.base(
+                        title = detail.title,
+                        userName = detail.userName,
+                        id = detail.id,
+                        page = index,
+                        renamed = com.nexio.pixiv.data.AppSettings.renameOnSave,
+                    ),
                 )
                 if (result.isSuccess) ok++
             }

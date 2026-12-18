@@ -93,6 +93,9 @@ fun ImageViewerScreen(
     thumbs: List<String> = emptyList(),
     /** 保存文件名前缀，一般传作品 id。 */
     illustId: Long = 0L,
+    /** 保存命名用：作品标题 / 画师名。 */
+    title: String = "",
+    userName: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -133,7 +136,13 @@ fun ImageViewerScreen(
             var ok = 0
             indices.forEachIndexed { i, index ->
                 saveState = "保存中 ${i + 1} / ${indices.size}"
-                val base = if (illustId > 0) "pixiv_${illustId}_p$index" else "pixiv_p$index"
+                val base = com.nexio.pixiv.data.SaveFileName.base(
+                    title = title,
+                    userName = userName,
+                    id = illustId,
+                    page = index,
+                    renamed = com.nexio.pixiv.data.AppSettings.renameOnSave,
+                )
                 val result = ImageSaver.saveOriginal(
                     context = context,
                     candidates = PixivOriginal.candidates(pages[index], index),
