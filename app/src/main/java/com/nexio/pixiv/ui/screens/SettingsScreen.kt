@@ -50,6 +50,7 @@ fun SettingsScreen(
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenWebLogin: () -> Unit = {},
     onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -152,6 +153,16 @@ fun SettingsScreen(
                         }
                     },
                     modifier = Modifier.preferenceClip(RowPosition.First),
+                )
+                ArrowPreference(
+                    title = "网页登录",
+                    summary = if (com.nexio.pixiv.data.WebSession.loggedIn) {
+                        "已连接 · 设置同步与资料编辑可用"
+                    } else {
+                        "登录网页版后才能改账号设置、编辑资料"
+                    },
+                    onClick = onOpenWebLogin,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
                     title = "同步账号收藏",

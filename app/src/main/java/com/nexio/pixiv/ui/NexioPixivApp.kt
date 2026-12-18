@@ -85,6 +85,7 @@ import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
+import com.nexio.pixiv.ui.screens.WebLoginScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,6 +124,11 @@ sealed interface Page {
         override val key get() = "ai-settings"
     }
 
+    /** 网页登录（拿 cookie，用于网页设置与资料编辑）。 */
+    data object WebLogin : Page {
+        override val key get() = "web-login"
+    }
+
     /** 设置（二级页）：外观 / 数据 / AI / 关于。 */
     data object Settings : Page {
         override val key get() = "settings"
@@ -158,6 +164,7 @@ fun NexioPixivApp() {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         AuthManager.init(context.applicationContext)
+        com.nexio.pixiv.data.WebSession.init(context.applicationContext)
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
     }
     val favorites = remember { FavoritesStore(context.applicationContext) }
@@ -461,6 +468,10 @@ fun NexioPixivApp() {
                                 onOpenAi = { push(Page.AiSettingsPage) },
                             )
                             Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                            Page.WebLogin -> WebLoginScreen(
+                                onBack = { pop() },
+                                onDone = { pop() },
+                            )
                             Page.Settings -> SettingsPage(
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
