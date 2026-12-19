@@ -46,13 +46,17 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,11 +83,23 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.data.AiSettings
+import com.nexio.pixiv.data.AiTranslationCache
+import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.MangaLettering
+import com.nexio.pixiv.data.MangaPlan
+import com.nexio.pixiv.data.TranslationProgress
+import com.nexio.pixiv.data.TranslationStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 全屏看图 / 漫画阅读。
@@ -110,8 +127,12 @@ fun ImageViewerScreen(
     userName: String = "",
     /** 保存分目录用：0 插画、1 漫画、2 动图。 */
     illustType: Int = 0,
+    mangaTag: Boolean = false,
+    /** 漫画翻译面板里「切换引擎」跳到 AI 设置。 */
+    onOpenAi: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val pages = urls.ifEmpty { listOf("") }
     val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
     // 单页不竖读：横向 pager 里 Fit 才是居中的；多页才按用户设置（竖读 / 侧翻）
@@ -133,7 +154,18 @@ fun ImageViewerScreen(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = startIndex.coerceIn(0, pages.lastIndex),
     )
-    val current: Int = if (vertical) listState.firstVisibleItemIndex else pagerState.currentPage
+    val current by remember(vertical, listState, pagerState) {
+        derivedStateOf {
+            if (vertical) {
+                val info = listState.layoutInfo
+                info.visibleItemsInfo.maxByOrNull {
+                    minOf(it.offset + it.size, info.viewportEndOffset) - maxOf(it.offset, info.viewportStartOffset)
+                }?.index ?: listState.firstVisibleItemIndex
+            } else {
+                pagerState.currentPage
+            }
+        }
+    }
 
     fun goTo(index: Int) {
         val target = index.coerceIn(0, pages.lastIndex)
@@ -141,6 +173,108 @@ fun ImageViewerScreen(
             if (vertical) listState.animateScrollToItem(target) else pagerState.animateScrollToPage(target)
         }
     }
+
+    // ── 漫画逐页 AI 翻译：视觉模型识图译文，与小说共用引擎 / 规则 / 缓存断点 ──
+    val manga = (illustType == 1 || mangaTag) && urls.isNotEmpty()
+    val missed = remember(illustId, urls, AiSettings.targetLang, AiSettings.activeRules) { mutableStateMapOf<Int, MangaPlan?>() }
+    var paused by remember(illustId, urls) { mutableStateOf(false) }
+    var showTranslation by remember(illustId, urls) { mutableStateOf(false) }
+    val language = AiSettings.targetLang
+    val rules = AiSettings.activeRules
+    var store by remember(illustId, urls, language, rules) { mutableStateOf<TranslationStore?>(null) }
+    var progress by remember(illustId, urls, language, rules) {
+        mutableStateOf(TranslationProgress(List(pages.size) { null }))
+    }
+    var translateJob by remember(illustId, urls, language, rules) { mutableStateOf<Job?>(null) }
+    var saved by remember(illustId, urls, language, rules) { mutableStateOf(true) }
+    var cacheReady by remember(illustId, urls, language, rules) { mutableStateOf(false) }
+    val translating = translateJob != null
+
+    LaunchedEffect(illustId, urls, language, rules) {
+        if (!manga || pages.isEmpty()) return@LaunchedEffect
+        try {
+            val (cache, snapshot) = withContext(Dispatchers.IO) {
+                // 旧版缓存没有气泡坐标，不能直接用来嵌字。
+                val cache = AiTranslationCache.open(context, -illustId, language, rules, pages.map { "${MangaLettering.VERSION}:$it" })
+                cache to cache.load()
+            }
+            if (snapshot != null) progress = snapshot
+            store = cache
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            store = null
+        }
+        cacheReady = true
+    }
+    DisposableEffect(illustId, urls, language, rules) {
+        onDispose { translateJob?.cancel() }
+    }
+
+    fun translate(only: Int?, repair: MangaPlan? = null) {
+        val cache = store ?: return
+        if (translateJob != null || (only == null && progress.complete)) return
+        if (!AiSettings.isReady()) {
+            android.widget.Toast.makeText(context, t("先启用翻译并配置当前引擎喵"), android.widget.Toast.LENGTH_SHORT).show()
+            onOpenAi()
+            return
+        }
+        val engine = AiSettings.snapshot()
+        paused = false
+        val previous = progress
+        val before = if (only != null) {
+            progress.copy(lines = progress.lines.toMutableList().apply { this[only] = null })
+        } else {
+            progress
+        }
+        translateJob = scope.launch {
+            try {
+                AiTranslator.translateMangaPages(
+                    pages,
+                    before,
+                    engine,
+                    rules,
+                    language,
+                    only,
+                    AiTranslator::fetchMangaPage,
+                    repair = repair,
+                ) { snapshot ->
+                    withContext(NonCancellable) {
+                        val keepOld = only != null && snapshot.lines[only] == null && previous.lines[only] != null
+                        val persisted = keepOld || cache.save(snapshot, replacePage = only)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (keepOld) {
+                                android.widget.Toast.makeText(context, t("重译失败，已保留原译文"), android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                if (only != null && previous.lines[only] != snapshot.lines[only]) missed.remove(only)
+                                progress = snapshot
+                            }
+                            saved = persisted
+                        }
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                paused = true
+                android.widget.Toast.makeText(context, t("翻译中断，请检查当前服务配置"), android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                translateJob = null
+            }
+        }
+    }
+
+    // 仅在翻页停稳后请求。若上一页仍在翻译，完成后继续处理当前页。
+    val moving = if (vertical) listState.isScrollInProgress else pagerState.isScrollInProgress
+    LaunchedEffect(showTranslation, current, cacheReady, manga, translating, moving, paused, AiSettings.profile) {
+        if (showTranslation && manga && cacheReady && store != null && !moving && !paused && !translating &&
+            progress.lines.getOrNull(current) == null && current !in progress.issues && AiSettings.isReady()
+        ) {
+            delay(180)
+            translate(current)
+        }
+    }
+    val letters = if (showTranslation && manga) progress.lines else emptyList()
 
     fun savePages(indices: List<Int>) {
         val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices)
@@ -186,10 +320,12 @@ fun ImageViewerScreen(
             ) {
                 itemsIndexed(pages) { index, url ->
                     // 竖读：宽度铺满，高度按每页真实比例自适应
-                    AsyncImage(
-                        model = url,
-                        contentDescription = "${index + 1} / ${pages.size}",
-                        contentScale = ContentScale.FillWidth,
+                    MangaPageImage(
+                        url = url,
+                        description = "${index + 1} / ${pages.size}",
+                        lettering = letters.getOrNull(index),
+                        onMissed = { missed[index] = it },
+                        scale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(pageRatio),
@@ -200,6 +336,8 @@ fun ImageViewerScreen(
             PagerReader(
                 pages = pages,
                 pagerState = pagerState,
+                letters = letters,
+                onMissed = { page, count -> missed[page] = count },
                 onToggleChrome = { chromeVisible = !chromeVisible },
             )
         }
@@ -228,6 +366,22 @@ fun ImageViewerScreen(
                     )
                 }
                 Box(modifier = Modifier.weight(1f))
+                if (manga) {
+                    RoundIconButton(
+                        onClick = {
+                            showThumbs = false
+                            showTranslation = !showTranslation
+                            if (showTranslation) paused = false
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = t("漫画翻译"),
+                            tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
                 Box {
                     RoundIconButton(onClick = { saveMenuOpen = true }) {
                         Icon(
@@ -335,11 +489,34 @@ fun ImageViewerScreen(
             }
         }
 
+        // 译文跟随图片，轻点画面可单独隐藏工具栏。
+        if (manga && showTranslation && chromeVisible && !showThumbs && saveState == null) {
+            MangaToolbar(
+                current = current,
+                progress = progress,
+                ready = cacheReady,
+                available = store != null,
+                translating = translating,
+                saved = saved,
+                plan = missed[current],
+                rendering = current !in missed,
+                onTranslate = { translate(it) },
+                onRepair = { translate(current, missed[current]) },
+                onCancel = {
+                    paused = true
+                    translateJob?.cancel()
+                },
+                onOriginal = { showTranslation = false },
+                onOpenAi = onOpenAi,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
         // 底部状态：保存进度优先，其次页码 + 方向
         val bottomText = saveState ?: run {
             if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) " · 竖读" else " · 左右翻页"
         }
-        if (bottomText != null && (chromeVisible || saveState != null)) {
+        if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
             Text(
                 text = bottomText,
                 color = Color.White.copy(alpha = 0.92f),
@@ -444,6 +621,8 @@ private fun Column2(content: @Composable () -> Unit) {
 private fun PagerReader(
     pages: List<String>,
     pagerState: PagerState,
+    letters: List<String?>,
+    onMissed: (Int, MangaPlan?) -> Unit,
     onToggleChrome: () -> Unit,
 ) {
     val scale = remember { mutableFloatStateOf(1f) }
@@ -503,10 +682,12 @@ private fun PagerReader(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            AsyncImage(
-                model = pages[index],
-                contentDescription = "${index + 1} / ${pages.size}",
-                contentScale = ContentScale.Fit,
+            MangaPageImage(
+                url = pages[index],
+                description = "${index + 1} / ${pages.size}",
+                lettering = letters.getOrNull(index),
+                onMissed = { onMissed(index, it) },
+                scale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {

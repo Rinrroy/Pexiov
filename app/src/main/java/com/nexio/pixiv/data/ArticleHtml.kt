@@ -19,11 +19,12 @@ sealed interface ArticleNode {
     data class Link(val text: String, val url: String) : ArticleNode
 }
 
-/** 抓下来的文章：标题 + 按顺序的节点。 */
+/** 抓下来的文章：标题 + 按顺序的节点 + 本文标签。 */
 data class ArticleContent(
     val title: String,
     val url: String,
     val nodes: List<ArticleNode>,
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -62,8 +63,32 @@ object ArticleHtml {
             if (html.isBlank()) return@runCatching null
             val title = (h1Regex.find(html) ?: titleRegex.find(html))
                 ?.groupValues?.getOrNull(1)?.let(::cleanText).orEmpty()
-            ArticleContent(title = title, url = url, nodes = parse(html, url))
+            ArticleContent(title = title, url = url, nodes = parse(html, url), tags = parseTags(html))
         }.getOrNull()
+    }
+
+    private val tagAnchorRegex = Regex(
+        """<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
+
+    /** 「本文标签」区块里的标签链接（/t/ 或 /tags/ 路径），站点改版时取不到就返回空。 */
+    internal fun parseTags(html: String): List<String> {
+        // 页面顶部导航也有 _tag-list，先认 am__tags；逐个区块找，取第一个真有标签链接的。
+        val markers = Regex("am__tags").findAll(html).map { it.range.first } +
+            Regex("_tag-list").findAll(html).map { it.range.first }
+        for (start in markers) {
+            val end = html.indexOf("</ul>", start).takeIf { it > start } ?: continue
+            val region = html.substring(start, end)
+            val tags = tagAnchorRegex.findAll(region).mapNotNull { match ->
+                val href = match.groupValues[1]
+                if (!href.contains("/t/") && !href.contains("/tags/")) return@mapNotNull null
+                cleanText(match.groupValues[2].replace(tagRegex, ""))
+                    .takeIf { it.isNotEmpty() && it.length <= 40 }
+            }.distinct().take(12).toList()
+            if (tags.isNotEmpty()) return tags
+        }
+        return emptyList()
     }
 
     private fun parse(html: String, baseUrl: String): List<ArticleNode> {

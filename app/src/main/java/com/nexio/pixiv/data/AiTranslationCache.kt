@@ -65,13 +65,15 @@ internal class TranslationStore(private val target: File, private val legacy: Fi
         }.getOrNull()
     }
 
-    fun save(progress: TranslationProgress): Boolean = synchronized(cacheLock) {
+    fun save(progress: TranslationProgress, replacePage: Int? = null): Boolean = synchronized(cacheLock) {
         runCatching {
             require(size > 0 && progress.lines.size == size)
             require(progress.lines.none { it != null && it.isBlank() })
             require(progress.issues.keys.all { it in progress.lines.indices && progress.lines[it] == null })
             val saved = load()
-            val lines = progress.lines.mapIndexed { i, line -> saved?.lines?.get(i) ?: line }
+            val lines = progress.lines.mapIndexed { i, line ->
+                if (i == replacePage && line != null) line else saved?.lines?.get(i) ?: line
+            }
             val issues = (saved?.issues.orEmpty() + progress.issues).filterKeys { lines[it] == null }
             val merged = TranslationProgress(lines, issues)
             if (merged != saved) writeProgress(merged)

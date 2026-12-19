@@ -40,6 +40,25 @@ class AiTranslatorTest {
     }
 
     @Test
+    fun mangaPrompt_keepsReadingOrderAndNoTextRule() {
+        val prompt = AiTranslator.mangaPrompt("简体中文")
+        assertTrue(prompt.contains("简体中文"))
+        assertTrue(prompt.contains("从右到左"))
+        assertTrue(prompt.contains("[]"))
+        assertTrue(prompt.contains("\"box\""))
+    }
+
+    @Test
+    fun visionUrl_convertsOriginalToMaster1200() {
+        assertEquals(
+            "https://i.pximg.net/img-master/img/2026/04/19/14/47/29/143737665_p0_master1200.jpg",
+            AiTranslator.visionUrl("https://i.pximg.net/img-original/img/2026/04/19/14/47/29/143737665_p0.png"),
+        )
+        val master = "https://i.pximg.net/img-master/img/2026/04/19/14/47/29/143737665_p0_master1200.jpg"
+        assertEquals(master, AiTranslator.visionUrl(master))
+    }
+
+    @Test
     fun buildJson_keeps_prompt_intact() {
         // 段落分隔符 \u0000 和引号、反斜杠都要能原样还原，否则服务端会报「非法 JSON」
         val prompt = "第一段\u0000第二段 \"引号\" \\ 反斜杠"

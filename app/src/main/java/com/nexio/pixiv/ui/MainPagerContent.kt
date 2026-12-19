@@ -49,7 +49,7 @@ internal fun MainPagerContent(
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
                 onOpenPixivision = { item ->
-                    onPush(Page.Pixivision(item.id, item.title, item.coverUrl))
+                    onPush(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
                 },
                 favorites = favorites,
             )

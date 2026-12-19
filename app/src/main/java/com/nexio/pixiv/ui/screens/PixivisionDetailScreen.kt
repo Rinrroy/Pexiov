@@ -1,10 +1,14 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,12 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.nexioui.icon.extended.Share
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -42,7 +48,8 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.ArticleContent
 import com.nexio.pixiv.data.ArticleHtml
 import com.nexio.pixiv.data.ArticleNode
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.MangaTags
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.components.NexioSubPage
 
@@ -51,18 +58,22 @@ import com.nexio.pixiv.ui.components.NexioSubPage
  *
  * 不套 WebView：没有站点导航、公告弹层，也不会闪；站点改版只影响排版语义，
  * 文字与图片照样能取到。实在解析不出内容时，退回浏览器打开原文。
+ *
+ * 顶栏可分享原文链接；「本文标签」里漫画相关的标签会高亮并标出「漫画特辑」。
+ * 漫画本身的逐页翻译在全屏阅读页（漫画翻译），不在特辑正文里做。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PixivisionDetailScreen(
     item: PixivisionItem,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
     onOpenLink: (String) -> Unit = {},
+    onOpenTag: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val url = item.url.ifBlank { "https://www.pixivision.net/zh/a/${item.id}" }
-    val uriHandler = LocalUriHandler.current
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var content by remember(item.id) { mutableStateOf<ArticleContent?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
     val listState = remember { LazyListState() }
@@ -72,13 +83,40 @@ fun PixivisionDetailScreen(
         loading = false
     }
 
+    val nodes = content?.nodes.orEmpty()
+    val tags = content?.tags.orEmpty()
+    val mangaFeature = remember(item.category, tags) {
+        MangaTags.isManga(item.category) || MangaTags.anyManga(tags)
+    }
+
+    fun share() {
+        val title = content?.title?.ifBlank { item.title } ?: item.title
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "$title\n$url")
+            }
+            context.startActivity(Intent.createChooser(send, t("分享特辑")))
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
     NexioSubPage(
         title = content?.title?.ifBlank { item.title } ?: item.title,
         onBack = onBack,
         modifier = modifier,
-        recordKey = content?.nodes?.size,
+        recordKey = listOf(nodes.size, tags.size),
+        endAction = { backdrop, backdropAlpha, shadowAlpha ->
+            IconButton(
+                onClick = ::share,
+                backdrop = backdrop,
+                icon = NexioIcons.Share,
+                contentDescription = t("分享特辑"),
+                backdropAlpha = backdropAlpha,
+                shadowAlpha = shadowAlpha,
+            )
+        },
     ) { scrollBehavior, _ ->
-        val nodes = content?.nodes.orEmpty()
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -106,16 +144,74 @@ fun PixivisionDetailScreen(
                 )
             }
             item(key = "title") {
-                NexioText(
-                    text = content?.title?.ifBlank { item.title } ?: item.title,
-                    style = NexioTheme.textStyles.headline2,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NexioText(
+                        text = content?.title?.ifBlank { item.title } ?: item.title,
+                        style = NexioTheme.textStyles.headline2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (mangaFeature) {
+                        NexioText(
+                            text = t("漫画特辑"),
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .continuousClip(8.dp)
+                                .background(NexioTheme.colorScheme.tertiaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (tags.isNotEmpty()) {
+                item(key = "tags") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NexioText(
+                            text = t("本文标签"),
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            tags.forEach { tag ->
+                                val manga = MangaTags.isManga(tag)
+                                NexioText(
+                                    text = "#$tag",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = if (manga) {
+                                        NexioTheme.colorScheme.primary
+                                    } else {
+                                        NexioTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .continuousClip(10.dp)
+                                        .background(
+                                            if (manga) {
+                                                NexioTheme.colorScheme.tertiaryContainer
+                                            } else {
+                                                NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            },
+                                        )
+                                        .clickable { onOpenTag(tag) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
             if (!loading && nodes.isEmpty()) {
                 item(key = "failed") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NexioText(
-                            text = I18n.t("正文没拿到，稍后重试"),
+                            text = t("正文没拿到，稍后重试"),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )

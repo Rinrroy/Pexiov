@@ -180,6 +180,7 @@ sealed interface Page {
         val userName: String = "",
         /** 保存分目录用：0 插画、1 漫画、2 动图。 */
         val illustType: Int = 0,
+        val mangaTag: Boolean = false,
     ) : Page {
         override val key get() = "viewer-${urls.hashCode()}-$startIndex"
     }
@@ -190,7 +191,7 @@ sealed interface Page {
     }
 
     /** pixivision 特辑正文。 */
-    data class Pixivision(val id: Long, val title: String, val cover: String) : Page {
+    data class Pixivision(val id: Long, val title: String, val cover: String, val category: String = "") : Page {
         override val key get() = "pixivision-$id"
     }
 
@@ -651,6 +652,7 @@ fun NexioPixivApp(
                                             title = art.title,
                                             userName = art.userName,
                                             illustType = art.type,
+                                            mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
                                         ),
                                     )
                                 },
@@ -679,7 +681,9 @@ fun NexioPixivApp(
                                 title = page.title,
                                 userName = page.userName,
                                 illustType = page.illustType,
+                                mangaTag = page.mangaTag,
                                 onDismiss = { pop() },
+                                onOpenAi = { push(Page.AiSettingsPage) },
                             )
                             Page.Downloads -> DownloadsScreen(onBack = { pop() })
                             Page.Mutes -> MuteScreen(onBack = { pop() })
@@ -739,12 +743,17 @@ fun NexioPixivApp(
                                 item = com.nexio.pixiv.data.PixivisionItem(
                                     id = page.id,
                                     title = page.title,
-                                    category = "",
+                                    category = page.category,
                                     coverUrl = page.cover,
                                     url = "https://www.pixivision.net/zh/a/${page.id}",
                                 ),
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                onOpenTag = { tag ->
+                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                    push(Page.Search)
+                                },
                                 onOpenLink = { link ->
                                     when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
                                         is com.nexio.pixiv.data.PixivLink.Artwork ->
