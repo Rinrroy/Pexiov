@@ -712,6 +712,10 @@ fun NexioPixivApp(
                             Page.Login -> LoginScreen(
                                 onDone = { pop() },
                                 onClose = { pop() },
+                                onTokenLogin = {
+                                    pop()
+                                    push(Page.TokenLogin)
+                                },
                             )
                             is Page.Novel -> Scaffold(
                                 modifier = Modifier.fillMaxSize(),

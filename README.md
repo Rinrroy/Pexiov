@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[下载安装包 · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
+**[下载安装包 · Pexiov-1.6.98.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.98/Pexiov-1.6.98.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.98)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -22,7 +22,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 - **检查当前网络**按当前设置测试作品详情、排行、搜索和图片下载。登录后还会检查个人推荐。
 - **仅用 Wi-Fi 对照**会绕过系统 VPN，通过 Wi-Fi 匿名测试一次 ECH，不更改开关。
-- 网页授权仍使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。登录页加载完成前显示与主题一致的底色和进度指示，进入或返回时不会闪白。
+- 网页授权仍使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。登录页加载完成前显示与主题一致的底色和进度指示，进入或返回时不会闪白。登录页加载失败或超时会给出提示，可直接重试，也可改用 Refresh Token 登录。
 
 <p align="center">
   <img src="docs/screenshots/network-ech.webp" width="280" alt="网络设置与 ECH 直连自检">

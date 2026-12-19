@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
+**[ダウンロード · Pexiov-1.6.98.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.98/Pexiov-1.6.98.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.98)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -22,7 +22,7 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 - **現在のネットワークを確認**では、現在の設定で作品詳細、ランキング、検索、画像のダウンロードをテストします。ログイン中はおすすめも確認します。
 - **Wi-Fi のみで比較**では、システム VPN を経由せず、Wi-Fi で匿名の ECH テストを 1 回行います。設定は変わりません。
-- Web 認証には引き続きシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。ログインページは読み込み完了までテーマに合わせた背景と進行表示になり、開くときも戻るときも白くちらつきません。
+- Web 認証には引き続きシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。ログインページは読み込み完了までテーマに合わせた背景と進行表示になり、開くときも戻るときも白くちらつきません。ログインページの読み込みに失敗またはタイムアウトした場合はメッセージを表示し、再試行または Refresh Token でのログインを選べます。
 
 <p align="center">
   <img src="docs/screenshots/network-ech.webp" width="280" alt="ネットワーク設定と ECH 接続テスト（簡体字中国語）">

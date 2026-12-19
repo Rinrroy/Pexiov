@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
+**[Download · Pexiov-1.6.98.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.98/Pexiov-1.6.98.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.98)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -22,7 +22,7 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 
 - **Test current network** checks artwork details, rankings, search and image downloads with your current settings. It also checks recommendations when you’re signed in.
 - **Test over Wi-Fi only** runs a single anonymous ECH check over Wi-Fi, bypassing the system VPN without changing your settings.
-- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white.
+- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white. If the sign-in page fails to load or times out, Pexiov shows a message with options to retry or sign in with a Refresh Token.
 
 <p align="center">
   <img src="docs/screenshots/network-ech.webp" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
