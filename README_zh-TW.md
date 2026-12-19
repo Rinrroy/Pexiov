@@ -110,8 +110,6 @@ unset PEXIOV_STOREPASS
 
 請使用自己的金鑰庫簽署發行版，別名為 `pexiov`，金鑰與金鑰庫使用相同密碼。不同簽章的安裝檔無法直接覆蓋安裝。
 
-v1.6.99 起使用 NexioUI 0.1.12 / SoftGlass 0.1.10，並帶一處本地補丁（列表下拉二級選單展開時不再下移 8dp，見 `docs/nexioui-0.1.12-submenu-align.patch`）。補丁產物經 `mavenLocal` 優先於 JitPack 同名版本；在新機器上建置時，先對 NexioUI 0.1.12 原始碼套用該補丁並 `publishToMavenLocal`，或移除 settings 中的 `mavenLocal` 回落官方套件。
-
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 

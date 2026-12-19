@@ -110,8 +110,6 @@ unset PEXIOV_STOREPASS
 
 リリース署名には自分のキーストアを使用し、エイリアスを `pexiov` に、鍵とキーストアのパスワードを同じ値に設定してください。署名が異なる APK では上書き更新できません。
 
-v1.6.99 以降は NexioUI 0.1.12 / SoftGlass 0.1.10 を使用し、1 件のローカルパッチを含みます（リスト型ドロップダウンのサブメニュー展開時に 8dp 下方へずれる挙動を修正。`docs/nexioui-0.1.12-submenu-align.patch` 参照）。パッチ済み成果物は `mavenLocal` が JitPack より優先されます。新しいマシンでビルドする場合は、NexioUI 0.1.12 のソースにパッチを当てて `publishToMavenLocal` を実行するか、settings の `mavenLocal` を外して公式パッケージに戻してください。
-
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
