@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-**[下載安裝檔 · Pexiov-1.6.92.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.92/Pexiov-1.6.92.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.92)
+**[下載安裝檔 · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -76,10 +76,10 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 ### 瀏覽、搜尋與封鎖
 
 - 登入後可查看個人化推薦。排行支援日、週、月及原創榜，可用日曆選日期。清單保留原圖比例，可選 1–5 欄和不同行距。
-- 搜尋作品、繪師、小說或輸入作品 PID。作品搜尋支援排序、日期與人氣篩選。輸入標籤時，已登入可使用線上聯想，未登入或連線失敗時顯示本機候選。搜尋會記住上次的排序與時間範圍；單欄、瀑布流結果和小說搜尋接近底部時會自動載入更多，失敗時可點擊重試。
+- 搜尋作品、繪師、小說或輸入作品 PID。作品搜尋支援排序、日期與人氣篩選。輸入標籤時，已登入可使用線上聯想，未登入或連線失敗時顯示本機候選。搜尋會記住上次的排序與時間範圍；單欄、瀑布流結果和小說搜尋接近底部時會自動載入更多，失敗時可點擊重試。依人氣排序時，登入後會在第一頁重新整理會員狀態：會員可跟隨回應游標載入全部人氣結果，非會員保留熱門預覽前 30 筆。
 - 長按熱門標籤即可收藏，輕點「我的標籤」中的項目可組合搜尋。長按搜尋紀錄可單筆刪除。
 - 在作品詳情或繪師頁面封鎖作品、標籤或繪師，從「我的 → 封鎖管理」解除。本機所有帳號共用規則。另有 R-18、R-18G 和 AI 內容篩選，成人排行需登入並手動開啟。
-- 推薦頁可閱讀原生排版的 pixivision 特輯。「我的 → 珍藏冊」支援依標籤篩選、重新整理和翻頁，冊內插畫在應用程式內開啟，小說則以瀏覽器開啟。
+- 推薦頁可閱讀原生排版的 pixivision 特輯。特輯頂欄可分享原文連結；「本文標籤」裡的漫畫相關標籤會醒目顯示並標示「漫畫特輯」，輕點即可搜尋。「我的 → 珍藏冊」支援依標籤篩選、重新整理和翻頁，冊內插畫在應用程式內開啟，小說則以瀏覽器開啟。
 
 ### 閱讀、追更與翻譯
 
@@ -87,6 +87,7 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 - 小說支援匯出 TXT，從「我的 → 瀏覽紀錄」回到上次閱讀的段落。**清空瀏覽紀錄也會清除小說閱讀進度。**
 - 登入後從漫畫或小說詳情開啟「系列目錄與追更」。追更紀錄依帳號保存在本機，開啟「我的 → 系列追更」時會檢查更新，也可手動重新整理。繪師新作通知可另外開啟。
 - 翻譯支援兩組 OpenAI 相容服務與 Ollama，可匯入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 規則。支援接續翻譯、辨識拒譯與單段重試。原文會傳送至所選服務，API 金鑰在本機加密儲存。
+- 辨識為漫畫的作品可在全螢幕閱讀頁逐頁以 AI 翻譯對白，並把譯文原位嵌回氣泡：支援橫排、直排、連體與異形氣泡，深色氣泡上的反白字會依對比度處理；可切換原文與譯文、重譯目前頁、翻譯全部頁，漏字可補譯，進度依頁快取。特輯正文不做翻譯，翻譯對象是漫畫頁內的對白。
 
 ### 下載與其他設定
 

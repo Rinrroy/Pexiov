@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.92.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.92/Pexiov-1.6.92.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.92)
+**[Download · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -76,10 +76,10 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 ### Browse, search and mute
 
 - Sign in for personalized recommendations. Browse daily, weekly, monthly and original rankings by date. Choose 1–5 columns and adjust spacing while preserving image proportions.
-- Search for works, artists and novels, or open a work by PID. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline. Search remembers your last sort order and date range. Single-column, waterfall and novel results load more as you approach the bottom, with a retry option on failure.
+- Search for works, artists and novels, or open a work by PID. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline. Search remembers your last sort order and date range. Single-column, waterfall and novel results load more as you approach the bottom, with a retry option on failure. When sorting by popularity, signed-in users refresh their membership status on the first page: members follow the response cursor to load the full popularity results, while non-members keep the first 30 popular preview works.
 - Hold a trending tag to save it. Tap saved tags to combine search terms. Hold a search history entry to remove it.
 - Mute artists, tags or individual works from a work or artist page. Undo mutes under **Profile → Manage mutes**. All accounts on the device share these rules. Separate filters cover R-18, R-18G and AI-generated content. Adult rankings require sign-in and opt-in.
-- Read pixivision features in the app. Collections support tag filters, pull to refresh and pagination. Illustrations in collections open in Pexiov and novels open in a browser.
+- Read pixivision features in the app. The feature top bar can share the original link. Manga-related tags under **Article tags** are highlighted and marked **Manga feature**; tap one to search it. Collections support tag filters, pull to refresh and pagination. Illustrations in collections open in Pexiov and novels open in a browser.
 
 ### Reading, series and translation
 
@@ -87,6 +87,7 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 - Export novels as TXT or resume reading from **Profile → History**. **Clearing history also clears novel reading positions.**
 - Sign in and open **Chapters and tracking** on a manga or novel page. The series list is stored locally per account. **Profile → Followed series** checks for updates on entry and supports manual refresh. Artist notifications are a separate option.
 - Configure two OpenAI-compatible services and Ollama. Import `prompt-inject.md` or dsh-purge `/override` JSON rules. Resume interrupted translations, identify refusals and retry individual paragraphs. Translation sends the source text to the selected service. API keys are encrypted locally.
+- For works detected as manga, the full-screen reader can translate dialogue page by page with AI and place the translated text back into the speech bubbles: horizontal and vertical text, joined and irregular bubbles, plus reversed light text on dark bubbles. Switch between original and translation, retranslate a page, translate all pages, fill missed lines and cache progress per page. Feature articles themselves are not translated; only dialogue inside manga pages is translated.
 
 ### Downloads and preferences
 

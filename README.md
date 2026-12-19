@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[下载安装包 · Pexiov-1.6.92.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.92/Pexiov-1.6.92.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.92)
+**[下载安装包 · Pexiov-1.6.97.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.97/Pexiov-1.6.97.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.97)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -76,10 +76,10 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 ### 浏览、搜索与屏蔽
 
 - 登录后查看个性化推荐，按日、周、月或原创查看排行，用日历切换日期。列表支持 1–5 列和多档行距，保留作品比例。
-- 搜索作品、画师和小说，或输入作品 PID。作品搜索支持排序、日期和热度筛选。输入标签时，登录用户可看到在线联想，未登录或请求失败时使用本地候选。搜索会记住上次的排序与时间范围；单列、瀑布流结果和小说搜索接近底部会自动加载更多，失败时可点重试。
+- 搜索作品、画师和小说，或输入作品 PID。作品搜索支持排序、日期和热度筛选。输入标签时，登录用户可看到在线联想，未登录或请求失败时使用本地候选。搜索会记住上次的排序与时间范围；单列、瀑布流结果和小说搜索接近底部会自动加载更多，失败时可点重试。按热度排序时，登录后会在第 1 页刷新会员状态：会员可跟随响应游标继续加载全部热度结果，非会员保留热门预览前 30 条。
 - 长按热门标签加入「我的标签」，轻点已存标签可组合搜索。长按搜索历史只删除该条。
 - 在作品详情或画师主页屏蔽作品、标签或画师，在「我的 → 屏蔽管理」解除。屏蔽规则由本机账号共用。另有 R-18、R-18G 和 AI 内容开关，成人排行需登录并手动开启。
-- 推荐页可阅读原生排版的 pixivision 特辑。「我的 → 珍藏册」支持按标签筛选、刷新和翻页，册内插画在应用内打开，小说跳转浏览器。
+- 推荐页可阅读原生排版的 pixivision 特辑。特辑顶栏可分享原文链接；「本文标签」里的漫画相关标签会高亮并标出「漫画特辑」，轻点即可搜索。「我的 → 珍藏册」支持按标签筛选、刷新和翻页，册内插画在应用内打开，小说跳转浏览器。
 
 ### 阅读、追更与翻译
 
@@ -87,6 +87,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 - 小说支持阅读、导出 TXT 和按段落续读。从「我的 → 浏览历史」返回上次阅读位置。**清空历史也会清除小说阅读进度。**
 - 登录后从漫画或小说详情打开「系列目录与追更」。追更记录按账号保存在本机，打开「我的 → 系列追更」时检查更新，也可手动刷新。画师新作通知在设置中单独开启。
 - 翻译支持两组 OpenAI 兼容服务配置和 Ollama，可导入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 规则。支持断点续译、识别拒译和单段重试。翻译时原文会发送给所选服务，API 密钥在本机加密保存。
+- 识别为漫画的作品可在全屏阅读页逐页 AI 翻译对白，并把译文原位嵌回气泡：支持横排、竖排、连体与异形气泡，深色气泡上的反白字会按对比度处理；可切换原文与译文、重译当前页、翻译全部页，漏字可补译，进度按页缓存。特辑正文不做翻译，翻译对象是漫画页内对白。
 
 ### 下载与其他设置
 
