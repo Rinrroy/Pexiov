@@ -241,11 +241,35 @@ class PixivRepository(
         sort: Int = 0,
         startDate: String? = null,
         endDate: String? = null,
-    ): List<Illust> = withContext(Dispatchers.IO) {
+    ): List<Illust> = searchBatch(query, page, sort, startDate, endDate).items
+
+    /**
+     * 搜索并带回响应里的 `next_url`。[nextUrl] 非空时直接跟随上一批的游标，
+     * 不再按固定 offset 重算（会员热度分页以此为准）。
+     */
+    internal suspend fun searchBatch(
+        query: String,
+        page: Int = 1,
+        sort: Int = 0,
+        startDate: String? = null,
+        endDate: String? = null,
+        nextUrl: String? = null,
+    ): RecommendBatch = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken()
-            ?: return@withContext searchWeb(query, page, sort, startDate, endDate)
-        val url = PixivUrls.appSearch(query, page, sort, AuthManager.isPremium, startDate, endDate)
-            ?: return@withContext emptyList()
+            ?: return@withContext RecommendBatch(searchWeb(query, page, sort, startDate, endDate), null)
+        val url = if (!nextUrl.isNullOrBlank()) {
+            nextUrl
+        } else {
+            // 热度翻页前必须拿到新鲜的会员状态。未知时保守停在 popular-preview，避免把日期序伪装成热度。
+            val premium = if (sort == 0 && page == 1) {
+                AuthManager.refreshPremiumStatus().getOrNull()
+                    ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
+            } else {
+                AuthManager.isPremium
+            }
+            PixivUrls.appSearch(query, page, sort, premium, startDate, endDate)
+                ?: return@withContext RecommendBatch(emptyList(), null)
+        }
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
@@ -253,10 +277,10 @@ class PixivRepository(
             .header("Authorization", "Bearer $token")
         client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
-                if (page > 1) return@withContext emptyList()
+                if (page > 1) return@withContext RecommendBatch(emptyList(), null)
                 error("搜索失败 HTTP ${response.code}")
             }
-            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+            PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
         }
     }
 
@@ -274,15 +298,21 @@ class PixivRepository(
         endDate: String? = null,
         target: Int = 20,
         pageBudget: Int = 6,
+        startNextUrl: String? = null,
     ): SearchBatch = withContext(Dispatchers.IO) {
+        // 首页 search() 会强制刷新会员状态。后续页复用这一份已确认结果，避免每页重复请求账号详情。
         val out = mutableListOf<Illust>()
         val seen = HashSet<Long>()
         var page = startPage
         var end = false
         var used = 0
+        var cursor = startNextUrl
+        // 会员热度走响应 next_url 链；非会员/日期序仍按页码翻页。每轮现读，首轮刷新后才准。
+        var followCursor = false
         val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget)
         while (used < budget) {
-            val batch = search(query, page, sort, startDate, endDate)
+            val result = searchBatch(query, page, sort, startDate, endDate, cursor)
+            val batch = result.items
             if (batch.isEmpty()) {
                 end = true
                 break
@@ -290,11 +320,18 @@ class PixivRepository(
             SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews)
             page += 1
             used += 1
-            // app-api 30 条一页、网页 36 条一页，不足 20 视为最后一页
-            if (SearchRules.isLastPage(batch.size)) end = true
+            followCursor = AuthManager.isLoggedIn && sort == 0 && AuthManager.isPremium
+            if (followCursor) {
+                cursor = result.nextUrl
+                if (cursor.isNullOrBlank()) end = true
+            } else {
+                // app-api 30 条一页、网页 36 条一页，不足 20 视为最后一页
+                if (SearchRules.isLastPage(batch.size)) end = true
+                if (sort == 0 && AuthManager.isLoggedIn) end = true
+            }
             if (end || out.size >= target) break
         }
-        SearchBatch(items = out, nextPage = page, endReached = end)
+        SearchBatch(items = out, nextPage = page, endReached = end, nextUrl = if (followCursor) cursor else null)
     }
 
     // ── 网页接口（未登录可用）：需要先拿一次首页 Cookie，否则搜索返回空 ──

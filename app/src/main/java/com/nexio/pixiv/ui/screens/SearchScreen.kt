@@ -137,6 +137,8 @@ internal object SearchSession {
     /** 小说搜索结果（searchType == 2）。 */
     var novels by mutableStateOf<List<Novel>>(emptyList())
     var page by mutableIntStateOf(1)
+    /** 会员热度分页游标（响应 next_url），为空时按页码翻。 */
+    var nextUrl by mutableStateOf<String?>(null)
     var endReached by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     /** 0 作品 / 1 画师。 */
@@ -150,6 +152,7 @@ internal object SearchSession {
         novels = emptyList()
         error = null
         page = 1
+        nextUrl = null
         endReached = false
     }
 }
@@ -281,6 +284,7 @@ fun SearchScreen(
         loading = true
         SearchSession.searched = true
         SearchSession.page = 1
+        SearchSession.nextUrl = null
         SearchSession.endReached = false
         SearchSession.users = emptyList()
         SearchSession.results = emptyList()
@@ -336,6 +340,7 @@ fun SearchScreen(
                     ensureActive()
                     SearchSession.results = batch.items
                     SearchSession.page = batch.nextPage
+                    SearchSession.nextUrl = batch.nextUrl
                     SearchSession.endReached = batch.endReached
                 }.onFailure {
                     ensureActive()
@@ -429,11 +434,13 @@ fun SearchScreen(
                         minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
                         startDate = range?.first,
                         endDate = range?.second,
+                        startNextUrl = SearchSession.nextUrl,
                     )
                     ensureActive()
                     val seen = SearchSession.results.map { it.id }.toHashSet()
                     SearchSession.results = SearchSession.results + batch.items.filter { seen.add(it.id) }
                     SearchSession.page = batch.nextPage
+                    SearchSession.nextUrl = batch.nextUrl
                     if (batch.endReached) SearchSession.endReached = true
                 }
             } catch (cancel: CancellationException) {
@@ -745,6 +752,7 @@ fun SearchScreen(
                             sortMode == 1 -> "已按最新排序加载到底"
                             sortMode == 2 -> "已按最早排序加载到底"
                             AuthManager.isPremium -> "已加载全部热度结果"
+                            !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热度前 30 条"
                             else -> "热度前 30 条已加载完 · 会员可看全部"
                         }
                         if (columns <= 1) {

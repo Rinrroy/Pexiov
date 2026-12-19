@@ -39,12 +39,19 @@ internal object PixivParsers {
     /** 推荐接口响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseRecommendBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
-        val next = root.get("next_url")
-            ?.takeIf { !it.isJsonNull }
-            ?.asString
-            ?.takeIf { it.isNotBlank() }
-        return RecommendBatch(items = parseAppIllusts(body), nextUrl = next)
+        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
     }
+
+    /** app-api 搜索响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
+    fun parseAppSearchBatch(body: String): RecommendBatch {
+        val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
+        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
+    }
+
+    private fun nextUrlOf(root: JsonObject): String? = root.get("next_url")
+        ?.takeIf { !it.isJsonNull }
+        ?.asString
+        ?.takeIf { it.isNotBlank() }
 
     private fun parseAppIllusts(body: String): List<Illust> {
         val root = parseObject(body) ?: return emptyList()

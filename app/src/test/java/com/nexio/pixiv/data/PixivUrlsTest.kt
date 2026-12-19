@@ -56,7 +56,9 @@ class PixivUrlsTest {
                 "&search_target=partial_match_for_tags&filter=for_android",
             url,
         )
-        assertEquals(url, PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true))
+        val premium = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true)
+        assertTrue(premium!!.contains("sort=popular_desc"))
+        assertTrue(premium.contains("offset=0"))
     }
 
     @Test

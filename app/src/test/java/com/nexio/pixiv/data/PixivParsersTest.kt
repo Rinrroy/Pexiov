@@ -101,6 +101,23 @@ class PixivParsersTest {
     }
 
     @Test
+    fun parseAppSearchBatch_follows_next_url_and_stops_when_missing() {
+        val body = """
+            {"illusts":[{"id":21,"title":"S1","image_urls":{"medium":"https://i.pximg.net/s.jpg"}}],
+             "next_url":"https://app-api.pixiv.net/v1/search/illust?word=cat&sort=popular_desc&offset=30"}
+        """.trimIndent()
+        val batch = PixivParsers.parseAppSearchBatch(body)
+        assertEquals(1, batch.items.size)
+        assertEquals(21L, batch.items[0].id)
+        assertEquals(
+            "https://app-api.pixiv.net/v1/search/illust?word=cat&sort=popular_desc&offset=30",
+            batch.nextUrl,
+        )
+        assertNull(PixivParsers.parseAppSearchBatch("""{"illusts":[],"next_url":null}""").nextUrl)
+        assertNull(PixivParsers.parseAppSearchBatch("").nextUrl)
+    }
+
+    @Test
     fun parseRecommendBatch_missing_or_blank_next_url_means_end() {
         assertNull(PixivParsers.parseRecommendBatch("""{"illusts":[]}""").nextUrl)
         assertNull(PixivParsers.parseRecommendBatch("""{"illusts":[],"next_url":null}""").nextUrl)

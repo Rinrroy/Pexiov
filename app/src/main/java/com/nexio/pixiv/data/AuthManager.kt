@@ -57,6 +57,10 @@ object AuthManager {
     var userId by mutableStateOf(0L)
         private set
     var isPremium by mutableStateOf(false)
+        private set
+    /** 是否已经从登录或刷新响应确认过会员状态。false 时不能把 isPremium=false 当作非会员结论。 */
+    var premiumKnown by mutableStateOf(false)
+        private set
     /** 登录响应里的头像（px_170x170），拿不到就是空串。 */
     var userAvatar by mutableStateOf("")
         private set
@@ -70,6 +74,7 @@ object AuthManager {
         isLoggedIn = !prefs.getString(PrefsKeys.REFRESH_TOKEN, null).isNullOrEmpty()
         userName = prefs.getString(PrefsKeys.USER_NAME, "").orEmpty()
         userId = prefs.getLong(PrefsKeys.USER_ID, 0L)
+        premiumKnown = prefs.contains(PrefsKeys.IS_PREMIUM)
         isPremium = prefs.getBoolean(PrefsKeys.IS_PREMIUM, false)
         userAvatar = prefs.getString(PrefsKeys.USER_AVATAR, "").orEmpty()
         info = AccountInfo(
@@ -121,6 +126,33 @@ object AuthManager {
                 if (cached.isNotBlank()) return@withLock cached.takeIf { generation == expected }
             }
             runCatching { renew() }.getOrNull()?.takeIf { generation == expected && it.isNotBlank() }
+        }
+    }
+
+    /** 读取当前账号最新会员状态，不把本地缓存当作权限真相。 */
+    internal suspend fun refreshPremiumStatus(): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = accessToken() ?: error("未登录")
+            val request = Request.Builder()
+                .url("https://app-api.pixiv.net/v1/user/detail?user_id=$userId&filter=for_android")
+                .header("User-Agent", UA)
+                .header("Accept-Language", "zh-CN")
+                .header("Authorization", "Bearer $token")
+                .build()
+            AppHttp.client.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "会员状态请求失败 HTTP ${response.code}" }
+                val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
+                val user = root.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?: root.get("response")?.asJsonObject?.get("user")?.asJsonObject
+                    ?: error("会员状态响应缺少账号资料")
+                val latest = AccountInfo.read(user, info.expiresAt, info.method, info)
+                val premium = latest.premium ?: error("会员状态缺失")
+                prefs.edit().putBoolean(PrefsKeys.IS_PREMIUM, premium).apply()
+                info = latest
+                isPremium = premium
+                premiumKnown = true
+                premium
+            }
         }
     }
 
@@ -184,6 +216,7 @@ object AuthManager {
         userName = ""
         userId = 0L
         isPremium = false
+        premiumKnown = false
         userAvatar = ""
         info = AccountInfo()
     }
@@ -251,6 +284,7 @@ object AuthManager {
         if (login != null) generation++
         userName = name
         userId = id
+        premiumKnown = next.premium != null
         isPremium = next.premium == true
         userAvatar = avatar
         info = next

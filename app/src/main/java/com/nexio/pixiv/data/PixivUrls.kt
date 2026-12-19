@@ -85,9 +85,9 @@ internal object PixivUrls {
     /**
      * 登录态搜索接口。
      * [sort]：0 = 热门、1 = 日期递减、2 = 日期递增。
-     * 热门第 1 页走 popular-preview；后续页只有会员才走 popular_desc 全量热度，
-     * 非会员请求 popular_desc 会被服务端静默退回日期序，混进无关图片，所以返回 null
-     * 表示「非会员热度已到底」。
+     * 已确认的会员所有页都走 popular_desc 全量热度。
+     * 非会员只走 popular-preview 首页，后续请求 popular_desc 会被服务端静默退回日期序，
+     * 混进无关图片，所以返回 null 表示「非会员热度已到底」。
      */
     fun appSearch(
         query: String,
@@ -97,7 +97,7 @@ internal object PixivUrls {
         startDate: String? = null,
         endDate: String? = null,
     ): String? {
-        if (sort == 0 && page == 1) return popularPreview(query)
+        if (sort == 0 && !isPremium && page == 1) return popularPreview(query)
         if (sort == 0 && !isPremium) return null
         val order = when (sort) {
             0 -> "popular_desc"

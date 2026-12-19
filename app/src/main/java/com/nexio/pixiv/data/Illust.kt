@@ -124,11 +124,12 @@ data class RecommendBatch(
     val nextUrl: String?,
 )
 
-/** 一次搜索批量：结果 + 下一批起始页 + 是否到底。 */
+/** 一次搜索批量：结果 + 下一批起始页 + 是否到底；会员热度分页会带上响应游标。 */
 data class SearchBatch(
     val items: List<Illust>,
     val nextPage: Int,
     val endReached: Boolean,
+    val nextUrl: String? = null,
 )
 
 /** 推荐标签：标签名 + 代表缩略图 + 该标签热度最高作品的收藏数。 */
