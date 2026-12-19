@@ -14,6 +14,14 @@ class TagCompletionTest {
     }
 
     @Test
+    fun hashtagPrefixIsSkippedForSuggestionButKeptOnReplace() {
+        assertEquals("初音", TagCompletion.lastWord("#初音"))
+        assertEquals("#初音ミク", TagCompletion.replaceLast("#初音", "初音ミク"))
+        assertEquals("猫 #初音ミク", TagCompletion.replaceLast("猫 #初音", "初音ミク"))
+        assertEquals("", TagCompletion.lastWord("#"))
+    }
+
+    @Test
     fun noSuggestionsForPidOrMissingWord() {
         listOf("", "　", "犬 ", "123456", "鳥 -", "a".repeat(101)).forEach {
             assertEquals("", TagCompletion.lastWord(it))

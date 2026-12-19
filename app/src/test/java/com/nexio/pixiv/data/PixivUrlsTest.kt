@@ -53,12 +53,39 @@ class PixivUrlsTest {
         val url = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)
         assertEquals(
             "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky" +
-                "&search_target=partial_match_for_tags&filter=for_android",
+                "&search_target=keyword&filter=for_android",
             url,
         )
         val premium = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true)
         assertTrue(premium!!.contains("sort=popular_desc"))
+        assertTrue(premium.contains("search_target=keyword"))
         assertTrue(premium.contains("offset=0"))
+    }
+
+    @Test
+    fun appSearch_defaults_to_keyword_and_hashtags_use_exact_tags() {
+        val keyword = PixivUrls.appSearch("blue sky", 1, sort = 1, isPremium = false)!!
+        assertTrue(keyword.contains("word=blue+sky"))
+        assertTrue(keyword.contains("search_target=keyword"))
+
+        val tags = PixivUrls.appSearch("#猫 #女の子", 1, sort = 1, isPremium = false)!!
+        assertTrue(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
+        assertTrue(tags.contains("search_target=exact_match_for_tags"))
+        assertTrue(tags.contains("sort=date_desc"))
+
+        val mixed = PixivUrls.appSearch("猫 #女の子", 1, sort = 1, isPremium = false)!!
+        assertTrue(mixed.contains("word=%E7%8C%AB&"))
+        assertTrue(mixed.contains("search_target=keyword"))
+    }
+
+    @Test
+    fun popularPreview_follows_keyword_or_tag_query() {
+        val keyword = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)!!
+        assertTrue(keyword.contains("search_target=keyword"))
+        val tags = PixivUrls.appSearch("#猫 #女の子", 1, sort = 0, isPremium = false)!!
+        assertTrue(tags.startsWith("https://app-api.pixiv.net/v1/search/popular-preview/illust?"))
+        assertTrue(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
+        assertTrue(tags.contains("search_target=exact_match_for_tags"))
     }
 
     @Test
@@ -105,9 +132,25 @@ class PixivUrlsTest {
         val url = PixivUrls.webSearch("a b", 4)
         assertEquals(
             "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all" +
-                "&p=4&s_mode=s_tag_full&type=all&lang=zh",
+                "&p=4&s_mode=s_tc&type=all&lang=zh",
             url,
         )
+    }
+
+    @Test
+    fun webSearch_hashtags_use_exact_tag_mode_and_mixed_drops_tags_for_keyword_mode() {
+        val tags = PixivUrls.webSearch("#猫 #女の子", 1)
+        assertTrue(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
+        assertTrue(tags.contains("s_mode=s_tag_full"))
+
+        val mixed = PixivUrls.webSearch("猫 #女の子", 1)
+        assertTrue(mixed.contains("word=%E7%8C%AB&"))
+        assertTrue(mixed.contains("s_mode=s_tc"))
+
+        val novelTags = PixivUrls.novelSearch("#猫 #女の子")
+        assertTrue(novelTags.contains("s_mode=s_tag_full"))
+        val novelKeyword = PixivUrls.novelSearch("猫")
+        assertTrue(novelKeyword.contains("s_mode=s_tc"))
     }
 
     @Test

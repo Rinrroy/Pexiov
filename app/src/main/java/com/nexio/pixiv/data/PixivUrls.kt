@@ -61,9 +61,31 @@ internal object PixivUrls {
     fun trendingTags(): String =
         "$APP_API_BASE/v1/trending-tags/illust?filter=for_android"
 
-    fun popularPreview(query: String): String =
-        "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(query)}" +
-            "&search_target=partial_match_for_tags&filter=for_android"
+    /** 默认关键词搜索；`#标签` 走标签完全一致，多个标签空格分隔即同时满足。 */
+    private fun appSearchWord(query: String): Pair<String, String> {
+        val parsed = SearchQuery.parse(query)
+        return if (parsed.isTagOnly) {
+            parsed.tagWord to "exact_match_for_tags"
+        } else {
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "keyword"
+        }
+    }
+
+    /** 网页接口没有独立的关键词模式：关键词走标题/简介（s_tc），`#标签` 走标签完全一致。 */
+    private fun webSearchWord(query: String): Pair<String, String> {
+        val parsed = SearchQuery.parse(query)
+        return if (parsed.isTagOnly) {
+            parsed.tagWord to "s_tag_full"
+        } else {
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "s_tc"
+        }
+    }
+
+    fun popularPreview(query: String): String {
+        val (word, target) = appSearchWord(query)
+        return "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(word)}" +
+            "&search_target=$target&filter=for_android"
+    }
 
     fun searchUsers(query: String): String =
         "$APP_API_BASE/v1/search/user?word=${encode(query)}&filter=for_android"
@@ -105,8 +127,9 @@ internal object PixivUrls {
             else -> "date_asc"
         }
         val offset = (page - 1) * 30
-        return "$APP_API_BASE/v1/search/illust?word=${encode(query)}&sort=$order" +
-            "&search_target=partial_match_for_tags&filter=for_android&offset=$offset" +
+        val (word, target) = appSearchWord(query)
+        return "$APP_API_BASE/v1/search/illust?word=${encode(word)}&sort=$order" +
+            "&search_target=$target&filter=for_android&offset=$offset" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 
@@ -129,21 +152,23 @@ internal object PixivUrls {
         startDate: String? = null,
         endDate: String? = null,
     ): String {
-        val q = encode(query)
+        val (word, mode) = webSearchWord(query)
+        val q = encode(word)
         val order = when (sort) {
             0 -> "popular_d"
             1 -> "date_d"
             else -> "date"
         }
         return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=$order&mode=all" +
-            "&p=$page&s_mode=s_tag_full&type=all&lang=zh" +
+            "&p=$page&s_mode=$mode&type=all&lang=zh" +
             dateRange("scd", "ecd", startDate, endDate)
     }
 
     /** 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。 */
     fun novelSearch(query: String, page: Int = 1): String {
-        val q = encode(query)
-        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=date_d&mode=all&p=$page&s_mode=s_tag"
+        val (word, mode) = webSearchWord(query)
+        val q = encode(word)
+        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=date_d&mode=all&p=$page&s_mode=$mode"
     }
 
     /** 小说详情（网页）：正文在 body.content。 */

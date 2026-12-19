@@ -180,7 +180,8 @@ class PixivRepository(
      */
     private suspend fun resolveTagCover(tag: String): String {
         repeat(2) {
-            val cover = runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
+            val cover = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull()?.coverUrl.orEmpty() }
+                .getOrDefault("")
             if (cover.isNotEmpty()) return cover
             kotlinx.coroutines.delay(400)
         }
@@ -307,9 +308,12 @@ class PixivRepository(
         var end = false
         var used = 0
         var cursor = startNextUrl
+        // 混合输入（关键词 + #标签）：服务端按关键词搜，标签在本机逐条过滤。
+        val parsed = SearchQuery.parse(query)
+        val requiredTags = if (parsed.isMixed) parsed.tags else emptyList()
         // 会员热度走响应 next_url 链；非会员/日期序仍按页码翻页。每轮现读，首轮刷新后才准。
         var followCursor = false
-        val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget)
+        val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget, requiredTags.isNotEmpty())
         while (used < budget) {
             val result = searchBatch(query, page, sort, startDate, endDate, cursor)
             val batch = result.items
@@ -317,7 +321,7 @@ class PixivRepository(
                 end = true
                 break
             }
-            SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews)
+            SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews, requiredTags)
             page += 1
             used += 1
             followCursor = AuthManager.isLoggedIn && sort == 0 && AuthManager.isPremium
@@ -483,7 +487,8 @@ class PixivRepository(
         if (!isRealCover(info.coverUrl)) {
             // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：
             // 退到该标签搜索结果首图，一定是真作品
-            val fallback = runCatching { searchWeb(tag, 1).firstOrNull()?.coverUrl.orEmpty() }.getOrDefault("")
+            val fallback = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull()?.coverUrl.orEmpty() }
+                .getOrDefault("")
             info.copy(coverUrl = fallback)
         } else {
             info
@@ -654,7 +659,7 @@ class PixivRepository(
         ).take(limit)
         seeds.map { tag ->
             async {
-                val cover = runCatching { searchWeb(tag, 1).firstOrNull() }.getOrNull()
+                val cover = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull() }.getOrNull()
                 RecommendedTag(
                     tag = tag,
                     thumbUrl = cover?.thumbUrl.orEmpty(),

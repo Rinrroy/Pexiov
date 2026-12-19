@@ -86,6 +86,7 @@ import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
+import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
@@ -245,6 +246,21 @@ fun SearchScreen(
     fun doSearch(word: String) {
         val w = word.trim()
         if (w.isEmpty()) return
+        val parsed = SearchQuery.parse(w)
+        if (parsed.isEmpty) {
+            jobs.cancel()
+            editing = false
+            loading = false
+            loadingMore = false
+            focus.clearFocus()
+            SearchSession.error = "请输入关键词，或用 #标签 搜索"
+            SearchSession.searched = true
+            SearchSession.results = emptyList()
+            SearchSession.users = emptyList()
+            SearchSession.novels = emptyList()
+            SearchSession.endReached = true
+            return
+        }
         editing = false
         jobs.cancel()
         loadingMore = false
@@ -252,16 +268,18 @@ fun SearchScreen(
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
-        // 单词搜索时顺手拉一下标签词条；多词表达式没有对应标签
+        // 单个 #标签 时顺手拉一下标签词条；关键词或多标签没有对应词条
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
-        // 纯数字且够长：当作作品 PID，直接开详情页（画师模式不拦）
-        if (!wantUser && !wantNovel && w.length >= 6 && w.all { it.isDigit() }) {
+        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师模式不拦）
+        if (!wantUser && !wantNovel && parsed.isKeywordOnly && parsed.keywords.size == 1 &&
+            parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
+        ) {
             loading = true
             SearchSession.resetResults()
             jobs.search = scope.launch {
-                val illust = repository.illustDetail(w.toLongOrNull() ?: 0L)
+                val illust = repository.illustDetail(parsed.keywordWord.toLongOrNull() ?: 0L)
                 ensureActive()
                 loading = false
                 when {
@@ -272,9 +290,9 @@ fun SearchScreen(
             }
             return
         }
-        if (!wantUser && !wantNovel && w.none(Char::isWhitespace) && w.length <= 40) {
+        if (!wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.size == 1) {
             jobs.info = scope.launch {
-                val info = runCatching { repository.tagInfo(w) }.getOrNull()
+                val info = runCatching { repository.tagInfo(parsed.tags[0]) }.getOrNull()
                 ensureActive()
                 tagInfo = info
             }
@@ -351,13 +369,15 @@ fun SearchScreen(
         }
     }
 
-    /** 把标签拼进当前搜索词：空格分隔即 pixiv 的多标签 AND 表达式。 */
+    /** 把标签拼进当前搜索词：标签写成 #标签，多个标签空格分隔即同时满足。 */
     fun searchWithTag(tag: String) {
+        val token = SearchQuery.tagToken(tag)
+        if (token.isEmpty()) return
         val parts = SearchSession.query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val next = if (parts.any { it.equals(tag, ignoreCase = true) }) {
+        val next = if (parts.any { it.equals(token, ignoreCase = true) }) {
             SearchSession.query
         } else {
-            (parts + tag).joinToString(" ")
+            (parts + token).joinToString(" ")
         }
         SearchSession.query = next
         doSearch(next)
@@ -926,7 +946,7 @@ fun SearchScreen(
                                             expanded = it
                                             showFilter = false
                                         },
-                                        label = "标签 / PID / 画师名",
+                                        label = "关键词 / #标签 / PID",
                                         backdrop = backdrop,
                                     )
                                 },
@@ -1159,8 +1179,11 @@ internal data class SuggestedTag(val name: String, val translation: String = "")
 
 internal object TagCompletion {
     private fun start(query: String): Int {
-        val index = query.indexOfLast(Char::isWhitespace) + 1
-        return if (query.getOrNull(index) == '-') index + 1 else index
+        var index = query.indexOfLast(Char::isWhitespace) + 1
+        if (query.getOrNull(index) == '-') index += 1
+        // 跳过 # / ＃ 前缀：联想词只查标签名，替换时前缀仍保留在 query.take(start) 里。
+        while (query.getOrNull(index) == '#' || query.getOrNull(index) == '＃') index += 1
+        return index
     }
 
     fun lastWord(query: String): String {

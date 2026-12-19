@@ -46,6 +46,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
+import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.ui.components.TagTile
 
 /** 标签墙：四列两行，每列上下两格高度互补，整块上下边缘齐平但仍不对称。 */
@@ -184,7 +185,7 @@ internal fun TagWall(
                                             bookmarkCount = tag.bookmarkCount,
                                             favorite = favorites?.contains(tag.tag) == true,
                                             aspectRatio = 1f / tagTopFraction(col),
-                                            onClick = { onPickTag(tag.tag) },
+                                            onClick = { onPickTag(SearchQuery.tagToken(tag.tag)) },
                                             onLongClick = { onToggleFavorite(tag.tag) },
                                         )
                                     }
@@ -195,7 +196,7 @@ internal fun TagWall(
                                             bookmarkCount = tag.bookmarkCount,
                                             favorite = favorites?.contains(tag.tag) == true,
                                             aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
-                                            onClick = { onPickTag(tag.tag) },
+                                            onClick = { onPickTag(SearchQuery.tagToken(tag.tag)) },
                                             onLongClick = { onToggleFavorite(tag.tag) },
                                         )
                                     }

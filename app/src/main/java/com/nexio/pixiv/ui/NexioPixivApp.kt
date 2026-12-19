@@ -438,7 +438,7 @@ fun NexioPixivApp(
                     }
 
                     is com.nexio.pixiv.data.PixivLink.Tag -> {
-                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = link.name
+                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(link.name)
                         com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                         push(Page.Search)
                     }
@@ -577,7 +577,7 @@ fun NexioPixivApp(
                                                 onDateSheetOpen = { dateSheetOpen = it },
                                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                                 onOpenTag = { tag ->
-                                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                                     push(Page.Search)
                                                 },
@@ -660,7 +660,7 @@ fun NexioPixivApp(
                                 onOpenUser = { push(Page.User(it)) },
                                 // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
                                 onOpenTag = { tag ->
-                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                     push(Page.Search)
                                 },
@@ -754,7 +754,7 @@ fun NexioPixivApp(
                                 onBack = { pop() },
                                 onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                 onOpenTag = { tag ->
-                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
+                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                     push(Page.Search)
                                 },

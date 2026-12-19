@@ -66,6 +66,31 @@ class SearchRulesTest {
     }
 
     @Test
+    fun requiredTags_match_all_tags_ignoring_case() {
+        val item = illust(1, bookmarks = 500, views = 1000).copy(tags = listOf("猫", "女の子", "Original"))
+        assertTrue(SearchRules.matches(item, 0, 0, listOf("猫")))
+        assertTrue(SearchRules.matches(item, 500, 1000, listOf("猫", "女の子")))
+        assertTrue(SearchRules.matches(item, 0, 0, listOf("original")))
+        assertFalse(SearchRules.matches(item, 0, 0, listOf("猫", "空")))
+        assertFalse(SearchRules.matches(item, 501, 1000, listOf("猫")))
+    }
+
+    @Test
+    fun appendFiltered_applies_required_tags_and_budget_counts_tag_filter() {
+        val out = mutableListOf<Illust>()
+        val seen = HashSet<Long>()
+        val page = listOf(
+            illust(1, 600, 2000).copy(tags = listOf("猫", "女の子")),
+            illust(2, 600, 2000).copy(tags = listOf("猫")),
+            illust(3, 600, 2000).copy(tags = listOf("猫", "女の子", "空")),
+        )
+        assertEquals(2, SearchRules.appendFiltered(out, seen, page, 0, 0, listOf("猫", "女の子")))
+        assertEquals(listOf(1L, 3L), out.map { it.id })
+        assertEquals(6, SearchRules.pageBudget(0, 0, requested = 6, hasTagFilter = true))
+        assertEquals(1, SearchRules.pageBudget(0, 0, requested = 6, hasTagFilter = false))
+    }
+
+    @Test
     fun appendFiltered_without_threshold_keeps_order_and_dedupes() {
         val out = mutableListOf<Illust>()
         val seen = HashSet<Long>()
