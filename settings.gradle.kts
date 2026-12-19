@@ -17,6 +17,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // 本地补丁构建的 NexioUI（上游源码 + 修复）优先于 JitPack 同名版本。
+        mavenLocal {
+            content { includeGroupByRegex("com\\.github\\.HaoZai000.*") }
+        }
         maven("https://jitpack.io") {
             content { includeGroupByRegex("com\\.github\\.HaoZai000.*") }
         }

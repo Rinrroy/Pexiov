@@ -110,6 +110,8 @@ unset PEXIOV_STOREPASS
 
 For a signed release, use your own keystore with the alias `pexiov` and matching key and store passwords. APKs signed with a different certificate cannot update an existing installation in place.
 
+Since v1.6.99 the app uses NexioUI 0.1.12 / SoftGlass 0.1.10 with one local patch (list dropdown submenus no longer slide down 8dp when expanding; see `docs/nexioui-0.1.12-submenu-align.patch`). The patched artifact is resolved from `mavenLocal` ahead of JitPack. On a fresh machine, apply the patch to the NexioUI 0.1.12 sources and run `publishToMavenLocal`, or remove `mavenLocal` from settings to fall back to the official package.
+
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11, SoftGlass 0.1.9 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
 

@@ -1,0 +1,29 @@
+diff --git a/nexioui/build.gradle.kts b/nexioui/build.gradle.kts
+index fb40ed3..fa58f65 100644
+--- a/nexioui/build.gradle.kts
++++ b/nexioui/build.gradle.kts
+@@ -1,7 +1,8 @@
+ // NexioUI：可复用的 Compose Multiplatform 控件库。
+ // 所有实现位于 commonMain，Android / JVM / iOS / 鸿蒙共用同一份源码。
+ 
+-group = "com.haooz.nexioui"
++// 本地补丁构建：用 JitPack 坐标发布，宿主无需改依赖声明即可吃到本地产物。
++group = "com.github.HaoZai000.NexioUI"
+ version = "0.1.12"
+ 
+ plugins {
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+index f43c6d5..0e789cc 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+@@ -781,8 +781,8 @@ private fun DropdownPopupPanel(
+                     entriesEnabled = submenuState.expandedKey != null,
+                     // 跟随一级的翻转方向：上翻时贴行底向上生长。
+                     expandUpward = showAbove,
+-                    // 列表版二级随展开进度让开 8dp，上翻由面板内部取负。
+-                    slideDown = true,
++                    // 列表版二级保持贴住被点行：不让开 8dp，展开/收起首行都与一级行同位。
++                    slideDown = false,
+                     backdrop = submenuBackdrop,
+                     fill = ThemeFill,
+                     tone = BrightLargeTone,
