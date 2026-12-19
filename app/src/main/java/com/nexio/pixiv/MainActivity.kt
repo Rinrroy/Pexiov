@@ -1,7 +1,9 @@
 package com.nexio.pixiv
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -25,6 +27,7 @@ class MainActivity : ComponentActivity() {
         )
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
+        applyWindowBackground()
         pendingLink = linkOf(intent)
         setContent {
             NexioPixivApp(
@@ -32,6 +35,18 @@ class MainActivity : ComponentActivity() {
                 onPendingLinkHandled = { pendingLink = null },
             )
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyWindowBackground()
+    }
+
+    /** 窗口底色跟随主题 surface，原生 View 交接时即使掉一帧也不会露白。 */
+    private fun applyWindowBackground() {
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        window.setBackgroundDrawable(ColorDrawable(if (night) Color.BLACK else Color.parseColor("#F4F4F4")))
     }
 
     /** singleTop 下再次点通知 / 点链接走这里，不重建 Activity。 */

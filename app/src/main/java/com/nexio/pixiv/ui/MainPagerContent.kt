@@ -22,7 +22,7 @@ internal fun MainPagerContent(
     recommendScroll: LazyListState,
     rankingScroll: LazyListState,
     feedViewModel: FeedViewModel,
-    scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
+    scrollBehaviors: Map<HomeTab, com.haooz.nexioui.topappbar.SharedScrollBehavior>,
     recommendViewModel: RecommendViewModel,
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
@@ -45,7 +45,7 @@ internal fun MainPagerContent(
             HomeTab.RECOMMEND -> RecommendScreen(
                 viewModel = recommendViewModel,
                 listState = recommendScroll,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
                 onOpenPixivision = { item ->
@@ -56,7 +56,7 @@ internal fun MainPagerContent(
             HomeTab.RANKING -> RankingScreen(
                 viewModel = rankingViewModel,
                 listState = rankingScroll,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onDateSheetVisibilityChange = onDateSheetOpen,
                 onOpenTag = onOpenTag,
@@ -64,7 +64,7 @@ internal fun MainPagerContent(
             )
             HomeTab.FEED -> FeedScreen(
                 viewModel = feedViewModel,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.FEED),
                 favorites = favorites,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenUser = { onPush(Page.User(it)) },
@@ -74,12 +74,12 @@ internal fun MainPagerContent(
                 onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },
                 onOpenLogin = { onPush(Page.Login) },
                 favorites = favorites,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
             HomeTab.PROFILE -> SettingsScreen(
                 backdrop = contentBackdrop,
-                scrollBehavior = scrollBehavior,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.PROFILE),
                 onLogin = { onPush(Page.Login) },
                 onTokenLogin = { onPush(Page.TokenLogin) },
                 onAccount = { onPush(Page.Account) },

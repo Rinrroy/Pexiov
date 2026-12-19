@@ -73,7 +73,6 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private const val LIQUID_BAR_GLASS_KEY = "PexiovLiquidBottomBarGlass"
@@ -152,6 +151,7 @@ fun LiquidGlassBottomBar(
         val animationScope = rememberCoroutineScope()
         val maxTabIndex = (tabsCount - 1).coerceAtLeast(0)
         val latestSelectedIndex by rememberUpdatedState(selectedTabIndex)
+        val latestOnTabSelected by rememberUpdatedState(onTabSelected)
         var currentIndex by remember(tabsCount) {
             mutableIntStateOf(latestSelectedIndex().coerceIn(0, maxTabIndex))
         }
@@ -168,6 +168,7 @@ fun LiquidGlassBottomBar(
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, maxTabIndex)
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
+                    latestOnTabSelected(targetIndex)
                     animationScope.launch {
                         offsetAnimation.animateTo(0f, androidx.compose.animation.core.spring(1f, 300f, 0.5f))
                     }
@@ -183,16 +184,13 @@ fun LiquidGlassBottomBar(
                 },
             )
         }
+        // 外部切页（滑动 Pager）只同步视觉胶囊，不再回声调用 onTabSelected 抢滚 Pager。
         LaunchedEffect(tabsCount) {
             snapshotFlow { latestSelectedIndex() }
-                .collectLatest { index -> currentIndex = index.coerceIn(0, maxTabIndex) }
-        }
-        LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { currentIndex }
-                .drop(1)
                 .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
-                    onTabSelected(index)
+                    val target = index.coerceIn(0, maxTabIndex)
+                    currentIndex = target
+                    dampedDragAnimation.animateToValue(target.toFloat())
                 }
         }
 

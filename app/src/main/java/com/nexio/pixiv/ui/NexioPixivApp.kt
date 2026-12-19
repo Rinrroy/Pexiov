@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
+import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
@@ -112,6 +114,7 @@ import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -309,7 +312,21 @@ fun NexioPixivApp(
         val feedViewModel: FeedViewModel = viewModel()
         val recommendScroll = rememberLazyListState()
         val rankingScroll = rememberLazyListState()
-        val scrollBehavior = rememberSharedScrollBehavior()
+        // 每个主页各有一份顶栏折叠/边缘状态。共用一个实例时，相邻页在 pager 中组合或刷新会互相覆盖。
+        val recommendBehavior = rememberSharedScrollBehavior()
+        val rankingBehavior = rememberSharedScrollBehavior()
+        val feedBehavior = rememberSharedScrollBehavior()
+        val favoritesBehavior = rememberSharedScrollBehavior()
+        val profileBehavior = rememberSharedScrollBehavior()
+        val homeBehaviors = remember(recommendBehavior, rankingBehavior, feedBehavior, favoritesBehavior, profileBehavior) {
+            mapOf(
+                HomeTab.RECOMMEND to recommendBehavior,
+                HomeTab.RANKING to rankingBehavior,
+                HomeTab.FEED to feedBehavior,
+                HomeTab.FAVORITES to favoritesBehavior,
+                HomeTab.PROFILE to profileBehavior,
+            )
+        }
         // 主页唯一采样层：五个 tab 的内容都录进去；顶栏 / 底栏 / 侧栏 / 页内下拉与弹层
         // 一律画在它之外并采它（Nexio 三层分离：内容 → 采样 → 玻璃控件）。
         val contentBackdrop = rememberLayerBackdrop()
@@ -318,22 +335,39 @@ fun NexioPixivApp(
             val isTablet = isTabletWidth()
             val initialTab = remember { AppSettings.startTab.ordinal }
             val pagerState = rememberPagerState(initialPage = initialTab) { HomeTab.entries.size }
-            var tab by remember { mutableIntStateOf(pagerState.settledPage) }
-            val activeTab = HomeTab.entries[tab]
-            val listState = when (activeTab) {
+            var tab by remember { mutableIntStateOf(pagerState.currentPage) }
+            val activeTab = HomeTab.entries[tab.coerceIn(0, HomeTab.entries.lastIndex)]
+            val activeBehavior = homeBehaviors.getValue(activeTab)
+            val activeListState = when (activeTab) {
+                HomeTab.RECOMMEND -> recommendScroll
                 HomeTab.RANKING -> rankingScroll
                 HomeTab.FEED -> feedViewModel.scroll
-                else -> recommendScroll
+                else -> null
             }
             var dateSheetOpen by remember { mutableStateOf(false) }
-            // 左右滑动切页：点底栏和滑动手势共用同一个 tab
-            LaunchedEffect(tab) {
-                if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
+            var requestedTab by remember { mutableStateOf<Int?>(null) }
+            var tabJob by remember { mutableStateOf<Job?>(null) }
+            // 手指滑动时跟随 currentPage，底栏和标题读同一份 tab；点按后才主动滚到目标页。
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.currentPage }.collect { page ->
+                    if (requestedTab == null && page in HomeTab.entries.indices) tab = page
+                }
             }
-            // 只认「停稳后的页」：滑动途中 currentPage 会在两页之间跳，回写 tab 会打断动画、把页面卡在半路
             LaunchedEffect(pagerState) {
                 snapshotFlow { pagerState.settledPage }.collect { page ->
-                    if (page != tab) tab = page
+                    requestedTab = null
+                    if (page in HomeTab.entries.indices) tab = page
+                }
+            }
+            fun selectTab(index: Int) {
+                if (index !in HomeTab.entries.indices) return
+                if (index == tab && !pagerState.isScrollInProgress) return
+                requestedTab = index
+                tab = index
+                tabJob?.cancel()
+                tabJob = scope.launch {
+                    pagerState.animateScrollToPage(index)
+                    if (requestedTab == index && pagerState.settledPage == index) requestedTab = null
                 }
             }
 
@@ -405,7 +439,6 @@ fun NexioPixivApp(
                     is com.nexio.pixiv.data.PixivLink.Tag -> {
                         com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = link.name
                         com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                        AppSettings.updateSearchSort(0)
                         push(Page.Search)
                     }
 
@@ -414,19 +447,28 @@ fun NexioPixivApp(
             }
 
             val title = t(activeTab.label)
-            val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
-            LaunchedEffect(tab) { scrollBehavior.state.heightOffset = 0f }
+            val topBarMaterial = rememberTopBarMaterialState(activeBehavior)
+            // 未访问过的标签页也先拿到同一顶栏高度，滑入时内容留白不会先缺一截再跳回来。
+            LaunchedEffect(activeBehavior) {
+                snapshotFlow { activeBehavior.currentHeightPx }.collect { height ->
+                    if (height > 0f) {
+                        homeBehaviors.values.forEach { behavior ->
+                            if (behavior !== activeBehavior && behavior.currentHeightPx <= 0f) {
+                                behavior.currentHeightPx = height
+                            }
+                        }
+                    }
+                }
+            }
             // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」「切页」「二级页进出」
             // 与侧栏形态变化后自增，强制糊层重建采样（否则停在旧样本，表现为模糊消失）。
             // 折叠进度在 draw 阶段由库自己跟踪，不要拿它当 key，否则动画每一帧都重组整棵树。
             val topBarResampleEpoch = remember { mutableIntStateOf(0) }
             // 侧栏伸缩 / 变顶栏胶囊期间强制续录采样层的帧数（每帧减一，绘制期求值）。
             val railForceRecordFrames = remember { intArrayOf(0) }
-            LaunchedEffect(listState.isScrollInProgress, pagerState.settledPage, tab) {
+            LaunchedEffect(tab, activeBehavior, pagerState.isScrollInProgress, stack.size) {
                 topBarResampleEpoch.intValue++
             }
-            LaunchedEffect(pagerState.isScrollInProgress) { topBarResampleEpoch.intValue++ }
-            LaunchedEffect(stack.size) { topBarResampleEpoch.intValue++ }
             LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
                 // 侧栏伸缩形态：前 12 帧补录采样层，等弹簧动画走完再自增指纹让糊层重建
                 railForceRecordFrames[0] = 12
@@ -448,7 +490,7 @@ fun NexioPixivApp(
                                 if (isTablet) {
                                     PexiovNavigationRail(
                                         selectedTab = tab,
-                                        onTabSelected = { tab = it },
+                                        onTabSelected = ::selectTab,
                                         backdrop = contentBackdrop,
                                     )
                                 }
@@ -456,17 +498,19 @@ fun NexioPixivApp(
                                 com.haooz.nexioui.overlaydialog.NexioPopupHost()
                             },
                             topBar = {
-                                MainTopBar(
-                                    title = title,
-                                    isTablet = isTablet,
-                                    scrollBehavior = scrollBehavior,
-                                    topBarMaterial = topBarMaterial,
-                                    contentBackdrop = contentBackdrop,
-                                    resampleEpoch = topBarResampleEpoch.intValue,
-                                    sampleTrack = tabletNavExpandSampleTrack,
-                                    onSearch = { push(Page.Search) },
-                                    showActions = activeTab != HomeTab.FAVORITES && activeTab != HomeTab.PROFILE,
-                                )
+                                key(activeBehavior) {
+                                    MainTopBar(
+                                        title = title,
+                                        isTablet = isTablet,
+                                        scrollBehavior = activeBehavior,
+                                        topBarMaterial = topBarMaterial,
+                                        contentBackdrop = contentBackdrop,
+                                        resampleEpoch = topBarResampleEpoch.intValue,
+                                        sampleTrack = tabletNavExpandSampleTrack,
+                                        onSearch = { push(Page.Search) },
+                                        showActions = activeTab != HomeTab.FAVORITES && activeTab != HomeTab.PROFILE,
+                                    )
+                                }
                             },
                             bottomBar = {
                                 // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避
@@ -481,7 +525,7 @@ fun NexioPixivApp(
                                         PexiovBottomBar(
                                             items = HomeTab.entries.map { it.navigationItem() },
                                             selectedIndex = tab,
-                                            onSelect = { tab = it },
+                                            onSelect = ::selectTab,
                                             backdrop = contentBackdrop,
                                         )
                                     }
@@ -495,8 +539,8 @@ fun NexioPixivApp(
                             // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
                             // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
                             val navMustRecord = rememberMainContentMustRecord(
-                                scrollBehavior = scrollBehavior,
-                                listState = listState,
+                                scrollBehavior = activeBehavior,
+                                listState = activeListState,
                                 pagerState = pagerState,
                                 forceRecordFrames = railForceRecordFrames,
                                 resampleEpoch = topBarResampleEpoch,
@@ -523,7 +567,7 @@ fun NexioPixivApp(
                                                 recommendScroll = recommendScroll,
                                                 rankingScroll = rankingScroll,
                                                 feedViewModel = feedViewModel,
-                                                scrollBehavior = scrollBehavior,
+                                                scrollBehaviors = homeBehaviors,
                                                 recommendViewModel = recommendViewModel,
                                                 rankingViewModel = rankingViewModel,
                                                 favorites = favorites,
@@ -534,7 +578,6 @@ fun NexioPixivApp(
                                                 onOpenTag = { tag ->
                                                     com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
                                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                                    AppSettings.updateSearchSort(0)
                                                     push(Page.Search)
                                                 },
                                                 onLogout = { AuthManager.logout() },
@@ -572,6 +615,8 @@ fun NexioPixivApp(
                     routeKey = { it.key },
                     mainTransition = mainTransition,
                     screenCornerRadii = cornerRadii,
+                    // 不叠入场暗幕：白底登录页和正文页不会在转场结束时突然亮一下。
+                    config = NavTransitionConfig(scrimAlpha = 0f),
                     onBack = { pop() },
                 ) { _, page ->
                     Box(
@@ -615,7 +660,6 @@ fun NexioPixivApp(
                                 onOpenTag = { tag ->
                                     com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = tag
                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                    AppSettings.updateSearchSort(0)
                                     push(Page.Search)
                                 },
                             )

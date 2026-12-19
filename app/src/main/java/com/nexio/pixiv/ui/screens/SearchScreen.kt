@@ -101,6 +101,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -185,6 +186,7 @@ fun SearchScreen(
     val jobs = remember { SearchJobs() }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
+    var loadMoreFailed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
     var showFilter by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
@@ -243,6 +245,7 @@ fun SearchScreen(
         editing = false
         jobs.cancel()
         loadingMore = false
+        loadMoreFailed = false
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
@@ -288,7 +291,9 @@ fun SearchScreen(
                 runCatching { repository.searchNovels(w) }
                     .onSuccess {
                         ensureActive()
-                        SearchSession.novels = it
+                        SearchSession.novels = it.distinctBy { novel -> novel.id }
+                        SearchSession.page = 2
+                        SearchSession.endReached = it.size < 20
                     }
                     .onFailure {
                         ensureActive()
@@ -395,32 +400,49 @@ fun SearchScreen(
 
     fun loadMore() {
         if (loading || loadingMore || !SearchSession.searched ||
-            SearchSession.endReached || SearchSession.error != null
+            SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
         ) return
         loadingMore = true
+        loadMoreFailed = false
+        val wantNovel = SearchSession.searchType == 2
+        val page = SearchSession.page
         jobs.more = scope.launch {
-            val range = SearchPeriod.range(AppSettings.searchPeriod)
-            runCatching {
-                repository.searchFiltered(
-                    query = SearchSession.lastQuery,
-                    startPage = SearchSession.page,
-                    sort = AppSettings.searchSort,
-                    minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
-                    minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
-                    startDate = range?.first,
-                    endDate = range?.second,
-                )
-            }.onSuccess { batch ->
-                ensureActive()
-                val seen = SearchSession.results.map { it.id }.toHashSet()
-                SearchSession.results =
-                    SearchSession.results + batch.items.filter { seen.add(it.id) }
-                SearchSession.page = batch.nextPage
-                // 筛选后一页可能全被滤掉：没新增又没到底就再往后挪一段
-                if (batch.endReached) SearchSession.endReached = true
+            try {
+                if (wantNovel) {
+                    val batch = repository.searchNovels(SearchSession.lastQuery, page)
+                    ensureActive()
+                    if (batch.isEmpty()) {
+                        SearchSession.endReached = true
+                    } else {
+                        val seen = SearchSession.novels.map { it.id }.toHashSet()
+                        SearchSession.novels = SearchSession.novels + batch.filter { seen.add(it.id) }
+                        SearchSession.page = page + 1
+                        if (batch.size < 20) SearchSession.endReached = true
+                    }
+                } else {
+                    val range = SearchPeriod.range(AppSettings.searchPeriod)
+                    val batch = repository.searchFiltered(
+                        query = SearchSession.lastQuery,
+                        startPage = page,
+                        sort = AppSettings.searchSort,
+                        minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
+                        minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
+                        startDate = range?.first,
+                        endDate = range?.second,
+                    )
+                    ensureActive()
+                    val seen = SearchSession.results.map { it.id }.toHashSet()
+                    SearchSession.results = SearchSession.results + batch.items.filter { seen.add(it.id) }
+                    SearchSession.page = batch.nextPage
+                    if (batch.endReached) SearchSession.endReached = true
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                loadMoreFailed = true
+            } finally {
+                loadingMore = false
             }
-            ensureActive()
-            loadingMore = false
         }
     }
 
@@ -435,17 +457,36 @@ fun SearchScreen(
     val wallTags = remember(tags, muteVersion) { tags.filterNot { MuteStore.hiddenTag(it.tag) } }
 
     // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
-    LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion) {
-        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached) loadMore()
+    LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion, loadMoreFailed) {
+        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached && !loadMoreFailed) loadMore()
     }
 
-    LaunchedEffect(listState, SearchSession.searched) {
+    // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
+    LaunchedEffect(listState, SearchSession.searched, SearchSession.lastQuery) {
         snapshotFlow {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            total > 0 && last >= total - 3
-        }.collect { nearEnd ->
-            if (nearEnd) loadMore()
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+        }
+    }
+    // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
+    LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns) {
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            val columns = AppSettings.gridColumns.coerceIn(1, 5)
+            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
+        }
+    }
+    // 小说结果按页续接，滑到尾部自动取下一页。
+    LaunchedEffect(novelListState, SearchSession.searched, SearchSession.lastQuery) {
+        snapshotFlow {
+            val info = novelListState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (SearchSession.searchType == 2 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
 
@@ -583,8 +624,7 @@ fun SearchScreen(
                         onPickFavorite = { searchWithTag(it) },
                         onPickTag = { tag ->
                             SearchSession.query = tag
-                            // 标签墙给的都是热门标签，点进来默认按热度看高人气作品
-                            if (AppSettings.searchSort != 0) AppSettings.updateSearchSort(0)
+                            // 沿用上次选择的排序与时间范围，不因点标签回到默认热门。
                             doSearch(tag)
                         },
                         state = tagListState,
@@ -660,6 +700,15 @@ fun SearchScreen(
                                 items(novels, key = { "n-${it.id}" }) { novel ->
                                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                                 }
+                                item(key = "novel-tail") {
+                                    SearchResultTail(
+                                        loadingMore = loadingMore,
+                                        endReached = SearchSession.endReached,
+                                        endText = "没有更多小说了",
+                                        failed = loadMoreFailed,
+                                        onLoadMore = { loadMore() },
+                                    )
+                                }
                             }
                         }
                     }
@@ -683,7 +732,7 @@ fun SearchScreen(
                         )
                         if (!SearchSession.endReached) {
                             FlatTextButton(
-                                text = if (loadingMore) "继续查找中…" else "继续往后找",
+                                text = if (loadingMore) "继续查找中…" else if (loadMoreFailed) "加载失败，点此重试" else "继续往后找",
                                 onClick = { loadMore() },
                             )
                         }
@@ -736,6 +785,7 @@ fun SearchScreen(
                                         loadingMore = loadingMore,
                                         endReached = SearchSession.endReached,
                                         endText = endText,
+                                        failed = loadMoreFailed,
                                         onLoadMore = { loadMore() },
                                     )
                                 }
@@ -779,6 +829,7 @@ fun SearchScreen(
                                         loadingMore = loadingMore,
                                         endReached = SearchSession.endReached,
                                         endText = endText,
+                                        failed = loadMoreFailed,
                                         onLoadMore = { loadMore() },
                                     )
                                 }
@@ -1058,6 +1109,7 @@ private fun SearchResultTail(
     loadingMore: Boolean,
     endReached: Boolean,
     endText: String,
+    failed: Boolean,
     onLoadMore: () -> Unit,
 ) {
     Box(
@@ -1066,7 +1118,13 @@ private fun SearchResultTail(
     ) {
         when {
             loadingMore -> CircularProgressIndicator()
-            !endReached -> FlatTextButton(text = "加载更多", onClick = onLoadMore)
+            failed -> FlatTextButton(text = "加载失败，点此重试", onClick = onLoadMore)
+            !endReached -> NexioText(
+                text = "继续上滑加载更多",
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
             else -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote2,
@@ -1218,7 +1276,12 @@ private fun TagSuggestions(
                                         text = if (loggedIn) {
                                             muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
                                         } else {
-                                            muteText("登录后就能用在线标签联想啦", "登入後就能用線上標籤聯想啦", "Sign in for online tag suggestions", "ログインでオンライン候補を表示")
+                                            muteText(
+                                                "登录后就能用在线标签联想啦",
+                                                "登入後就能用線上標籤聯想啦",
+                                                "Sign in for online tag suggestions",
+                                                "ログインでオンライン候補を表示",
+                                            )
                                         },
                                         modifier = Modifier.weight(1f),
                                         style = NexioTheme.textStyles.footnote2,

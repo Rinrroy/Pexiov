@@ -48,9 +48,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -92,6 +89,7 @@ import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.components.AuthorRow
+import com.nexio.pixiv.ui.components.BookmarkGlassButton
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.StatPill
@@ -573,23 +571,17 @@ private fun DetailContent(
                         )
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
-                        // NexioUI 圆钮提供玻璃外观，最上层统一接收轻点、长按和读屏操作。
-                        Box {
-                            IconButton(
-                                onClick = {},
-                                enabled = false,
-                                modifier = Modifier.clearAndSetSemantics { },
-                                backdrop = backdrop,
-                                icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                                contentDescription = null,
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                            Box(
-                                Modifier.matchParentSize().bookmarkGesture(favorites, detail)
-                                    .semantics { contentDescription = bookmarkLabel },
-                            )
-                        }
+                        BookmarkGlassButton(
+                            icon = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                            contentDescription = bookmarkLabel,
+                            onClickLabel = bookmarkLabel,
+                            onClick = { favorites.toggle(detail) },
+                            onLongClickLabel = t("选择公开或私密，编辑收藏标签"),
+                            onLongClick = { favorites.edit(detail) },
+                            backdrop = backdrop,
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
                     },
                 )
             }

@@ -139,7 +139,7 @@ val tabletNavExpandSampleTrack: () -> Float = {
 @Composable
 fun rememberMainContentMustRecord(
     scrollBehavior: SharedScrollBehavior,
-    listState: LazyListState,
+    listState: LazyListState?,
     pagerState: PagerState,
     forceRecordFrames: IntArray,
     resampleEpoch: IntState,
@@ -178,7 +178,7 @@ fun rememberMainContentMustRecord(
             if (force) forceRecordFrames[0] -= 1
 
             navMoved || scrollMoved || epochBumped || force ||
-                listState.isScrollInProgress ||
+                listState?.isScrollInProgress == true ||
                 pagerState.isScrollInProgress ||
                 pagerState.currentPage != pagerState.settledPage
         }
