@@ -110,6 +110,8 @@ unset PEXIOV_STOREPASS
 
 リリース署名には自分のキーストアを使用し、エイリアスを `pexiov` に、鍵とキーストアのパスワードを同じ値に設定してください。署名が異なる APK では上書き更新できません。
 
+本プロジェクトはローカルパッチを当てた NexioUI 0.1.11（`0.1.11-pexiov2`）を使います。修正はドロップダウンのサブメニュー展開・収納時の位置だけで、他のコントロールは変えていません（8dp 下へのずれ、第 1 階層パネルの 0.96 縮小、ドラッグ選択状態がないときのアンカー座標のずれを修正）。`docs/nexioui-0.1.11-submenu-align.patch` を適用するには先に `bash tools/build-nexioui-patch.sh` を実行して mavenLocal へ公開してください。`settings.gradle.kts` の `mavenLocal` がこのバージョンを優先し、無い場合は未パッチの公式成果物へ黙って戻らずビルドが失敗します。
+
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 

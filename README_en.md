@@ -110,6 +110,8 @@ unset PEXIOV_STOREPASS
 
 For a signed release, use your own keystore with the alias `pexiov` and matching key and store passwords. APKs signed with a different certificate cannot update an existing installation in place.
 
+This project uses a locally patched NexioUI 0.1.11 (`0.1.11-pexiov2`) that only fixes dropdown submenu positioning when expanding and collapsing: no 8dp downward shift, no 0.96 shrink of the first-level panel, and correct anchor coordinates without a drag-select state. Apply `docs/nexioui-0.1.11-submenu-align.patch` by running `bash tools/build-nexioui-patch.sh` to publish to mavenLocal before building. `mavenLocal` in `settings.gradle.kts` takes priority for this version; the build fails instead of silently falling back to the unpatched upstream artifact.
+
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11, SoftGlass 0.1.9 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
 

@@ -110,6 +110,8 @@ unset PEXIOV_STOREPASS
 
 签名发布包使用自己的密钥库，别名为 `pexiov`，密钥与密钥库密码相同。自签名包无法直接覆盖使用其他签名的安装包。
 
+项目使用带本地补丁的 NexioUI 0.1.11（版本号 `0.1.11-pexiov2`，仅修正筛选二级菜单展开与收起时的位置，不改其他控件）：修正二级面板下移 8dp、一级面板缩到 0.96，以及无拖选状态时锚点坐标偏差。补丁见 `docs/nexioui-0.1.11-submenu-align.patch`，先运行 `bash tools/build-nexioui-patch.sh` 发布到 mavenLocal 再构建；`settings.gradle.kts` 里的 `mavenLocal` 会优先解析该版本，缺少时构建会直接失败而不会回落到未打补丁的官方包。
+
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 

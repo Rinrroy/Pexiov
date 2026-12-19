@@ -1,0 +1,142 @@
+diff --git a/nexioui/build.gradle.kts b/nexioui/build.gradle.kts
+index 8446639..ed80868 100644
+--- a/nexioui/build.gradle.kts
++++ b/nexioui/build.gradle.kts
+@@ -1,8 +1,9 @@
+ // NexioUI：可复用的 Compose Multiplatform 控件库。
+ // 所有实现位于 commonMain，Android / JVM / iOS / 鸿蒙共用同一份源码。
+ 
+-group = "com.haooz.nexioui"
+-version = "0.1.11"
++// 本地补丁构建：沿用 JitPack 的 group，版本号加 -pexiov2 后缀，避免误用未打补丁的官方 0.1.11。
++group = "com.github.HaoZai000.NexioUI"
++version = "0.1.11-pexiov2"
+ 
+ plugins {
+     alias(libs.plugins.kotlin.multiplatform)
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
+index d6470c3..61d2905 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
+@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.layout.IntrinsicMeasurable
+ import androidx.compose.ui.layout.IntrinsicMeasureScope
+ import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.layout.LayoutCoordinates
+ import androidx.compose.ui.layout.Measurable
+ import androidx.compose.ui.layout.MeasurePolicy
+ import androidx.compose.ui.layout.MeasureResult
+@@ -170,6 +171,9 @@ internal fun DropdownDivider() {
+ /** 二级展开进度：由弹层提供，一级被点行按它隐藏 */
+ internal val LocalDropdownSubmenuProgress = compositionLocalOf<() -> Float> { { 0f } }
+ 
++/** 一级内容层坐标（弹层布局回调写入）：无拖选状态时二级锚点也要按它换算。 */
++internal val LocalDropdownPanelCoordinates = compositionLocalOf<Array<LayoutCoordinates?>> { emptyArray() }
++
+ /**
+  * 一级菜单内容，按 [DropdownEntry] 分组。
+  *
+@@ -186,6 +190,7 @@ internal fun DropdownEntriesPopupContent(
+     val firstRowInsetPx = with(density) { DropdownRowOuterInset.toPx() }
+     val submenu = LocalDropdownSubmenu.current
+     val dragSelect = LocalDropdownPanelDragSelect.current
++    val panelCoordinates = LocalDropdownPanelCoordinates.current
+     // 与二级面板同一组合来源：面板内容的显隐与一级行隐藏共用这一进度，避免错帧。
+     val submenuProgress = LocalDropdownSubmenuProgress.current
+     // 拖拽结束后二级转为普通展开态，之后点表头/点空白按常规关闭。
+@@ -235,6 +240,8 @@ internal fun DropdownEntriesPopupContent(
+                         .onGloballyPositioned { coordinates ->
+                             rowMetrics[0] = dragSelect?.panelCoordinates
+                                 ?.localPositionOf(coordinates, Offset.Zero)?.y
++                                ?: panelCoordinates.firstOrNull()
++                                    ?.localPositionOf(coordinates, Offset.Zero)?.y
+                                 ?: (coordinates.boundsInRoot().top - (dragSelect?.panelTopInRoot ?: 0f))
+                             rowMetrics[1] = coordinates.size.height.toFloat()
+                         }
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+index 4ca6e47..663b746 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.LayoutCoordinates
+ import androidx.compose.ui.layout.SubcomposeLayout
+ import androidx.compose.ui.layout.boundsInRoot
+ import androidx.compose.ui.layout.layout
+@@ -612,6 +613,9 @@ private fun DropdownPopupPanel(
+         null
+     }
+ 
++    // 一级内容层坐标：无拖选状态时二级锚点也要用「行相对一级内容层」的坐标。
++    val panelCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
++
+     // 唯一手势挂在同时包住一级面板与二级面板的祖先节点上：按住过程中层怎么切换都不会断。
+     val panelInteractive = dragSelectState != null
+     // 二级接管时一级形变平滑退出，交还时平滑恢复；位移基准在换层时已重置，不会跳一下。
+@@ -663,6 +667,7 @@ private fun DropdownPopupPanel(
+                     // panelTopInRoot 与行 boundsInRoot 在同一层取，差值才是行在面板内的位置。
+                     .onGloballyPositioned { coordinates ->
+                         val bounds = coordinates.boundsInRoot()
++                        panelCoordinates[0] = coordinates
+                         dragSelectState?.panelTopInRoot = bounds.top
+                         dragSelectState?.panelLeftInRoot = bounds.left
+                         dragSelectState?.panelCoordinates = coordinates
+@@ -678,6 +683,7 @@ private fun DropdownPopupPanel(
+                 if (dragSelectState != null) {
+                     CompositionLocalProvider(
+                         LocalDropdownPanelDragSelect provides dragSelectState,
++                        LocalDropdownPanelCoordinates provides panelCoordinates,
+                         LocalDropdownSubmenu provides submenuState,
+                         LocalDropdownSubmenuProgress provides submenuProgress,
+                     ) {
+@@ -685,6 +691,7 @@ private fun DropdownPopupPanel(
+                     }
+                 } else {
+                     CompositionLocalProvider(
++                        LocalDropdownPanelCoordinates provides panelCoordinates,
+                         LocalDropdownSubmenu provides submenuState,
+                         LocalDropdownSubmenuProgress provides submenuProgress,
+                     ) {
+@@ -786,8 +793,8 @@ private fun DropdownPopupPanel(
+                     entriesEnabled = submenu.expandedKey != null,
+                     // 跟随一级的翻转方向：上翻时贴行底向上生长。
+                     expandUpward = showAbove,
+-                    // 列表版二级随展开进度让开 8dp，上翻由面板内部取负。
+-                    slideDown = true,
++                    // 二级面板紧贴被点行原位展开，不再额外下移 8dp。
++                    slideDown = false,
+                     backdrop = submenuBackdrop,
+                     fill = ThemeFill,
+                     tone = BrightLargeTone,
+@@ -868,16 +875,8 @@ private class DropdownPanelStyle(
+         var rawLeft = (if (anchorRight()) naturalWidth - rawWidth else 0f) + migrationX
+         var rawTop = (if (anchorBottom()) naturalHeight - rawHeight else 0f) + migrationY
+ 
+-        // 二级展开时一级退后：在面板矩形层缩到 0.96，只作用一级玻璃/内容，
+-        val subShrink = 1f - 0.04f * submenuProgress().coerceIn(0f, 1f)
+-        if (subShrink < 0.999f) {
+-            val nextWidth = rawWidth * subShrink
+-            if (anchorRight()) rawLeft += rawWidth - nextWidth
+-            rawWidth = nextWidth
+-            val nextHeight = rawHeight * subShrink
+-            if (anchorBottom()) rawTop += rawHeight - nextHeight
+-            rawHeight = nextHeight
+-        }
++        // 二级展开时一级保持原尺寸：不再缩到 0.96。二级面板与一级同宽同位，
++        // 收起时也不会因为一级缩放回弹而与二级内容错位。
+ 
+         val maxWidth = maxOf(canvasWidth, naturalWidth + 2 * overshootRoomPx)
+         val maxHeight = maxOf(canvasHeight, naturalHeight + 2 * overshootRoomPx)
+@@ -969,9 +968,7 @@ private fun DropdownPopupMenuLayer(
+                     scaleX = contentScale
+                     scaleY = contentScale
+                     if (style.submenuProgress().coerceIn(0f, 1f) > 0.001f) {
+-                        // 二级展开时一级退到 0.96，锚点固定右上角：
+-                        // 列表上翻只是面板整体翻到锚点上方，内部内容仍从上到下排，
+-                        // 所以缩放锚点不随翻转镜像；用中心锚点会让首行每帧上漂约 1dp。
++                        // 二级展开时一级尺寸不变，锚点固定右上角；仅用于整块菜单退场缩放。
+                         transformOrigin = TransformOrigin(1f, 0f)
+                         translationX = rect[0] - style.overshootRoomPx - size.width * (1f - contentScale)
+                         translationY = rect[1] - style.overshootRoomPx
