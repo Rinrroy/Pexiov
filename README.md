@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[下载安装包 · Pexiov-1.6.85.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.85/Pexiov-1.6.85.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.85)
+**[下载安装包 · Pexiov-1.6.92.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.92/Pexiov-1.6.92.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.92)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -22,7 +22,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 - **检查当前网络**按当前设置测试作品详情、排行、搜索和图片下载。登录后还会检查个人推荐。
 - **仅用 Wi-Fi 对照**会绕过系统 VPN，通过 Wi-Fi 匿名测试一次 ECH，不更改开关。
-- 网页授权仍使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。
+- 网页授权仍使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。登录页加载完成前显示与主题一致的底色和进度指示，进入或返回时不会闪白。
 
 <p align="center">
   <img src="docs/screenshots/network-ech.webp" width="280" alt="网络设置与 ECH 直连自检">
@@ -71,10 +71,12 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 | 打开「星标」 | 切换本地、公开和私密列表。账号收藏可按标签或未分类筛选。同步未确认时，可在本地列表重试。 |
 | 我的 → 同步公开收藏 | 仅更新当前账号的公开收藏副本，不会批量上传本地星标。 |
 
+作品详情右上角的收藏圆钮支持轻点收藏、长按编辑，并保留玻璃按压高光和拖动回弹。
+
 ### 浏览、搜索与屏蔽
 
 - 登录后查看个性化推荐，按日、周、月或原创查看排行，用日历切换日期。列表支持 1–5 列和多档行距，保留作品比例。
-- 搜索作品、画师和小说，或输入作品 PID。作品搜索支持排序、日期和热度筛选。输入标签时，登录用户可看到在线联想，未登录或请求失败时使用本地候选。
+- 搜索作品、画师和小说，或输入作品 PID。作品搜索支持排序、日期和热度筛选。输入标签时，登录用户可看到在线联想，未登录或请求失败时使用本地候选。搜索会记住上次的排序与时间范围；单列、瀑布流结果和小说搜索接近底部会自动加载更多，失败时可点重试。
 - 长按热门标签加入「我的标签」，轻点已存标签可组合搜索。长按搜索历史只删除该条。
 - 在作品详情或画师主页屏蔽作品、标签或画师，在「我的 → 屏蔽管理」解除。屏蔽规则由本机账号共用。另有 R-18、R-18G 和 AI 内容开关，成人排行需登录并手动开启。
 - 推荐页可阅读原生排版的 pixivision 特辑。「我的 → 珍藏册」支持按标签筛选、刷新和翻页，册内插画在应用内打开，小说跳转浏览器。
@@ -90,7 +92,7 @@ Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/Nexi
 
 - 在作品详情保存当前页或全部原图，全屏看图还可指定页码。「我的 → 下载队列」支持暂停、继续、单项或批量重试。重新打开应用后可恢复等待中的任务，清理已完成记录会保留相册图片。
 - 图片存入 `Pictures/NexioPixiv`，小说存入 `Download/NexioPixiv`。可按类型分目录，图片可用「画师 - 标题 - id_p页」命名。
-- 支持站内链接接管、划词打开、简体中文、繁體中文、英语和日语切换、液态玻璃底栏、渐进模糊顶栏、四档材质及壁纸取色。
+- 支持站内链接接管、划词打开、简体中文、繁體中文、英语和日语切换、液态玻璃底栏、渐进模糊顶栏、四档材质及壁纸取色。五个主页分别保存顶栏状态，切换、刷新或滑动后渐进模糊更稳定，底栏选中态与左右滑动保持同步。
 
 ## 构建
 

@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.85.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.85/Pexiov-1.6.85.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.85)
+**[Download · Pexiov-1.6.92.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.92/Pexiov-1.6.92.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.92)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -22,7 +22,7 @@ On **Android 17 or later**, go to **Profile → Settings → Network** and turn 
 
 - **Test current network** checks artwork details, rankings, search and image downloads with your current settings. It also checks recommendations when you’re signed in.
 - **Test over Wi-Fi only** runs a single anonymous ECH check over Wi-Fi, bypassing the system VPN without changing your settings.
-- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private.
+- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white.
 
 <p align="center">
   <img src="docs/screenshots/network-ech.webp" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
@@ -71,10 +71,12 @@ Starting with v1.6.85, Pexiov checks the GitHub release page first and falls bac
 | Open Saved | Switch between Local, Public and Private. Filter account bookmarks by tag or view untagged works. Retry unconfirmed syncs in Local. |
 | Profile → Sync public bookmarks | Refreshes the current account’s local copy of public bookmarks. It never uploads your local collection in bulk. |
 
+The bookmark button at the top right of a work supports tap to bookmark and hold to edit, with glass press highlights and drag rebound.
+
 ### Browse, search and mute
 
 - Sign in for personalized recommendations. Browse daily, weekly, monthly and original rankings by date. Choose 1–5 columns and adjust spacing while preserving image proportions.
-- Search for works, artists and novels, or open a work by PID. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline.
+- Search for works, artists and novels, or open a work by PID. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline. Search remembers your last sort order and date range. Single-column, waterfall and novel results load more as you approach the bottom, with a retry option on failure.
 - Hold a trending tag to save it. Tap saved tags to combine search terms. Hold a search history entry to remove it.
 - Mute artists, tags or individual works from a work or artist page. Undo mutes under **Profile → Manage mutes**. All accounts on the device share these rules. Separate filters cover R-18, R-18G and AI-generated content. Adult rankings require sign-in and opt-in.
 - Read pixivision features in the app. Collections support tag filters, pull to refresh and pagination. Illustrations in collections open in Pexiov and novels open in a browser.
@@ -90,7 +92,7 @@ Starting with v1.6.85, Pexiov checks the GitHub release page first and falls bac
 
 - Save the current page or all pages from a work, or select individual pages in the full-screen viewer. **Profile → Download queue** supports pause, resume and individual or batch retries. Pending work resumes when you reopen the app. Clearing completed entries keeps gallery files intact.
 - Images go to `Pictures/NexioPixiv` and novels to `Download/NexioPixiv`. Optional type folders and artist, title and page-based image names are available.
-- Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors.
+- Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors. Each of the five home tabs keeps its own top bar state, so progressive blur stays stable across switches, refreshes and swipes, while the navigation bar stays in sync with horizontal swipes.
 
 ## Build
 
