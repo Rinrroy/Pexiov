@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-**[下載安裝檔 · Pexiov-1.6.98.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.98/Pexiov-1.6.98.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.98)
+**[下載安裝檔 · Pexiov-1.6.99.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.99/Pexiov-1.6.99.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.99)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
