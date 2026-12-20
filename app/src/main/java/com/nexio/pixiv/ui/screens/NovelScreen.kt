@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -53,7 +54,6 @@ import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -484,14 +484,21 @@ fun NovelScreen(
             if (reading.ready && scrolled) {
                 Box(
                     modifier = Modifier.align(Alignment.BottomEnd)
-                        .navigationBarsPadding().padding(16.dp).width(112.dp),
+                        .navigationBarsPadding().padding(16.dp),
                 ) {
-                    TextButton(
-                        text = t("回到开头"),
-                        backdrop = backdrop,
-                        primary = true,
+                    IconButton(
                         onClick = { scope.launch { reading.restart() } },
-                    )
+                        backdrop = backdrop,
+                        contentDescription = t("回到开头"),
+                        performHapticFeedback = false,
+                    ) {
+                        Icon(
+                            imageVector = NexioIcons.ChevronBackward,
+                            contentDescription = null,
+                            tint = if (NexioTheme.isDark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.85f),
+                            modifier = Modifier.size(25.dp).graphicsLayer { rotationZ = 90f },
+                        )
+                    }
                 }
             }
             val material = rememberTopBarMaterialState(scrollBehavior)

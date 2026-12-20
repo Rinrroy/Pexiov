@@ -619,7 +619,7 @@ fun SearchScreen(
                             onPick = { name, submit ->
                                 if (query == SearchSession.query && !MuteStore.hiddenTag(name)) {
                                     editing = false
-                                    val next = TagCompletion.replaceLast(query, name)
+                                    val next = TagCompletion.replaceLastTag(query, name)
                                     if (submit) doSearch(next) else SearchSession.query = "$next "
                                 }
                             },
@@ -1220,6 +1220,13 @@ internal object TagCompletion {
     }
 
     fun replaceLast(query: String, name: String): String = query.take(start(query)) + name
+
+    /** 联想词都是标签：填入时自动写成 #标签，已有 # 前缀就不再重复加。 */
+    fun replaceLastTag(query: String, name: String): String {
+        val prefix = query.take(start(query))
+        val hasHash = prefix.endsWith("#") || prefix.endsWith("＃")
+        return prefix + if (hasHash) name else SearchQuery.tagToken(name)
+    }
 
     fun parse(body: String): List<SuggestedTag> {
         val root = JsonParser.parseString(body).asJsonObject

@@ -14,6 +14,14 @@ class TagCompletionTest {
     }
 
     @Test
+    fun pickedSuggestionIsFilledAsTagWithoutDuplicatingHash() {
+        assertEquals("#初音ミク", TagCompletion.replaceLastTag("初音", "初音ミク"))
+        assertEquals("猫 #初音ミク", TagCompletion.replaceLastTag("猫 初音", "初音ミク"))
+        assertEquals("猫 #初音ミク", TagCompletion.replaceLastTag("猫 #初音", "初音ミク"))
+        assertEquals("#東方Project", TagCompletion.replaceLastTag("#東方", "東方Project"))
+    }
+
+    @Test
     fun hashtagPrefixIsSkippedForSuggestionButKeptOnReplace() {
         assertEquals("初音", TagCompletion.lastWord("#初音"))
         assertEquals("#初音ミク", TagCompletion.replaceLast("#初音", "初音ミク"))
