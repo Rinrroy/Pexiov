@@ -1,12 +1,8 @@
 package com.nexio.pixiv.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -73,7 +68,6 @@ import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.FollowNotify
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
@@ -94,6 +88,7 @@ import kotlinx.coroutines.withContext
 fun SettingsPage(
     onBack: () -> Unit,
     onOpenAiTranslate: () -> Unit = {},
+    onOpenNotify: () -> Unit = {},
     onOpenNetwork: () -> Unit,
     onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
@@ -109,10 +104,7 @@ fun SettingsPage(
     var confirmClearCache by remember { mutableStateOf(false) }
     var cacheTick by remember { mutableIntStateOf(0) }
     var cacheSummary by remember { mutableStateOf("统计中…") }
-    val notifyPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { /* 拒绝也不拦：开关照留，系统里再打开通知即可 */ }
-    LaunchedEffect(Unit) { FollowNotify.load(context.applicationContext) }
+    LaunchedEffect(Unit) { com.nexio.pixiv.data.NotifySettings.load(context.applicationContext) }
     LaunchedEffect(cacheTick) {
         cacheSummary = withContext(Dispatchers.IO) {
             val (count, bytes) = AiTranslationCache.stats(context)
@@ -349,27 +341,10 @@ fun SettingsPage(
                                 summary = com.nexio.pixiv.data.I18n.t("插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
-                            SwitchPreference(
-                                checked = FollowNotify.enabled,
-                                onCheckedChange = { on ->
-                                    if (on) {
-                                        val granted = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (!granted) {
-                                            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    }
-                                    FollowNotify.setEnabled(context.applicationContext, on)
-                                },
-                                title = com.nexio.pixiv.data.I18n.t("关注新作提醒"),
-                                summary = if (AuthManager.isLoggedIn) {
-                                    "后台每半小时悄悄看一眼关注的画师，有新作才叫你喵"
-                                } else {
-                                    "登录之后才能替你盯着喵"
-                                },
-                                enabled = AuthManager.isLoggedIn,
+                            ArrowPreference(
+                                title = com.nexio.pixiv.data.I18n.t("通知管理"),
+                                summary = com.nexio.pixiv.data.I18n.t("关注新作、追更、特辑和下载提醒都在这喵"),
+                                onClick = onOpenNotify,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(

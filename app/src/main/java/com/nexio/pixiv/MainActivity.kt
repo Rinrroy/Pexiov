@@ -57,7 +57,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun linkOf(intent: Intent?): String? {
-        val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString() ?: return null
+        val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return null
+        val url = data.toString()
+        // 应用内通知用的自定义链接（pexiov://series/…、pexiov://downloads）不走外链开关
+        if (data.scheme == "pexiov") return url
         // 设置里关掉「响应外部链接」就交回浏览器，不在应用内开
         val prefs = getSharedPreferences(com.nexio.pixiv.data.PrefsKeys.FILE_SETTINGS, MODE_PRIVATE)
         if (!prefs.getBoolean(com.nexio.pixiv.data.PrefsKeys.LINK_HANDLE, true)) {

@@ -23,6 +23,7 @@ object DownloadQueue {
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val writes = Mutex()
     private lateinit var store: DownloadStore
+    private lateinit var appContext: Context
     private var persisted: DownloadState? = null
     private var currentCall: Call? = null
     private var interrupted = false
@@ -37,6 +38,7 @@ object DownloadQueue {
     fun init(context: Context) {
         if (::store.isInitialized) return
         val app = context.applicationContext
+        appContext = app
         store = DownloadStore(File(app.noBackupFilesDir, "original-downloads.json"))
         scope.launch {
             for (event in changes) {
@@ -46,6 +48,7 @@ object DownloadQueue {
                         synchronized(this@DownloadQueue) {
                             persisted = loaded
                             stateFlow.value = loaded.enqueue(state.value.pages)
+                            DownloadNotify.sync(app, stateFlow.value)
                         }
                     }
                     checkpoint()
@@ -106,6 +109,8 @@ object DownloadQueue {
 
     private fun update(next: DownloadState) {
         stateFlow.value = next
+        // 通知栏跟着队列走：有等待页就挂进度条，队列清空后补一条完成 / 失败
+        if (::appContext.isInitialized) DownloadNotify.sync(appContext, next)
         wake()
     }
 

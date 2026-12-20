@@ -99,6 +99,7 @@ import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.MuteScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
+import com.nexio.pixiv.ui.screens.NotifyScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
@@ -246,6 +247,11 @@ sealed interface Page {
         override val key get() = "network"
     }
 
+    /** 通知管理：来自 pixiv \/ 来自本应用 \/ 后台省电策略 \/ 检查频率。 */
+    data object Notify : Page {
+        override val key get() = "notify"
+    }
+
     data object TokenLogin : Page {
         override val key get() = "token-login"
     }
@@ -281,7 +287,7 @@ fun NexioPixivApp(
     LaunchedEffect(Unit) {
         AuthManager.init(context.applicationContext)
         com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
-        com.nexio.pixiv.data.FollowNotify.load(context.applicationContext)
+        com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
         com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
         com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
         MuteStore.init(context.applicationContext)
@@ -396,6 +402,16 @@ fun NexioPixivApp(
             LaunchedEffect(pendingLink) {
                 val raw = pendingLink ?: return@LaunchedEffect
                 onPendingLinkHandled()
+                // 应用内通知用的自定义链接：pexiov://series/… 与 pexiov://downloads
+                if (raw.startsWith("pexiov://")) {
+                    stack.clear()
+                    direction = NavStackDirection.Push
+                    when {
+                        raw == "pexiov://downloads" -> push(Page.Downloads)
+                        else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
+                    }
+                    return@LaunchedEffect
+                }
                 val link = com.nexio.pixiv.data.PixivLink.parse(raw)
                 if (link is com.nexio.pixiv.data.PixivLink.Unknown) {
                     // 认不出来的路径留在浏览器里，别在应用内开个空页
@@ -698,6 +714,7 @@ fun NexioPixivApp(
                                 onOpenNovel = { push(Page.Novel(it)) },
                             )
                             Page.Network -> NetworkScreen(onBack = { pop() })
+                            Page.Notify -> NotifyScreen(onBack = { pop() })
                             Page.Following -> FollowingScreen(
                                 onBack = { pop() },
                                 onOpenUser = { push(Page.User(it)) },
@@ -824,6 +841,7 @@ fun NexioPixivApp(
                             Page.Settings -> SettingsPage(
                                 onOpenGuide = { push(Page.Guide) },
                                 onOpenNetwork = { push(Page.Network) },
+                                onOpenNotify = { push(Page.Notify) },
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                             )

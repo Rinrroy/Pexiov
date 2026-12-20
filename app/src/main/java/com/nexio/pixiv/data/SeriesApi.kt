@@ -16,6 +16,18 @@ data class SeriesRef(val id: Long, val title: String, val novel: Boolean) {
     internal val key get() = if (novel) "n$id" else "m$id"
 }
 
+/** 通知点击用的应用内链接：`pexiov://series/n123`（小说）或 `/m123`（漫画）。 */
+internal fun seriesRefFromLink(raw: String): SeriesRef? {
+    val rest = raw.removePrefix("pexiov://series/").takeIf { it != raw } ?: return null
+    val novel = when (rest.firstOrNull()) {
+        'n' -> true
+        'm' -> false
+        else -> return null
+    }
+    val id = rest.drop(1).toLongOrNull()?.takeIf { it > 0 } ?: return null
+    return SeriesRef(id, "", novel)
+}
+
 /** 目录、最新篇和本地快照都使用同一份显示设置。 */
 internal data class SeriesFilter(
     val mature: Boolean,

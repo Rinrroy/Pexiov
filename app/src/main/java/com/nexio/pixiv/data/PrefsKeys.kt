@@ -82,6 +82,45 @@ object PrefsKeys {
     /** 上次检查时间（毫秒）。 */
     const val FOLLOW_LAST_CHECK = "follow_last_check"
 
+    /** 追更连载更新提醒开关。 */
+    const val SERIES_NOTIFY = "series_notify"
+
+    /** 追更系列上次通知时的最新篇 id（"key=id" 集合）。 */
+    const val SERIES_SEEN = "series_seen"
+
+    /** 追更上次检查时间（毫秒）。 */
+    const val SERIES_LAST_CHECK = "series_last_check"
+
+    /** Pixivision 特辑更新提醒开关。 */
+    const val PIXIVISION_NOTIFY = "pixivision_notify"
+
+    /** 已见过的特辑 id 集合。 */
+    const val PIXIVISION_SEEN = "pixivision_seen"
+
+    /** Pixivision 上次检查时间（毫秒）。 */
+    const val PIXIVISION_LAST_CHECK = "pixivision_last_check"
+
+    /** 下载进度与完成 / 失败通知开关。 */
+    const val DOWNLOAD_NOTIFY = "download_notify"
+
+    /** 后台检查到新版本时提醒的开关。 */
+    const val UPDATE_NOTIFY = "update_notify"
+
+    /** 后台版本检查上次检查时间（毫秒）。 */
+    const val UPDATE_LAST_CHECK = "update_last_check"
+
+    /** 已经提醒过的版本 tag，避免同一个版本反复提醒。 */
+    const val UPDATE_NOTIFIED_TAG = "update_notified_tag"
+
+    /** 仅在 Wi-Fi 下做后台检查。 */
+    const val NOTIFY_WIFI_ONLY = "notify_wifi_only"
+
+    /** 夜间静默时段（23:00–07:00）暂停后台检查。 */
+    const val NOTIFY_QUIET_HOURS = "notify_quiet_hours"
+
+    /** 后台检查间隔（分钟）。 */
+    const val NOTIFY_INTERVAL = "notify_interval_minutes"
+
     /** 旧版材质档序号键（仅迁移读取用）。 */
     const val LEGACY_MATERIAL_LEVEL = "material_level"
     const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"

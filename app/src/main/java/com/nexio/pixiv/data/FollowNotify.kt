@@ -7,14 +7,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.nexio.pixiv.BuildConfig
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.notify.FollowCheckReceiver
@@ -22,54 +21,53 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 /**
- * 关注画师新作提醒。
+ * 后台提醒的总调度：一次唤醒按开关和冷却期分头检查。
  *
- * pixiv 没有对外开放的推送通道，所以这里走「定时拉一次关注时间线 + 本地比对」：
- * 一次唤醒只发一个请求，没新作就只写一行时间戳；有新作才发系统通知。
- * 闹钟用不精确型，交给系统按 Doze 批量合并，不会准点把机器叫醒。
+ * pixiv 没有对外开放的推送通道，所以走「定时拉一次 + 本地比对」：
+ * - 关注画师：拉关注时间线，比对已见作品 id；
+ * - 追更连载：刷新追更架，比对每个系列的最新篇 id（冷却 1 小时）；
+ * - Pixivision：抓首页卡片，比对已见特辑 id（冷却 6 小时）；
+ * - 应用更新：查 GitHub 最新发布，比当前版本（冷却 6 小时）。
+ * 闹钟用不精确型，交给系统按 Doze 批量合并；夜间静默和仅 Wi-Fi 在这里统一拦。
  */
 object FollowNotify {
     /** 广播动作：闹钟到点。 */
     const val ACTION_CHECK = "com.nexio.pixiv.action.CHECK_FOLLOW"
 
-    private const val CHANNEL_ID = "follow_new_works"
-    private const val CHANNEL_NAME = "关注新作"
-    private const val INTERVAL_MS = 30 * 60 * 1000L
+    private const val CHANNEL_FOLLOW = "follow_new_works"
+    private const val CHANNEL_SERIES = "series_updates"
+    private const val CHANNEL_PIXIVISION = "pixivision_updates"
+    private const val CHANNEL_UPDATE = "app_updates"
     private const val FIRST_DELAY_MS = 3 * 60 * 1000L
 
     /** 已提醒过的 id 只留最新这些，prefs 不会越长越大。 */
     private const val KEEP_SEEN = 300
 
-    var enabled by mutableStateOf(false)
-        private set
+    private const val SERIES_COOLDOWN_MS = 60 * 60 * 1000L
+    private const val PIXIVISION_COOLDOWN_MS = 6 * 60 * 60 * 1000L
+    private const val UPDATE_COOLDOWN_MS = 6 * 60 * 60 * 1000L
 
-    fun load(context: Context) {
-        enabled = prefs(context).getBoolean(PrefsKeys.FOLLOW_NOTIFY, false)
+    private const val ID_FOLLOW = 1001
+    private const val ID_SERIES = 1002
+    private const val ID_PIXIVISION = 1003
+    private const val ID_UPDATE = 1004
+
+    /** 按当前偏好重排闹钟：任一项后台提醒开着就排，全关就取消。 */
+    fun sync(context: Context) {
+        val app = context.applicationContext
+        if (NotifySettings.isBackgroundEnabledInPrefs(app)) schedule(app) else cancel(app)
     }
-
-    fun setEnabled(context: Context, value: Boolean) {
-        enabled = value
-        prefs(context).edit().putBoolean(PrefsKeys.FOLLOW_NOTIFY, value).apply()
-        if (value) {
-            ensureChannel(context)
-            schedule(context)
-        } else {
-            cancel(context)
-        }
-    }
-
-    fun isEnabledInPrefs(context: Context): Boolean =
-        prefs(context).getBoolean(PrefsKeys.FOLLOW_NOTIFY, false)
 
     /** 排下一次检查；重复调用会覆盖同一个 PendingIntent，不会叠闹钟。 */
     fun schedule(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val intervalMs = NotifySettings.intervalInPrefs(context) * 60 * 1000L
         val now = SystemClock.elapsedRealtime()
         runCatching {
             manager.setInexactRepeating(
                 AlarmManager.ELAPSED_REALTIME,
                 now + FIRST_DELAY_MS,
-                INTERVAL_MS,
+                intervalMs,
                 pending(context),
             )
         }
@@ -92,27 +90,73 @@ object FollowNotify {
 
     /** 跑一次检查（阻塞，调用方负责放到后台线程）。 */
     fun check(context: Context) {
-        if (!isEnabledInPrefs(context)) return
-        val items = runCatching { fetch(context) }.getOrDefault(emptyList())
+        val app = context.applicationContext
+        if (!NotifySettings.isBackgroundEnabledInPrefs(app)) return
+        if (NotifySettings.isQuietNow(app)) return
+        if (NotifySettings.isWifiOnlyBlocked(app)) return
+        val prefs = prefs(app)
+        if (prefs.getBoolean(PrefsKeys.FOLLOW_NOTIFY, false)) checkFollow(app, prefs)
+        if (prefs.getBoolean(PrefsKeys.SERIES_NOTIFY, false) &&
+            due(prefs, PrefsKeys.SERIES_LAST_CHECK, SERIES_COOLDOWN_MS)
+        ) {
+            checkSeries(app, prefs)
+        }
+        if (prefs.getBoolean(PrefsKeys.PIXIVISION_NOTIFY, false) &&
+            due(prefs, PrefsKeys.PIXIVISION_LAST_CHECK, PIXIVISION_COOLDOWN_MS)
+        ) {
+            checkPixivision(app, prefs)
+        }
+        if (prefs.getBoolean(PrefsKeys.UPDATE_NOTIFY, false) &&
+            due(prefs, PrefsKeys.UPDATE_LAST_CHECK, UPDATE_COOLDOWN_MS)
+        ) {
+            checkUpdate(app, prefs)
+        }
+    }
+
+    private fun due(prefs: SharedPreferences, key: String, cooldownMs: Long): Boolean {
+        val last = prefs.getLong(key, 0L)
+        return last <= 0L || System.currentTimeMillis() - last >= cooldownMs
+    }
+
+    // ── 关注画师新作 ──────────────────────────────────────────
+
+    private fun checkFollow(context: Context, prefs: SharedPreferences) {
+        val items = runCatching { fetchFollow(context) }.getOrDefault(emptyList())
         if (items.isEmpty()) {
-            markChecked(context)
+            prefs.edit().putLong(PrefsKeys.FOLLOW_LAST_CHECK, System.currentTimeMillis()).apply()
             return
         }
-
-        val seen = prefs(context).getStringSet(PrefsKeys.FOLLOW_SEEN, emptySet()).orEmpty()
+        val seen = prefs.getStringSet(PrefsKeys.FOLLOW_SEEN, emptySet()).orEmpty()
         val fresh = items.filter { it.id.toString() !in seen }
         // 第一次跑：只记基线，不一次性弹一堆旧作品
         val baselineOnly = seen.isEmpty()
         val merged = (fresh.map { it.id.toString() } + seen).take(KEEP_SEEN).toSet()
-        prefs(context).edit()
+        prefs.edit()
             .putStringSet(PrefsKeys.FOLLOW_SEEN, merged)
             .putLong(PrefsKeys.FOLLOW_LAST_CHECK, System.currentTimeMillis())
             .apply()
         if (baselineOnly || fresh.isEmpty()) return
-        notify(context, fresh)
+        val first = fresh.first()
+        val title = if (fresh.size == 1) {
+            "${first.userName} 有新作"
+        } else {
+            "关注的新作 ${fresh.size} 件"
+        }
+        val detail = fresh.take(5).joinToString("\n") { "${it.userName}：${it.title}" }
+        post(
+            context = context,
+            channelId = CHANNEL_FOLLOW,
+            channelName = "关注新作",
+            channelDescription = "关注的画师有新作品时提醒",
+            id = ID_FOLLOW,
+            title = title,
+            text = "${first.userName}：${first.title}",
+            detail = detail,
+            tap = tap(context, first.id.toInt(), "https://www.pixiv.net/artworks/${first.id}"),
+        )
     }
 
-    private fun fetch(context: Context): List<Illust> = runBlocking(Dispatchers.IO) {
+    private fun fetchFollow(context: Context): List<Illust> = runBlocking(Dispatchers.IO) {
         AuthManager.init(context)
         MuteStore.init(context)
         val owner = FollowFeed.owner.takeIf { it > 0 } ?: return@runBlocking emptyList()
@@ -135,61 +179,175 @@ object FollowNotify {
         return true
     }
 
-    private fun markChecked(context: Context) {
-        prefs(context).edit()
-            .putLong(PrefsKeys.FOLLOW_LAST_CHECK, System.currentTimeMillis())
-            .apply()
-    }
+    // ── 追更小说 / 漫画连载 ──────────────────────────────────
 
-    private fun ensureChannel(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "关注的画师有新作品时提醒" },
+    private fun checkSeries(context: Context, prefs: SharedPreferences) {
+        prefs.edit().putLong(PrefsKeys.SERIES_LAST_CHECK, System.currentTimeMillis()).apply()
+        val fresh = runCatching { collectSeriesUpdates(context, prefs) }.getOrDefault(emptyList())
+        if (fresh.isEmpty()) return
+        val first = fresh.first()
+        val title = if (fresh.size == 1) {
+            "《${first.first.ref.title.ifBlank { "追更的连载" }}》更新了"
+        } else {
+            "追更的连载有 ${fresh.size} 部更新"
+        }
+        val detail = fresh.take(5).joinToString("\n") { (entry, latest) ->
+            "《${entry.ref.title}》：${latest.title}"
+        }
+        post(
+            context = context,
+            channelId = CHANNEL_SERIES,
+            channelName = "追更更新",
+            channelDescription = "追更的小说或漫画连载有新章节时提醒",
+            id = ID_SERIES,
+            title = title,
+            text = first.second.title,
+            detail = detail,
+            tap = tap(context, ID_SERIES, "pexiov://series/${first.first.ref.key}"),
         )
     }
 
-    private fun notify(context: Context, fresh: List<Illust>) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+    private fun collectSeriesUpdates(
+        context: Context,
+        prefs: SharedPreferences,
+    ): List<Pair<SeriesEntry, SeriesLatest>> = runBlocking(Dispatchers.IO) {
+        AuthManager.init(context)
+        MuteStore.init(context)
+        AppSettings.init(context)
+        SeriesStore.init(context)
+        val owner = SeriesApi.owner
+        if (owner <= 0) return@runBlocking emptyList()
+        runCatching { SeriesStore.checkUpdates() }
+        val filter = SeriesFilter.current()
+        val entries = SeriesStore.state.value.values.filter { entry ->
+            val latest = entry.latest
+            entry.owner == owner && entry.followed && latest != null &&
+                !filter.hiddenUser(entry.authorId) && filter.allows(entry.ref, latest)
         }
-        ensureChannel(context)
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val stored = prefs.getStringSet(PrefsKeys.SERIES_SEEN, emptySet()).orEmpty()
+        val seen = stored.mapNotNull { line ->
+            val key = line.substringBefore('=', "")
+            val id = line.substringAfter('=', "").toLongOrNull() ?: return@mapNotNull null
+            key.takeIf { it.isNotEmpty() }?.let { it to id }
+        }.toMap()
+        val fresh = mutableListOf<Pair<SeriesEntry, SeriesLatest>>()
+        val updated = mutableSetOf<String>()
+        entries.forEach { entry ->
+            val latest = entry.latest ?: return@forEach
+            val old = seen[entry.key]
+            updated += "${entry.key}=${latest.id}"
+            if (old != null && old > 0 && old != latest.id) fresh += entry to latest
+        }
+        prefs.edit().putStringSet(PrefsKeys.SERIES_SEEN, updated).apply()
+        fresh
+    }
+
+    // ── Pixivision 特辑 ──────────────────────────────────────
+
+    private fun checkPixivision(context: Context, prefs: SharedPreferences) {
+        prefs.edit().putLong(PrefsKeys.PIXIVISION_LAST_CHECK, System.currentTimeMillis()).apply()
+        val items = runCatching {
+            runBlocking(Dispatchers.IO) { PixivisionApi.list(12) }
+        }.getOrDefault(emptyList())
+        if (items.isEmpty()) return
+        val seen = prefs.getStringSet(PrefsKeys.PIXIVISION_SEEN, emptySet()).orEmpty()
+        val fresh = items.filter { it.id.toString() !in seen }
+        val merged = (fresh.map { it.id.toString() } + seen).take(KEEP_SEEN).toSet()
+        prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
+        // 第一次跑只记基线
+        if (seen.isEmpty() || fresh.isEmpty()) return
         val first = fresh.first()
-        val title = if (fresh.size == 1) {
-            "${first.userName} 有新作"
-        } else {
-            "关注的新作 ${fresh.size} 件"
-        }
-        val detail = fresh.take(5).joinToString("\n") { "${it.userName}：${it.title}" }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.pixiv.net/artworks/${first.id}"))
+        val title = if (fresh.size == 1) "Pixivision 新特辑" else "Pixivision 新特辑 ${fresh.size} 篇"
+        val detail = fresh.take(5).joinToString("\n") { it.title }
+        post(
+            context = context,
+            channelId = CHANNEL_PIXIVISION,
+            channelName = "Pixivision 特辑",
+            channelDescription = "官方专题特辑更新时提醒",
+            id = ID_PIXIVISION,
+            title = title,
+            text = first.title,
+            detail = detail,
+            tap = tap(context, ID_PIXIVISION, first.url),
+        )
+    }
+
+    // ── 应用更新 ─────────────────────────────────────────────
+
+    private fun checkUpdate(context: Context, prefs: SharedPreferences) {
+        prefs.edit().putLong(PrefsKeys.UPDATE_LAST_CHECK, System.currentTimeMillis()).apply()
+        val info = runCatching {
+            runBlocking(Dispatchers.IO) { UpdateChecker.latest().getOrNull() }
+        }.getOrNull() ?: return
+        if (!UpdateChecker.isNewer(info.tag, BuildConfig.VERSION_NAME)) return
+        if (prefs.getString(PrefsKeys.UPDATE_NOTIFIED_TAG, null) == info.tag) return
+        prefs.edit().putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag).apply()
+        post(
+            context = context,
+            channelId = CHANNEL_UPDATE,
+            channelName = "版本更新",
+            channelDescription = "后台发现新版本时提醒",
+            id = ID_UPDATE,
+            title = "发现新版本 ${info.version}",
+            text = "点一下去发布页看看喵",
+            detail = info.notes.take(300).ifBlank { "点一下去发布页看看喵" },
+            tap = tap(context, ID_UPDATE, info.pageUrl),
+        )
+    }
+
+    // ── 通知发送 ─────────────────────────────────────────────
+
+    private fun tap(context: Context, requestCode: Int, link: String): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
             .setClass(context, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
-        val tap = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             context,
-            first.id.toInt(),
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(title)
-            .setContentText("${first.userName}：${first.title}")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
-            .setAutoCancel(true)
-            .setContentIntent(tap)
-            .setOnlyAlertOnce(true)
-            .build()
-        runCatching { manager.notify(1001, notification) }
     }
 
-    private fun prefs(context: Context) =
+    private fun post(
+        context: Context,
+        channelId: String,
+        channelName: String,
+        channelDescription: String,
+        id: Int,
+        title: String,
+        text: String,
+        detail: String,
+        tap: PendingIntent,
+    ) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(channelId) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = channelDescription },
+            )
+        }
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(tap)
+            .build()
+        runCatching { manager.notify(id, notification) }
+    }
+
+    private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PrefsKeys.FILE_NOTIFY, Context.MODE_PRIVATE)
 }
