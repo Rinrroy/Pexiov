@@ -100,6 +100,29 @@ class SearchRulesTest {
     }
 
     @Test
+    fun usersNyuTag_maps_level_to_pixiv_tag() {
+        assertEquals(null, SearchRules.usersNyuTag(0))
+        assertEquals(null, SearchRules.usersNyuTag(-100))
+        assertEquals("100users入り", SearchRules.usersNyuTag(100))
+        assertEquals("100000users入り", SearchRules.usersNyuTag(100000))
+        assertEquals(100000, SearchRules.USERS_NYU_LEVELS.max())
+        assertTrue(SearchRules.USERS_NYU_LEVELS.containsAll(listOf(100, 1000, 10000, 50000, 100000)))
+    }
+
+    @Test
+    fun withUsersNyu_appends_tag_once() {
+        assertEquals("猫", SearchRules.withUsersNyu("猫", 0))
+        assertEquals("猫 #1000users入り", SearchRules.withUsersNyu("猫", 1000))
+        assertEquals("#猫 #50000users入り", SearchRules.withUsersNyu("#猫", 50000))
+        assertEquals("#猫 #1000users入り", SearchRules.withUsersNyu("#猫 #1000users入り", 1000))
+        assertEquals("#猫 #1000USERS入り", SearchRules.withUsersNyu("#猫 #1000USERS入り", 1000))
+        assertEquals("#500users入り", SearchRules.withUsersNyu("  ", 500))
+        val parsed = SearchQuery.parse(SearchRules.withUsersNyu("猫", 10000))
+        assertTrue(parsed.isMixed)
+        assertEquals(listOf("10000users入り"), parsed.tags)
+    }
+
+    @Test
     fun isLastPage_true_only_when_batch_smaller_than_20() {
         assertEquals(20, SearchRules.MIN_PAGE_SIZE)
         assertTrue(SearchRules.isLastPage(0))

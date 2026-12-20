@@ -50,6 +50,8 @@ object PrefsKeys {
     const val GRID_ROW_SCALE = "grid_row_scale"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
+    /** 搜索筛选的「Nusers入り」量级，0 = 不限。 */
+    const val USERS_NYU = "search_users_nyu"
     const val SEARCH_SORT = "search_sort"
     const val SEARCH_PERIOD = "search_period"
     const val RENAME_ON_SAVE = "rename_on_save"

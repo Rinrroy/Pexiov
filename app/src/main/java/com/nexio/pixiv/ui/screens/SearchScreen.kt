@@ -212,6 +212,7 @@ fun SearchScreen(
         AppSettings.gridColumns,
         AppSettings.minBookmarks,
         AppSettings.minViews,
+        AppSettings.usersNyu,
         AppSettings.searchPeriod,
     ) { rememberLazyStaggeredGridState() }
 
@@ -348,7 +349,7 @@ fun SearchScreen(
             } else {
                 runCatching {
                     repository.searchFiltered(
-                        query = w,
+                        query = com.nexio.pixiv.data.SearchRules.withUsersNyu(w, AppSettings.usersNyu),
                         startPage = 1,
                         sort = sort,
                         minBookmarks = minBookmarks,
@@ -464,7 +465,10 @@ fun SearchScreen(
                 } else {
                     val range = SearchPeriod.range(AppSettings.searchPeriod)
                     val batch = repository.searchFiltered(
-                        query = SearchSession.lastQuery,
+                        query = com.nexio.pixiv.data.SearchRules.withUsersNyu(
+                            SearchSession.lastQuery,
+                            AppSettings.usersNyu,
+                        ),
                         startPage = page,
                         sort = AppSettings.searchSort,
                         minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
@@ -789,7 +793,7 @@ fun SearchScreen(
                         StateCard(
                             text = when {
                                 SearchSession.results.isNotEmpty() -> "本页作品已被当前设置过滤"
-                                AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
+                                AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 || AppSettings.usersNyu > 0 -> {
                                     if (AppSettings.searchSort != 0) {
                                         "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
                                     } else {
@@ -1075,6 +1079,11 @@ fun SearchScreen(
                                 AppSettings.updateMinViews(value)
                                 rerunSearch()
                             },
+                            onUsersNyu = { value ->
+                                showFilter = false
+                                AppSettings.updateUsersNyu(value)
+                                rerunSearch()
+                            },
                             onPeriod = { value ->
                                 showFilter = false
                                 AppSettings.updateSearchPeriod(value)
@@ -1115,6 +1124,7 @@ private fun SearchFilterMenu(
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
     onMinViews: (Int) -> Unit,
+    onUsersNyu: (Int) -> Unit,
     onPeriod: (Int) -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -1153,6 +1163,19 @@ private fun SearchFilterMenu(
                     ),
                 )
             }
+            add(
+                DropdownItem(
+                    text = "users入り",
+                    summary = if (AppSettings.usersNyu > 0) "${AppSettings.usersNyu}users入り" else "不限",
+                    children = com.nexio.pixiv.data.SearchRules.USERS_NYU_LEVELS.map { value ->
+                        DropdownItem(
+                            text = if (value == 0) "不限" else "${value}users入り",
+                            selected = AppSettings.usersNyu == value,
+                            onClick = { onUsersNyu(value) },
+                        )
+                    },
+                ),
+            )
             add(
                 DropdownItem(
                     text = "时间范围",
