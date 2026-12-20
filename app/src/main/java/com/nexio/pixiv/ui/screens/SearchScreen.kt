@@ -489,31 +489,41 @@ fun SearchScreen(
     }
 
     // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
+    // 把 loadingMore 纳入快照：筛选可能整批都不过滤，结果条数不变，
+    // 只靠列表下标变化会停在「继续上滑加载更多」；一轮加载结束要重新判断是否还在底部。
     LaunchedEffect(listState, SearchSession.searched, SearchSession.lastQuery) {
         snapshotFlow {
             val info = listState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            Triple(info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount, loadingMore)
+        }.distinctUntilChanged().collect { (last, total, loading) ->
+            if (SearchSession.searchType == 0 && !loading && !loadMoreFailed && total > 0 && last >= total - 3) {
+                loadMore()
+            }
         }
     }
     // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
     LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns) {
         snapshotFlow {
             val info = gridState.layoutInfo
-            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
+            Triple(info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1, info.totalItemsCount, loadingMore)
+        }.distinctUntilChanged().collect { (last, total, loading) ->
             val columns = AppSettings.gridColumns.coerceIn(1, 5)
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
+            if (SearchSession.searchType == 0 && !loading && !loadMoreFailed && total > 0 &&
+                last >= total - maxOf(3, columns * 2)
+            ) {
+                loadMore()
+            }
         }
     }
     // 小说结果按页续接，滑到尾部自动取下一页。
     LaunchedEffect(novelListState, SearchSession.searched, SearchSession.lastQuery) {
         snapshotFlow {
             val info = novelListState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 2 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            Triple(info.visibleItemsInfo.lastOrNull()?.index ?: -1, info.totalItemsCount, loadingMore)
+        }.distinctUntilChanged().collect { (last, total, loading) ->
+            if (SearchSession.searchType == 2 && !loading && !loadMoreFailed && total > 0 && last >= total - 3) {
+                loadMore()
+            }
         }
     }
 
