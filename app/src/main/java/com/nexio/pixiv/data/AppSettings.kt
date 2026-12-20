@@ -47,8 +47,6 @@ object AppSettings {
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
     var minViews by mutableStateOf(0)
-    /** 搜索时附加的「Nusers入り」标签量级，0 = 不限。 */
-    var usersNyu by mutableStateOf(0)
     /** 搜索排序：0 = 热门（服务端收藏序前 30），1 = 日期递减（最新），2 = 日期递增（最早）。 */
     var searchSort by mutableStateOf(0)
     /** 搜索时间范围：0 = 全部，1 = 最近一周，2 = 最近一月，3 = 最近一年。 */
@@ -107,7 +105,6 @@ object AppSettings {
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
-        usersNyu = prefs.getInt(PrefsKeys.USERS_NYU, 0).coerceAtLeast(0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
@@ -189,11 +186,6 @@ object AppSettings {
     fun updateMinViews(value: Int) {
         minViews = value.coerceAtLeast(0)
         prefs.edit().putInt(PrefsKeys.MIN_VIEWS, minViews).apply()
-    }
-
-    fun updateUsersNyu(value: Int) {
-        usersNyu = value.coerceAtLeast(0)
-        prefs.edit().putInt(PrefsKeys.USERS_NYU, usersNyu).apply()
     }
 
     /** 关掉 R-18 时连带关掉 R-18G，避免出现「只开 G 不开 R」的错位状态。 */

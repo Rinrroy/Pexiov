@@ -100,26 +100,15 @@ class SearchRulesTest {
     }
 
     @Test
-    fun usersNyuTag_maps_level_to_pixiv_tag() {
-        assertEquals(null, SearchRules.usersNyuTag(0))
-        assertEquals(null, SearchRules.usersNyuTag(-100))
-        assertEquals("100users入り", SearchRules.usersNyuTag(100))
-        assertEquals("100000users入り", SearchRules.usersNyuTag(100000))
-        assertEquals(100000, SearchRules.USERS_NYU_LEVELS.max())
-        assertTrue(SearchRules.USERS_NYU_LEVELS.containsAll(listOf(100, 1000, 10000, 50000, 100000)))
-    }
-
-    @Test
-    fun withUsersNyu_appends_tag_once() {
-        assertEquals("猫", SearchRules.withUsersNyu("猫", 0))
-        assertEquals("猫 #1000users入り", SearchRules.withUsersNyu("猫", 1000))
-        assertEquals("#猫 #50000users入り", SearchRules.withUsersNyu("#猫", 50000))
-        assertEquals("#猫 #1000users入り", SearchRules.withUsersNyu("#猫 #1000users入り", 1000))
-        assertEquals("#猫 #1000USERS入り", SearchRules.withUsersNyu("#猫 #1000USERS入り", 1000))
-        assertEquals("#500users入り", SearchRules.withUsersNyu("  ", 500))
-        val parsed = SearchQuery.parse(SearchRules.withUsersNyu("猫", 10000))
-        assertTrue(parsed.isMixed)
-        assertEquals(listOf("10000users入り"), parsed.tags)
+    fun bookmarkLevels_coverHighTiersAndFormatLabels() {
+        assertEquals(0, SearchRules.BOOKMARK_LEVELS.first())
+        assertEquals(100000, SearchRules.BOOKMARK_LEVELS.max())
+        assertTrue(SearchRules.BOOKMARK_LEVELS.containsAll(listOf(1000, 5000, 10000, 50000, 100000)))
+        assertEquals("不限", SearchRules.bookmarkLabel(0))
+        assertEquals("250+", SearchRules.bookmarkLabel(250))
+        assertEquals("1000+", SearchRules.bookmarkLabel(1000))
+        assertEquals("1万+", SearchRules.bookmarkLabel(10000))
+        assertEquals("10万+", SearchRules.bookmarkLabel(100000))
     }
 
     @Test
