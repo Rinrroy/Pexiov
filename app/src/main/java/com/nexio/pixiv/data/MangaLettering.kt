@@ -93,25 +93,43 @@ internal object MangaLettering {
         return out
     }
 
-    /** 仅对与本机字迹相交、中心接近的框纠偏。多个气泡不能占用同一组字。 */
+    /**
+     * 把识图服务给的框吸附到本机字迹上：一对一贪心配对，越贴合越优先。
+     * 吸附后若与别的框冲突，只退回起冲突的那一条，不因为一处冲突放弃整页纠偏。
+     */
     fun align(bubbles: List<MangaBubble>, hints: List<MangaBox>): List<MangaBubble> {
-        val candidates = hints.toMutableList()
-        val adjusted = bubbles.map { bubble ->
+        if (bubbles.isEmpty() || hints.isEmpty()) return bubbles
+        data class Pairing(val row: Int, val hint: Int, val score: Float)
+        val pairings = mutableListOf<Pairing>()
+        bubbles.forEachIndexed { i, bubble ->
             val b = bubble.box
-            val best = candidates.maxByOrNull { it.overlap(b).toFloat() / (it.area + b.area) }
-            if (best != null && hints.count { it.conflicts(b) } <= 1 && best.overlap(b) > minOf(b.area, best.area) * .32 &&
-                best.area <= 4 * b.area && b.area <= 5 * best.area &&
-                bubbles.none { it !== bubble && best.overlap(it.box) > best.overlap(b) }
-            ) {
-                candidates.remove(best)
-                bubble.copy(box = best)
-            } else {
-                bubble
+            hints.forEachIndexed { j, hint ->
+                val overlap = hint.overlap(b)
+                if (overlap <= 0) return@forEachIndexed
+                val cover = overlap.toFloat() / minOf(hint.area, b.area)
+                if (cover < .3f || hint.area > 5 * b.area || b.area > 6 * hint.area) return@forEachIndexed
+                pairings += Pairing(i, j, cover)
             }
         }
-        return adjusted.takeUnless { rows ->
-            rows.any { a -> rows.any { b -> a !== b && a.box.conflicts(b.box) } }
-        } ?: bubbles
+        if (pairings.isEmpty()) return bubbles
+        val rows = HashMap<Int, Int>()
+        val used = HashSet<Int>()
+        for (pairing in pairings.sortedWith(compareByDescending<Pairing> { it.score }.thenBy { it.row })) {
+            if (pairing.row in rows || pairing.hint in used) continue
+            rows[pairing.row] = pairing.hint
+            used += pairing.hint
+        }
+        val adjusted = bubbles.mapIndexed { i, bubble ->
+            rows[i]?.let { bubble.copy(box = hints[it]) } ?: bubble
+        }.toMutableList()
+        for (i in adjusted.indices) {
+            val clash = adjusted.indices.any { j -> j != i && adjusted[j].box.conflicts(adjusted[i].box) }
+            if (!clash) continue
+            val original = bubbles[i]
+            if (adjusted.indices.none { j -> j != i && adjusted[j].box.conflicts(original.box) }) adjusted[i] = original
+        }
+        val stillClash = adjusted.indices.any { i -> adjusted.indices.any { j -> j > i && adjusted[j].box.conflicts(adjusted[i].box) } }
+        return if (stillClash) bubbles else adjusted
     }
 
     /** 旧缓存或识图服务把错开的对白合成大框时，按阅读顺序和标点拆回原位置。 */

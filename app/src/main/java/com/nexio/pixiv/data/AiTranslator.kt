@@ -10,9 +10,13 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
@@ -243,7 +247,10 @@ object AiTranslator {
         return AppJson.gson.toJson(root)
     }
 
-    /** 逐页顺序翻译（视觉请求较重，不并发）；断点与失败标记和小说同一套协议。 */
+    /** 漫画页并发数：视觉请求较重，开 3 路既快又不至于把服务打到限流；本地 Ollama 串行。 */
+    private const val MANGA_WORKERS = 3
+
+    /** 逐页翻译漫画：页与页之间可以并发，断点与失败标记和小说同一套协议。 */
     internal suspend fun translateMangaPages(
         pages: List<String>,
         initial: TranslationProgress,
@@ -253,58 +260,89 @@ object AiTranslator {
         only: Int?,
         fetch: suspend (String) -> Pair<ByteArray, String>,
         repair: MangaPlan? = null,
+        hints: (ByteArray) -> List<MangaBox> = ::bubbleHints,
+        encode: (ByteArray) -> String = { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) },
         checkpoint: suspend (TranslationProgress) -> Unit,
     ): TranslationProgress = withContext(Dispatchers.IO) {
         check(engine.ready) { "请先配置当前翻译引擎" }
-        var progress = initial
         val targets = if (only != null) listOf(only) else pages.indices.filter { initial.lines[it] == null }
-        for (index in targets) {
-            currentCoroutineContext().ensureActive()
-            if (index !in pages.indices || progress.lines[index] != null) continue
-            var line: String? = null
-            var issue: TranslationIssue? = null
-            try {
-                val (bytes, mime) = fetch(pages[index])
-                val pending = repair?.gaps?.takeIf { it.isNotEmpty() }
-                val translated = translateMangaPage(
-                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
-                    mime,
-                    pending ?: bubbleHints(bytes),
-                    engine,
-                    language,
-                    rules,
-                    supplement = pending != null,
-                )
-                line = if (repair == null) {
-                    translated
-                } else {
-                    val additions = MangaLettering.decode(translated).filter { row ->
-                        pending == null || pending.any { it.conflicts(row.box) }
+        if (targets.isEmpty()) return@withContext initial
+        val workers = minOf(if (engine.ollama) 1 else MANGA_WORKERS, targets.size)
+        var progress = initial
+        val lock = Mutex()
+        var next = 0
+        var stopped = false
+        coroutineScope {
+            repeat(workers) {
+                launch {
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val index = lock.withLock {
+                            if (stopped) {
+                                -1
+                            } else {
+                                var picked = -1
+                                while (next < targets.size) {
+                                    val candidate = targets[next++]
+                                    if (candidate in pages.indices && progress.lines[candidate] == null) {
+                                        picked = candidate
+                                        break
+                                    }
+                                }
+                                picked
+                            }
+                        }
+                        if (index < 0) break
+                        var line: String? = null
+                        var issue: TranslationIssue? = null
+                        try {
+                            val (bytes, mime) = fetch(pages[index])
+                            val pending = repair?.gaps?.takeIf { it.isNotEmpty() }
+                            val translated = translateMangaPage(
+                                encode(bytes),
+                                mime,
+                                pending ?: hints(bytes),
+                                engine,
+                                language,
+                                rules,
+                                supplement = pending != null,
+                            )
+                            line = if (repair == null) {
+                                translated
+                            } else {
+                                val additions = MangaLettering.decode(translated).filter { row ->
+                                    pending == null || pending.any { it.conflicts(row.box) }
+                                }
+                                val merged = MangaLettering.merge(repair.placed, additions)
+                                if (merged.size == repair.placed.size) throw TranslationFailure(TranslationIssue.FORMAT)
+                                MangaLettering.encode(MangaLettering.merge(merged, repair.skipped))
+                            }
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (failure: TranslationFailure) {
+                            issue = failure.issue
+                        } catch (_: IOException) {
+                            issue = TranslationIssue.NETWORK
+                        } catch (_: Exception) {
+                            issue = TranslationIssue.SERVICE
+                        }
+                        currentCoroutineContext().ensureActive()
+                        lock.withLock {
+                            val lines = progress.lines.toMutableList()
+                            val issues = progress.issues.toMutableMap()
+                            lines[index] = line
+                            if (line == null) issues[index] = issue ?: TranslationIssue.FORMAT else issues.remove(index)
+                            if (issue == TranslationIssue.AUTH || issue == TranslationIssue.RATE_LIMIT ||
+                                issue == TranslationIssue.SERVICE || issue == TranslationIssue.NETWORK
+                            ) {
+                                // 认证、限流或断网：不再发新页，未开始的页保持空白。
+                                stopped = true
+                            }
+                            progress = TranslationProgress(lines, issues)
+                            checkpoint(progress)
+                        }
                     }
-                    val merged = MangaLettering.merge(repair.placed, additions)
-                    if (merged.size == repair.placed.size) throw TranslationFailure(TranslationIssue.FORMAT)
-                    MangaLettering.encode(MangaLettering.merge(merged, repair.skipped))
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: TranslationFailure) {
-                issue = failure.issue
-            } catch (_: IOException) {
-                issue = TranslationIssue.NETWORK
-            } catch (_: Exception) {
-                issue = TranslationIssue.SERVICE
-            }
-            currentCoroutineContext().ensureActive()
-            val lines = progress.lines.toMutableList()
-            val issues = progress.issues.toMutableMap()
-            lines[index] = line
-            if (line == null) issues[index] = issue ?: TranslationIssue.FORMAT else issues.remove(index)
-            progress = TranslationProgress(lines, issues)
-            checkpoint(progress)
-            if (issue == TranslationIssue.AUTH || issue == TranslationIssue.RATE_LIMIT ||
-                issue == TranslationIssue.SERVICE || issue == TranslationIssue.NETWORK
-            ) {
-                break
             }
         }
         progress

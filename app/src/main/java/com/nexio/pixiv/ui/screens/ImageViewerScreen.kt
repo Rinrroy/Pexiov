@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +38,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -47,8 +50,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +82,11 @@ import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AiSettings
@@ -304,9 +310,19 @@ fun ImageViewerScreen(
         )
     }
 
+    // 弹窗的玻璃采样层：只录这一页的纯黑底与图片，弹窗画在采样层外采它。
+    val dialogBackdrop = rememberLayerBackdrop()
+    // 自己的 Scaffold 当弹层宿主：根 Scaffold 的宿主在主层里，二级页推开后会被缩放裁切。
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
+    ) {
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
+            .layerBackdrop(dialogBackdrop)
             .background(Color.Black),
     ) {
         if (vertical) {
@@ -382,43 +398,13 @@ fun ImageViewerScreen(
                         )
                     }
                 }
-                Box {
-                    RoundIconButton(onClick = { saveMenuOpen = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = "保存",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = saveMenuOpen,
-                        onDismissRequest = { saveMenuOpen = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("${t("保存当前页")}（${current + 1} / ${pages.size}）") },
-                            onClick = {
-                                saveMenuOpen = false
-                                savePages(listOf(current))
-                            },
-                        )
-                        if (pages.size > 1) {
-                            DropdownMenuItem(
-                                text = { Text(t("选择页码下载")) },
-                                onClick = {
-                                    saveMenuOpen = false
-                                    choosePages = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("${t("保存全部")}（${pages.size} ${t("页")}）") },
-                                onClick = {
-                                    saveMenuOpen = false
-                                    savePages(pages.indices.toList())
-                                },
-                            )
-                        }
-                    }
+                RoundIconButton(onClick = { saveMenuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = "保存",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 if (pages.size > 1) {
                     RoundIconButton(
@@ -530,6 +516,62 @@ fun ImageViewerScreen(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
+
+        // 保存菜单：和详情页下载按钮同一套 NexioUI 弹窗，不再用 Material 下拉。
+        OverlayDialog(
+            show = saveMenuOpen,
+            title = t("下载"),
+            summary = title.takeIf { it.isNotBlank() }?.take(64),
+            liquidGlassBackdrop = dialogBackdrop,
+            renderInRootScaffold = false,
+            onDismissRequest = { saveMenuOpen = false },
+        ) {
+            val canSave = pages.getOrNull(current)?.isNotBlank() == true
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FlatTextButton(
+                    text = when {
+                        pages.size <= 1 -> t("保存原图")
+                        else -> "${t("保存当前页")} · ${current + 1} / ${pages.size}"
+                    },
+                    onClick = {
+                        saveMenuOpen = false
+                        savePages(listOf(current))
+                    },
+                    enabled = canSave,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+                if (pages.size > 1) {
+                    FlatTextButton(
+                        text = t("选择页码下载"),
+                        onClick = {
+                            saveMenuOpen = false
+                            choosePages = true
+                        },
+                        enabled = pages.any { it.isNotBlank() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlatTextButton(
+                        text = "${t("保存全部")} · ${pages.size} ${t("页")}",
+                        onClick = {
+                            saveMenuOpen = false
+                            savePages(pages.indices.toList())
+                        },
+                        enabled = pages.any { it.isNotBlank() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                FlatTextButton(
+                    text = t("取消"),
+                    onClick = { saveMenuOpen = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
     }
 }
 

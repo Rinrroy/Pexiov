@@ -125,7 +125,10 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
             if (box.area > 200000 || minOf(box.width, box.height) < 5 || selected.any { it.conflicts(box) }) continue
             val patch = clean(MangaBubble(box, "", false, false), null) ?: continue
             if (minOf(patch.bounds.width, patch.bounds.height) < 2 * pad) continue
-            if (distance(patch.ink, patch.paper) >= 160 && patch.density >= .115f) selected += box
+            // 彩稿气泡的白色描边会摊薄笔画占比，淡色纸面的门槛相应放宽。
+            val tinted = distance(patch.paper, -1) > 40
+            val minimum = if (tinted) .05f else .115f
+            if (distance(patch.ink, patch.paper) >= 160 && patch.density >= minimum) selected += box
             if (selected.size == 48) break
         }
         return selected.sortedBy { it.top }
@@ -356,22 +359,29 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
         const val LIGHT_INK = 154
     }
 
-    private fun paper(box: MangaBox): Int? {
-        val bins = IntArray(4096)
-        var best = 0
-        var color = 0
+    /** 取框里占比最高的几种底色。彩稿气泡有渐变或白描边时，主色未必是真的纸面，交给调用方逐个试。 */
+    private fun papers(box: MangaBox): List<Int> {
+        val counts = IntArray(4096)
+        val red = IntArray(4096)
+        val green = IntArray(4096)
+        val blue = IntArray(4096)
         visit(box) { p ->
             val c = pixels[p]
             val bin = (c shr 12 and 0xf00) or (c shr 8 and 0xf0) or (c shr 4 and 15)
-            if (++bins[bin] > best) {
-                best = bins[bin]
-                color = c
-            }
+            counts[bin]++
+            red[bin] += (c shr 16) and 255
+            green[bin] += (c shr 8) and 255
+            blue[bin] += c and 255
         }
-        if (best < box.area * .32) return null
-        if (distance(color, -1) < 16) return -1
-        if (distance(color, 0) < 16) return 0xff000000.toInt()
-        return color
+        val total = box.area.coerceAtLeast(1)
+        return counts.indices
+            .filter { counts[it] * 100 >= total * 12 }
+            .sortedByDescending { counts[it] }
+            .take(3)
+            .map { bin ->
+                val n = counts[bin]
+                (0xff shl 24) or ((red[bin] / n) shl 16) or ((green[bin] / n) shl 8) or (blue[bin] / n)
+            }
     }
 
     /** 先试原坐标，再按本机字迹校准。所有试算不改像素，失败时保留底图。 */
@@ -411,11 +421,101 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
     fun clean(bubble: MangaBubble, output: IntArray?): Patch? {
         val box = bubble.box.toPixels()
         if (minOf(box.width, box.height) < 3) return null
-        val bg = paper(box)
-        if (bg == null || luma(bg) < DARK_TONE) {
+        val papers = papers(box)
+        if (papers.isEmpty()) return cleanLightInk(box, bubble.bold, output)
+        if (luma(papers.first()) < DARK_TONE) {
             cleanLightInk(box, bubble.bold, output)?.let { return it }
-            if (bg == null) return null
         }
+        for (bg in papers) {
+            cleanPaper(box, bg, bubble.bold, output)?.let { return it }
+        }
+        return cleanBlock(box, bubble.bold, output)
+    }
+
+    /**
+     * 彩稿气泡的兜底：白描边和深色字连成一片、甚至贴着气泡边框时，按框擦掉框内的非纸面像素。
+     * 只有框外一圈仍是同一纸面（说明框住的确实是气泡里的字）才动手。
+     */
+    private fun cleanBlock(box: MangaBox, bold: Boolean, output: IntArray?): Patch? {
+        val search = box.expand(pad)
+        val ring = box.expand(pad * 2)
+        // 框外一圈应当是均匀的纸面；用它定底色，避免把框里的白色描边当成纸。
+        val counts = IntArray(4096)
+        val red = IntArray(4096)
+        val green = IntArray(4096)
+        val blue = IntArray(4096)
+        var ringTotal = 0
+        visit(ring) { p ->
+            val x = p % w
+            val y = p / w
+            if (x in search.left until search.right && y in search.top until search.bottom) return@visit
+            val c = pixels[p]
+            val bin = (c shr 12 and 0xf00) or (c shr 8 and 0xf0) or (c shr 4 and 15)
+            counts[bin]++
+            red[bin] += (c shr 16) and 255
+            green[bin] += (c shr 8) and 255
+            blue[bin] += c and 255
+            ringTotal++
+        }
+        if (ringTotal == 0) return null
+        val bin = counts.indices.maxByOrNull { counts[it] } ?: return null
+        if (counts[bin] < ringTotal * .6f) return null
+        val n = counts[bin]
+        val bg = (0xff shl 24) or ((red[bin] / n) shl 16) or ((green[bin] / n) shl 8) or (blue[bin] / n)
+        if (luma(bg) < DARK_TONE) return null
+        var count = 0
+        var dark = 0
+        var peak = 0
+        var ink = 0
+        var l = w
+        var t = h
+        var r = 0
+        var b = 0
+        visit(search) { p ->
+            val c = pixels[p]
+            val delta = distance(c, bg)
+            if (delta > 42) {
+                mark[p] = 1
+                count++
+                if (luma(c) < DARK_TONE) dark++
+                if (delta > peak) {
+                    peak = delta
+                    ink = c
+                }
+                val x = p % w
+                val y = p / w
+                if (x < l) l = x
+                if (x + 1 > r) r = x + 1
+                if (y < t) t = y
+                if (y + 1 > b) b = y + 1
+            } else {
+                mark[p] = 0
+            }
+        }
+        if (count < 4 || count > search.area * .7f || peak < 83 || dark < maxOf(8, count / 20)) return null
+        val letters = MangaBox(l, t, r, b)
+        if (letters.left <= search.left || letters.top <= search.top ||
+            letters.right >= search.right || letters.bottom >= search.bottom
+        ) return null
+        if (output != null) {
+            visit(search) { p ->
+                if (mark[p].toInt() != 1) return@visit
+                val x = p % w
+                val y = p / w
+                for (yy in maxOf(search.top, y - 1)..minOf(search.bottom - 1, y + 1)) {
+                    for (xx in maxOf(search.left, x - 1)..minOf(search.right - 1, x + 1)) {
+                        val i = yy * w + xx
+                        if (distance(pixels[i], bg) > 20) output[i] = bg
+                    }
+                }
+            }
+        }
+        val density = dark.toFloat() / letters.area
+        return Patch(letters, ink, bg, bold || density > .29f, density)
+    }
+
+    /** 浅底（白纸或彩稿里的淡色气泡）上擦字。带描边的彩稿字块会连同描边一起清掉。 */
+    private fun cleanPaper(box: MangaBox, bg: Int, bold: Boolean, output: IntArray?): Patch? {
         val region = box.expand(pad * 6)
         val search = box.expand(pad)
         val maxGlyph = minOf(16 * pad, maxOf(box.width, box.height) + pad)
@@ -427,17 +527,18 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
         var contrast = 0
         var ink = 0
         var total = 0
+        var strokes = 0
         visit(search) { p ->
             if (mark[p].toInt() != 1) return@visit
             val count = flood(p, region, 1, 2)
             val glyph = bounds(count)
             if (glyph.left <= region.left || glyph.top <= region.top || glyph.right >= region.right ||
-                glyph.bottom >= region.bottom || maxOf(glyph.width, glyph.height) > maxGlyph ||
-                glyph.overlap(search) < glyph.area * .45 || glyph.width > 8 * glyph.height + pad ||
-                glyph.height > 8 * glyph.width + pad
+                glyph.bottom >= region.bottom || glyph.overlap(search) < glyph.area * .45 ||
+                glyph.width > 8 * glyph.height + pad || glyph.height > 8 * glyph.width + pad
             ) return@visit
             var peak = 0
             var darkest = 0
+            var dark = 0
             for (j in 0 until count) {
                 val c = pixels[work[j]]
                 val delta = distance(c, bg)
@@ -445,21 +546,26 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
                     peak = delta
                     darkest = c
                 }
+                if (luma(c) < DARK_TONE) dark++
             }
             if (peak < 83) return@visit
+            // 彩稿气泡常用「深色字 + 白描边」：描边和字连成一大块，整块擦回底色，粗细只看深色笔画。
+            val block = maxOf(glyph.width, glyph.height) > maxGlyph
+            if (block && dark < count * .04f) return@visit
             if (peak > contrast) {
                 contrast = peak
                 ink = darkest
             }
             for (j in 0 until count) mark[work[j]] = 3
             total += count
+            strokes += if (block) dark else count
             l = minOf(l, glyph.left)
             r = maxOf(r, glyph.right)
             t = minOf(t, glyph.top)
             b = maxOf(b, glyph.bottom)
         }
         val letters = MangaBox(l, t, r, b)
-        if (total < 4 || total > box.area * .55 || letters.overlap(box) == 0) return null
+        if (total < 4 || total > box.area * .8 || letters.overlap(box) == 0) return null
         val frame = letters.expand((pad / 2).coerceAtLeast(1))
         // 留在框内的粗线大多是画面或边框。遇到它们时保留原图。
         var obstacle = 0
@@ -472,8 +578,8 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
                 }
             }
         }
-        val density = total.toFloat() / letters.area
-        return Patch(frame, ink, bg, bubble.bold || density > .29f, density)
+        val density = strokes.toFloat() / letters.area
+        return Patch(frame, ink, bg, bold || density > .29f, density)
     }
 }
 
