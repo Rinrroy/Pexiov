@@ -991,6 +991,8 @@ fun SearchScreen(
                                             showFilter = false
                                         },
                                         label = "关键词 / #标签 / PID",
+                                        // 输入框自带的清除叉已经由右侧水滴取消键代替，这里不再重复显示
+                                        trailingIcon = {},
                                         backdrop = backdrop,
                                         backdropAlpha = 1f,
                                         shadowAlpha = 1f,
