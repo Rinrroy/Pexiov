@@ -527,6 +527,51 @@ fun SearchScreen(
         }
     }
 
+    // 筛选后整页都可能被过滤，结果只剩一两条时根本滑不动：
+    // 只要尾部还在可视区就自动再取一批，并留出间隔避免连着请求被限流。
+    LaunchedEffect(
+        listState, gridState, novelListState,
+        SearchSession.searched, SearchSession.lastQuery, SearchSession.searchType,
+        AppSettings.gridColumns,
+    ) {
+        snapshotFlow {
+            val type = SearchSession.searchType
+            val columns = AppSettings.gridColumns.coerceIn(1, 5)
+            val last: Int
+            val total: Int
+            if (type == 2) {
+                val info = novelListState.layoutInfo
+                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+                total = info.totalItemsCount
+            } else if (columns <= 1) {
+                val info = listState.layoutInfo
+                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+                total = info.totalItemsCount
+            } else {
+                val info = gridState.layoutInfo
+                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+                total = info.totalItemsCount
+            }
+            val margin = if (type == 2 || columns <= 1) 3 else maxOf(3, columns * 2)
+            AutoLoadState(
+                type = type,
+                total = total,
+                nearBottom = total > 0 && last >= total - margin,
+                loading = loading,
+                loadingMore = loadingMore,
+                failed = loadMoreFailed,
+                endReached = SearchSession.endReached,
+                page = SearchSession.page,
+                count = SearchSession.results.size,
+            )
+        }.distinctUntilChanged().collect { st ->
+            if (st.type == 1 || st.loading || st.loadingMore || st.failed || st.endReached) return@collect
+            if (st.total == 0 || !st.nearBottom) return@collect
+            delay(350)
+            if (!loading && !loadingMore && !loadMoreFailed && !SearchSession.endReached) loadMore()
+        }
+    }
+
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerHeight = with(density) { headerHeightPx.toDp() }
     val topInset = statusBar + headerHeight
@@ -1172,6 +1217,19 @@ private fun SearchResultTail(
         }
     }
 }
+
+/** 自动续页判断用的快照，任一字段变化都重新评估一次。 */
+private data class AutoLoadState(
+    val type: Int,
+    val total: Int,
+    val nearBottom: Boolean,
+    val loading: Boolean,
+    val loadingMore: Boolean,
+    val failed: Boolean,
+    val endReached: Boolean,
+    val page: Int,
+    val count: Int,
+)
 
 private class SearchJobs {
     var search: Job? = null

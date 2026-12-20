@@ -315,6 +315,8 @@ class PixivRepository(
         var followCursor = false
         val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget, requiredTags.isNotEmpty())
         while (used < budget) {
+            // 筛选时一次要翻好几页，页间稍作停顿，避免连续请求触发限流。
+            if (used > 0) kotlinx.coroutines.delay(120)
             val result = searchBatch(query, page, sort, startDate, endDate, cursor)
             val batch = result.items
             if (batch.isEmpty()) {
