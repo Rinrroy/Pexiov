@@ -90,6 +90,9 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppLanguage
@@ -127,6 +130,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
     val context = LocalContext.current
+    // 引导页下拉菜单的玻璃采样层：只录背景光场，菜单浮在上面才有磨砂玻璃和投影
+    val menuBand = rememberLayerBackdrop()
 
     fun back() {
         if (finished) return
@@ -162,7 +167,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
         popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
     ) { _ ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            WelcomeGlow(step)
+            WelcomeGlow(step, Modifier.fillMaxSize().layerBackdrop(menuBand, recordKey = step))
             ActivationScreen(
                 opened = opened,
                 onOpen = { opened = true },
@@ -207,6 +212,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                                     columns,
                                     material,
                                     ech,
+                                    backdrop = menuBand,
                                     onColumns = { columns = it },
                                     onMaterial = { material = it },
                                     onEch = { ech = it },
@@ -244,11 +250,11 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
 }
 
 @Composable
-private fun WelcomeGlow(step: Step) {
+private fun WelcomeGlow(step: Step, modifier: Modifier = Modifier) {
     val dark = NexioTheme.isDark
     val position = animateFloatAsState(step.ordinal.toFloat() / Step.entries.lastIndex, tween(650), label = "glow")
     Spacer(
-        Modifier.fillMaxSize().drawWithCache {
+        modifier.drawWithCache {
             val base = if (dark) listOf(Color(0xFF162338), Color(0xFF0C131F)) else listOf(Color(0xFFE5EFFF), Color(0xFFF8FBFF))
             val sky = Brush.verticalGradient(base)
             val x = position.value
@@ -569,6 +575,7 @@ private fun Setup(
     columns: Int,
     material: String,
     ech: Boolean,
+    backdrop: GlassBackdrop,
     onColumns: (Int) -> Unit,
     onMaterial: (String) -> Unit,
     onEch: (Boolean) -> Unit,
@@ -582,9 +589,9 @@ private fun Setup(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
-            SetupMenu(Words.columns, (1..5).toList(), columns, Words::columnLabel, onColumns)
+            SetupMenu(Words.columns, (1..5).toList(), columns, Words::columnLabel, backdrop, onColumns)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            SetupMenu(Words.material, materials, material, Words::materialLabel, onMaterial)
+            SetupMenu(Words.material, materials, material, Words::materialLabel, backdrop, onMaterial)
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
             SwitchPreference(
@@ -599,11 +606,19 @@ private fun Setup(
 }
 
 @Composable
-private fun <T> SetupMenu(title: String, options: List<T>, value: T, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> SetupMenu(
+    title: String,
+    options: List<T>,
+    value: T,
+    label: (T) -> String,
+    backdrop: GlassBackdrop,
+    onSelect: (T) -> Unit,
+) {
     OptionDropdownMenu(
         title = title,
         enabled = options.size > 1,
         renderInRootScaffold = false,
+        liquidGlassBackdrop = backdrop,
         entry = DropdownEntry(
             items = options.map { option ->
                 DropdownItem(text = label(option), selected = option == value, onClick = { onSelect(option) })

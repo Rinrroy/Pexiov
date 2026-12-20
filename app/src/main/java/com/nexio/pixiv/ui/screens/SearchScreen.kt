@@ -55,6 +55,7 @@ import com.haooz.nexioui.dropdown.DropdownDefaults
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OverlayDropdownPopup
+import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
@@ -191,7 +192,7 @@ fun SearchScreen(
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var loadMoreFailed by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
     // 标签墙一屏放 8 个，「显示更多」再拉一批
@@ -262,6 +263,7 @@ fun SearchScreen(
             return
         }
         editing = false
+        expanded = false
         jobs.cancel()
         loadingMore = false
         loadMoreFailed = false
@@ -392,12 +394,27 @@ fun SearchScreen(
         }
     }
 
-    // 搜完就把光标收掉，文字保留
+    // 搜完就把光标收掉，文字保留；搜索栏收起，右侧取消键跟着缩回
     LaunchedEffect(SearchSession.searched, SearchSession.lastQuery) {
         if (SearchSession.searched) {
-            expanded = true
+            expanded = false
             focus.clearFocus()
         }
+    }
+
+    /** 搜索栏右侧取消键：退出输入、清掉当前搜索词并回到标签墙。 */
+    fun cancelSearchInput() {
+        jobs.cancel()
+        editing = false
+        expanded = false
+        showFilter = false
+        loading = false
+        loadingMore = false
+        loadMoreFailed = false
+        tagInfo = null
+        focus.clearFocus()
+        if (SearchSession.query.isNotEmpty()) SearchSession.query = ""
+        SearchSession.resetResults()
     }
 
     /** 排序 / 时间 / 筛选变了就重跑同一次搜索；现读设置，避免拿到旧值。 */
@@ -975,6 +992,8 @@ fun SearchScreen(
                                         },
                                         label = "关键词 / #标签 / PID",
                                         backdrop = backdrop,
+                                        backdropAlpha = 1f,
+                                        shadowAlpha = 1f,
                                     )
                                 },
                                 onExpandedChange = {
@@ -982,7 +1001,11 @@ fun SearchScreen(
                                     showFilter = false
                                 },
                                 expanded = expanded,
+                                actionIcon = NexioIcons.Basic.Close,
+                                onActionClick = { cancelSearchInput() },
                                 backdrop = backdrop,
+                                // 与输入框同一份材质透明度，玻璃水滴与投影随材质一起生效
+                                backdropAlpha = 1f,
                                 // 右侧给筛选圆留位，搜索框不会钻到它下面
                                 modifier = Modifier.weight(1f).padding(end = 62.dp),
                             )
