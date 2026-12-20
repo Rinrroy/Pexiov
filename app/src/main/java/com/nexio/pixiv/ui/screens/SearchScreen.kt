@@ -473,6 +473,30 @@ fun SearchScreen(
         }
     }
 
+    // 筛选可能把整页都滤掉，结果条数与列表下标都不变，靠下标变化不会再触发；
+    // 这里接住用户在列表底部的上滑手势，只有真的上滑才取下一页，不自动反复刷新。
+    val swipeLoadMore = remember {
+        var lastAt = 0L
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                if (available.y > -0.5f) return androidx.compose.ui.geometry.Offset.Zero
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastAt < 600L) return androidx.compose.ui.geometry.Offset.Zero
+                if (loading || loadingMore || loadMoreFailed || !SearchSession.searched ||
+                    SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
+                ) return androidx.compose.ui.geometry.Offset.Zero
+                lastAt = now
+                loadMore()
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+
     val muteVersion = MuteStore.version
     val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         ContentFilter.visible(SearchSession.results)
@@ -489,86 +513,31 @@ fun SearchScreen(
     }
 
     // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
-    // 把 loadingMore 纳入快照：筛选可能整批都不过滤，结果条数不变，
-    // 只靠列表下标变化会停在「继续上滑加载更多」；一轮加载结束要重新判断是否还在底部。
     LaunchedEffect(listState, SearchSession.searched, SearchSession.lastQuery) {
         snapshotFlow {
             val info = listState.layoutInfo
-            Triple(info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount, loadingMore)
-        }.distinctUntilChanged().collect { (last, total, loading) ->
-            if (SearchSession.searchType == 0 && !loading && !loadMoreFailed && total > 0 && last >= total - 3) {
-                loadMore()
-            }
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
     // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
     LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns) {
         snapshotFlow {
             val info = gridState.layoutInfo
-            Triple(info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1, info.totalItemsCount, loadingMore)
-        }.distinctUntilChanged().collect { (last, total, loading) ->
+            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
             val columns = AppSettings.gridColumns.coerceIn(1, 5)
-            if (SearchSession.searchType == 0 && !loading && !loadMoreFailed && total > 0 &&
-                last >= total - maxOf(3, columns * 2)
-            ) {
-                loadMore()
-            }
+            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
         }
     }
     // 小说结果按页续接，滑到尾部自动取下一页。
     LaunchedEffect(novelListState, SearchSession.searched, SearchSession.lastQuery) {
         snapshotFlow {
             val info = novelListState.layoutInfo
-            Triple(info.visibleItemsInfo.lastOrNull()?.index ?: -1, info.totalItemsCount, loadingMore)
-        }.distinctUntilChanged().collect { (last, total, loading) ->
-            if (SearchSession.searchType == 2 && !loading && !loadMoreFailed && total > 0 && last >= total - 3) {
-                loadMore()
-            }
-        }
-    }
-
-    // 筛选后整页都可能被过滤，结果只剩一两条时根本滑不动：
-    // 只要尾部还在可视区就自动再取一批，并留出间隔避免连着请求被限流。
-    LaunchedEffect(
-        listState, gridState, novelListState,
-        SearchSession.searched, SearchSession.lastQuery, SearchSession.searchType,
-        AppSettings.gridColumns,
-    ) {
-        snapshotFlow {
-            val type = SearchSession.searchType
-            val columns = AppSettings.gridColumns.coerceIn(1, 5)
-            val last: Int
-            val total: Int
-            if (type == 2) {
-                val info = novelListState.layoutInfo
-                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-                total = info.totalItemsCount
-            } else if (columns <= 1) {
-                val info = listState.layoutInfo
-                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-                total = info.totalItemsCount
-            } else {
-                val info = gridState.layoutInfo
-                last = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-                total = info.totalItemsCount
-            }
-            val margin = if (type == 2 || columns <= 1) 3 else maxOf(3, columns * 2)
-            AutoLoadState(
-                type = type,
-                total = total,
-                nearBottom = total > 0 && last >= total - margin,
-                loading = loading,
-                loadingMore = loadingMore,
-                failed = loadMoreFailed,
-                endReached = SearchSession.endReached,
-                page = SearchSession.page,
-                count = SearchSession.results.size,
-            )
-        }.distinctUntilChanged().collect { st ->
-            if (st.type == 1 || st.loading || st.loadingMore || st.failed || st.endReached) return@collect
-            if (st.total == 0 || !st.nearBottom) return@collect
-            delay(350)
-            if (!loading && !loadingMore && !loadMoreFailed && !SearchSession.endReached) loadMore()
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (SearchSession.searchType == 2 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
 
@@ -770,7 +739,8 @@ fun SearchScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scrollEdge(novelListState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .nestedScroll(swipeLoadMore),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -836,7 +806,8 @@ fun SearchScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scrollEdge(listState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .nestedScroll(swipeLoadMore),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -881,7 +852,8 @@ fun SearchScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scrollEdge(gridState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .nestedScroll(swipeLoadMore),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -1217,19 +1189,6 @@ private fun SearchResultTail(
         }
     }
 }
-
-/** 自动续页判断用的快照，任一字段变化都重新评估一次。 */
-private data class AutoLoadState(
-    val type: Int,
-    val total: Int,
-    val nearBottom: Boolean,
-    val loading: Boolean,
-    val loadingMore: Boolean,
-    val failed: Boolean,
-    val endReached: Boolean,
-    val page: Int,
-    val count: Int,
-)
 
 private class SearchJobs {
     var search: Job? = null
