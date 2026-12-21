@@ -1,10 +1,14 @@
 package com.nexio.pixiv.data
 
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import java.util.Locale
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertTrue
 
 class TagInfoTest {
     @Test
@@ -86,5 +90,27 @@ class TagInfoTest {
         val info = PixivParsers.parseTagInfo(body, "無名")
         assertEquals("无名", info?.translation)
         assertFalse(info?.hasPixpedia == true)
+    }
+
+    @Test
+    fun shortTextTranslationReturnsOnlyTranslatedBody() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        server.createContext("/") { exchange ->
+            bodies.add(exchange.requestBody.bufferedReader().use { it.readText() })
+            val content = "一位虚拟歌手。"
+            val message = """{"message":{"content":${AppJson.gson.toJson(content)}}}"""
+            val response = """{"choices":[$message]}""".toByteArray()
+            exchange.sendResponseHeaders(200, response.size.toLong())
+            exchange.responseBody.use { it.write(response) }
+        }
+        server.start()
+        try {
+            val engine = TranslationEngine("http://127.0.0.1:${server.address.port}", "test", "demo", false, false)
+            assertEquals("一位虚拟歌手。", AiTranslator.translateText("バーチャルシンガー。", engine, "简体中文"))
+            assertTrue(bodies.single().contains("简体中文"))
+        } finally {
+            server.stop(0)
+        }
     }
 }

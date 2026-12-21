@@ -1,9 +1,13 @@
 package com.nexio.pixiv.ui.components
 
 import android.content.Intent
+import android.graphics.BlurMaskFilter
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +15,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,8 +47,9 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.TagAbstractTranslation
 import com.nexio.pixiv.data.TagInfo
 
 /**
@@ -161,30 +169,111 @@ fun StatPill(
     }
 }
 
-/** 卡片里的白色胶囊按钮：跟 NexioUI 次按钮同一套观感（白底 + 轻投影 + 深色字）。 */
+/**
+ * 带光晕的白色胶囊按钮：外圈一圈模糊柔光 + 向下投影，表面白到浅灰渐变并带高光描边，
+ * 按压时轻微缩小。用于标签词条卡里的「收藏标签 / 分享标签」。
+ */
 @Composable
-private fun PillButton(
+private fun GlowPill(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean = false,
 ) {
     val shape = RoundedCornerShape(50)
-    val bg = if (NexioTheme.isDark) NexioTheme.colorScheme.surfaceContainer else Color.White
-    Row(
+    val dark = NexioTheme.isDark
+    val primary = NexioTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 700f),
+        label = "glowPill",
+    )
+    val halo = if (dark) Color.White.copy(alpha = 0.34f) else Color.White
+    val drop = if (dark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.18f)
+    val top = when {
+        active -> primary.copy(alpha = 0.94f)
+        dark -> Color(0xFF3A3A40)
+        else -> Color.White
+    }
+    val bottom = when {
+        active -> primary.copy(alpha = 0.80f)
+        dark -> Color(0xFF242428)
+        else -> Color(0xFFEDEDF1)
+    }
+    val rimTop = if (active) Color.White.copy(alpha = 0.60f) else Color.White
+    val rimBottom = if (active) Color.White.copy(alpha = 0.10f) else Color(0xFFD9D9DF)
+    val label = when {
+        active -> Color.White
+        dark -> Color.White.copy(alpha = 0.92f)
+        else -> Color(0xFF1B1B1D).copy(alpha = 0.86f)
+    }
+    Box(
         modifier = modifier
-            .shadow(3.dp, shape, clip = false)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .drawBehind {
+                val radius = size.height / 2f
+                val canvas = drawContext.canvas.nativeCanvas
+                // 外层光晕：白色模糊圆角矩形，像液态玻璃按钮的发光边缘
+                val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.argb(
+                        (halo.alpha * 255).toInt(),
+                        (halo.red * 255).toInt(),
+                        (halo.green * 255).toInt(),
+                        (halo.blue * 255).toInt(),
+                    )
+                    maskFilter = BlurMaskFilter(15.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.drawRoundRect(
+                    -5.dp.toPx(),
+                    -5.dp.toPx(),
+                    size.width + 5.dp.toPx(),
+                    size.height + 6.dp.toPx(),
+                    radius + 2.dp.toPx(),
+                    radius + 2.dp.toPx(),
+                    haloPaint,
+                )
+                // 向下投影：让白胶囊在浅色底上也能浮起来
+                val dropPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.argb(
+                        (drop.alpha * 255).toInt(),
+                        (drop.red * 255).toInt(),
+                        (drop.green * 255).toInt(),
+                        (drop.blue * 255).toInt(),
+                    )
+                    maskFilter = BlurMaskFilter(11.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.drawRoundRect(
+                    0f,
+                    4.dp.toPx(),
+                    size.width,
+                    size.height + 6.dp.toPx(),
+                    radius,
+                    radius,
+                    dropPaint,
+                )
+            }
             .clip(shape)
-            .background(bg)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         NexioText(
             text = text,
             style = NexioTheme.textStyles.footnote1,
             fontWeight = FontWeight.Medium,
-            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+            color = label,
             maxLines = 1,
         )
     }
@@ -192,7 +281,7 @@ private fun PillButton(
 
 /**
  * 标签信息卡：搜某个标签时压在结果上方，仿 pixiv 标签页：封面淡底、标签名 + 译名、
- * 作品数量与上级标签、白胶囊「收藏标签 / 分享标签」，下面是摘要与「展开」。
+ * 作品数量与光晕白胶囊「收藏标签 / 分享标签」，下面是词条摘要（配了 AI 翻译会自动译成界面语言）。
  * 展开后给出完整 pixpedia 详述与相关标签，相关标签点一下直接去搜。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -204,29 +293,31 @@ fun TagInfoCard(
     favorite: Boolean = false,
     /** 传了才显示收藏按钮。 */
     onToggleFavorite: (() -> Unit)? = null,
-    /** 点相关标签 / 上级标签时回调。 */
+    /** 点相关标签时回调。 */
     onPickTag: ((String) -> Unit)? = null,
 ) {
     if (!info.hasPixpedia) return
     val t: (String) -> String = { I18n.t(it) }
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     var expanded by remember(info.tag) { mutableStateOf(false) }
     val related = (info.children + info.siblings).distinct().filter { it != info.tag }
-    val hasMore = info.description.isNotBlank() || related.isNotEmpty() || info.abstract.length > 64
     val shownTranslation = info.translation.trim().takeIf { it.isNotEmpty() && it != info.tag }.orEmpty()
-    val parent = info.parentTag.trim()
-    val langLabel = when (info.translationLang) {
-        "zh_tw" -> "繁體中文"
-        "zh" -> "简体中文"
-        "en" -> "English"
-        else -> ""
+
+    // 词条摘要是日文原文，配了 AI 翻译就翻成界面语言并缓存；没配或失败就原样显示。
+    val aiReady = AiSettings.isReady()
+    val language = AiSettings.targetLang
+    var translated by remember(info.tag, info.abstract, language) {
+        mutableStateOf(TagAbstractTranslation.cached(context, info.abstract, language))
     }
-    val note = when {
-        shownTranslation.isEmpty() -> ""
-        langLabel.isNotEmpty() -> t("已自动翻译至") + langLabel
-        else -> t("已自动翻译")
+    LaunchedEffect(info.tag, info.abstract, language, aiReady) {
+        if (translated != null || !aiReady || info.abstract.isBlank()) return@LaunchedEffect
+        val result = TagAbstractTranslation.translate(context, info.abstract, language)
+        if (!result.isNullOrBlank()) translated = result
     }
+    val abstractText = translated ?: info.abstract
+    val autoNote = if (translated != null) t("已自动翻译至") + language else ""
+    val hasMore = info.description.isNotBlank() || related.isNotEmpty() || abstractText.length > 72
+
     fun shareTag() {
         val link = "https://www.pixiv.net/tags/${Uri.encode(info.tag)}/artworks"
         val text = buildString {
@@ -240,6 +331,8 @@ fun TagInfoCard(
         }
         runCatching { context.startActivity(Intent.createChooser(send, t("分享标签"))) }
     }
+
+    val surface = NexioTheme.colorScheme.surfaceContainer
     Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (info.coverUrl.isNotEmpty()) {
@@ -247,10 +340,22 @@ fun TagInfoCard(
                     model = info.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alpha = if (NexioTheme.isDark) 0.10f else 0.12f,
+                    alpha = if (NexioTheme.isDark) 0.22f else 0.30f,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp),
+                        .height(236.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(236.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to surface.copy(alpha = 0.10f),
+                                0.55f to surface.copy(alpha = 0.62f),
+                                1f to surface,
+                            ),
+                        ),
                 )
             }
             Column(
@@ -259,134 +364,82 @@ fun TagInfoCard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NexioText(
+                        text = "#${info.tag}",
+                        style = NexioTheme.textStyles.headline2,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (shownTranslation.isNotEmpty()) {
                         NexioText(
-                            text = "#${info.tag}",
-                            style = NexioTheme.textStyles.headline2,
-                            fontWeight = FontWeight.Bold,
+                            text = shownTranslation,
+                            style = NexioTheme.textStyles.body2,
+                            color = NexioTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (shownTranslation.isNotEmpty()) {
-                            NexioText(
-                                text = shownTranslation,
-                                style = NexioTheme.textStyles.body2,
-                                color = NexioTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (info.workCount > 0) {
-                                NexioText(
-                                    text = "${t("作品数量")} ${formatCount(info.workCount)}",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (info.workCount > 0 && parent.isNotEmpty()) {
-                                NexioText(
-                                    text = " · ",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (parent.isNotEmpty()) {
-                                NexioText(
-                                    text = "${t("上级")} ",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                                NexioText(
-                                    text = "#$parent",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(enabled = onPickTag != null) { onPickTag?.invoke(parent) }
-                                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
                     }
-                    if (info.coverUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = info.coverUrl,
-                            contentDescription = info.tag,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(72.dp)
-                                .continuousClip(16.dp),
+                    if (info.workCount > 0) {
+                        NexioText(
+                            text = "${t("作品数量")} ${formatCount(info.workCount)}",
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     onToggleFavorite?.let { toggle ->
-                        PillButton(text = if (favorite) t("已收藏") else t("收藏标签"), onClick = toggle)
+                        GlowPill(
+                            text = if (favorite) t("已收藏") else t("收藏标签"),
+                            onClick = toggle,
+                            active = favorite,
+                        )
                     }
-                    PillButton(text = t("分享标签"), onClick = { shareTag() })
+                    GlowPill(text = t("分享标签"), onClick = { shareTag() })
                 }
                 HorizontalDivider()
-                if (info.abstract.isNotBlank()) {
+                if (abstractText.isNotBlank()) {
                     NexioText(
-                        text = info.abstract,
+                        text = abstractText,
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurface,
                         maxLines = if (expanded) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (hasMore) {
-                        NexioText(
-                            text = t(if (expanded) "收起" else "展开"),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { expanded = !expanded }
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
+                if (hasMore || autoNote.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hasMore) {
+                            NexioText(
+                                text = t(if (expanded) "收起" else "展开"),
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { expanded = !expanded }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                        if (autoNote.isNotEmpty()) {
+                            NexioText(
+                                text = autoNote,
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = if (hasMore) 8.dp else 0.dp),
+                            )
+                        }
                     }
-                    if (note.isNotEmpty()) {
-                        NexioText(
-                            text = note,
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 8.dp),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    NexioText(
-                        text = "${t("Pixiv 百科")} ›",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                uriHandler.openUri("https://dic.pixiv.net/a/${Uri.encode(info.tag)}")
-                            }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                    )
                 }
                 if (expanded && info.description.isNotBlank()) {
                     HorizontalDivider()

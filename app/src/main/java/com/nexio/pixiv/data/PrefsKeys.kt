@@ -16,6 +16,8 @@ object PrefsKeys {
     const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
     const val FILE_NOTIFY = "pixiv_notify"
+    /** 标签词条简介的译文缓存（键为 语言 + 原文 的摘要）。 */
+    const val FILE_TAG_TRANSLATION = "tag_translations"
     const val FILE_HISTORY = "browse_history"
 
     /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
