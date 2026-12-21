@@ -1,0 +1,19 @@
+[Unit]
+Description=Pexiov feedback admin web panel (127.0.0.1:8012)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pexiov-feedback/admin_server.py
+WorkingDirectory=/opt/pexiov-feedback
+Restart=always
+RestartSec=3
+User=nobody
+Group=nogroup
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/pexiov-feedback
+
+[Install]
+WantedBy=multi-user.target

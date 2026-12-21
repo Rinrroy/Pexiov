@@ -28,7 +28,16 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 
 > 之所以直连 VPS 的 NAT 端口而不是走 `pexiov.cc.cd`：域名走 Cloudflare，国内网络会被间歇重置。
 
-## 管理（SSH 上跑，不开公网口）
+## 网页管理后台（23541）
+
+- `admin_server.py`：只监听 `127.0.0.1:8012`，systemd 服务 `pexiov-feedback-admin`；nginx 站点
+  `pexiov-feedback-admin` 在 `23541 ssl` 用同一张自签证书反代出去。
+- 地址：`https://103.236.70.241:23541/`，令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`
+  （请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
+- 能做：按状态筛选反馈、改状态 / 回复 / 版本并保存、删除反馈；新增 / 编辑 / 删除开发进度条目。
+- 证书是自签 CA 签的，浏览器第一次打开会提示不安全，点「高级 → 继续访问」即可。
+
+## 命令行管理（SSH 上跑）
 
 ```sh
 cd /opt/pexiov-feedback
