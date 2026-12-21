@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +29,7 @@ class TagInfoTest {
             {"error":false,"body":{"tag":"初音ミク","word":"初音ミク",
              "pixpedia":{"abstract":"电子歌姬","image":"https://i.pximg.net/c.jpg",
                "yomigana":"はつねみく","siblingsTags":["KAITO","巡音ルカ"],
-               "childrenTags":["桜ミク","雪ミク"],
+               "childrenTags":["桜ミク","雪ミク"],"parentTag":"VOCALOID",
                "description":{"ja":[
                  {"type":"text","content":"初音ミク（はつねみく）は"},
                  {"type":"tag","content":"VOCALOID"},
@@ -36,16 +37,47 @@ class TagInfoTest {
                ]}},
              "tagTranslation":{"初音ミク":{"en":"hatsune miku","zh":"初音未来","romaji":"hatsunemiku"}}}}
         """.trimIndent()
-        val info = PixivParsers.parseTagInfo(body, "初音ミク")
+        val previous = I18n.locale
+        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
+        val info = try {
+            PixivParsers.parseTagInfo(body, "初音ミク")
+        } finally {
+            I18n.applyLocale(previous)
+        }
         assertTrue(info?.hasPixpedia == true)
+        assertEquals("zh", info?.translationLang)
         assertEquals("电子歌姬", info?.abstract)
         assertEquals("初音未来", info?.translation)
         assertEquals("はつねみく", info?.yomigana)
         assertEquals("hatsunemiku", info?.romaji)
         assertEquals(listOf("KAITO", "巡音ルカ"), info?.siblings)
         assertEquals(listOf("桜ミク", "雪ミク"), info?.children)
+        assertEquals("VOCALOID", info?.parentTag)
         assertTrue(info?.description.orEmpty().contains("#VOCALOID"))
         assertTrue(info?.description.orEmpty().contains("初音ミク（はつねみく）は"))
+    }
+
+    @Test
+    fun tagInfoFallsBackToBreadcrumbParentAndSearchTotal() {
+        val prev = I18n.locale
+        I18n.applyLocale(Locale.ENGLISH)
+        try {
+            val body = """
+                {"error":false,"body":{"tag":"桜ミク",
+                 "pixpedia":{"abstract":"a","image":"https://i.pximg.net/c.jpg"},
+                 "breadcrumbs":{"successor":[{"tag":"初音ミク"},{"tag":"桜ミク"}],"current":[]},
+                 "tagTranslation":{"桜ミク":{"en":"sakura miku","zh":"樱未来"}}}}
+            """.trimIndent()
+            val info = PixivParsers.parseTagInfo(body, "桜ミク")
+            assertEquals("初音ミク", info?.parentTag)
+            assertEquals("sakura miku", info?.translation)
+            assertEquals("en", info?.translationLang)
+            val search = """{"body":{"illustManga":{"total":10599,"data":[]}}}"""
+            assertEquals(10599, PixivParsers.parseWebSearchTotal(search))
+            assertEquals(0, PixivParsers.parseWebSearchTotal("{}"))
+        } finally {
+            I18n.applyLocale(prev)
+        }
     }
 
     @Test

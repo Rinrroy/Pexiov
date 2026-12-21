@@ -24,4 +24,10 @@ data class TagInfo(
     val siblings: List<String> = emptyList(),
     /** 下级 / 派生标签。 */
     val children: List<String> = emptyList(),
+    /** 上级标签（pixpedia 的 parentTag），没有就是空串。 */
+    val parentTag: String = "",
+    /** 译名来自哪种语言：zh / zh_tw / en；没译名为空串。 */
+    val translationLang: String = "",
+    /** 该标签下的作品总数（网页搜索结果里的 total，取不到为 0）。 */
+    val workCount: Int = 0,
 )

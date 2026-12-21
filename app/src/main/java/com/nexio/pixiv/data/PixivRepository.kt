@@ -494,15 +494,17 @@ class PixivRepository(
     suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
         val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag), webLanguage()), tag) }.getOrNull()
             ?: return@withContext null
-        if (!isRealCover(info.coverUrl)) {
+        // 标签词条接口不带作品总数：顺手取一次网页搜索首屏的 total，缺图时也拿首图兜底。
+        val web = runCatching { webGet(PixivUrls.webSearch(SearchQuery.tagToken(tag), 1), webLanguage()) }.getOrNull()
+        val total = web?.let { PixivParsers.parseWebSearchTotal(it) } ?: 0
+        var result = info.copy(workCount = total)
+        if (!isRealCover(result.coverUrl)) {
             // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：
             // 退到该标签搜索结果首图，一定是真作品
-            val fallback = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull()?.coverUrl.orEmpty() }
-                .getOrDefault("")
-            info.copy(coverUrl = fallback)
-        } else {
-            info
+            val fallback = web?.let { PixivParsers.parseWebSearch(it).firstOrNull()?.coverUrl.orEmpty() }.orEmpty()
+            result = result.copy(coverUrl = fallback)
         }
+        result
     }
 
     /**

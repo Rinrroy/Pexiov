@@ -94,6 +94,12 @@ internal object PixivParsers {
         )
     }
 
+    /** 网页搜索响应里的作品总数 `body.illustManga.total`。 */
+    fun parseWebSearchTotal(body: String): Int {
+        val root = parseObject(body) ?: return 0
+        return root.obj("body")?.obj("illustManga")?.intOrZero("total") ?: 0
+    }
+
     /** 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。 */
     fun parseWebSearch(body: String): List<Illust> {
         val root = parseObject(body) ?: return emptyList()
@@ -196,11 +202,27 @@ internal object PixivParsers {
         }.orEmpty()
         val description = parsePixpediaDescription(pixpedia?.obj("description"))
         val names = b.obj("tagTranslation")?.getAsJsonObject(tag)
-        val translation = listOf("zh", "zh_tw", "en", "zh-CN", "zh-TW")
-            .mapNotNull { key -> names?.takeIf { it.has(key) }?.stringOrEmpty(key)?.takeIf { it.isNotBlank() } }
-            .firstOrNull() ?: ""
+        val order = when {
+            I18n.locale.language == "ja" -> listOf("ja", "zh_tw", "zh", "en")
+            I18n.locale.language == "zh" && I18n.locale.country in setOf("TW", "HK", "MO") -> listOf("zh_tw", "zh", "en")
+            I18n.locale.language == "zh" -> listOf("zh", "zh_tw", "en")
+            else -> listOf("en", "zh", "zh_tw")
+        }
+        val picked = order.firstNotNullOfOrNull { key ->
+            names?.stringOrEmpty(key)?.trim()?.takeIf { it.isNotEmpty() }?.let { key to it }
+        }
+        val translation = picked?.second.orEmpty()
+        val translationLang = picked?.first.orEmpty()
         val romaji = names?.stringOrEmpty("romaji").orEmpty()
         val yomigana = pixpedia?.stringOrEmpty("yomigana").orEmpty()
+        val parentTag = pixpedia?.stringOrEmpty("parentTag").orEmpty().ifBlank {
+            // 旧响应没有 parentTag 时，从面包屑里取当前标签的上一个
+            val trail = b.obj("breadcrumbs")?.getAsJsonArray("successor")?.mapNotNull { el ->
+                el.takeIf { it.isJsonObject }?.asJsonObject?.stringOrEmpty("tag")?.takeIf { it.isNotEmpty() }
+            }.orEmpty()
+            val at = trail.indexOf(tag)
+            if (at > 0) trail[at - 1] else ""
+        }
         val rich = description.isNotBlank() || siblings.isNotEmpty() || children.isNotEmpty()
         return TagInfo(
             tag = tag,
@@ -213,6 +235,8 @@ internal object PixivParsers {
             description = description,
             siblings = siblings,
             children = children,
+            parentTag = parentTag.takeIf { it != tag }.orEmpty(),
+            translationLang = translationLang,
         )
     }
 
