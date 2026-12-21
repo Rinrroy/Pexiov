@@ -33,11 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.annotation.ExperimentalCoilApi
-import coil.imageLoader
 import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
@@ -47,8 +43,6 @@ import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -64,7 +58,6 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
-import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -83,13 +76,13 @@ import kotlinx.coroutines.withContext
  *
  * 先把页面骨架立起来，设置项随后一组一组搬过来。
  */
-@OptIn(ExperimentalCoilApi::class)
 @Composable
 fun SettingsPage(
     onBack: () -> Unit,
     onOpenAiTranslate: () -> Unit = {},
     onOpenNotify: () -> Unit = {},
     onOpenUpdateSettings: () -> Unit = {},
+    onOpenCache: () -> Unit = {},
     onOpenNetwork: () -> Unit,
     onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
@@ -102,16 +95,14 @@ fun SettingsPage(
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    var confirmClearCache by remember { mutableStateOf(false) }
-    var cacheTick by remember { mutableIntStateOf(0) }
-    var cacheSummary by remember { mutableStateOf("统计中…") }
+    var cacheSummary by remember { mutableStateOf(t("统计中…")) }
     LaunchedEffect(Unit) { com.nexio.pixiv.data.NotifySettings.load(context.applicationContext) }
-    LaunchedEffect(cacheTick) {
-        cacheSummary = withContext(Dispatchers.IO) {
-            val (count, bytes) = AiTranslationCache.stats(context)
-            val disk = context.imageLoader.diskCache?.size ?: 0L
-            "译文 $count 篇 ${formatBytes(bytes)} · 图片缓存 ${formatBytes(disk)}"
+    // 缓存页清完会 bump revision，回到这里时摘要跟着刷新
+    LaunchedEffect(com.nexio.pixiv.data.CacheStore.revision) {
+        val report = withContext(Dispatchers.IO) {
+            com.nexio.pixiv.data.CacheStore.scan(context.applicationContext)
         }
+        cacheSummary = "${com.nexio.pixiv.data.cacheSizeLabel(report.totalBytes)} · ${t("按分类清理")}"
     }
     /** AI 展示走 App API 的 ai-show-settings，和网页同一套设置，直接写。 */
     fun pushShowAi() {
@@ -398,10 +389,11 @@ fun SettingsPage(
                                 summary = com.nexio.pixiv.data.I18n.t("pixiv.net 的 ranking.php 呀"),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
-                            com.haooz.nexioui.basiccomponent.BasicComponent(
-                                title = com.nexio.pixiv.data.I18n.t("清理缓存"),
+                            ArrowPreference(
+                                title = t("缓存管理"),
                                 summary = cacheSummary,
-                                modifier = Modifier.preferenceClip(RowPosition.Last).clickable { confirmClearCache = true },
+                                onClick = onOpenCache,
+                                modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
                         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("外部链接与跳转")) {
@@ -441,43 +433,6 @@ fun SettingsPage(
                                 modifier = Modifier.preferenceClip(RowPosition.Last).clickable { onOpenAiTranslate() },
                             )
                         }
-                    }
-                }
-
-                OverlayDialog(
-                    show = confirmClearCache,
-                    title = com.nexio.pixiv.data.I18n.t("清理缓存？"),
-                    summary = com.nexio.pixiv.data.I18n.t("会删掉译文缓存与图片缓存，译文需要重新翻译"),
-                    liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-                    onDismissRequest = { confirmClearCache = false },
-                ) {
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FlatTextButton(
-                            text = com.nexio.pixiv.data.I18n.t("取消"),
-                            onClick = { confirmClearCache = false },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = com.nexio.pixiv.data.I18n.t("清理"),
-                            onClick = {
-                                confirmClearCache = false
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        AiTranslationCache.clear(context)
-                                        context.imageLoader.memoryCache?.clear()
-                                        context.imageLoader.diskCache?.clear()
-                                    }
-                                    cacheTick++
-                                }
-                            },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
             },
@@ -582,12 +537,4 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
         liquidGlassBackdrop = backdrop,
         modifier = Modifier.preferenceClip(RowPosition.Last),
     )
-}
-
-/** 字节数给人看的写法：1.2 MB / 34 KB。 */
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1024L * 1024 * 1024 -> "%.1f GB".format(bytes / 1024.0 / 1024 / 1024)
-    bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024)
-    bytes >= 1024L -> "%d KB".format(bytes / 1024)
-    else -> "$bytes B"
 }

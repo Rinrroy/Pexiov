@@ -46,6 +46,17 @@ object AiTranslationCache {
     fun clear(context: Context): Int = synchronized(cacheLock) {
         directory(context).listFiles().orEmpty().count { it.isFile && it.delete() && it.extension != "tmp" }
     }
+
+    /** 按类别清空：小说（文件名不以 - 开头）或漫画（以 - 开头），返回删掉的篇数。 */
+    fun clear(context: Context, manga: Boolean): Int = synchronized(cacheLock) {
+        var removed = 0
+        directory(context).listFiles().orEmpty().forEach { file ->
+            if (file.isFile && file.extension != "tmp" && file.name.startsWith("-") == manga && file.delete()) {
+                removed++
+            }
+        }
+        removed
+    }
 }
 
 internal class TranslationStore(private val target: File, private val legacy: File, private val size: Int) {

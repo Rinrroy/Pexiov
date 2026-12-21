@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,8 +33,10 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -71,120 +75,129 @@ fun HistoryScreen(
     val listState = remember { LazyListState() }
     var confirmClear by remember { mutableStateOf(false) }
 
-    NexioSubPage(
-        title = com.nexio.pixiv.data.I18n.t("浏览历史"),
-        onBack = onBack,
-        modifier = modifier,
-        recordKey = version to MuteStore.version,
-        endAction = { backdrop, backdropAlpha, shadowAlpha ->
-            if (entries.isNotEmpty()) {
-                IconButton(
-                    onClick = { confirmClear = true },
-                    backdrop = backdrop,
-                    icon = NexioIcons.Delete,
-                    contentDescription = "清空历史",
-                    backdropAlpha = backdropAlpha,
-                    shadowAlpha = shadowAlpha,
-                )
-            }
-        },
-    ) { scrollBehavior, _ ->
-        val popupBackdrop = LocalOverlayDialogBackdrop.current
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEdge(listState, scrollBehavior)
-                .collapsibleTopInset(scrollBehavior)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = topBarContentTopPadding(scrollBehavior),
-                bottom = 32.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (entries.isEmpty()) {
-                item {
-                    NexioText(
-                        text = com.nexio.pixiv.data.I18n.t("还没有记录喵"),
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
+    // 弹窗挂到本页自己的 popupHost：直接在采样层里画玻璃弹窗会采到自己，RenderThread 递归崩溃。
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
+    ) {
+        NexioSubPage(
+            title = com.nexio.pixiv.data.I18n.t("浏览历史"),
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize(),
+            recordKey = version to MuteStore.version,
+            endAction = { backdrop, backdropAlpha, shadowAlpha ->
+                if (entries.isNotEmpty()) {
+                    IconButton(
+                        onClick = { confirmClear = true },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Delete,
+                        contentDescription = "清空历史",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
                     )
                 }
-            }
-            items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .continuousClip(12.dp)
-                        .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .clickable { onOpen(entry) }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AsyncImage(
-                        model = entry.cover,
-                        contentDescription = entry.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .continuousClip(8.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
+            },
+        ) { scrollBehavior, _ ->
+            val popupBackdrop = LocalOverlayDialogBackdrop.current
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(listState, scrollBehavior)
+                    .collapsibleTopInset(scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topBarContentTopPadding(scrollBehavior),
+                    bottom = 32.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (entries.isEmpty()) {
+                    item {
                         NexioText(
-                            text = entry.title.ifBlank { entry.id },
+                            text = com.nexio.pixiv.data.I18n.t("还没有记录喵"),
                             style = NexioTheme.textStyles.footnote1,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        NexioText(
-                            text = "${t(entry.kind.label)} · ${formatter.format(Date(entry.ts))}",
-                            style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
-                        entry.progress?.let { position ->
+                    }
+                }
+                items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .continuousClip(12.dp)
+                            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .clickable { onOpen(entry) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AsyncImage(
+                            model = entry.cover,
+                            contentDescription = entry.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .continuousClip(8.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             NexioText(
-                                text = "${t("接着读喵")} · ${position.paragraph + 1} / ${position.count} ${t("段")}",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.primary,
+                                text = entry.title.ifBlank { entry.id },
+                                style = NexioTheme.textStyles.footnote1,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            NexioText(
+                                text = "${t(entry.kind.label)} · ${formatter.format(Date(entry.ts))}",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            entry.progress?.let { position ->
+                                NexioText(
+                                    text = "${t("接着读喵")} · ${position.paragraph + 1} / ${position.count} ${t("段")}",
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (popupBackdrop != null) {
-            OverlayDialog(
-                show = confirmClear,
-                title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
-                summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
-                liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
-                onDismissRequest = { confirmClear = false },
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            if (popupBackdrop != null) {
+                OverlayDialog(
+                    show = confirmClear,
+                    title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
+                    summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
+                    liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
+                    renderInRootScaffold = false,
+                    onDismissRequest = { confirmClear = false },
                 ) {
-                    FlatTextButton(
-                        text = com.nexio.pixiv.data.I18n.t("取消"),
-                        onClick = { confirmClear = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatTextButton(
-                        text = com.nexio.pixiv.data.I18n.t("清空"),
-                        onClick = {
-                            confirmClear = false
-                            HistoryStore.clear()
-                        },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        FlatTextButton(
+                            text = com.nexio.pixiv.data.I18n.t("取消"),
+                            onClick = { confirmClear = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        FlatTextButton(
+                            text = com.nexio.pixiv.data.I18n.t("清空"),
+                            onClick = {
+                                confirmClear = false
+                                HistoryStore.clear()
+                            },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

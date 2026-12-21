@@ -88,6 +88,7 @@ import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
 import com.nexio.pixiv.ui.screens.BookmarkEditorHost
+import com.nexio.pixiv.ui.screens.CacheScreen
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
@@ -111,9 +112,9 @@ import com.nexio.pixiv.ui.screens.SeriesShelfScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
+import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
-import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import kotlinx.coroutines.Dispatchers
@@ -278,6 +279,11 @@ sealed interface Page {
     /** 更新设置：自动检查更新 / 更新提醒。 */
     data object UpdateSettings : Page {
         override val key get() = "update-settings"
+    }
+
+    /** 缓存管理：按分类查看并清理图片、译文等缓存。 */
+    data object Cache : Page {
+        override val key get() = "cache"
     }
 
     data object Search : Page {
@@ -859,6 +865,7 @@ fun NexioPixivApp(
                                     onOpenNetwork = { push(Page.Network) },
                                     onOpenNotify = { push(Page.Notify) },
                                     onOpenUpdateSettings = { push(Page.UpdateSettings) },
+                                    onOpenCache = { push(Page.Cache) },
                                     onBack = { pop() },
                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                 )
@@ -886,6 +893,7 @@ fun NexioPixivApp(
                                     onBack = { pop() },
                                 )
                                 Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
+                                Page.Cache -> CacheScreen(onBack = { pop() })
                             }
                         }
                     }

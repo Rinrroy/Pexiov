@@ -100,6 +100,24 @@ else
     FAIL=1
 fi
 
+# ── 规则 6：玻璃弹窗必须挂在页面自己的 popupHost 上 ────────────────────
+# NexioNavStack 里的页面不在主页 Scaffold 的子树里，没有 popupHost 时 OverlayDialog 会就地画进
+# DetailPageBackdrop 的采样子树，玻璃采到自己 → RenderThread 递归崩溃（SIGSEGV）。
+section "规则 6 · NexioSubPage 页里的弹窗要有 popupHost"
+POPUP_HITS=""
+for f in "$SRC"/com/nexio/pixiv/ui/screens/*.kt; do
+    if grep -q "NexioSubPage(" "$f" && grep -q "OverlayDialog(" "$f" && ! grep -q "popupHost" "$f"; then
+        POPUP_HITS="$POPUP_HITS      ${f#"$SRC"/}: 用了 NexioSubPage + OverlayDialog 却没有 popupHost"$'\n'
+    fi
+done
+if [ -n "$POPUP_HITS" ]; then
+    red "  ✗ 找到就地绘制在采样层里的玻璃弹窗（应套 Scaffold(popupHost = { NexioPopupHost() }) 并设 renderInRootScaffold = false）："
+    printf '%s' "$POPUP_HITS"
+    FAIL=1
+else
+    grn "  ✓ 二级页弹窗都挂在页面自己的 popupHost 上"
+fi
+
 printf '\n'
 if [ "$FAIL" -eq 0 ]; then
     grn "全部规则通过。"

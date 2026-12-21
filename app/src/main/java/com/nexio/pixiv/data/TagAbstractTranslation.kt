@@ -12,7 +12,17 @@ import java.security.MessageDigest
  */
 internal object TagAbstractTranslation {
     private const val MAX_ENTRIES = 300
-    private val memory = HashMap<String, String>()
+    private val memory = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** 清空词条译文缓存（内存 + 偏好）。 */
+    fun clear(context: Context) {
+        memory.clear()
+        try {
+            prefs(context).edit().clear().apply()
+        } catch (_: Exception) {
+            // 偏好写不进去就只清内存，旧条目下次覆盖。
+        }
+    }
 
     fun cached(context: Context, text: String, language: String): String? {
         if (text.isBlank()) return null
