@@ -62,10 +62,10 @@ fun FollowButton(
     val isFollowed = following == true
     val primary = NexioTheme.colorScheme.primary
     val container = when {
-        isFollowed -> Color(0xFF8E8E93).copy(alpha = 0.26f)
+        isFollowed -> primary.copy(alpha = 0.10f)
         else -> primary
     }
-    val tint = Color.White
+    val tint = if (isFollowed) primary else Color.White
     val label = when {
         !AuthManager.isLoggedIn -> "登录后关注"
         isFollowed -> "已关注"
