@@ -36,7 +36,7 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
                         AppSettings.updateAutoCheck(it)
                     },
                     title = t("自动检查更新"),
-                    summary = t("启动时自动检查是否有新版本"),
+                    summary = t("启动时自动看看有没有新版本喵"),
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 SwitchPreference(
@@ -46,11 +46,11 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
                         AppSettings.updateUpdateReminder(it)
                     },
                     title = t("更新提醒"),
-                    summary = t("发现新版本时弹出提醒"),
+                    summary = t("发现新版本时弹出来提醒喵"),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            Hint(t("更新只从 GitHub 正式版 Release 获取，下载前会校验 SHA-256 与签名。"))
+            Hint(t("更新只从 GitHub 正式版 Release 获取，下载前会校验 SHA-256 和签名喵。"))
         }
     }
 }

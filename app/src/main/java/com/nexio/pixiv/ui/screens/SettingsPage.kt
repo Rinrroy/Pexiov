@@ -95,14 +95,14 @@ fun SettingsPage(
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    var cacheSummary by remember { mutableStateOf(t("统计中…")) }
+    var cacheSummary by remember { mutableStateOf(t("正在数喵…")) }
     LaunchedEffect(Unit) { com.nexio.pixiv.data.NotifySettings.load(context.applicationContext) }
     // 缓存页清完会 bump revision，回到这里时摘要跟着刷新
     LaunchedEffect(com.nexio.pixiv.data.CacheStore.revision) {
         val report = withContext(Dispatchers.IO) {
             com.nexio.pixiv.data.CacheStore.scan(context.applicationContext)
         }
-        cacheSummary = "${com.nexio.pixiv.data.cacheSizeLabel(report.totalBytes)} · ${t("按分类清理")}"
+        cacheSummary = "${com.nexio.pixiv.data.cacheSizeLabel(report.totalBytes)} · ${t("点进去按分类清理喵")}"
     }
     /** AI 展示走 App API 的 ai-show-settings，和网页同一套设置，直接写。 */
     fun pushShowAi() {

@@ -215,7 +215,7 @@ internal fun CacheScreen(
 
 @Composable
 private fun clearSummary(bytes: Long): String =
-    "${t("将释放")} ${cacheSizeLabel(bytes)} · ${t("用到时会重新生成或重新下载，已保存的文件不受影响")}"
+    "${t("将释放")} ${cacheSizeLabel(bytes)} · ${t("用到时会重新生成或重新下载，已保存的文件不受影响喵")}"
 
 /** 顶部总占用：大数字 + 单位，下面一行文件数。 */
 @Composable
@@ -249,8 +249,8 @@ private fun CacheTotalCard(report: CacheReport?) {
             }
             NexioText(
                 text = when {
-                    report == null -> t("统计中…")
-                    report.totalFiles == 0 -> t("暂无缓存")
+                    report == null -> t("正在数喵…")
+                    report.totalFiles == 0 -> t("还没有缓存喵")
                     else -> "${report.totalFiles} ${t("个文件")}"
                 },
                 style = NexioTheme.textStyles.body2,
@@ -295,7 +295,7 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
                 }
             }
             NexioText(
-                text = t("清掉图片与译文缓存，用到时会重新生成"),
+                text = t("清掉图片和译文缓存，用到时会重新生成喵"),
                 style = NexioTheme.textStyles.body2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
@@ -324,8 +324,8 @@ private fun CacheKindCard(kind: CacheKind, bucket: CacheBucket?, now: Long, onCl
     val (accent, lightBg) = cachePalette(kind)
     val dark = NexioTheme.isDark
     val subtitle = when {
-        bucket == null -> t("统计中…")
-        bucket.files == 0 -> t("暂无缓存")
+        bucket == null -> t("正在数喵…")
+        bucket.files == 0 -> t("还没有缓存喵")
         kind == CacheKind.TagTranslations -> "${bucket.files} ${t("条译文")}"
         else -> {
             val files = "${bucket.files} ${t("个文件")}"
