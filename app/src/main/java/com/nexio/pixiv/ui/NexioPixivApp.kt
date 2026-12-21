@@ -111,6 +111,7 @@ import com.nexio.pixiv.ui.screens.SeriesShelfScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
+import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -266,6 +267,11 @@ sealed interface Page {
 
     data object About : Page {
         override val key get() = "about"
+    }
+
+    /** 更新页：版本卡 + 更新日志 + 检查更新。 */
+    data object Update : Page {
+        override val key get() = "update"
     }
 
     data object Search : Page {
@@ -862,6 +868,11 @@ fun NexioPixivApp(
                                 updates = updates,
                                 onBack = { pop() },
                                 onOpenSecret = { push(Page.Shiro) },
+                                onOpenUpdate = { push(Page.Update) },
+                            )
+                            Page.Update -> UpdateScreen(
+                                updates = updates,
+                                onBack = { pop() },
                             )
                         }
                     }
@@ -870,7 +881,7 @@ fun NexioPixivApp(
                 UpdateHost(
                     updates,
                     allowPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
-                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport),
+                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update),
                 )
             }
         }

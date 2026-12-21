@@ -28,6 +28,7 @@ internal class UpdateViewModel : ViewModel() {
     private var status by mutableStateOf(CheckStatus.Idle)
     private var failureLabel by mutableStateOf("检查失败，点一下重试")
     private var manualRequest = false
+    private var promptOnFound = true
     private var task: Job? = null
     private val percent = MutableStateFlow(0)
     val progress = percent.asStateFlow()
@@ -46,6 +47,26 @@ internal class UpdateViewModel : ViewModel() {
     var waitingForPermission by mutableStateOf(false)
         private set
 
+    /** 正在检查更新。 */
+    val checking: Boolean
+        get() = status == CheckStatus.Checking
+
+    /** 已检查到比当前更新的版本。 */
+    val hasUpdate: Boolean
+        get() = status == CheckStatus.Available && info != null
+
+    /** 上一次检查失败（网络 / 限流 / 超时）。 */
+    val failed: Boolean
+        get() = status == CheckStatus.Failed
+
+    /** 上一次检查失败的原因文案。 */
+    val failure: String
+        get() = failureLabel
+
+    /** 每次检查结束自增一次：更新页据此提示失败原因或「已是最新版本」。 */
+    var checkSerial by mutableStateOf(0)
+        private set
+
     val summary: String
         get() = when (status) {
             CheckStatus.Idle -> "v${BuildConfig.VERSION_NAME}"
@@ -55,13 +76,20 @@ internal class UpdateViewModel : ViewModel() {
             CheckStatus.Failed -> t(failureLabel)
         }
 
-    fun check(manual: Boolean) {
-        if (visible || downloading || waitingForPermission || (!manual && !AppSettings.autoUpdateCheck)) return
+    /**
+     * 检查更新。
+     *
+     * @param manual 手动触发（不受「打开应用时检查更新」开关限制）
+     * @param prompt 发现新版本时是否弹出更新弹窗；更新页自己展示结果时传 false
+     */
+    fun check(manual: Boolean, prompt: Boolean = true) {
+        if ((prompt && visible) || downloading || waitingForPermission || (!manual && !AppSettings.autoUpdateCheck)) return
         if (status == CheckStatus.Checking) {
             if (manual) manualRequest = true
             return
         }
         manualRequest = manual
+        promptOnFound = prompt
         status = CheckStatus.Checking
         viewModelScope.launch {
             val result = UpdateChecker.latest()
@@ -86,10 +114,11 @@ internal class UpdateViewModel : ViewModel() {
                     if (info?.asset != latest.asset || apk?.isFile != true) apk = null
                     error = null
                     info = latest
-                    visible = true
+                    if (promptOnFound) visible = true
                     CheckStatus.Available
                 }
             }
+            checkSerial++
         }
     }
 
@@ -105,7 +134,7 @@ internal class UpdateViewModel : ViewModel() {
 
     fun downloadOrInstall(context: Context) {
         val release = info ?: return
-        if (release.asset == null || downloading || !visible || waitingForPermission || installRequested) return
+        if (release.asset == null || downloading || waitingForPermission || installRequested) return
         error = null
         if (apk?.isFile == true) {
             installRequested = true

@@ -408,6 +408,12 @@ object I18n {
         "关注新作、追更、特辑和下载提醒都在这喵" to "關注新作、追更、特輯和下載提醒都在這喵",
         "系统通知权限还没开，去系统设置里打开才能收到提醒喵" to "系統通知權限還沒開，去系統設定裡打開才能收到提醒喵",
         "登录之后才能替你盯着喵" to "登入之後才能替你盯著喵",
+        "更新" to "更新",
+        "更新日志" to "更新日誌",
+        "暂无更新" to "暫無更新",
+        "立即更新" to "立即更新",
+        "立即安装" to "立即安裝",
+        "项更新" to "項更新",
     )
 
     private val en = mapOf(
@@ -785,6 +791,12 @@ object I18n {
         "关注新作、追更、特辑和下载提醒都在这喵" to "Followed works, series, Pixivision and download alerts all live here.",
         "系统通知权限还没开，去系统设置里打开才能收到提醒喵" to "Notification permission is off. Enable it in system settings to receive alerts.",
         "登录之后才能替你盯着喵" to "Log in first and I’ll keep an eye on it.",
+        "更新" to "Update",
+        "更新日志" to "Changelog",
+        "暂无更新" to "Up to date",
+        "立即更新" to "Update now",
+        "立即安装" to "Install now",
+        "项更新" to "changes",
     )
 
     private val ja = mapOf(
@@ -1156,5 +1168,11 @@ object I18n {
         "关注新作、追更、特辑和下载提醒都在这喵" to "フォロー作品・連載・特集・ダウンロードの通知はここにまとめたにゃ",
         "系统通知权限还没开，去系统设置里打开才能收到提醒喵" to "システムの通知権限がオフになっているにゃ。通知を受け取るにはシステム設定でオンにしてね",
         "登录之后才能替你盯着喵" to "ログインすると見守れるにゃ",
+        "更新" to "更新",
+        "更新日志" to "更新履歴",
+        "暂无更新" to "更新はありません",
+        "立即更新" to "今すぐ更新",
+        "立即安装" to "今すぐインストール",
+        "项更新" to "件の更新",
     )
 }

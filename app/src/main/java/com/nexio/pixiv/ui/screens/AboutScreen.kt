@@ -64,6 +64,7 @@ internal fun AboutScreen(
     updates: UpdateViewModel,
     onBack: () -> Unit,
     onOpenSecret: () -> Unit = {},
+    onOpenUpdate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pageBackdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
@@ -138,7 +139,7 @@ internal fun AboutScreen(
                     ArrowPreference(
                         title = t("检查更新"),
                         summary = updates.summary,
-                        onClick = { updates.check(manual = true) },
+                        onClick = onOpenUpdate,
                     )
                     ArrowPreference(
                         title = "开发者",
