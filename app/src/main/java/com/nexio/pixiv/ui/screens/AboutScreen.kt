@@ -65,6 +65,7 @@ internal fun AboutScreen(
     onBack: () -> Unit,
     onOpenSecret: () -> Unit = {},
     onOpenUpdate: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val pageBackdrop = com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop()
@@ -145,6 +146,11 @@ internal fun AboutScreen(
                         title = "开发者",
                         summary = "Rinrroy",
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
+                    )
+                    ArrowPreference(
+                        title = "问题反馈",
+                        summary = t("应用内反馈、开发进度和联系方式都在这喵"),
+                        onClick = onOpenFeedback,
                     )
                     ArrowPreference(
                         title = "项目仓库",

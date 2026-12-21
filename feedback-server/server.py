@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Pexiov 应用内反馈 + 开发进度后端（只用标准库）。
+
+接口与 app 端 `FeedbackClient` 一一对应：
+  POST /api/feedback             提交一条反馈 → {"id": "PX-XXXXXXXX"}
+  GET  /api/feedback/mine        我这台设备（以及同邮箱）提交过的反馈
+  POST /api/feedback/delete      删除自己还没被处理的反馈（只认 device_id）
+  GET  /api/feedback/roadmap     公开的开发进度（分页，可按 type 过滤）
+  GET  /api/feedback/ping        健康检查
+
+只监听 127.0.0.1，由 nginx 把 https://pexiov.cc.cd/api/feedback 反代到这里。
+管理用同目录的 admin.py（走 SSH，不暴露到公网）。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
+HOST = os.environ.get("PEXIOV_FEEDBACK_HOST", "127.0.0.1")
+PORT = int(os.environ.get("PEXIOV_FEEDBACK_PORT", "8011"))
+
+MAX_TITLE = 80
+MAX_CONTENT = 2000
+MAX_EMAIL = 120
+MAX_BODY = 16 * 1024
+MIN_CONTENT = 5
+
+# 与 app 端 FeedbackStage 的压缩关系保持一致
+STATUS_LABELS = {
+    "pending": "待处理",
+    "received": "已收到",
+    "reviewing": "评估中",
+    "planned": "已排期",
+    "in_progress": "开发中",
+    "done": "开发完成",
+    "pending_release": "开发完成待发版",
+    "released": "已发版",
+    "rejected": "暂不采纳",
+    "duplicate": "重复提交",
+}
+FEEDBACK_TYPES = ("bug", "feature")
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+# 每台设备的提交节奏：10 分钟内最多 6 条，一天最多 40 条
+RATE_SHORT_WINDOW = 600
+RATE_SHORT_LIMIT = 6
+RATE_DAY_WINDOW = 86400
+RATE_DAY_LIMIT = 40
+
+_lock = threading.Lock()
+_rate: dict[str, list[float]] = {}
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=8)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    return conn
+
+
+def init_db() -> None:
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    with connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS feedback (
+                id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL,
+                type TEXT NOT NULL DEFAULT 'bug',
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL,
+                email TEXT NOT NULL DEFAULT '',
+                app_version TEXT NOT NULL DEFAULT '',
+                platform TEXT NOT NULL DEFAULT '',
+                os_version TEXT NOT NULL DEFAULT '',
+                device_model TEXT NOT NULL DEFAULT '',
+                locale TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                status_note TEXT NOT NULL DEFAULT '',
+                version TEXT NOT NULL DEFAULT '',
+                timeline TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_feedback_device ON feedback(device_id);
+            CREATE INDEX IF NOT EXISTS idx_feedback_email ON feedback(email);
+            CREATE TABLE IF NOT EXISTS roadmap (
+                id TEXT PRIMARY KEY,
+                type TEXT NOT NULL DEFAULT 'feature',
+                title TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'planned',
+                status_note TEXT NOT NULL DEFAULT '',
+                version TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
+
+
+def new_id(prefix: str = "PX-") -> str:
+    return prefix + uuid.uuid4().hex[:8].upper()
+
+
+def status_label(status: str, kind: str) -> str:
+    if status == "in_progress" and kind == "bug":
+        return "修复中"
+    return STATUS_LABELS.get(status, status)
+
+
+def feedback_public(row: sqlite3.Row) -> dict:
+    try:
+        timeline = json.loads(row["timeline"] or "[]")
+    except Exception:
+        timeline = []
+    return {
+        "id": row["id"],
+        "type": row["type"],
+        "title": row["title"],
+        "content": row["content"],
+        "status": row["status"],
+        "status_label": status_label(row["status"], row["type"]),
+        "status_note": row["status_note"],
+        "version": row["version"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "timeline": timeline,
+    }
+
+
+def roadmap_public(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "type": row["type"],
+        "title": row["title"],
+        "summary": row["summary"],
+        "status": row["status"],
+        "status_label": status_label(row["status"], row["type"]),
+        "status_note": row["status_note"],
+        "version": row["version"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def check_rate(device_id: str) -> str | None:
+    """超限返回错误文案，否则记一次并返回 None。"""
+    now = time.time()
+    with _lock:
+        stamps = [t for t in _rate.get(device_id, []) if now - t < RATE_DAY_WINDOW]
+        short = [t for t in stamps if now - t < RATE_SHORT_WINDOW]
+        if len(short) >= RATE_SHORT_LIMIT:
+            _rate[device_id] = stamps
+            return "提交太频繁了喵，过几分钟再试试"
+        if len(stamps) >= RATE_DAY_LIMIT:
+            _rate[device_id] = stamps
+            return "今天提交得够多啦喵，明天再来吧"
+        stamps.append(now)
+        _rate[device_id] = stamps
+    return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PexiovFeedback/1.0"
+
+    # ---- 基础工具 ----
+
+    def log_message(self, fmt: str, *args) -> None:  # noqa: A003
+        print("%s - %s" % (self.address_string(), fmt % args), flush=True)
+
+    def send_json(self, code: int, payload: dict) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def error(self, code: int, message: str) -> None:
+        self.send_json(code, {"error": message})
+
+    def read_json(self) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if length <= 0 or length > MAX_BODY:
+            return None
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+        return data if isinstance(data, dict) else None
+
+    def query(self) -> dict[str, str]:
+        parsed = urlparse(self.path)
+        return {k: v[-1] for k, v in parse_qs(parsed.query).items()}
+
+    # ---- 路由 ----
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/")
+        if path == "/api/feedback/ping":
+            self.send_json(200, {"ok": True, "time": now_iso()})
+            return
+        if path == "/api/feedback/mine":
+            self.handle_mine()
+            return
+        if path == "/api/feedback/roadmap":
+            self.handle_roadmap()
+            return
+        self.error(404, "没有这个接口喵")
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/")
+        if path == "/api/feedback":
+            self.handle_submit()
+            return
+        if path == "/api/feedback/delete":
+            self.handle_delete()
+            return
+        self.error(404, "没有这个接口喵")
+
+    # ---- 具体接口 ----
+
+    def handle_submit(self) -> None:
+        data = self.read_json()
+        if data is None:
+            self.error(400, "请求格式不对喵")
+            return
+        device_id = str(data.get("device_id") or "").strip()[:80]
+        if not device_id:
+            self.error(400, "缺少设备标识喵")
+            return
+        kind = str(data.get("type") or "bug").strip().lower()
+        if kind not in FEEDBACK_TYPES:
+            kind = "bug"
+        title = str(data.get("title") or "").strip()[:MAX_TITLE]
+        content = str(data.get("content") or "").strip()[:MAX_CONTENT]
+        email = str(data.get("email") or "").strip()[:MAX_EMAIL]
+        if len(content) < MIN_CONTENT:
+            self.error(400, "反馈内容太短了喵，至少写 5 个字")
+            return
+        if email and not EMAIL_RE.match(email):
+            self.error(400, "邮箱格式看起来不对喵")
+            return
+        limited = check_rate(device_id)
+        if limited:
+            self.error(429, limited)
+            return
+        row_id = new_id()
+        stamp = now_iso()
+        fields = {
+            "app_version": str(data.get("app_version") or "").strip()[:40],
+            "platform": str(data.get("platform") or "").strip()[:40],
+            "os_version": str(data.get("os_version") or "").strip()[:40],
+            "device_model": str(data.get("device_model") or "").strip()[:80],
+            "locale": str(data.get("locale") or "").strip()[:24],
+        }
+        with connect() as conn:
+            conn.execute(
+                """INSERT INTO feedback
+                   (id, device_id, type, title, content, email, app_version, platform,
+                    os_version, device_model, locale, status, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                (
+                    row_id, device_id, kind, title, content, email,
+                    fields["app_version"], fields["platform"], fields["os_version"],
+                    fields["device_model"], fields["locale"], stamp, stamp,
+                ),
+            )
+        print(f"feedback submitted: {row_id} type={kind} len={len(content)}", flush=True)
+        self.send_json(201, {"id": row_id})
+
+    def handle_mine(self) -> None:
+        q = self.query()
+        device_id = (q.get("device_id") or "").strip()[:80]
+        email = (q.get("email") or "").strip()[:MAX_EMAIL]
+        try:
+            limit = int(q.get("limit") or 100)
+        except ValueError:
+            limit = 100
+        limit = max(1, min(limit, 200))
+        if not device_id:
+            self.error(400, "缺少设备标识喵")
+            return
+        with connect() as conn:
+            if email:
+                rows = conn.execute(
+                    """SELECT * FROM feedback
+                       WHERE device_id = ? OR (email <> '' AND lower(email) = lower(?))
+                       ORDER BY created_at DESC LIMIT ?""",
+                    (device_id, email, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM feedback WHERE device_id = ? ORDER BY created_at DESC LIMIT ?",
+                    (device_id, limit),
+                ).fetchall()
+        self.send_json(200, {"records": [feedback_public(r) for r in rows]})
+
+    def handle_delete(self) -> None:
+        data = self.read_json()
+        if data is None:
+            self.error(400, "请求格式不对喵")
+            return
+        device_id = str(data.get("device_id") or "").strip()[:80]
+        row_id = str(data.get("id") or "").strip()[:40]
+        if not device_id or not row_id:
+            self.error(400, "缺少反馈编号喵")
+            return
+        with connect() as conn:
+            row = conn.execute("SELECT * FROM feedback WHERE id = ?", (row_id,)).fetchone()
+            if row is None or row["device_id"] != device_id:
+                self.error(404, "找不到这条反馈喵")
+                return
+            if row["status"] != "pending":
+                self.error(409, "这条反馈已经在处理中了，删不掉喵")
+                return
+            conn.execute("DELETE FROM feedback WHERE id = ?", (row_id,))
+        print(f"feedback deleted: {row_id}", flush=True)
+        self.send_json(200, {"ok": True})
+
+    def handle_roadmap(self) -> None:
+        q = self.query()
+        try:
+            limit = int(q.get("limit") or 10)
+            offset = int(q.get("offset") or 0)
+        except ValueError:
+            limit, offset = 10, 0
+        limit = max(1, min(limit, 50))
+        offset = max(0, offset)
+        kind = (q.get("type") or "").strip().lower()
+        sql = "SELECT * FROM roadmap"
+        args: list = []
+        if kind in FEEDBACK_TYPES:
+            sql += " WHERE type = ?"
+            args.append(kind)
+        sql += " ORDER BY updated_at DESC, created_at DESC LIMIT ? OFFSET ?"
+        args.extend([limit + 1, offset])
+        with connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        has_more = len(rows) > limit
+        self.send_json(
+            200,
+            {"records": [roadmap_public(r) for r in rows[:limit]], "has_more": has_more},
+        )
+
+
+def main() -> None:
+    init_db()
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f"pexiov feedback server on {HOST}:{PORT} db={DB_PATH}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

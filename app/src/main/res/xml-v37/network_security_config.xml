@@ -3,4 +3,12 @@
   <base-config cleartextTrafficPermitted="true">
     <domainEncryption mode="enabled" />
   </base-config>
+  <!-- 应用内反馈接口：直连 VPS 的自签证书，只信任随包附带的这张 CA。 -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="false">103.236.70.241</domain>
+    <trust-anchors>
+      <certificates src="@raw/pexiov_feedback_ca" />
+      <certificates src="system" />
+    </trust-anchors>
+  </domain-config>
 </network-security-config>

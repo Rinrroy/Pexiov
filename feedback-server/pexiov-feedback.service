@@ -1,0 +1,19 @@
+[Unit]
+Description=Pexiov feedback & roadmap API (127.0.0.1:8011)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/pexiov-feedback/server.py
+WorkingDirectory=/opt/pexiov-feedback
+Restart=always
+RestartSec=3
+User=nobody
+Group=nogroup
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/pexiov-feedback
+
+[Install]
+WantedBy=multi-user.target

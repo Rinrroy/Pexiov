@@ -1,0 +1,49 @@
+# Pexiov 应用内反馈后端
+
+`server.py` 是只用 Python 标准库写的反馈 / 开发进度接口，部署在 VPS 上，
+app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`。
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/feedback` | 提交一条反馈，返回 `{"id": "PX-XXXXXXXX"}` |
+| GET | `/api/feedback/mine?device_id=&email=&limit=` | 这台设备（及同邮箱）提交过的反馈 |
+| POST | `/api/feedback/delete` | 删除自己还没被处理的反馈（只认 `device_id`） |
+| GET | `/api/feedback/roadmap?limit=&offset=&type=` | 公开的开发进度（分页，`type=bug\|feature`） |
+| GET | `/api/feedback/ping` | 健康检查 |
+
+`type` 取值 `bug` / `feature`；状态：`pending` `received` `reviewing` `planned`
+`in_progress` `done` `pending_release` `released` `rejected` `duplicate`。
+
+## 部署（VPS /opt/pexiov-feedback）
+
+- `server.py`：监听 `127.0.0.1:8011`，SQLite 数据库 `feedback.db`，由 systemd 服务
+  `pexiov-feedback.service` 以 `nobody` 身份运行（`ReadWritePaths=/opt/pexiov-feedback`）。
+- `setup_tls.sh`：生成自签 CA（`tls/ca.crt`）与服务器证书（SAN 写死 IP `103.236.70.241`），
+  并写一份 nginx 站点 `pexiov-feedback-site`：监听 `23533 ssl`，`/api/feedback` 反代到 8011。
+  生成出来的 `ca.crt` 同时拷进 app 的 `app/src/main/res/raw/pexiov_feedback_ca.crt`，
+  `network_security_config.xml` 里只对 `103.236.70.241` 信任它。
+- `setup_vps.py`：给现有的 pexiov-site nginx 站点加 `/api/feedback` 反代（走域名时用，幂等）。
+
+> 之所以直连 VPS 的 NAT 端口而不是走 `pexiov.cc.cd`：域名走 Cloudflare，国内网络会被间歇重置。
+
+## 管理（SSH 上跑，不开公网口）
+
+```sh
+cd /opt/pexiov-feedback
+python3 admin.py list                      # 最近反馈
+python3 admin.py list --status pending     # 只看待处理的
+python3 admin.py show PX-XXXXXXXX          # 一条详情（含设备、邮箱、时间线）
+python3 admin.py set PX-XXXXXXXX --status reviewing
+python3 admin.py set PX-XXXXXXXX --status pending_release --version 1.6.121 --note "下个版本修好喵"
+python3 admin.py delete PX-XXXXXXXX        # 硬删除
+python3 admin.py promote PX-XXXXXXXX --summary "公开摘要"   # 转成开发进度条目
+python3 admin.py roadmap list
+python3 admin.py roadmap add --type feature --title "…" --summary "…" --status planned
+python3 admin.py roadmap set RM-XXXXXXXX --status released --version 1.6.121
+python3 admin.py roadmap delete RM-XXXXXXXX
+```
+
+`device_id` 是 app 首次提交时生成的随机 UUID（存 `app_settings` 的 `feedback_device_id`），
+不关联账号；邮箱可空，留空时这条反馈只认设备。

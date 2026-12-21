@@ -40,6 +40,8 @@ fun NexioSubPage(
     recordKey: Any? = null,
     endAction: (@Composable BoxScope.(backdrop: GlassBackdrop, backdropAlpha: Float, shadowAlpha: Float) -> Unit)? = null,
     headerOverlay: (@Composable ColumnScope.(SharedScrollBehavior, GlassBackdrop) -> Unit)? = null,
+    /** 底部浮层（例如提交按钮）：画在采样层之外，同样拿得到页面的 [GlassBackdrop]。 */
+    bottomOverlay: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     content: @Composable (scrollBehavior: SharedScrollBehavior, resample: Int) -> Unit,
 ) {
     val scrollBehavior = rememberSharedScrollBehavior()
@@ -96,6 +98,7 @@ fun NexioSubPage(
                     },
                 )
             }
+            bottomOverlay?.invoke(this, sb, backdrop)
         },
     )
 }

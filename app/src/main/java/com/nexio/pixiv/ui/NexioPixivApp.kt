@@ -94,6 +94,10 @@ import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
+import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
+import com.nexio.pixiv.ui.screens.FeedbackHubScreen
+import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
+import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
@@ -284,6 +288,26 @@ sealed interface Page {
     /** 缓存管理：按分类查看并清理图片、译文等缓存。 */
     data object Cache : Page {
         override val key get() = "cache"
+    }
+
+    /** 问题反馈入口：联系我们 / GitHub / 应用内反馈 / 开发进度。 */
+    data object FeedbackHub : Page {
+        override val key get() = "feedback-hub"
+    }
+
+    /** 应用内反馈表单。 */
+    data object FeedbackForm : Page {
+        override val key get() = "feedback-form"
+    }
+
+    /** 我的反馈：本机提交过的反馈与进度。 */
+    data object FeedbackHistory : Page {
+        override val key get() = "feedback-history"
+    }
+
+    /** 开发进度：公开的功能与修复条目。 */
+    data object FeedbackRoadmap : Page {
+        override val key get() = "feedback-roadmap"
     }
 
     data object Search : Page {
@@ -887,7 +911,23 @@ fun NexioPixivApp(
                                     onBack = { pop() },
                                     onOpenSecret = { push(Page.Shiro) },
                                     onOpenUpdate = { push(Page.Update) },
+                                    onOpenFeedback = { push(Page.FeedbackHub) },
                                 )
+                                Page.FeedbackHub -> FeedbackHubScreen(
+                                    onBack = { pop() },
+                                    onOpenFeedback = { push(Page.FeedbackForm) },
+                                    onOpenRoadmap = { push(Page.FeedbackRoadmap) },
+                                )
+                                Page.FeedbackForm -> FeedbackScreen(
+                                    onBack = { pop() },
+                                    onOpenHistory = { push(Page.FeedbackHistory) },
+                                    onOpenRoadmap = { push(Page.FeedbackRoadmap) },
+                                )
+                                Page.FeedbackHistory -> FeedbackHistoryScreen(
+                                    onBack = { pop() },
+                                    onWriteFeedback = { push(Page.FeedbackForm) },
+                                )
+                                Page.FeedbackRoadmap -> FeedbackRoadmapScreen(onBack = { pop() })
                                 Page.Update -> UpdateScreen(
                                     updates = updates,
                                     onBack = { pop() },
@@ -902,7 +942,7 @@ fun NexioPixivApp(
                 UpdateHost(
                     updates,
                     allowPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
-                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update),
+                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update, Page.FeedbackForm),
                 )
             }
         }
