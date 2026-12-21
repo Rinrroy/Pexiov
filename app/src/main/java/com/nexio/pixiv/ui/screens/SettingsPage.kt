@@ -89,6 +89,7 @@ fun SettingsPage(
     onBack: () -> Unit,
     onOpenAiTranslate: () -> Unit = {},
     onOpenNotify: () -> Unit = {},
+    onOpenUpdateSettings: () -> Unit = {},
     onOpenNetwork: () -> Unit,
     onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
@@ -313,11 +314,14 @@ fun SettingsPage(
                                 onClick = onOpenNetwork,
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
-                            SwitchPreference(
-                                checked = AppSettings.autoUpdateCheck,
-                                onCheckedChange = AppSettings::updateAutoCheck,
-                                title = t("打开应用时检查更新"),
-                                summary = t("有新版再提醒，点下载才会取回安装包喵"),
+                            ArrowPreference(
+                                title = t("更新设置"),
+                                summary = when {
+                                    !AppSettings.autoUpdateCheck -> t("自动检查更新已关闭")
+                                    !AppSettings.updateReminder -> t("自动检查更新 · 更新提醒已关闭")
+                                    else -> t("自动检查更新 · 更新提醒")
+                                },
+                                onClick = onOpenUpdateSettings,
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             SwitchPreference(

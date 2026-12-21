@@ -114,7 +114,7 @@ internal class UpdateViewModel : ViewModel() {
                     if (info?.asset != latest.asset || apk?.isFile != true) apk = null
                     error = null
                     info = latest
-                    if (promptOnFound) visible = true
+                    if (promptOnFound && AppSettings.updateReminder) visible = true
                     CheckStatus.Available
                 }
             }

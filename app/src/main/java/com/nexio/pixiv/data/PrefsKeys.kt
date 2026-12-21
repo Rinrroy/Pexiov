@@ -25,6 +25,7 @@ object PrefsKeys {
 
     // ── app_settings ──────────────────────────────────────────
     const val AUTO_UPDATE_CHECK = "auto_update_check"
+    const val UPDATE_REMINDER = "update_reminder"
     const val START_TAB = "home_start_tab"
     const val GUIDE_INSTALL = "initial_guide_install"
     const val GUIDE_STATE = "initial_guide_state"

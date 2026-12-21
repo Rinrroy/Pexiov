@@ -33,6 +33,15 @@ object AppSettings {
         autoUpdateCheck = enabled
     }
 
+    /** 发现新版本时弹出更新提醒（关掉后只在更新页里看到新版本）。 */
+    var updateReminder by mutableStateOf(true)
+        private set
+
+    fun updateUpdateReminder(enabled: Boolean) {
+        persistBoolean(PrefsKeys.UPDATE_REMINDER, enabled)
+        updateReminder = enabled
+    }
+
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
     /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
@@ -94,6 +103,7 @@ object AppSettings {
         }
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)
+        updateReminder = prefs.getBoolean(PrefsKeys.UPDATE_REMINDER, true)
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
         r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)

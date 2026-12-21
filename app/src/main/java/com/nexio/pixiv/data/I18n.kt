@@ -414,6 +414,15 @@ object I18n {
         "立即更新" to "立即更新",
         "立即安装" to "立即安裝",
         "项更新" to "項更新",
+        "更新设置" to "更新設定",
+        "自动检查更新" to "自動檢查更新",
+        "启动时自动检查是否有新版本" to "啟動時自動檢查是否有新版本",
+        "更新提醒" to "更新提醒",
+        "发现新版本时弹出提醒" to "發現新版本時彈出提醒",
+        "自动检查更新已关闭" to "自動檢查更新已關閉",
+        "自动检查更新 · 更新提醒已关闭" to "自動檢查更新 · 更新提醒已關閉",
+        "自动检查更新 · 更新提醒" to "自動檢查更新 · 更新提醒",
+        "更新只从 GitHub 正式版 Release 获取，下载前会校验 SHA-256 与签名。" to "更新只從 GitHub 正式版 Release 取得，下載前會校驗 SHA-256 與簽章。",
     )
 
     private val en = mapOf(
@@ -797,6 +806,15 @@ object I18n {
         "立即更新" to "Update now",
         "立即安装" to "Install now",
         "项更新" to "changes",
+        "更新设置" to "Update settings",
+        "自动检查更新" to "Check for updates automatically",
+        "启动时自动检查是否有新版本" to "Check for a new version when the app starts",
+        "更新提醒" to "Update reminder",
+        "发现新版本时弹出提醒" to "Show a reminder when a new version is found",
+        "自动检查更新已关闭" to "Auto update check is off",
+        "自动检查更新 · 更新提醒已关闭" to "Auto check · reminder off",
+        "自动检查更新 · 更新提醒" to "Auto check · reminder",
+        "更新只从 GitHub 正式版 Release 获取，下载前会校验 SHA-256 与签名。" to "Updates come only from stable GitHub Releases; the SHA-256 and signature are verified before install.",
     )
 
     private val ja = mapOf(
@@ -1174,5 +1192,14 @@ object I18n {
         "立即更新" to "今すぐ更新",
         "立即安装" to "今すぐインストール",
         "项更新" to "件の更新",
+        "更新设置" to "更新設定",
+        "自动检查更新" to "自動で更新を確認",
+        "启动时自动检查是否有新版本" to "起動時に新しいバージョンがあるか確認する",
+        "更新提醒" to "更新リマインダー",
+        "发现新版本时弹出提醒" to "新しいバージョンが見つかったら通知する",
+        "自动检查更新已关闭" to "自動更新確認はオフ",
+        "自动检查更新 · 更新提醒已关闭" to "自動確認 · リマインダーはオフ",
+        "自动检查更新 · 更新提醒" to "自動確認 · リマインダー",
+        "更新只从 GitHub 正式版 Release 获取，下载前会校验 SHA-256 与签名。" to "更新は GitHub の正式版 Release のみから取得し、インストール前に SHA-256 と署名を検証します。",
     )
 }

@@ -112,6 +112,7 @@ import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
+import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -272,6 +273,11 @@ sealed interface Page {
     /** 更新页：版本卡 + 更新日志 + 检查更新。 */
     data object Update : Page {
         override val key get() = "update"
+    }
+
+    /** 更新设置：自动检查更新 / 更新提醒。 */
+    data object UpdateSettings : Page {
+        override val key get() = "update-settings"
     }
 
     data object Search : Page {
@@ -848,6 +854,7 @@ fun NexioPixivApp(
                                 onOpenGuide = { push(Page.Guide) },
                                 onOpenNetwork = { push(Page.Network) },
                                 onOpenNotify = { push(Page.Notify) },
+                                onOpenUpdateSettings = { push(Page.UpdateSettings) },
                                 onBack = { pop() },
                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                             )
@@ -874,6 +881,7 @@ fun NexioPixivApp(
                                 updates = updates,
                                 onBack = { pop() },
                             )
+                            Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
                         }
                     }
                 }
