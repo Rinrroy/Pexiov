@@ -550,9 +550,17 @@ class PixivRepository(
     /**
      * 作者的其他作品（网页，未登录可用）。
      * 两步：先拿该作者全部作品 id，再按 id 批量水合；[excludeId] 用于排除当前这篇。
+     *
+     * 登录后优先走 app-api：网页作品列表不带宽高 / 浏览 / 收藏数，点进详情页会先按占位比例
+     * 画一遍，等详情回来再跳一次；app-api 的条目字段齐全，进页就是最终样子。
      */
     suspend fun userWorks(userId: Long, excludeId: Long = 0L, limit: Int = 12): List<Illust> =
         withContext(Dispatchers.IO) {
+            val app = runCatching { appUserIllusts(userId) }.getOrDefault(emptyList())
+                .filter { it.id != excludeId }
+                .sortedByDescending { it.id }
+                .take(limit)
+            if (app.isNotEmpty()) return@withContext app
             val ids = runCatching {
                 val root = AppJson.gson.fromJson(webGet(PixivUrls.userWorkIds(userId)), JsonObject::class.java)
                 root.getAsJsonObject("body")
@@ -626,6 +634,20 @@ class PixivRepository(
                 PixivParsers.parseAppRanking(response.body?.string().orEmpty())
             }
         }.getOrDefault(emptyList())
+    }
+
+    /** 画师的全部作品（插画 / 漫画 / 动图，app-api，需登录）：给「其他作品」用，条目带宽高和计数。 */
+    private suspend fun appUserIllusts(userId: Long): List<Illust> {
+        val token = AuthManager.accessToken() ?: return emptyList()
+        val request = Request.Builder()
+            .url("https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android")
+            .header("User-Agent", UA)
+            .header("Authorization", "Bearer $token")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return emptyList()
+            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+        }
     }
 
     /** pixiv.me/{用户名} 会 302 到 /users/{id}，跟着跳转把 UID 读出来。 */

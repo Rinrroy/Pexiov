@@ -116,6 +116,38 @@ private fun Illust.shareText(): String = buildString {
     append(worksUrl())
 }
 
+/**
+ * 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后用详情补齐，列表已有的字段兜底。
+ *
+ * 图片地址：详情给的是网页缩略图，和列表图指向同一张主图时保留列表原地址 —— 模型字符串不变，
+ * Coil 不会因为字符串换了而重拉一遍。
+ */
+internal fun mergeIllustDetail(illust: Illust, d: Illust): Illust = d.copy(
+    viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,
+    bookmarkCount = d.bookmarkCount.takeIf { it > 0 } ?: illust.bookmarkCount,
+    width = d.width.takeIf { it > 0 } ?: illust.width,
+    height = d.height.takeIf { it > 0 } ?: illust.height,
+    thumbUrl = when {
+        illust.thumbUrl.isBlank() -> d.thumbUrl
+        d.masterUrl == illust.masterUrl -> illust.thumbUrl
+        d.thumbUrl.contains("_p0_") -> d.thumbUrl
+        else -> illust.thumbUrl
+    },
+    userName = d.userName.ifBlank { illust.userName },
+    userId = d.userId.takeIf { it > 0 } ?: illust.userId,
+    tags = d.tags.ifEmpty { illust.tags },
+    tagTranslations = d.tagTranslations.ifEmpty { illust.tagTranslations },
+    title = d.title.ifBlank { illust.title },
+    pageCount = maxOf(illust.pageCount, d.pageCount),
+    type = d.type.takeIf { it != 0 } ?: illust.type,
+    // 系列目录带来的作品可能比网页详情多出系列信息。
+    seriesId = d.seriesId.takeIf { it > 0 } ?: illust.seriesId,
+    seriesTitle = d.seriesTitle.ifBlank { illust.seriesTitle },
+    seriesOrder = d.seriesOrder.takeIf { it > 0 } ?: illust.seriesOrder,
+    seriesPrevId = d.seriesPrevId.takeIf { it > 0 } ?: illust.seriesPrevId,
+    seriesNextId = d.seriesNextId.takeIf { it > 0 } ?: illust.seriesNextId,
+)
+
 /** 去掉简介里的 HTML 标签（`illustComment` 是富文本，直接展示会看到 `<br />`）。 */
 private fun stripHtml(html: String): String =
     html.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
@@ -201,27 +233,7 @@ private fun DetailContent(
 
     LaunchedEffect(illust.id) {
         repository.illustDetail(illust.id)?.takeIf { it.id == illust.id }?.let { d ->
-            detail = d.copy(
-                viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,
-                bookmarkCount = d.bookmarkCount.takeIf { it > 0 } ?: illust.bookmarkCount,
-                width = d.width.takeIf { it > 0 } ?: illust.width,
-                height = d.height.takeIf { it > 0 } ?: illust.height,
-                // 详情返回的是 custom-thumb，命名规则一致（_p0_）；不认识的格式就沿用列表图
-                thumbUrl = d.thumbUrl.takeIf { it.contains("_p0_") || illust.thumbUrl.isBlank() } ?: illust.thumbUrl,
-                userName = d.userName.ifBlank { illust.userName },
-                userId = d.userId.takeIf { it > 0 } ?: illust.userId,
-                tags = d.tags.ifEmpty { illust.tags },
-                tagTranslations = d.tagTranslations.ifEmpty { illust.tagTranslations },
-                title = d.title.ifBlank { illust.title },
-                pageCount = maxOf(illust.pageCount, d.pageCount),
-                type = d.type.takeIf { it != 0 } ?: illust.type,
-                // 系列目录带来的作品可能比网页详情多出系列信息。
-                seriesId = d.seriesId.takeIf { it > 0 } ?: illust.seriesId,
-                seriesTitle = d.seriesTitle.ifBlank { illust.seriesTitle },
-                seriesOrder = d.seriesOrder.takeIf { it > 0 } ?: illust.seriesOrder,
-                seriesPrevId = d.seriesPrevId.takeIf { it > 0 } ?: illust.seriesPrevId,
-                seriesNextId = d.seriesNextId.takeIf { it > 0 } ?: illust.seriesNextId,
-            )
+            detail = mergeIllustDetail(illust, d)
         }
     }
     if (MuteStore.hidden(detail.id, detail.userId, detail.tags)) {
