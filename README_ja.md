@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.119.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.119/Pexiov-1.6.119.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.119)
+**[ダウンロード · Pexiov-1.6.120.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.120/Pexiov-1.6.120.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.120)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -62,6 +62,10 @@ Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI
 「マイページ → 設定 → データ → キャッシュ管理」では、画像キャッシュ、小説・漫画の翻訳、タグ翻訳、インストールパッケージごとの使用量を確認し、一括または個別に削除できます。
 
 v1.6.85 からは GitHub のリリースページを優先し、必要なときだけ API を使います。「ダウンロードしてインストール」をタップするとダウンロードが始まり、検証後に Android の確認画面が表示されます。旧版でリクエスト上限に達した場合は、このページ上部の APK で上書き更新できます。
+
+### フィードバック
+
+「マイページ → フィードバック」に連絡先、GitHub Issues、アプリ内フィードバック、開発進捗があります。アプリ内フィードバックではバグ報告や機能提案を送れて、番号が発行され「自分のフィードバック」で進捗を確認できます。開発進捗ページでは新機能と修正の状況を公開しています。
 
 ### 端末のお気に入りと pixiv のブックマーク
 

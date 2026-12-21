@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.119.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.119/Pexiov-1.6.119.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.119)
+**[Download · Pexiov-1.6.120.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.120/Pexiov-1.6.120.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.120)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -62,6 +62,10 @@ Pexiov checks for stable releases when you open the app or return from the backg
 **Profile → Settings → Data → Cache** lists image cache, novel and manga translations, tag translations and update packages separately, with one-tap clear-all or per-category clearing.
 
 Starting with v1.6.85, Pexiov checks the GitHub release page first and falls back to the API if needed. Tap **Download & install** to start the download. After verification, Android asks you to confirm installation. If an older version hits a rate limit, install the APK linked above over your existing app.
+
+### Feedback
+
+**Profile → Feedback** has contact links, GitHub Issues, in-app feedback and the roadmap. In-app feedback accepts bug reports and feature requests; you get a ticket ID and can follow its progress under My feedback. The roadmap page shows public progress on new features and fixes.
 
 ### Local stars and pixiv bookmarks
 

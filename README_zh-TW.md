@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-**[下載安裝檔 · Pexiov-1.6.119.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.119/Pexiov-1.6.119.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.119)
+**[下載安裝檔 · Pexiov-1.6.120.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.120/Pexiov-1.6.120.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.120)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -62,6 +62,10 @@ Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/N
 「我的 → 設定 → 資料 → 快取管理」依圖片快取、小說譯文、漫畫譯文、標籤譯文與安裝包分類顯示佔用，可一鍵清理或單獨清理。
 
 自 v1.6.85 起，優先讀取 GitHub 發行頁，資訊不足時再呼叫 API。點「下載並安裝」後才會下載，驗證通過後由 Android 確認安裝。若舊版遇到請求限制，可用本頁上方的 APK 覆蓋安裝。
+
+### 問題回饋
+
+「我的 → 問題回饋」裡有聯絡我們、GitHub Issues、應用內回饋與開發進度。應用內回饋可選 Bug 回報或功能建議，送出後會拿到單號，可在「我的回饋」查看進度；開發進度頁公開新功能與修正的進展。
 
 ### 星標與收藏
 
