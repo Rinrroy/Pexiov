@@ -911,7 +911,6 @@ fun NexioPixivApp(
                                     onBack = { pop() },
                                     onOpenSecret = { push(Page.Shiro) },
                                     onOpenUpdate = { push(Page.Update) },
-                                    onOpenFeedback = { push(Page.FeedbackHub) },
                                 )
                                 Page.FeedbackHub -> FeedbackHubScreen(
                                     onBack = { pop() },

@@ -56,6 +56,7 @@ fun SettingsScreen(
     onOpenMutes: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCollections: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
@@ -232,6 +233,12 @@ fun SettingsScreen(
                 summary = com.nexio.pixiv.data.I18n.t("材质、缓存、翻译和提醒，都在里面喵"),
                 onClick = onOpenSettings,
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
+                title = t("问题反馈"),
+                summary = t("应用内反馈、开发进度和联系方式都在这喵"),
+                onClick = onOpenFeedback,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
                 title = com.nexio.pixiv.data.I18n.t("关于 Pexiov"),
