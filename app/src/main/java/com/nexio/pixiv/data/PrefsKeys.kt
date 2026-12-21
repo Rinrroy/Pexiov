@@ -76,6 +76,12 @@ object PrefsKeys {
     /** 莫奈取色：跟随系统壁纸给应用配色（Android 12+）。 */
     const val MONET_COLOR = "monet_color"
 
+    /** 主题模式：system / light / dark。 */
+    const val THEME_MODE = "theme_mode"
+
+    /** 作品详情页信息卡默认展开（标签、PID、简介不用再点「展开」）。 */
+    const val DETAIL_DEFAULT_EXPANDED = "detail_default_expanded"
+
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
     // ── pixiv_notify ──────────────────────────────────────────

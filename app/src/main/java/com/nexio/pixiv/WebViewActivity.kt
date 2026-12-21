@@ -46,7 +46,7 @@ class WebViewActivity : ComponentActivity() {
             return
         }
         setContent {
-            NexioPixivTheme(isDark = androidx.compose.foundation.isSystemInDarkTheme()) {
+            NexioPixivTheme(isDark = com.nexio.pixiv.ui.theme.isAppInDarkTheme()) {
                 WebViewPage(url = url, onBack = { finish() })
             }
         }

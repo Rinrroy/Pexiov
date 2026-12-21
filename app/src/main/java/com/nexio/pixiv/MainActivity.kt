@@ -46,7 +46,12 @@ class MainActivity : ComponentActivity() {
     private fun applyWindowBackground() {
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-        window.setBackgroundDrawable(ColorDrawable(if (night) Color.BLACK else Color.parseColor("#F4F4F4")))
+        // 主题模式可以在应用里手动固定深浅，这里直接读偏好，不等 Compose 层初始化
+        val prefs = getSharedPreferences(com.nexio.pixiv.data.PrefsKeys.FILE_SETTINGS, MODE_PRIVATE)
+        val mode = com.nexio.pixiv.data.ThemeMode.fromId(
+            prefs.getString(com.nexio.pixiv.data.PrefsKeys.THEME_MODE, null),
+        )
+        window.setBackgroundDrawable(ColorDrawable(if (mode.isDark(night)) Color.BLACK else Color.parseColor("#F4F4F4")))
     }
 
     /** singleTop 下再次点通知 / 点链接走这里，不重建 Activity。 */

@@ -1,9 +1,10 @@
 package com.nexio.pixiv.ui
 
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -87,7 +88,9 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
+import com.nexio.pixiv.ui.screens.AppearanceSettingsScreen
 import com.nexio.pixiv.ui.screens.BookmarkEditorHost
+import com.nexio.pixiv.ui.screens.BrowseSettingsScreen
 import com.nexio.pixiv.ui.screens.CacheScreen
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
@@ -101,6 +104,7 @@ import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
+import com.nexio.pixiv.ui.screens.LinkSettingsScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.MuteScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
@@ -116,11 +120,13 @@ import com.nexio.pixiv.ui.screens.SeriesShelfScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
 import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
+import com.nexio.pixiv.ui.screens.StorageSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import com.nexio.pixiv.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -232,6 +238,26 @@ sealed interface Page {
         override val key get() = "settings"
     }
 
+    /** 设置 · 外观：主题模式、语言、材质与排列、启动与操作。 */
+    data object AppearanceSettings : Page {
+        override val key get() = "settings-appearance"
+    }
+
+    /** 设置 · 浏览与内容：内容过滤、图片加载与详情页默认展开。 */
+    data object BrowseSettings : Page {
+        override val key get() = "settings-browse"
+    }
+
+    /** 设置 · 保存与缓存：命名、分类文件夹与缓存管理入口。 */
+    data object StorageSettings : Page {
+        override val key get() = "settings-storage"
+    }
+
+    /** 设置 · 外部链接与跳转。 */
+    data object LinkSettings : Page {
+        override val key get() = "settings-links"
+    }
+
     /** 画师主页。 */
     data class User(val userId: Long) : Page {
         override val key get() = "user-$userId"
@@ -321,10 +347,22 @@ fun NexioPixivApp(
     pendingLink: String? = null,
     onPendingLinkHandled: () -> Unit = {},
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isAppInDarkTheme()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
+    // 主题模式可手动固定深浅：状态栏图标、手势条与窗口底色跟着应用主题走，不等系统改。
+    LaunchedEffect(isDark) {
+        val host = activity as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
+        val window = host.window
+        val barStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
+        host.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                if (isDark) android.graphics.Color.BLACK else android.graphics.Color.parseColor("#F4F4F4"),
+            ),
+        )
+    }
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // 读偏好与 JSON 解码（浏览历史、屏蔽规则、追更）都在 IO 线程，做完再放行首帧。
@@ -885,14 +923,26 @@ fun NexioPixivApp(
                                     onExit = { pop() },
                                 )
                                 Page.Settings -> SettingsPage(
-                                    onOpenGuide = { push(Page.Guide) },
+                                    onOpenAppearance = { push(Page.AppearanceSettings) },
+                                    onOpenBrowse = { push(Page.BrowseSettings) },
+                                    onOpenStorage = { push(Page.StorageSettings) },
+                                    onOpenLinks = { push(Page.LinkSettings) },
                                     onOpenNetwork = { push(Page.Network) },
                                     onOpenNotify = { push(Page.Notify) },
                                     onOpenUpdateSettings = { push(Page.UpdateSettings) },
-                                    onOpenCache = { push(Page.Cache) },
                                     onBack = { pop() },
                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                 )
+                                Page.AppearanceSettings -> AppearanceSettingsScreen(
+                                    onBack = { pop() },
+                                    onOpenGuide = { push(Page.Guide) },
+                                )
+                                Page.BrowseSettings -> BrowseSettingsScreen(onBack = { pop() })
+                                Page.StorageSettings -> StorageSettingsScreen(
+                                    onBack = { pop() },
+                                    onOpenCache = { push(Page.Cache) },
+                                )
+                                Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
                                 is Page.User -> Scaffold(
                                     modifier = Modifier.fillMaxSize(),
                                     containerColor = Color.Transparent,

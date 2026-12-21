@@ -79,6 +79,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.data.FavoritesStore
@@ -94,6 +95,7 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.BookmarkGlassButton
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
@@ -230,8 +232,9 @@ private fun DetailContent(
     var noticeJob by remember { mutableStateOf<Job?>(null) }
     val starred = favorites.contains(illust.id)
     val bookmarkLabel = t(if (starred) "取消星标" else "加星标")
-    // 标题 · 作者 · 标签 · PID · 简介 卡片默认折叠，只露标题与作者行，点蓝字「展开」再摊开
-    var infoExpanded by remember(illust.id) { mutableStateOf(false) }
+    // 标题 · 作者 · 标签 · PID · 简介 卡片默认折叠，只露标题与作者行，点蓝字「展开」再摊开；
+    // 设置里开了「详情页默认展开」就直接摊开
+    var infoExpanded by remember(illust.id) { mutableStateOf(AppSettings.detailDefaultExpanded) }
     val barTitle = remember(detail.title) { shortenForTopBar(detail.title) }
 
     if (MuteStore.hidden(detail.id, detail.userId, detail.tags)) {
@@ -476,15 +479,11 @@ private fun DetailContent(
                                     )
                                 }
                             }
-                            // 只有标题 + 作者行露在外面，其余收起来；蓝字切换
-                            NexioText(
-                                text = if (infoExpanded) t("收起") else t("展开"),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { infoExpanded = !infoExpanded }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            // 只有标题 + 作者行露在外面，其余收起来；蓝字切换（整行都能点，不用瞄准字）
+                            ExpandToggle(
+                                expanded = infoExpanded,
+                                onToggle = { infoExpanded = !infoExpanded },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

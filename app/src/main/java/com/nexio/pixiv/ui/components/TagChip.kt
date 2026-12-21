@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -61,8 +62,9 @@ fun TagChip(
     val shape = RoundedCornerShape(50)
     val shown = translation.trim().takeIf { it.isNotEmpty() && it != tag } ?: ""
     val pill = when {
-        selected -> NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
-        NexioTheme.isDark -> NexioTheme.colorScheme.surfaceContainer
+        selected -> NexioTheme.colorScheme.primary.copy(alpha = if (NexioTheme.isDark) 0.24f else 0.14f)
+        // 深色卡片底色是 surfaceContainer，标签要比它亮一档才分得清
+        NexioTheme.isDark -> lerp(NexioTheme.colorScheme.surfaceContainer, Color.White, 0.10f)
         // 比卡片白底略深一档的淡灰，标签和背景能分清又不抢眼
         else -> Color(0xFFF0F0F3)
     }
@@ -169,7 +171,11 @@ private fun PillButton(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(50)
-    val bg = if (NexioTheme.isDark) NexioTheme.colorScheme.surfaceContainer else Color.White
+    val bg = if (NexioTheme.isDark) {
+        lerp(NexioTheme.colorScheme.surfaceContainer, Color.White, 0.10f)
+    } else {
+        Color.White
+    }
     Row(
         modifier = modifier
             .shadow(1.dp, shape, clip = false)
@@ -323,15 +329,9 @@ fun TagInfoCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (hasMore) {
-                            NexioText(
-                                text = t(if (expanded) "收起" else "展开"),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { expanded = !expanded }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            ExpandToggle(
+                                expanded = expanded,
+                                onToggle = { expanded = !expanded },
                             )
                         }
                         if (autoNote.isNotEmpty()) {

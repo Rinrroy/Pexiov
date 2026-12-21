@@ -6,6 +6,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/** 主题模式：跟随系统 / 固定浅色 / 固定深色。 */
+enum class ThemeMode(val id: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+    ;
+
+    /** 按主题模式把系统深浅换成实际是否深色。 */
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun fromId(id: String?): ThemeMode = entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
+}
+
 /** 全局开关（持久化）。 */
 object AppSettings {
     private lateinit var prefs: SharedPreferences
@@ -76,6 +95,24 @@ object AppSettings {
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
     var monetColor by mutableStateOf(false)
 
+    /** 主题模式：默认跟随系统；也可手动固定浅色或深色。 */
+    var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+
+    /** 作品详情页信息卡默认展开：打开后标签、PID 和简介直接摊开。 */
+    var detailDefaultExpanded by mutableStateOf(false)
+        private set
+
+    fun updateThemeMode(value: ThemeMode) {
+        themeMode = value
+        persistString(PrefsKeys.THEME_MODE, value.id)
+    }
+
+    fun updateDetailDefaultExpanded(value: Boolean) {
+        detailDefaultExpanded = value
+        persistBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, value)
+    }
+
     /** 材质档由 AppMaterialSettings 持有（字符串键 best/liquid/balanced/none），这里只提供落盘入口。 */
     fun prefs(): SharedPreferences = prefs
 
@@ -123,6 +160,8 @@ object AppSettings {
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
+        themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
+        detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
         AiSettings.init(context)

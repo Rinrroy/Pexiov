@@ -57,6 +57,13 @@ fun NexioPixivTheme(
     }
 }
 
+/** 应用当前是否用深色：设置了主题模式就按模式来，跟随系统时再看系统深浅。 */
+@Composable
+fun isAppInDarkTheme(): Boolean {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    return AppSettings.themeMode.isDark(systemDark)
+}
+
 /** 深色跟随系统；开了莫奈取色就用壁纸色，否则用应用自带语板。 */
 @Composable
 fun rememberColorScheme(isDark: Boolean, dynamic: Boolean): NexioColorScheme {
