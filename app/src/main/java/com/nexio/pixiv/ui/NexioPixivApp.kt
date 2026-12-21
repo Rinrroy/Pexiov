@@ -650,241 +650,243 @@ fun NexioPixivApp(
                     // 不叠入场暗幕：白底登录页和正文页不会在转场结束时突然亮一下。
                     config = NavTransitionConfig(scrimAlpha = 0f),
                     onBack = { pop() },
-                ) { _, page ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                if (page is Page.Viewer) Color.Black else NexioTheme.colorScheme.surface,
-                            ),
-                    ) {
-                        when (page) {
-                            is Page.Detail -> DetailScreen(
-                                illust = page.illust,
-                                recordHistory = page.recordHistory,
-                                onOpenSeries = { push(Page.Series(it)) },
-                                onOpenDownloads = { push(Page.Downloads) },
-                                favorites = favorites,
-                                onBack = { pop() },
-                                onOpenViewer = { art, index ->
-                                    push(
-                                        Page.Viewer(
-                                            urls = art.pageUrls,
-                                            startIndex = index,
-                                            aspectRatio = if (art.height > 0) {
-                                                art.width.toFloat() / art.height
-                                            } else {
-                                                0f
-                                            },
-                                            thumbs = art.pageUrls.indices.map {
-                                                art.pageUrl(it, thumb = true)
-                                            },
-                                            illustId = art.id,
-                                            title = art.title,
-                                            userName = art.userName,
-                                            illustType = art.type,
-                                            mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
-                                        ),
-                                    )
-                                },
-                                onOpenDetail = { push(Page.Detail(it)) },
-                                onOpenUser = { push(Page.User(it)) },
-                                // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
-                                onOpenTag = { tag ->
-                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                    push(Page.Search)
-                                },
-                            )
-                            Page.Search -> SearchScreen(
-                                onBack = { pop() },
-                                onOpenDetail = { push(Page.Detail(it)) },
-                                onOpenNovel = { push(Page.Novel(it)) },
-                                onOpenUser = { push(Page.User(it)) },
-                                favorites = favorites,
-                            )
-                            is Page.Viewer -> ImageViewerScreen(
-                                urls = page.urls,
-                                startIndex = page.startIndex,
-                                aspectRatio = page.aspectRatio,
-                                thumbs = page.thumbs,
-                                illustId = page.illustId,
-                                title = page.title,
-                                userName = page.userName,
-                                illustType = page.illustType,
-                                mangaTag = page.mangaTag,
-                                onDismiss = { pop() },
-                                onOpenAi = { push(Page.AiSettingsPage) },
-                            )
-                            Page.Downloads -> DownloadsScreen(onBack = { pop() })
-                            Page.Mutes -> MuteScreen(onBack = { pop() })
-                            Page.SeriesShelf -> SeriesShelfScreen(
-                                onBack = { pop() },
-                                onOpenSeries = { push(Page.Series(it)) },
-                            )
-                            is Page.Series -> SeriesScreen(
-                                ref = page.ref,
-                                onBack = { pop() },
-                                onOpenDetail = { push(Page.Detail(it)) },
-                                onOpenNovel = { push(Page.Novel(it)) },
-                            )
-                            Page.Network -> NetworkScreen(onBack = { pop() })
-                            Page.Notify -> NotifyScreen(onBack = { pop() })
-                            Page.Following -> FollowingScreen(
-                                onBack = { pop() },
-                                onOpenUser = { push(Page.User(it)) },
-                                onOpenDetail = { push(Page.Detail(it)) },
-                            )
-                            Page.Account -> AccountScreen(
-                                onBack = { pop() },
-                                onExport = { push(Page.TokenExport) },
-                            )
-                            Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
-                            Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })
-                            Page.Login -> LoginScreen(
-                                onDone = { pop() },
-                                onClose = { pop() },
-                                onTokenLogin = {
-                                    pop()
-                                    push(Page.TokenLogin)
-                                },
-                            )
-                            is Page.Novel -> Scaffold(
-                                modifier = Modifier.fillMaxSize(),
-                                containerColor = Color.Transparent,
-                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            ) {
-                                NovelScreen(
-                                    novel = page.novel,
-                                    onOpenSeries = { push(Page.Series(it)) },
-                                    onBack = { pop() },
-                                    onOpenUser = { push(Page.User(it)) },
-                                    onOpenAi = { push(Page.AiSettingsPage) },
-                                )
-                            }
-                            Page.AiSettingsPage -> AiScreen(onBack = { pop() })
-                            Page.Collections -> CollectionsScreen(
-                                onBack = { pop() },
-                                onOpenCollection = { item ->
-                                    push(Page.Collection(item.id, item.title, item.coverUrl))
-                                },
-                                onOpenWeb = {
-                                    com.nexio.pixiv.data.ExternalOpen.open(
-                                        context,
-                                        "https://www.pixiv.net/collections",
-                                    )
-                                },
-                            )
-                            is Page.Pixivision -> PixivisionDetailScreen(
-                                item = com.nexio.pixiv.data.PixivisionItem(
-                                    id = page.id,
-                                    title = page.title,
-                                    category = page.category,
-                                    coverUrl = page.cover,
-                                    url = "https://www.pixivision.net/zh/a/${page.id}",
+                ) { layerKey, page ->
+                    PageViewModelScope(layerKey) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    if (page is Page.Viewer) Color.Black else NexioTheme.colorScheme.surface,
                                 ),
-                                onBack = { pop() },
-                                onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                onOpenTag = { tag ->
-                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                    push(Page.Search)
-                                },
-                                onOpenLink = { link ->
-                                    when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
-                                        is com.nexio.pixiv.data.PixivLink.Artwork ->
-                                            push(Page.Detail(previewIllust(parsed.id)))
-
-                                        is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(parsed.id))
-
-                                        is com.nexio.pixiv.data.PixivLink.Pixivision ->
-                                            push(Page.Pixivision(parsed.id, "", ""))
-
-                                        else -> com.nexio.pixiv.data.ExternalOpen.open(context, link)
-                                    }
-                                },
-                            )
-                            is Page.Collection -> CollectionDetailScreen(
-                                id = page.id,
-                                title = page.title,
-                                cover = page.cover,
-                                onBack = { pop() },
-                                onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                onOpenWeb = {
-                                    com.nexio.pixiv.data.ExternalOpen.open(
-                                        context,
-                                        "https://www.pixiv.net/collections/${page.id}",
-                                    )
-                                },
-                            )
-                            Page.History -> HistoryScreen(
-                                onBack = { pop() },
-                                onOpen = { entry ->
-                                    when (entry.kind) {
-                                        com.nexio.pixiv.data.HistoryKind.Artwork -> push(
-                                            Page.Detail(
-                                                previewIllust(entry.id.toLongOrNull() ?: 0L),
+                        ) {
+                            when (page) {
+                                is Page.Detail -> DetailScreen(
+                                    illust = page.illust,
+                                    recordHistory = page.recordHistory,
+                                    onOpenSeries = { push(Page.Series(it)) },
+                                    onOpenDownloads = { push(Page.Downloads) },
+                                    favorites = favorites,
+                                    onBack = { pop() },
+                                    onOpenViewer = { art, index ->
+                                        push(
+                                            Page.Viewer(
+                                                urls = art.pageUrls,
+                                                startIndex = index,
+                                                aspectRatio = if (art.height > 0) {
+                                                    art.width.toFloat() / art.height
+                                                } else {
+                                                    0f
+                                                },
+                                                thumbs = art.pageUrls.indices.map {
+                                                    art.pageUrl(it, thumb = true)
+                                                },
+                                                illustId = art.id,
+                                                title = art.title,
+                                                userName = art.userName,
+                                                illustType = art.type,
+                                                mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
                                             ),
                                         )
-
-                                        com.nexio.pixiv.data.HistoryKind.Novel -> entry.novelPreview()?.let { push(Page.Novel(it)) }
-                                        com.nexio.pixiv.data.HistoryKind.User -> push(
-                                            Page.User(entry.id.toLongOrNull() ?: 0L),
-                                        )
-
-                                        com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
-                                            Page.Pixivision(
-                                                entry.id.toLongOrNull() ?: 0L,
-                                                entry.title,
-                                                entry.cover,
-                                            ),
-                                        )
-
-                                        com.nexio.pixiv.data.HistoryKind.Collection -> push(
-                                            Page.Collection(entry.id, entry.title, entry.cover),
-                                        )
-                                    }
-                                },
-                            )
-                            Page.Guide -> OnboardingScreen(
-                                onFinish = {
-                                    AppSettings.completeGuide()
-                                    pop()
-                                },
-                                onExit = { pop() },
-                            )
-                            Page.Settings -> SettingsPage(
-                                onOpenGuide = { push(Page.Guide) },
-                                onOpenNetwork = { push(Page.Network) },
-                                onOpenNotify = { push(Page.Notify) },
-                                onOpenUpdateSettings = { push(Page.UpdateSettings) },
-                                onBack = { pop() },
-                                onOpenAiTranslate = { push(Page.AiSettingsPage) },
-                            )
-                            is Page.User -> Scaffold(
-                                modifier = Modifier.fillMaxSize(),
-                                containerColor = Color.Transparent,
-                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            ) {
-                                UserScreen(
-                                    userId = page.userId,
+                                    },
+                                    onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenUser = { push(Page.User(it)) },
+                                    // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
+                                    onOpenTag = { tag ->
+                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                        push(Page.Search)
+                                    },
+                                )
+                                Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenLogin = { push(Page.Login) },
+                                    onOpenNovel = { push(Page.Novel(it)) },
+                                    onOpenUser = { push(Page.User(it)) },
+                                    favorites = favorites,
                                 )
+                                is Page.Viewer -> ImageViewerScreen(
+                                    urls = page.urls,
+                                    startIndex = page.startIndex,
+                                    aspectRatio = page.aspectRatio,
+                                    thumbs = page.thumbs,
+                                    illustId = page.illustId,
+                                    title = page.title,
+                                    userName = page.userName,
+                                    illustType = page.illustType,
+                                    mangaTag = page.mangaTag,
+                                    onDismiss = { pop() },
+                                    onOpenAi = { push(Page.AiSettingsPage) },
+                                )
+                                Page.Downloads -> DownloadsScreen(onBack = { pop() })
+                                Page.Mutes -> MuteScreen(onBack = { pop() })
+                                Page.SeriesShelf -> SeriesShelfScreen(
+                                    onBack = { pop() },
+                                    onOpenSeries = { push(Page.Series(it)) },
+                                )
+                                is Page.Series -> SeriesScreen(
+                                    ref = page.ref,
+                                    onBack = { pop() },
+                                    onOpenDetail = { push(Page.Detail(it)) },
+                                    onOpenNovel = { push(Page.Novel(it)) },
+                                )
+                                Page.Network -> NetworkScreen(onBack = { pop() })
+                                Page.Notify -> NotifyScreen(onBack = { pop() })
+                                Page.Following -> FollowingScreen(
+                                    onBack = { pop() },
+                                    onOpenUser = { push(Page.User(it)) },
+                                    onOpenDetail = { push(Page.Detail(it)) },
+                                )
+                                Page.Account -> AccountScreen(
+                                    onBack = { pop() },
+                                    onExport = { push(Page.TokenExport) },
+                                )
+                                Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
+                                Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })
+                                Page.Login -> LoginScreen(
+                                    onDone = { pop() },
+                                    onClose = { pop() },
+                                    onTokenLogin = {
+                                        pop()
+                                        push(Page.TokenLogin)
+                                    },
+                                )
+                                is Page.Novel -> Scaffold(
+                                    modifier = Modifier.fillMaxSize(),
+                                    containerColor = Color.Transparent,
+                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                ) {
+                                    NovelScreen(
+                                        novel = page.novel,
+                                        onOpenSeries = { push(Page.Series(it)) },
+                                        onBack = { pop() },
+                                        onOpenUser = { push(Page.User(it)) },
+                                        onOpenAi = { push(Page.AiSettingsPage) },
+                                    )
+                                }
+                                Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                                Page.Collections -> CollectionsScreen(
+                                    onBack = { pop() },
+                                    onOpenCollection = { item ->
+                                        push(Page.Collection(item.id, item.title, item.coverUrl))
+                                    },
+                                    onOpenWeb = {
+                                        com.nexio.pixiv.data.ExternalOpen.open(
+                                            context,
+                                            "https://www.pixiv.net/collections",
+                                        )
+                                    },
+                                )
+                                is Page.Pixivision -> PixivisionDetailScreen(
+                                    item = com.nexio.pixiv.data.PixivisionItem(
+                                        id = page.id,
+                                        title = page.title,
+                                        category = page.category,
+                                        coverUrl = page.cover,
+                                        url = "https://www.pixivision.net/zh/a/${page.id}",
+                                    ),
+                                    onBack = { pop() },
+                                    onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                    onOpenTag = { tag ->
+                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                        push(Page.Search)
+                                    },
+                                    onOpenLink = { link ->
+                                        when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
+                                            is com.nexio.pixiv.data.PixivLink.Artwork ->
+                                                push(Page.Detail(previewIllust(parsed.id)))
+
+                                            is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(parsed.id))
+
+                                            is com.nexio.pixiv.data.PixivLink.Pixivision ->
+                                                push(Page.Pixivision(parsed.id, "", ""))
+
+                                            else -> com.nexio.pixiv.data.ExternalOpen.open(context, link)
+                                        }
+                                    },
+                                )
+                                is Page.Collection -> CollectionDetailScreen(
+                                    id = page.id,
+                                    title = page.title,
+                                    cover = page.cover,
+                                    onBack = { pop() },
+                                    onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                    onOpenWeb = {
+                                        com.nexio.pixiv.data.ExternalOpen.open(
+                                            context,
+                                            "https://www.pixiv.net/collections/${page.id}",
+                                        )
+                                    },
+                                )
+                                Page.History -> HistoryScreen(
+                                    onBack = { pop() },
+                                    onOpen = { entry ->
+                                        when (entry.kind) {
+                                            com.nexio.pixiv.data.HistoryKind.Artwork -> push(
+                                                Page.Detail(
+                                                    previewIllust(entry.id.toLongOrNull() ?: 0L),
+                                                ),
+                                            )
+
+                                            com.nexio.pixiv.data.HistoryKind.Novel -> entry.novelPreview()?.let { push(Page.Novel(it)) }
+                                            com.nexio.pixiv.data.HistoryKind.User -> push(
+                                                Page.User(entry.id.toLongOrNull() ?: 0L),
+                                            )
+
+                                            com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
+                                                Page.Pixivision(
+                                                    entry.id.toLongOrNull() ?: 0L,
+                                                    entry.title,
+                                                    entry.cover,
+                                                ),
+                                            )
+
+                                            com.nexio.pixiv.data.HistoryKind.Collection -> push(
+                                                Page.Collection(entry.id, entry.title, entry.cover),
+                                            )
+                                        }
+                                    },
+                                )
+                                Page.Guide -> OnboardingScreen(
+                                    onFinish = {
+                                        AppSettings.completeGuide()
+                                        pop()
+                                    },
+                                    onExit = { pop() },
+                                )
+                                Page.Settings -> SettingsPage(
+                                    onOpenGuide = { push(Page.Guide) },
+                                    onOpenNetwork = { push(Page.Network) },
+                                    onOpenNotify = { push(Page.Notify) },
+                                    onOpenUpdateSettings = { push(Page.UpdateSettings) },
+                                    onBack = { pop() },
+                                    onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                                )
+                                is Page.User -> Scaffold(
+                                    modifier = Modifier.fillMaxSize(),
+                                    containerColor = Color.Transparent,
+                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                ) {
+                                    UserScreen(
+                                        userId = page.userId,
+                                        onBack = { pop() },
+                                        onOpenDetail = { push(Page.Detail(it)) },
+                                        onOpenLogin = { push(Page.Login) },
+                                    )
+                                }
+                                Page.Shiro -> ShiroScreen(onBack = { pop() })
+                                Page.About -> AboutScreen(
+                                    updates = updates,
+                                    onBack = { pop() },
+                                    onOpenSecret = { push(Page.Shiro) },
+                                    onOpenUpdate = { push(Page.Update) },
+                                )
+                                Page.Update -> UpdateScreen(
+                                    updates = updates,
+                                    onBack = { pop() },
+                                )
+                                Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
                             }
-                            Page.Shiro -> ShiroScreen(onBack = { pop() })
-                            Page.About -> AboutScreen(
-                                updates = updates,
-                                onBack = { pop() },
-                                onOpenSecret = { push(Page.Shiro) },
-                                onOpenUpdate = { push(Page.Update) },
-                            )
-                            Page.Update -> UpdateScreen(
-                                updates = updates,
-                                onBack = { pop() },
-                            )
-                            Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
                         }
                     }
                 }

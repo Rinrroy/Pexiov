@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -48,11 +48,9 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
-import com.nexio.pixiv.data.PixivRepository
-import com.nexio.pixiv.data.UserProfile
+import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustTile
@@ -70,29 +68,12 @@ fun UserScreen(
     onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val repository = remember { PixivRepository() }
     val context = androidx.compose.ui.platform.LocalContext.current
-    var profile by remember(userId) { mutableStateOf<UserProfile?>(null) }
-    var works by remember(userId) { mutableStateOf<List<Illust>>(emptyList()) }
-    var loading by remember(userId) { mutableStateOf(true) }
-    var error by remember(userId) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(userId) {
-        loading = true
-        error = null
-        profile = runCatching { repository.userProfile(userId) }.getOrNull()
-        profile?.let {
-            com.nexio.pixiv.data.HistoryStore.record(
-                kind = com.nexio.pixiv.data.HistoryKind.User,
-                id = userId.toString(),
-                title = it.name,
-                cover = it.avatarUrl,
-            )
-        }
-        works = runCatching { repository.userIllusts(userId) }.getOrDefault(emptyList())
-        if (profile == null && works.isEmpty()) error = ErrorText.of("加载失败")
-        loading = false
-    }
+    val viewModel: UserViewModel = viewModel(key = "user-$userId") { UserViewModel(userId) }
+    val profile = viewModel.profile
+    val works = viewModel.works
+    val loading = viewModel.loading
+    val error = viewModel.error
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
