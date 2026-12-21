@@ -73,6 +73,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -947,6 +949,12 @@ fun SearchScreen(
                 val actionAlpha = material.alpha().coerceIn(0f, 1f)
                 // 顶栏两行：搜索 / 类型。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
                 // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
+                // NexioUI 0.1.13 起，间距 8dp 内的玻璃控件会融球粘连；搜索页头部这几个控件刚好都挨着 8dp，
+                // 这里单独分组关掉融球，保持搜索框 / 返回 / 筛选 / 类型切换各自独立的胶囊。
+                GlassMeltGroup(
+                    modifier = Modifier.fillMaxWidth(),
+                    config = GlassMeltConfig(enabled = false),
+                ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1096,6 +1104,7 @@ fun SearchScreen(
                             },
                         )
                     }
+                }
                 }
             },
         )
