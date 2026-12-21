@@ -17,11 +17,15 @@ object I18n {
     var locale: Locale by mutableStateOf(Locale.getDefault())
         private set
 
+    /** 当前语言对应的文案脚本；切语言时一起更新，t() 不用每次比较 Locale。 */
+    private var script by mutableStateOf(resolveScript(locale))
+
     fun applyLocale(value: Locale) {
         locale = value
+        script = resolveScript(value)
     }
 
-    fun t(zh: String): String = when (script()) {
+    fun t(zh: String): String = when (script) {
         Script.Hant -> hant[zh] ?: toTraditional(zh)
         Script.Ja -> ja[zh] ?: zh
         Script.En -> en[zh] ?: zh
@@ -30,7 +34,7 @@ object I18n {
 
     private enum class Script { Hans, Hant, Ja, En }
 
-    private fun script(): Script = when {
+    private fun resolveScript(locale: Locale): Script = when {
         locale.language == "ja" -> Script.Ja
         locale.language == "en" -> Script.En
         locale.language == "zh" && (locale.country == "TW" || locale.country == "HK" || locale.country == "MO") ->

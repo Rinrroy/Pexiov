@@ -297,13 +297,16 @@ fun NexioPixivApp(
     val activity = LocalActivity.current
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        AuthManager.init(context.applicationContext)
-        com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
-        com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
-        com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
-        com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
-        MuteStore.init(context.applicationContext)
-        withContext(Dispatchers.IO) { SeriesStore.init(context.applicationContext) }
+        // 读偏好与 JSON 解码（浏览历史、屏蔽规则、追更）都在 IO 线程，做完再放行首帧。
+        withContext(Dispatchers.IO) {
+            AuthManager.init(context.applicationContext)
+            com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
+            com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
+            com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
+            com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
+            MuteStore.init(context.applicationContext)
+            SeriesStore.init(context.applicationContext)
+        }
         initialized = true
     }
     // 首次完成前不创建主页、不发起作品请求，也不提前消费外链。

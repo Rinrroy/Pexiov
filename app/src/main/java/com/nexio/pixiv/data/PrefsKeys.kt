@@ -24,6 +24,7 @@ object PrefsKeys {
     const val HISTORY_ENTRIES = "history_entries"
 
     // ── app_settings ──────────────────────────────────────────
+    const val APP_LANGUAGE = "app_language"
     const val AUTO_UPDATE_CHECK = "auto_update_check"
     const val UPDATE_REMINDER = "update_reminder"
     const val START_TAB = "home_start_tab"

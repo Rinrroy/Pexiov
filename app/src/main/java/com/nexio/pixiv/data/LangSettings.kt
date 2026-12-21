@@ -23,14 +23,12 @@ enum class AppLanguage(val tag: String, val label: String, val nativeLabel: Stri
  * 语言本身的翻译在 [I18n] 里按源文案查表，缺条目就回落到简体中文。
  */
 object LangSettings {
-    private const val KEY_LANG = "app_language"
-
     var current by mutableStateOf(AppLanguage.System)
         private set
 
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-        val tag = prefs.getString(KEY_LANG, "").orEmpty()
+        val tag = prefs.getString(PrefsKeys.APP_LANGUAGE, "").orEmpty()
         current = AppLanguage.entries.firstOrNull { it.tag == tag } ?: AppLanguage.System
         I18n.applyLocale(resolveLocale(current))
     }
@@ -39,7 +37,7 @@ object LangSettings {
     fun select(context: Context, language: AppLanguage) {
         current = language
         context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_LANG, language.tag).apply()
+            .edit().putString(PrefsKeys.APP_LANGUAGE, language.tag).apply()
         val applied = resolveLocale(language)
         I18n.applyLocale(applied)
         runCatching {
