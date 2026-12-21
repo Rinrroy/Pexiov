@@ -53,6 +53,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.UserProfile
+import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -155,13 +156,7 @@ fun UserScreen(
                             }
                             MuteActions(null, userId, profile?.name.orEmpty(), emptyList())
                             profile?.comment?.takeIf { it.isNotBlank() }?.let { text ->
-                                Text(
-                                    text = text,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    lineHeight = 20.sp,
-                                    maxLines = 6,
-                                )
+                                BioText(text = text)
                             }
                         }
                     }

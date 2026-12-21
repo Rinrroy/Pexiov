@@ -130,11 +130,9 @@ fun SettingsScreen(
                         }
                     }
                     if (!profile?.comment.isNullOrBlank()) {
-                        NexioText(
+                        com.nexio.pixiv.ui.components.BioText(
                             text = profile?.comment.orEmpty(),
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
+                            maxLines = 4,
                         )
                     }
                     if (myWorks.isNotEmpty()) {
