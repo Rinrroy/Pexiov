@@ -6,7 +6,7 @@ iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 
-**[下載安裝檔 · Pexiov-1.6.120.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.120/Pexiov-1.6.120.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.120)
+**[下載安裝檔 · Pexiov-1.6.121.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.121/Pexiov-1.6.121.apk)**  ·  Android 13+  ·  [更新說明與 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.121)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -58,9 +58,9 @@ iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 ### 檢查更新
 
-開啟應用程式或從背景返回時，Pexiov 預設會檢查 GitHub 最新正式版。可在「我的 → 設定 → 資料 → 更新設定」關閉自動檢查更新或更新提醒，也能從「我的 → 關於 Pexiov → 檢查更新」手動檢查，更新頁裡可查看各版本的更新日誌。
+開啟應用程式或從背景返回時，Pexiov 預設會檢查 GitHub 最新正式版。可在「我的 → 設定 → 更新設定」關閉自動檢查更新或更新提醒，也能從「我的 → 關於 Pexiov → 檢查更新」手動檢查，更新頁裡可查看各版本的更新日誌。
 
-「我的 → 設定 → 資料 → 快取管理」依圖片快取、小說譯文、漫畫譯文、標籤譯文與安裝包分類顯示佔用，可一鍵清理或單獨清理。
+「我的 → 設定 → 儲存與快取 → 快取管理」依圖片快取、小說譯文、漫畫譯文、標籤譯文與安裝包分類顯示佔用，可一鍵清理或單獨清理。
 
 自 v1.6.85 起，優先讀取 GitHub 發行頁，資訊不足時再呼叫 API。點「下載並安裝」後才會下載，驗證通過後由 Android 確認安裝。若舊版遇到請求限制，可用本頁上方的 APK 覆蓋安裝。
 

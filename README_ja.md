@@ -6,7 +6,7 @@ iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](htt
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.120.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.120/Pexiov-1.6.120.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.120)
+**[ダウンロード · Pexiov-1.6.121.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.121/Pexiov-1.6.121.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.121)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -58,9 +58,9 @@ iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](htt
 
 ### アプリの更新
 
-起動時とバックグラウンドから戻ったときに、GitHub の最新の正式版を確認します。「マイページ → 設定 → データ → 更新設定」で自動確認とリマインダーを切り替えられます。手動で確認する場合は「マイページ → Pexiov について → 更新を確認」を開きます。更新ページでは各バージョンの更新履歴も確認できます。
+起動時とバックグラウンドから戻ったときに、GitHub の最新の正式版を確認します。「マイページ → 設定 → 更新設定」で自動確認とリマインダーを切り替えられます。手動で確認する場合は「マイページ → Pexiov について → 更新を確認」を開きます。更新ページでは各バージョンの更新履歴も確認できます。
 
-「マイページ → 設定 → データ → キャッシュ管理」では、画像キャッシュ、小説・漫画の翻訳、タグ翻訳、インストールパッケージごとの使用量を確認し、一括または個別に削除できます。
+「マイページ → 設定 → 保存とキャッシュ → キャッシュ管理」では、画像キャッシュ、小説・漫画の翻訳、タグ翻訳、インストールパッケージごとの使用量を確認し、一括または個別に削除できます。
 
 v1.6.85 からは GitHub のリリースページを優先し、必要なときだけ API を使います。「ダウンロードしてインストール」をタップするとダウンロードが始まり、検証後に Android の確認画面が表示されます。旧版でリクエスト上限に達した場合は、このページ上部の APK で上書き更新できます。
 
