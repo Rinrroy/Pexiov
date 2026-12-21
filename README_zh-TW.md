@@ -2,6 +2,7 @@
 
 Pexiov 是非官方 Android pixiv 用戶端，支援瀏覽插畫、播放動圖、追蹤漫畫與小說系列，也可在 Android 17 以上嘗試 ECH 直連。
 Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/NexioUI) 與 [SoftGlass](https://github.com/HaoZai000/SoftGlass) 液態玻璃。
+iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI 重寫，獨立倉庫，提供未簽署 IPA）。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **繁體中文** ｜ **[日本語](README_ja.md)**
 

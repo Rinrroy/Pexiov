@@ -2,6 +2,7 @@
 
 Pexiov is an unofficial Android client for pixiv. Browse illustrations, play Ugoira, follow manga and novel series, and optionally connect via ECH on Android 17 or later.
 Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github.com/HaoZai000/NexioUI) and [SoftGlass](https://github.com/HaoZai000/SoftGlass).
+An unofficial iOS port is maintained separately: [Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS) (SwiftUI rewrite, unsigned IPA releases).
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 

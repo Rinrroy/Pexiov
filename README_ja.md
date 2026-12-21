@@ -2,6 +2,7 @@
 
 Pexiov は非公式の Android 用 pixiv クライアントです。イラストの閲覧、うごイラの再生、漫画・小説シリーズの新着確認に対応し、Android 17 以降では ECH による直接接続も選べます。
 Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI) と [SoftGlass](https://github.com/HaoZai000/SoftGlass) のリキッドグラスで構成しています。
+iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI による書き直し、未署名 IPA を配布）。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
