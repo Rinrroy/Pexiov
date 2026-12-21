@@ -64,7 +64,8 @@ fun TagChip(
     val pill = when {
         selected -> NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
         NexioTheme.isDark -> NexioTheme.colorScheme.surfaceContainer
-        else -> Color.White
+        // 比卡片白底略深一档的淡灰，标签和背景能分清又不抢眼
+        else -> Color(0xFFF0F0F3)
     }
     Row(
         modifier = modifier
