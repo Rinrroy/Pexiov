@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -194,6 +195,8 @@ private fun DetailContent(
     val bookmarkLabel = t(if (starred) "取消星标" else "加星标")
     // 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后按详情补一次
     var detail by remember(illust.id) { mutableStateOf(illust) }
+    // 标题 · 作者 · 标签 · PID · 简介 卡片默认折叠，只露标题与作者行，点蓝字「展开」再摊开
+    var infoExpanded by remember(illust.id) { mutableStateOf(false) }
     val barTitle = remember(detail.title) { shortenForTopBar(detail.title) }
 
     LaunchedEffect(illust.id) {
@@ -429,52 +432,64 @@ private fun DetailContent(
                                 meta = if (detail.userId > 0) "" else "UID 未知",
                                 onOpenUser = onOpenUser,
                             )
-                            TagFlow(
-                                tags = detail.tags,
-                                translations = detail.tagTranslations,
-                                onPick = onOpenTag,
+                            if (infoExpanded) {
+                                TagFlow(
+                                    tags = detail.tags,
+                                    translations = detail.tagTranslations,
+                                    onPick = onOpenTag,
+                                )
+                                // PID：点一下或长按复制
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NexioText(
+                                        text = "PID ${detail.id}",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).pointerInput(detail.id) {
+                                            detectTapGestures(
+                                                onLongPress = {
+                                                    scope.launch {
+                                                        clipboard.setClipEntry(
+                                                            ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                        )
+                                                    }
+                                                },
+                                                onTap = {
+                                                    scope.launch {
+                                                        clipboard.setClipEntry(
+                                                            ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        },
+                                    )
+                                    MuteActions(detail)
+                                }
+                                val intro = remember(detail.comment) { stripHtml(detail.comment) }
+                                if (intro.isNotEmpty()) {
+                                    NexioText(
+                                        text = intro,
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                        maxLines = 6,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            // 只有标题 + 作者行露在外面，其余收起来；蓝字切换
+                            NexioText(
+                                text = if (infoExpanded) t("收起") else t("展开"),
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { infoExpanded = !infoExpanded }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                             )
-                            // PID：长按复制，点一下同样是复制（没有跳转语义，复制最实用）
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                NexioText(
-                                    text = "PID ${detail.id}　长按复制",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f).pointerInput(detail.id) {
-                                        detectTapGestures(
-                                            onLongPress = {
-                                                scope.launch {
-                                                    clipboard.setClipEntry(
-                                                        ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
-                                                    )
-                                                }
-                                            },
-                                            onTap = {
-                                                scope.launch {
-                                                    clipboard.setClipEntry(
-                                                        ClipEntry(ClipData.newPlainText("pid", detail.id.toString())),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    },
-                                )
-                                MuteActions(detail)
-                            }
-                            val intro = remember(detail.comment) { stripHtml(detail.comment) }
-                            if (intro.isNotEmpty()) {
-                                NexioText(
-                                    text = intro,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurface,
-                                    maxLines = 6,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                     }
                 }

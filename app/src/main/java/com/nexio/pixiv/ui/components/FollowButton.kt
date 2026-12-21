@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,21 +21,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
+import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.PixivRepository
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 画师关注按钮：详情页信息卡里用。
+ * 画师关注按钮：一颗圆形加号按钮（已关注时换成对勾）。
  *
- * - 未登录：显示「登录后关注」，点一下只提示（不跳转，避免打断阅读）；
+ * - 未登录：点一下只提示，不跳转，避免打断阅读；
  * - 已登录：先查一次 follow/detail，点击在「关注 / 已关注」之间切换。
  * 关注接口要 Bearer token，走 app-api（`v1/user/follow/add` 与 `v1/user/follow/delete`）。
  */
@@ -45,6 +50,7 @@ fun FollowButton(
 ) {
     val repository = remember { PixivRepository() }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var following by remember(userId) { mutableStateOf<Boolean?>(null) }
     var busy by remember(userId) { mutableStateOf(false) }
     var hint by remember(userId) { mutableStateOf<String?>(null) }
@@ -53,57 +59,65 @@ fun FollowButton(
         following = if (AuthManager.isLoggedIn) repository.isFollowing(userId) else null
     }
 
+    val isFollowed = following == true
+    val primary = NexioTheme.colorScheme.primary
+    val container = when {
+        isFollowed -> Color(0xFF8E8E93)
+        else -> primary
+    }
+    val tint = Color.White
     val label = when {
         !AuthManager.isLoggedIn -> "登录后关注"
-        busy -> "处理中…"
-        following == true -> "已关注"
+        isFollowed -> "已关注"
         else -> "关注"
     }
-
-    // NexioUI TextButton 内部固定 fillMaxWidth，套一层定宽容器控制成胶囊小按钮；
-    // backdrop 用「从不录制」的空采样层：这里在详情页采样子树内，采样真实层会递归崩溃。
-    // 这里在 DetailPageBackdrop 的采样子树内，NexioUI 的玻璃 TextButton 采不到 backdrop，
-    // 渲染出来是一团发白磨砂（文字几乎不可见）。改用同族的 FlatTextButton：纯实色胶囊，
-    // 在这类场景里是库内推荐做法，也才看得清「关注 / 已关注」。
-    FlatTextButton(
-        text = hint ?: label,
-        onClick = {
-            if (userId <= 0) return@FlatTextButton
-            if (!AuthManager.isLoggedIn) {
-                hint = "先在设置里登录"
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(enabled = !busy, role = Role.Button, onClickLabel = label) {
+                if (userId <= 0) return@clickable
+                if (!AuthManager.isLoggedIn) {
+                    hint = "先在设置里登录"
+                    android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
+                    return@clickable
+                }
+                busy = true
                 scope.launch {
-                    delay(1500)
-                    hint = null
+                    val target = following != true
+                    val result = repository.setFollowing(userId, target)
+                    if (result.isSuccess) {
+                        following = target
+                    } else {
+                        hint = "操作失败"
+                        android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    busy = false
                 }
-                return@FlatTextButton
-            }
-            if (busy) return@FlatTextButton
-            busy = true
-            scope.launch {
-                val target = following != true
-                val result = repository.setFollowing(userId, target)
-                if (result.isSuccess) {
-                    following = target
-                } else {
-                    hint = "操作失败"
-                    delay(1500)
-                    hint = null
-                }
-                busy = false
-            }
-        },
-        enabled = !busy,
-        colors = if (following == true) {
-            ButtonDefaults.textButtonColors()
-        } else {
-            ButtonDefaults.textButtonColorsPrimary()
-        },
-        cornerRadius = 50.dp,
-        minHeight = 34.dp,
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        textStyle = NexioTheme.textStyles.footnote1,
-        modifier = modifier,
-    )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            busy -> CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                size = 16.dp,
+            )
+            isFollowed -> Icon(
+                imageVector = NexioIcons.Basic.Check,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+            else -> Icon(
+                imageVector = NexioIcons.Add,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 /**

@@ -3,7 +3,6 @@ package com.nexio.pixiv.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,7 +70,6 @@ fun TagChip(
         modifier = modifier
             .clip(shape)
             .background(pill)
-            .border(0.5.dp, NexioTheme.colorScheme.onSurface.copy(alpha = 0.07f), shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
