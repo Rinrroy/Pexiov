@@ -1,6 +1,6 @@
 # Pexiov
 
-Pexiov 是非官方 Android pixiv 用戶端，支援瀏覽插畫、播放動圖、追蹤漫畫與小說系列，也可在 Android 17 以上嘗試 ECH 直連。
+Pexiov 是非官方 Android pixiv 用戶端，支援瀏覽插畫、播放動圖、追蹤漫畫與小說系列。
 Kotlin + Jetpack Compose，介面基於 [NexioUI](https://github.com/HaoZai000/NexioUI) 與 [SoftGlass](https://github.com/HaoZai000/SoftGlass) 液態玻璃。
 iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI 重寫，獨立倉庫，提供未簽署 IPA）。
 
@@ -17,17 +17,9 @@ iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 > 本專案與 pixiv 官方無關。資料取自 pixiv 公開網頁介面與 app-api。請遵守 pixiv 服務條款並控制請求頻率。
 
-## 免代理直連（ECH）
+## 登入
 
-**Android 17 以上**可在「我的 → 設定 → 網路」開啟「免代理直連（ECH）」。此功能預設關閉，開啟後，新發出的 pixiv 介面和圖片請求會使用加密交握。能否直連取決於目前的網路。Android 13–16 仍可使用一般連線。
-
-- **檢查目前網路**會依目前設定測試作品詳情、排行、搜尋和圖片下載。登入後也會檢查個人推薦。
-- **僅使用 Wi-Fi 比對**會略過系統 VPN，透過 Wi-Fi 匿名測試一次 ECH，不會變更開關。
-- 網頁授權仍使用系統 WebView。若登入頁面無法開啟，可在「我的」選擇「使用 Refresh Token 登入」。請只使用自己的權杖，切勿分享。登入頁載入完成前會顯示與主題一致的底色與進度指示，進入或返回時不會閃白。登入頁載入失敗或逾時會顯示提示，可直接重試，或改用 Refresh Token 登入。
-
-<p align="center">
-  <img src="docs/screenshots/network-ech.webp" width="280" alt="網路設定與 ECH 直連自我檢查">
-</p>
+網頁授權仍使用系統 WebView。若登入頁面無法開啟，可在「我的」選擇「使用 Refresh Token 登入」。請只使用自己的權杖，切勿分享。登入頁載入完成前會顯示與主題一致的底色與進度指示，進入或返回時不會閃白。登入頁載入失敗或逾時會顯示提示，可直接重試，或改用 Refresh Token 登入。
 
 ## 介面預覽（部分截圖來自舊版）
 

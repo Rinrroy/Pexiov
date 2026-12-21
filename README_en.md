@@ -1,6 +1,6 @@
 # Pexiov
 
-Pexiov is an unofficial Android client for pixiv. Browse illustrations, play Ugoira, follow manga and novel series, and optionally connect via ECH on Android 17 or later.
+Pexiov is an unofficial Android client for pixiv. Browse illustrations, play Ugoira, and follow manga and novel series.
 Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github.com/HaoZai000/NexioUI) and [SoftGlass](https://github.com/HaoZai000/SoftGlass).
 An unofficial iOS port is maintained separately: [Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS) (SwiftUI rewrite, unsigned IPA releases).
 
@@ -17,17 +17,9 @@ An unofficial iOS port is maintained separately: [Akina114/Pexiov-iOS](https://g
 
 > Pexiov is independent of pixiv. It uses pixiv’s public web endpoints and app-api. Please respect pixiv’s terms of service and keep request rates reasonable.
 
-## Connect without a proxy using ECH
+## Sign-in
 
-On **Android 17 or later**, go to **Profile → Settings → Network** and turn on **Direct connection (ECH)**. This option is off by default. It encrypts the client hello for new pixiv API and image connections. Availability depends on your network. Android 13–16 still support standard connections.
-
-- **Test current network** checks artwork details, rankings, search and image downloads with your current settings. It also checks recommendations when you’re signed in.
-- **Test over Wi-Fi only** runs a single anonymous ECH check over Wi-Fi, bypassing the system VPN without changing your settings.
-- Web sign-in still uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white. If the sign-in page fails to load or times out, Pexiov shows a message with options to retry or sign in with a Refresh Token.
-
-<p align="center">
-  <img src="docs/screenshots/network-ech.webp" width="280" alt="Network settings and ECH diagnostics in Simplified Chinese">
-</p>
+Web sign-in uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white. If the sign-in page fails to load or times out, Pexiov shows a message with options to retry or sign in with a Refresh Token.
 
 ## Screenshots (some show earlier versions)
 
