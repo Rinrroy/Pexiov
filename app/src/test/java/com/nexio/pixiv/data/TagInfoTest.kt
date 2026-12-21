@@ -1,0 +1,58 @@
+package com.nexio.pixiv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TagInfoTest {
+    @Test
+    fun webIllustKeepsTagTranslations() {
+        val body = """
+            {"body":{"id":"555","title":"详情","userId":"66","userName":"作者",
+             "tags":{"tags":[
+               {"tag":"初音ミク","translation":{"en":"初音未来"}},
+               {"tag":"VOCALOID"},
+               {"tag":"本家","translation":{"en":"原作"}},
+               {"tag":"空译名","translation":{"en":"  "}}
+             ]},"urls":{"thumb":"https://i.pximg.net/t.jpg"}}}
+        """.trimIndent()
+        val illust = PixivParsers.parseWebIllust(body)
+        assertEquals(listOf("初音ミク", "VOCALOID", "本家", "空译名"), illust?.tags)
+        assertEquals(mapOf("初音ミク" to "初音未来", "本家" to "原作"), illust?.tagTranslations)
+    }
+
+    @Test
+    fun tagInfoCarriesTranslationReadingRelatedTagsAndDescription() {
+        val body = """
+            {"error":false,"body":{"tag":"初音ミク","word":"初音ミク",
+             "pixpedia":{"abstract":"电子歌姬","image":"https://i.pximg.net/c.jpg",
+               "yomigana":"はつねみく","siblingsTags":["KAITO","巡音ルカ"],
+               "childrenTags":["桜ミク","雪ミク"],
+               "description":{"ja":[
+                 {"type":"text","content":"初音ミク（はつねみく）は"},
+                 {"type":"tag","content":"VOCALOID"},
+                 {"type":"text","content":"を代表する存在。"}
+               ]}},
+             "tagTranslation":{"初音ミク":{"en":"hatsune miku","zh":"初音未来","romaji":"hatsunemiku"}}}}
+        """.trimIndent()
+        val info = PixivParsers.parseTagInfo(body, "初音ミク")
+        assertTrue(info?.hasPixpedia == true)
+        assertEquals("电子歌姬", info?.abstract)
+        assertEquals("初音未来", info?.translation)
+        assertEquals("はつねみく", info?.yomigana)
+        assertEquals("hatsunemiku", info?.romaji)
+        assertEquals(listOf("KAITO", "巡音ルカ"), info?.siblings)
+        assertEquals(listOf("桜ミク", "雪ミク"), info?.children)
+        assertTrue(info?.description.orEmpty().contains("#VOCALOID"))
+        assertTrue(info?.description.orEmpty().contains("初音ミク（はつねみく）は"))
+    }
+
+    @Test
+    fun tagWithoutPixpediaIsNotShownAsCard() {
+        val body = """{"error":false,"body":{"tag":"無名","tagTranslation":{"無名":{"zh":"无名"}}}}"""
+        val info = PixivParsers.parseTagInfo(body, "無名")
+        assertEquals("无名", info?.translation)
+        assertFalse(info?.hasPixpedia == true)
+    }
+}

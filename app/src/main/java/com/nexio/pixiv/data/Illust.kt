@@ -36,6 +36,8 @@ data class Illust(
     /** 系列内的上一话 / 下一话 id，0 表示没有。 */
     val seriesPrevId: Long = 0L,
     val seriesNextId: Long = 0L,
+    /** 标签译文（标签原名 -> 译文），来自网页详情的 `tags.tags[].translation`。 */
+    val tagTranslations: Map<String, String> = emptyMap(),
 ) {
     val isManga: Boolean get() = type == 1
     val isUgoira: Boolean get() = type == 2

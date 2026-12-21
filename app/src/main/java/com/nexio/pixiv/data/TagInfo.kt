@@ -12,4 +12,16 @@ data class TagInfo(
     val coverUrl: String = "",
     /** 是否有官方 pixpedia 词条（没有时 abstract 为空，前端不展示简介卡）。 */
     val hasPixpedia: Boolean = false,
+    /** 当前界面语言的标签译名（没有就是空串）。 */
+    val translation: String = "",
+    /** 日文读音假名（仅 pixpedia 有）。 */
+    val yomigana: String = "",
+    /** 罗马字拼写（仅 pixpedia 有）。 */
+    val romaji: String = "",
+    /** pixpedia 详述正文（已拼成纯文本，标签片段写成 #标签）。 */
+    val description: String = "",
+    /** 同级标签（兄弟标签）。 */
+    val siblings: List<String> = emptyList(),
+    /** 下级 / 派生标签。 */
+    val children: List<String> = emptyList(),
 )

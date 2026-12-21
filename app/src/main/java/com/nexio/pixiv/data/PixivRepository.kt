@@ -378,7 +378,15 @@ class PixivRepository(
         }
     }
 
-    private fun webGet(url: String): String {
+    /** 网页接口的 Accept-Language 跟随界面语言，标签译文才会是用户看得懂的那一种。 */
+    private fun webLanguage(): String = when {
+        I18n.locale.language == "ja" -> "ja-JP"
+        I18n.locale.language == "zh" && I18n.locale.country in setOf("TW", "HK", "MO") -> "zh-TW"
+        I18n.locale.language == "zh" -> "zh-CN"
+        else -> "en-US"
+    }
+
+    private fun webGet(url: String, language: String = "zh-CN"): String {
         val session = webSessions.computeIfAbsent(client) { WebSession(it) }
         session.warmUp()
         val webClient = session.webClient
@@ -387,7 +395,7 @@ class PixivRepository(
             .header("User-Agent", WEB_UA)
             .header("Referer", "https://www.pixiv.net/")
             .header("Accept", "application/json")
-            .header("Accept-Language", "zh-CN")
+            .header("Accept-Language", language)
             .build()
         webClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
@@ -418,7 +426,7 @@ class PixivRepository(
 
     /** 作品详情（网页，未登录可用）。 */
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
-        runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id))) }.getOrNull()
+        runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id), webLanguage())) }.getOrNull()
     }
 
     /** 自己的资料：头像、昵称、简介、作品数。未登录或失败返回 null。 */
@@ -484,7 +492,7 @@ class PixivRepository(
 
     /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
     suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
-        val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag)), tag) }.getOrNull()
+        val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag), webLanguage()), tag) }.getOrNull()
             ?: return@withContext null
         if (!isRealCover(info.coverUrl)) {
             // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：

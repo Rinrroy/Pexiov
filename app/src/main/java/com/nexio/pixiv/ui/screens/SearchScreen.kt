@@ -839,6 +839,11 @@ fun SearchScreen(
                                             info = info,
                                             favorite = tagFavorites.contains(info.tag),
                                             onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                            onPickTag = { tag ->
+                                                val token = SearchQuery.tagToken(tag)
+                                                SearchSession.query = token
+                                                doSearch(token)
+                                            },
                                         )
                                     }
                                 }
@@ -886,6 +891,11 @@ fun SearchScreen(
                                             info = info,
                                             favorite = tagFavorites.contains(info.tag),
                                             onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                            onPickTag = { tag ->
+                                                val token = SearchQuery.tagToken(tag)
+                                                SearchSession.query = token
+                                                doSearch(token)
+                                            },
                                         )
                                     }
                                 }

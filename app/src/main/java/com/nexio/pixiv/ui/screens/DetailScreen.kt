@@ -208,6 +208,7 @@ private fun DetailContent(
                 userName = d.userName.ifBlank { illust.userName },
                 userId = d.userId.takeIf { it > 0 } ?: illust.userId,
                 tags = d.tags.ifEmpty { illust.tags },
+                tagTranslations = d.tagTranslations.ifEmpty { illust.tagTranslations },
                 title = d.title.ifBlank { illust.title },
                 pageCount = maxOf(illust.pageCount, d.pageCount),
                 type = d.type.takeIf { it != 0 } ?: illust.type,
@@ -428,7 +429,11 @@ private fun DetailContent(
                                 meta = if (detail.userId > 0) "" else "UID 未知",
                                 onOpenUser = onOpenUser,
                             )
-                            TagFlow(tags = detail.tags, onPick = onOpenTag, maxRows = 3)
+                            TagFlow(
+                                tags = detail.tags,
+                                translations = detail.tagTranslations,
+                                onPick = onOpenTag,
+                            )
                             // PID：长按复制，点一下同样是复制（没有跳转语义，复制最实用）
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

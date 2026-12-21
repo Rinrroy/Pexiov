@@ -9,14 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
@@ -248,6 +249,7 @@ internal object BookmarkLibrary {
                 for (field in listOf("title", "userName", "thumbUrl", "createDate", "comment", "seriesTitle")) {
                     if (json.get(field)?.isJsonPrimitive != true) json.addProperty(field, "")
                 }
+                if (json.get("tagTranslations")?.isJsonObject != true) json.add("tagTranslations", JsonObject())
                 val tags = JsonArray()
                 json.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { tag ->
                     if (tag.isJsonPrimitive && tag.asJsonPrimitive.isString) tags.add(tag.asString)

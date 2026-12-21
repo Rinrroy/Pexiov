@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
@@ -123,6 +124,24 @@ internal object PixivParsers {
         }
     }
 
+    /** 网页详情每条标签自带 `translation`（键名固定为 en，内容随 Accept-Language 本地化）。 */
+    private fun parseTagTranslations(nodes: JsonArray?): Map<String, String> {
+        if (nodes == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        nodes.forEach { element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val tag = obj.stringOrEmpty("tag")
+            if (tag.isEmpty()) return@forEach
+            val tr = obj.obj("translation") ?: return@forEach
+            val value = listOf("zh", "zh_tw", "zh-CN", "en")
+                .mapNotNull { key -> tr.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
+                .firstOrNull()
+                ?: tr.entrySet().firstOrNull { it.value.isJsonPrimitive && it.value.asString.isNotBlank() }?.value?.asString
+            if (!value.isNullOrBlank() && value != tag) out[tag] = value
+        }
+        return out
+    }
+
     /** 网页作品详情 `ajax/illust/{id}`：`tags` 是对象 `{ tags: [{ tag }] }`，不是数组。 */
     fun parseWebIllust(body: String): Illust? {
         val root = parseObject(body) ?: return null
@@ -141,6 +160,7 @@ internal object PixivParsers {
             tags = b.obj("tags")?.getAsJsonArray("tags")?.mapNotNull {
                 it.asJsonObject?.stringOrEmpty("tag")?.takeIf { tag -> tag.isNotEmpty() }
             } ?: emptyList(),
+            tagTranslations = parseTagTranslations(b.obj("tags")?.getAsJsonArray("tags")),
             width = b.intOrZero("width"),
             height = b.intOrZero("height"),
             viewCount = b.intOrZero("viewCount"),
@@ -161,18 +181,61 @@ internal object PixivParsers {
         )
     }
 
-    /** 标签信息 `ajax/search/tags/{tag}` 的 `pixpedia` 块。 */
+    /** 标签信息 `ajax/search/tags/{tag}`：pixpedia 词条 + 译文 + 上下级标签 + 详细说明。 */
     fun parseTagInfo(body: String, fallbackTag: String): TagInfo? {
         val root = parseObject(body) ?: return null
         val b = root.obj("body") ?: return null
         val tag = b.stringOrEmpty("tag").ifBlank { fallbackTag }
         val pixpedia = b.obj("pixpedia")
+        val abstract = pixpedia?.stringOrEmpty("abstract").orEmpty()
+        val siblings = pixpedia?.getAsJsonArray("siblingsTags")?.mapNotNull { el ->
+            el.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+        }.orEmpty()
+        val children = pixpedia?.getAsJsonArray("childrenTags")?.mapNotNull { el ->
+            el.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+        }.orEmpty()
+        val description = parsePixpediaDescription(pixpedia?.obj("description"))
+        val names = b.obj("tagTranslation")?.getAsJsonObject(tag)
+        val translation = listOf("zh", "zh_tw", "en", "zh-CN", "zh-TW")
+            .mapNotNull { key -> names?.takeIf { it.has(key) }?.stringOrEmpty(key)?.takeIf { it.isNotBlank() } }
+            .firstOrNull() ?: ""
+        val romaji = names?.stringOrEmpty("romaji").orEmpty()
+        val yomigana = pixpedia?.stringOrEmpty("yomigana").orEmpty()
+        val rich = description.isNotBlank() || siblings.isNotEmpty() || children.isNotEmpty()
         return TagInfo(
             tag = tag,
-            abstract = pixpedia?.stringOrEmpty("abstract").orEmpty(),
+            abstract = abstract,
             coverUrl = pixpedia?.stringOrEmpty("image").orEmpty(),
-            hasPixpedia = pixpedia != null && !pixpedia.stringOrEmpty("abstract").isNullOrBlank(),
+            hasPixpedia = pixpedia != null && (abstract.isNotBlank() || rich),
+            translation = translation,
+            yomigana = yomigana,
+            romaji = romaji,
+            description = description,
+            siblings = siblings,
+            children = children,
         )
+    }
+
+    /** pixpedia 详述按界面语言挑一套，内容是一串 text / tag 片段，标签片段还原成 `#标签`。 */
+    private fun parsePixpediaDescription(description: JsonObject?): String {
+        if (description == null) return ""
+        val wanted = when {
+            I18n.locale.language == "ja" -> listOf("ja")
+            I18n.locale.language == "zh" && I18n.locale.country in setOf("TW", "HK", "MO") -> listOf("zh_tw", "zh", "ja", "en")
+            I18n.locale.language == "zh" -> listOf("zh", "zh_tw", "ja", "en")
+            else -> listOf("en", "ja")
+        }
+        val parts = wanted.firstNotNullOfOrNull { key ->
+            description.get(key)?.takeIf { it.isJsonArray }?.asJsonArray
+        } ?: description.entrySet().firstOrNull { it.value.isJsonArray }?.value?.asJsonArray ?: return ""
+        return parts.mapNotNull { el ->
+            val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val content = obj.stringOrEmpty("content").trim()
+            if (content.isEmpty()) return@mapNotNull null
+            if (obj.stringOrEmpty("type") == "tag") "#$content" else content
+        }.joinToString("")
+            .replace(Regex("\\s*\\n\\s*"), "\n")
+            .trim()
     }
 
     /**
