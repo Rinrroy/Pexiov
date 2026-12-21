@@ -1,13 +1,10 @@
 package com.nexio.pixiv.ui.components
 
 import android.content.Intent
-import android.graphics.BlurMaskFilter
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,13 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -75,9 +68,9 @@ fun TagChip(
     }
     Row(
         modifier = modifier
-            .shadow(if (selected) 0.dp else 2.dp, shape, clip = false)
             .clip(shape)
             .background(pill)
+            .border(0.5.dp, NexioTheme.colorScheme.onSurface.copy(alpha = 0.07f), shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,111 +162,30 @@ fun StatPill(
     }
 }
 
-/**
- * 带光晕的白色胶囊按钮：外圈一圈模糊柔光 + 向下投影，表面白到浅灰渐变并带高光描边，
- * 按压时轻微缩小。用于标签词条卡里的「收藏标签 / 分享标签」。
- */
+/** 卡片里的白色胶囊按钮：跟 NexioUI 次按钮同一套观感（白底 + 轻投影 + 深色字）。 */
 @Composable
-private fun GlowPill(
+private fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    active: Boolean = false,
 ) {
     val shape = RoundedCornerShape(50)
-    val dark = NexioTheme.isDark
-    val primary = NexioTheme.colorScheme.primary
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 700f),
-        label = "glowPill",
-    )
-    val halo = if (dark) Color.White.copy(alpha = 0.34f) else Color.White
-    val drop = if (dark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.18f)
-    val top = when {
-        active -> primary.copy(alpha = 0.94f)
-        dark -> Color(0xFF3A3A40)
-        else -> Color.White
-    }
-    val bottom = when {
-        active -> primary.copy(alpha = 0.80f)
-        dark -> Color(0xFF242428)
-        else -> Color(0xFFEDEDF1)
-    }
-    val rimTop = if (active) Color.White.copy(alpha = 0.60f) else Color.White
-    val rimBottom = if (active) Color.White.copy(alpha = 0.10f) else Color(0xFFD9D9DF)
-    val label = when {
-        active -> Color.White
-        dark -> Color.White.copy(alpha = 0.92f)
-        else -> Color(0xFF1B1B1D).copy(alpha = 0.86f)
-    }
-    Box(
+    val bg = if (NexioTheme.isDark) NexioTheme.colorScheme.surfaceContainer else Color.White
+    Row(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .drawBehind {
-                val radius = size.height / 2f
-                val canvas = drawContext.canvas.nativeCanvas
-                // 外层光晕：白色模糊圆角矩形，像液态玻璃按钮的发光边缘
-                val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(
-                        (halo.alpha * 255).toInt(),
-                        (halo.red * 255).toInt(),
-                        (halo.green * 255).toInt(),
-                        (halo.blue * 255).toInt(),
-                    )
-                    maskFilter = BlurMaskFilter(15.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                }
-                canvas.drawRoundRect(
-                    -5.dp.toPx(),
-                    -5.dp.toPx(),
-                    size.width + 5.dp.toPx(),
-                    size.height + 6.dp.toPx(),
-                    radius + 2.dp.toPx(),
-                    radius + 2.dp.toPx(),
-                    haloPaint,
-                )
-                // 向下投影：让白胶囊在浅色底上也能浮起来
-                val dropPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(
-                        (drop.alpha * 255).toInt(),
-                        (drop.red * 255).toInt(),
-                        (drop.green * 255).toInt(),
-                        (drop.blue * 255).toInt(),
-                    )
-                    maskFilter = BlurMaskFilter(11.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                }
-                canvas.drawRoundRect(
-                    0f,
-                    4.dp.toPx(),
-                    size.width,
-                    size.height + 6.dp.toPx(),
-                    radius,
-                    radius,
-                    dropPaint,
-                )
-            }
+            .shadow(1.dp, shape, clip = false)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(top, bottom)))
-            .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+            .background(bg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         NexioText(
             text = text,
             style = NexioTheme.textStyles.footnote1,
             fontWeight = FontWeight.Medium,
-            color = label,
+            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.86f),
             maxLines = 1,
         )
     }
@@ -392,13 +304,9 @@ fun TagInfoCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     onToggleFavorite?.let { toggle ->
-                        GlowPill(
-                            text = if (favorite) t("已收藏") else t("收藏标签"),
-                            onClick = toggle,
-                            active = favorite,
-                        )
+                        PillButton(text = if (favorite) t("已收藏") else t("收藏标签"), onClick = toggle)
                     }
-                    GlowPill(text = t("分享标签"), onClick = { shareTag() })
+                    PillButton(text = t("分享标签"), onClick = { shareTag() })
                 }
                 HorizontalDivider()
                 if (abstractText.isNotBlank()) {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -97,6 +98,10 @@ fun FollowButton(
         } else {
             ButtonDefaults.textButtonColorsPrimary()
         },
+        cornerRadius = 50.dp,
+        minHeight = 34.dp,
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        textStyle = NexioTheme.textStyles.footnote1,
         modifier = modifier,
     )
 }
