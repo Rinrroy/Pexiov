@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -79,6 +80,7 @@ import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
@@ -221,21 +223,17 @@ private fun DetailContent(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val repository = remember { PixivRepository() }
+    // 详情补齐、相关推荐、作者其他作品都在 ViewModel 里拉，页面出栈随 ViewModel 一起清掉
+    val viewModel: DetailViewModel = viewModel(key = "detail-${illust.id}") { DetailViewModel(illust) }
+    val detail = viewModel.detail
     var saveNotice by remember(illust.id) { mutableStateOf<String?>(null) }
     var noticeJob by remember { mutableStateOf<Job?>(null) }
     val starred = favorites.contains(illust.id)
     val bookmarkLabel = t(if (starred) "取消星标" else "加星标")
-    // 列表里的字段常常不全（搜索接口不给页码 / 比例），进页后按详情补一次
-    var detail by remember(illust.id) { mutableStateOf(illust) }
     // 标题 · 作者 · 标签 · PID · 简介 卡片默认折叠，只露标题与作者行，点蓝字「展开」再摊开
     var infoExpanded by remember(illust.id) { mutableStateOf(false) }
     val barTitle = remember(detail.title) { shortenForTopBar(detail.title) }
 
-    LaunchedEffect(illust.id) {
-        repository.illustDetail(illust.id)?.takeIf { it.id == illust.id }?.let { d ->
-            detail = mergeIllustDetail(illust, d)
-        }
-    }
     if (MuteStore.hidden(detail.id, detail.userId, detail.tags)) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -263,22 +261,8 @@ private fun DetailContent(
         }
     }
 
-    var recommendations by remember(illust.id) { mutableStateOf<List<Illust>>(emptyList()) }
-    LaunchedEffect(illust.id) {
-        recommendations = runCatching { repository.related(illust.id) }.getOrDefault(emptyList()).distinctBy { it.id }
-    }
-    val authorId = detail.userId
-    var otherWorks by remember(illust.id, authorId) { mutableStateOf<List<Illust>>(emptyList()) }
-    LaunchedEffect(illust.id, authorId) {
-        if (authorId > 0) {
-            otherWorks = runCatching {
-                repository.userWorks(authorId, excludeId = illust.id, limit = 10)
-            }.getOrDefault(emptyList()).map { work ->
-                // 精简条目可能缺少署名。
-                if (work.userName.isBlank()) work.copy(userName = detail.userName) else work
-            }
-        }
-    }
+    val recommendations = viewModel.recommendations
+    val otherWorks = viewModel.otherWorks
     val related = ContentFilter.visible(recommendations).take(12)
     val authorWorks = ContentFilter.visible(otherWorks).distinctBy { it.id }
 

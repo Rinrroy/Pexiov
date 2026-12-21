@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.gson.reflect.TypeToken
 
 /** 搜索历史：去重、最新在前、上限 30 条，可单条删除。 */
 class SearchHistory(context: Context) {
@@ -15,15 +14,10 @@ class SearchHistory(context: Context) {
     var items by mutableStateOf(load())
         private set
 
-    private fun load(): List<String> {
-        val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
-        return runCatching {
-            AppJson.gson.fromJson<List<String>>(json, object : TypeToken<List<String>>() {}.type)
-        }.getOrDefault(emptyList())
-    }
+    private fun load(): List<String> = JsonPrefs.readStrings(prefs, PrefsKeys.ITEMS)
 
     private fun persist() {
-        prefs.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(items)).apply()
+        JsonPrefs.writeStrings(prefs, PrefsKeys.ITEMS, items)
     }
 
     fun add(word: String) {

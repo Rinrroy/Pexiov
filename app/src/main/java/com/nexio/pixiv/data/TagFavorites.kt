@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.gson.reflect.TypeToken
 
 /**
  * 收藏的标签：本地保存、最新在前、上限 60 条。
@@ -20,15 +19,10 @@ class TagFavorites(context: Context) {
     var items by mutableStateOf(load())
         private set
 
-    private fun load(): List<String> {
-        val json = prefs.getString(PrefsKeys.ITEMS, null) ?: return emptyList()
-        return runCatching {
-            AppJson.gson.fromJson<List<String>>(json, object : TypeToken<List<String>>() {}.type)
-        }.getOrDefault(emptyList())
-    }
+    private fun load(): List<String> = JsonPrefs.readStrings(prefs, PrefsKeys.ITEMS)
 
     private fun persist() {
-        prefs.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(items)).apply()
+        JsonPrefs.writeStrings(prefs, PrefsKeys.ITEMS, items)
     }
 
     fun contains(tag: String): Boolean = items.any { it.equals(tag, ignoreCase = true) }

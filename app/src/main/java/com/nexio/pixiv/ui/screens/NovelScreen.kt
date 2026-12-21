@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -68,10 +69,10 @@ import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
-import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
+import com.nexio.pixiv.ui.NovelViewModel
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import kotlinx.coroutines.CancellationException
@@ -98,21 +99,12 @@ fun NovelScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repository = remember { PixivRepository() }
     val clipboard = LocalClipboard.current
-    var detail by remember(novel.id) { mutableStateOf<Novel?>(null) }
-    var error by remember(novel.id) { mutableStateOf<String?>(null) }
+    // 正文加载收进 ViewModel，页面出栈随 ViewModel 一起清掉
+    val viewModel: NovelViewModel = viewModel(key = "novel-${novel.id}") { NovelViewModel(novel) }
+    val detail = viewModel.detail
+    val error = viewModel.error
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
-    var attempt by remember(novel.id) { mutableIntStateOf(0) }
-    LaunchedEffect(novel.id, attempt) {
-        error = null
-        val loaded = repository.novelDetail(novel.id)
-        when {
-            loaded == null || loaded.id != novel.id -> error = t("正文加载失败，请检查网络或访问权限")
-            loaded.content.isBlank() -> error = t("暂时没有可阅读的正文")
-            else -> detail = loaded.withPreview(novel)
-        }
-    }
 
     val shown = detail ?: novel
     if (MuteStore.hidden(shown.id, shown.userId, shown.tags, novel = true)) {
@@ -434,7 +426,7 @@ fun NovelScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Hint(message)
-                            FlatTextButton(text = t("重试"), onClick = { attempt++ })
+                            FlatTextButton(text = t("重试"), onClick = { viewModel.load() })
                         }
                     }
                 }
