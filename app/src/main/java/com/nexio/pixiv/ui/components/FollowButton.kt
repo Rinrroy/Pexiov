@@ -62,7 +62,7 @@ fun FollowButton(
     val isFollowed = following == true
     val primary = NexioTheme.colorScheme.primary
     val container = when {
-        isFollowed -> Color(0xFF8E8E93)
+        isFollowed -> Color(0xFF8E8E93).copy(alpha = 0.42f)
         else -> primary
     }
     val tint = Color.White
