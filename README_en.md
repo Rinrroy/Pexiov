@@ -5,7 +5,7 @@ Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.116.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.116/Pexiov-1.6.116.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.116)
+**[Download · Pexiov-1.6.119.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.119/Pexiov-1.6.119.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.119)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -57,7 +57,9 @@ Choose **For you, Ranking, Feed, Saved** or **Profile** under **Profile → Sett
 
 ### App updates
 
-Pexiov checks for stable releases when you open the app or return from the background. Turn this off in **Profile → Settings → Data → Check for updates on launch**. To check manually, use **Profile → About Pexiov → Check for updates**.
+Pexiov checks for stable releases when you open the app or return from the background. Turn auto-check and reminders on or off in **Profile → Settings → Data → Update settings**. To check manually, use **Profile → About Pexiov → Check for updates**; the update page also includes the changelog for each version.
+
+**Profile → Settings → Data → Cache** lists image cache, novel and manga translations, tag translations and update packages separately, with one-tap clear-all or per-category clearing.
 
 Starting with v1.6.85, Pexiov checks the GitHub release page first and falls back to the API if needed. Tap **Download & install** to start the download. After verification, Android asks you to confirm installation. If an older version hits a rate limit, install the APK linked above over your existing app.
 
