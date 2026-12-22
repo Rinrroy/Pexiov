@@ -12,6 +12,7 @@ import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -35,9 +36,17 @@ internal fun MainTopBar(
     sampleTrack: () -> Float,
     onSearch: () -> Unit,
     showActions: Boolean,
+    /**
+     * 紧凑顶栏（推荐 / 动态）：不展开大标题，始终 52dp 小标题。
+     * 分段切换贴在顶栏下方 8dp 的位置，滚动时不随折叠滑动，一直留在顶部。
+     */
+    compactBar: Boolean = false,
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topBarHeight = if (statusBar > 0.dp) 120.dp + statusBar else 160.dp
+    // 糊带只盖顶栏本身再加 8dp 淡出段：分段胶囊就贴在顶栏下方 8dp，
+    // 带子再高就会把胶囊一起糊进去，看上去像顶栏里多了一层发虚的切换重影。
+    // 折叠页折叠后、紧凑页始终，顶栏都是 52dp（CollapsedHeight）。
+    val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp
     // 真机走 RenderEffect 分支，模糊层透明度只认 blurAlpha（maskAlpha 只管渐变遮罩）。
     val blurAlpha = topBarMaterial.alpha()
     ProgressiveBlurTopBar(
@@ -54,6 +63,8 @@ internal fun MainTopBar(
         CollapsibleTopAppBar(
             title = title,
             largeTitle = title,
+            // false → 高度锁在 52dp 折叠态、小标题常显，大标题不再随滚动收起
+            showLargeTitle = !compactBar,
             // 大屏横屏：标题区避让左侧栏，中轴线跟随右侧内容区（展开/收缩/折叠上顶自动过渡）
             modifier = if (isTablet) {
                 Modifier.fillMaxWidth().then(tabletNavRailStartPadding())

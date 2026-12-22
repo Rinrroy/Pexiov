@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui
 
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
@@ -78,6 +79,7 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
+import com.nexio.pixiv.data.themeModeFromPrefs
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
@@ -359,23 +361,31 @@ fun NexioPixivApp(
     pendingLink: String? = null,
     onPendingLinkHandled: () -> Unit = {},
 ) {
+    var initialized by remember { mutableStateOf(false) }
     val isDark = isAppInDarkTheme()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
+    // 初始化前 AppSettings 还没读偏好：冷启动遮罩 / 窗口底色的深浅直接按偏好的主题模式 + 系统夜间状态算。
+    val preInitDark = remember {
+        val night = context.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        themeModeFromPrefs(context.applicationContext).isDark(night)
+    }
+    // 初始化前 isDark 还是未读偏好的默认值（跟随系统），先拿 preInitDark 顶上，遮罩与窗口底色才同步。
+    val darkNow = if (initialized) isDark else preInitDark
     // 主题模式可手动固定深浅：状态栏图标、手势条与窗口底色跟着应用主题走，不等系统改。
-    LaunchedEffect(isDark) {
+    LaunchedEffect(darkNow) {
         val host = activity as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
         val window = host.window
-        val barStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark }
+        val barStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { darkNow }
         host.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         window.setBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(
-                if (isDark) android.graphics.Color.BLACK else android.graphics.Color.parseColor("#F4F4F4"),
+                if (darkNow) android.graphics.Color.BLACK else android.graphics.Color.parseColor("#F4F4F4"),
             ),
         )
     }
-    var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // 读偏好与 JSON 解码（浏览历史、屏蔽规则、追更）都在 IO 线程，做完再放行首帧。
         withContext(Dispatchers.IO) {
@@ -390,8 +400,12 @@ fun NexioPixivApp(
         }
         initialized = true
     }
-    // 首次完成前不创建主页、不发起作品请求，也不提前消费外链。
-    if (!initialized) return
+    // 首次完成前不创建主页、不发起作品请求，也不提前消费外链；这期间画冷启动遮罩（主题底色 + logo）。
+    // 系统启动窗口与它同色，交接不会闪黑/闪白；深浅跟着应用的主题模式走。
+    if (!initialized) {
+        NexioPixivTheme(isDark = preInitDark) { SplashMask() }
+        return
+    }
     if (AppSettings.guideState == GuideState.PENDING) {
         NexioPixivTheme(isDark = isDark) {
             OnboardingScreen(onFinish = AppSettings::completeGuide, onExit = { activity?.finish() })
@@ -644,6 +658,7 @@ fun NexioPixivApp(
                                         sampleTrack = tabletNavExpandSampleTrack,
                                         onSearch = { push(Page.Search) },
                                         showActions = activeTab != HomeTab.FAVORITES && activeTab != HomeTab.PROFILE,
+                                        compactBar = activeTab == HomeTab.RECOMMEND || activeTab == HomeTab.FEED,
                                     )
                                 }
                             },

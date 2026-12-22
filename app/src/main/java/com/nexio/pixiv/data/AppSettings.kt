@@ -25,6 +25,12 @@ enum class ThemeMode(val id: String) {
     }
 }
 
+/** 冷启动时 [AppSettings] 还没 init：直接从偏好读主题模式（窗口底色、冷启动遮罩用）。 */
+fun themeModeFromPrefs(context: Context): ThemeMode {
+    val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+    return ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
+}
+
 /** 全局开关（持久化）。 */
 object AppSettings {
     private lateinit var prefs: SharedPreferences

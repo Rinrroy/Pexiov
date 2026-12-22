@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nexio.pixiv.data.themeModeFromPrefs
 import com.nexio.pixiv.ui.NexioPixivApp
 
 class MainActivity : ComponentActivity() {
@@ -46,12 +47,10 @@ class MainActivity : ComponentActivity() {
     private fun applyWindowBackground() {
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-        // 主题模式可以在应用里手动固定深浅，这里直接读偏好，不等 Compose 层初始化
-        val prefs = getSharedPreferences(com.nexio.pixiv.data.PrefsKeys.FILE_SETTINGS, MODE_PRIVATE)
-        val mode = com.nexio.pixiv.data.ThemeMode.fromId(
-            prefs.getString(com.nexio.pixiv.data.PrefsKeys.THEME_MODE, null),
+        val mode = themeModeFromPrefs(this)
+        window.setBackgroundDrawable(
+            ColorDrawable(if (mode.isDark(night)) Color.BLACK else Color.parseColor("#F4F4F4")),
         )
-        window.setBackgroundDrawable(ColorDrawable(if (mode.isDark(night)) Color.BLACK else Color.parseColor("#F4F4F4")))
     }
 
     /** singleTop 下再次点通知 / 点链接走这里，不重建 Activity。 */
