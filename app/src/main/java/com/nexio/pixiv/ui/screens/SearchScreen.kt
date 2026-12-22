@@ -48,6 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import ceui.pixiv.nana7mi.session.AcquireResult
+import ceui.pixiv.nana7mi.session.BorrowedSession
+import ceui.pixiv.nana7mi.session.FallbackReason
+import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -83,6 +87,7 @@ import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivUser
@@ -161,6 +166,12 @@ internal object SearchSession {
     /** 0 作品 / 1 画师。 */
     var searchType by mutableIntStateOf(0)
 
+    /** 当前这次插画热度搜索绑定的借号会话；每次新搜索重建，翻页复用，取消 / 重置时清空。 */
+    var borrowSession: BorrowedSession<PixShaftAccountPayload>? = null
+
+    /** 借号没成功（额度用完 / 没抢到号等）降级回热门预览时的轻提示。 */
+    var borrowFallbackNotice by mutableStateOf<String?>(null)
+
     fun resetResults() {
         searched = false
         lastQuery = ""
@@ -171,7 +182,24 @@ internal object SearchSession {
         page = 1
         nextUrl = null
         endReached = false
+        borrowSession = null
+        borrowFallbackNotice = null
     }
+}
+
+/** 借号降级原因 → 一句轻提示（普通文字，不打扰搜索）。 */
+private fun borrowFallbackText(reason: FallbackReason): String = when {
+    reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.RateLimited -> {
+        val seconds = (reason.result as AcquireResult.RateLimited).info.retryAfterSeconds
+        val minutes = if (seconds != null && seconds > 0L) ((seconds + 59L) / 60L).coerceAtLeast(1L) else 0L
+        if (minutes > 0L) {
+            "热度搜索额度已用完，先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
+        } else {
+            "热度搜索额度已用完，先显示热门预览（前 30 条）喵"
+        }
+    }
+    reason is FallbackReason.AcquireFailed -> "这次没借到会员账号，先显示热门预览（前 30 条）喵"
+    else -> "会员账号续期失败，先显示热门预览（前 30 条）喵"
 }
 
 /**
@@ -349,6 +377,9 @@ fun SearchScreen(
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
+        // 新搜索一律重建借号会话；降级提示也清掉
+        SearchSession.borrowSession = null
+        SearchSession.borrowFallbackNotice = null
         // 单个 #标签 时顺手拉一下标签词条；关键词或多标签没有对应词条
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
@@ -425,6 +456,13 @@ fun SearchScreen(
                     SearchSession.users = filled
                 }
             } else {
+                // 只有用户主动发起的插画热度搜索才借号；本人是会员或非热门排序都不借
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                    PremiumBorrowManager.newSession()
+                } else {
+                    null
+                }
+                SearchSession.borrowSession = activeBorrowSession
                 runCatching {
                     repository.searchFiltered(
                         query = w,
@@ -434,6 +472,11 @@ fun SearchScreen(
                         minViews = minViews,
                         startDate = range?.first,
                         endDate = range?.second,
+                        borrowSession = activeBorrowSession,
+                        onBorrowFallback = { reason ->
+                            val notice = borrowFallbackText(reason)
+                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                        },
                     )
                 }.onSuccess { batch ->
                     ensureActive()
@@ -552,15 +595,18 @@ fun SearchScreen(
                     }
                 } else {
                     val range = SearchPeriod.range(AppSettings.searchPeriod)
+                    val sort = AppSettings.searchSort
                     val batch = repository.searchFiltered(
                         query = SearchSession.lastQuery,
                         startPage = page,
-                        sort = AppSettings.searchSort,
+                        sort = sort,
                         minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
                         minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
                         startDate = range?.first,
                         endDate = range?.second,
                         startNextUrl = SearchSession.nextUrl,
+                        // 翻页复用同一次搜索的借号会话，不重复扣额度
+                        borrowSession = if (sort == 0) SearchSession.borrowSession else null,
                     )
                     ensureActive()
                     val seen = SearchSession.results.map { it.id }.toHashSet()
@@ -662,6 +708,7 @@ fun SearchScreen(
         SearchSession.novels.size,
         SearchSession.error,
         SearchSession.searchType,
+        SearchSession.borrowFallbackNotice,
         tags.size,
         AuthManager.isLoggedIn,
         tagFavorites.items.size,
@@ -675,6 +722,7 @@ fun SearchScreen(
             SearchSession.novels.size,
             SearchSession.error,
             SearchSession.searchType,
+            SearchSession.borrowFallbackNotice,
             tags.size,
             AuthManager.isLoggedIn,
         )
@@ -1001,6 +1049,9 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                SearchSession.borrowFallbackNotice?.let { notice ->
+                                    item(key = "borrow-notice") { BorrowFallbackNotice(notice) }
+                                }
                                 tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
                                     item(key = "tag-info") {
                                         TagInfoCard(
@@ -1053,6 +1104,11 @@ fun SearchScreen(
                                 verticalItemSpacing = 10.dp,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                SearchSession.borrowFallbackNotice?.let { notice ->
+                                    item(key = "borrow-notice", span = StaggeredGridItemSpan.FullLine) {
+                                        BorrowFallbackNotice(notice)
+                                    }
+                                }
                                 tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
                                     item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
                                         TagInfoCard(
@@ -1605,4 +1661,14 @@ private fun TagSuggestions(
             }
         }
     }
+}
+
+/** 借号降级提示：普通文字行（不是玻璃控件，放在采样内容层里安全）。 */
+@Composable
+private fun BorrowFallbackNotice(text: String) {
+    NexioText(
+        text = text,
+        style = NexioTheme.textStyles.footnote2,
+        color = NexioTheme.colorScheme.onSurfaceVariant,
+    )
 }

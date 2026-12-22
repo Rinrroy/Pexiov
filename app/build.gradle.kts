@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -7,6 +9,19 @@ plugins {
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
 //   PEXIOV_STOREPASS  store 与 key 密码
+// PixShaft 开发者平台凭据：只从 local.properties（已在 .gitignore）或环境变量读，
+// 缺省为空串，代码会优雅降级回原来的 popular-preview 前 30 条。
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun buildSecret(name: String): String =
+    (System.getenv(name) ?: localProps.getProperty(name) ?: "").trim()
+
+fun String.asBuildConfigString(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
 val sharedPass = System.getenv("PEXIOV_STOREPASS")
 val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
@@ -27,6 +42,8 @@ android {
         targetSdk = 37
         versionCode = 292
         versionName = "1.6.122"
+        buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
+        buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
     }
 
     signingConfigs {
@@ -102,6 +119,8 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     // miuix 下拉刷新（PullToRefresh 标准动画）；0.9.5 要求 compileSdk >= 37.2，与 NexioUI 并存
     implementation(libs.miuix.ui)
+    // 真·会员热度搜索：PixShaft 借号会话库（缺密钥时自动降级回 popular-preview）
+    implementation(libs.pixiv.premium.session)
 
     testImplementation(libs.junit)
 }

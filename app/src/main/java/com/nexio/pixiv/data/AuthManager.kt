@@ -219,6 +219,8 @@ object AuthManager {
         premiumKnown = false
         userAvatar = ""
         info = AccountInfo()
+        // 退出登录顺手清理受限借号会话（后台 best-effort）
+        PremiumBorrowManager.logoutAsync()
     }
 
     private fun postToken(body: FormBody): JsonObject {
