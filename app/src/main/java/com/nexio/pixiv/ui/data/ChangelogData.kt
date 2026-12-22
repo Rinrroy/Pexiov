@@ -12,6 +12,20 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.123",
+        date = "2026-12-23",
+        changes = listOf(
+            "引导页修复：第一页的圆圈箭头淡入和返回时，背后不再出现一块灰色方块。",
+            "引导页补全：基础设置可选主题模式（跟随系统 / 浅色 / 深色）；手势页新增「还有这些」，介绍小说字号行距翻页、系列追更、下载队列、珍藏册和问题反馈；使用声明的可选功能里补上了共享会话借用与应用内反馈附带的信息。",
+            "推荐、动态和排行页的分段切换固定为列表第一项，切分类不再重建列表，胶囊滑动动画恢复；排行页分段不再和顶栏搜索按钮粘在一起。",
+            "冷启动时先显示主题底色和 logo 的遮罩，与系统启动画面衔接。",
+            "性能：滚动与转场时玻璃控件降采样渲染，停下后恢复全分辨率；图片渲染与历史记录序列化优化。底栏玻璃不参与降采样，修复滑动后底栏材质消失。",
+            "搜索翻页后序号接着上一页继续排，不再每页都从 #1 重新开始。",
+            "NexioUI 升级到 0.1.14-pexiov1；关于页和 README 的特别致谢补齐 NexioSchedule、pixiv-premium-session、" +
+                "Gson、kotlinx-datetime 与 AndroidX / Jetpack Compose。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.122",
         date = "2026-12-22",
         changes = listOf(
