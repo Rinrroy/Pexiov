@@ -610,7 +610,11 @@ fun SearchScreen(
                     )
                     ensureActive()
                     val seen = SearchSession.results.map { it.id }.toHashSet()
-                    SearchSession.results = SearchSession.results + batch.items.filter { seen.add(it.id) }
+                    val base = SearchSession.results.size
+                    // 序号接着已有结果续编，不按每页从 1 重排
+                    val appended = batch.items.filter { seen.add(it.id) }
+                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
+                    SearchSession.results = SearchSession.results + appended
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     if (batch.endReached) SearchSession.endReached = true

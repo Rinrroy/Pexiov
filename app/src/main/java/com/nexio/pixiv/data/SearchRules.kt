@@ -56,6 +56,16 @@ internal object SearchRules {
         return added
     }
 
+    /**
+     * 把从 [start] 起新增的条目按累计位置重编序号（解析器给的是页内序号，每页从 1 起）。
+     * 跨页续接时序号接着已有结果往下排，不再从 1 重来。
+     */
+    fun renumberFrom(out: MutableList<Illust>, start: Int) {
+        for (i in start.coerceAtLeast(0) until out.size) {
+            out[i] = out[i].copy(rank = i + 1)
+        }
+    }
+
     /** 这一页是不是最后一页。 */
     fun isLastPage(batchSize: Int): Boolean = batchSize < MIN_PAGE_SIZE
 }

@@ -100,6 +100,21 @@ class SearchRulesTest {
     }
 
     @Test
+    fun renumberFrom_continues_rank_across_pages() {
+        val out = mutableListOf(illust(1).copy(rank = 1), illust(2).copy(rank = 2))
+        // 第二页解析出来又是页内序号 1、2：按累计位置接着排
+        val page2 = listOf(illust(3).copy(rank = 1), illust(4).copy(rank = 2))
+        val start = out.size
+        out.addAll(page2)
+        SearchRules.renumberFrom(out, start)
+        assertEquals(listOf(1, 2, 3, 4), out.map { it.rank })
+        // 筛选掉条目后序号也跟着累计位置收紧，不留空号
+        val filtered = mutableListOf(illust(1), illust(2).copy(rank = 5), illust(3).copy(rank = 9))
+        SearchRules.renumberFrom(filtered, 0)
+        assertEquals(listOf(1, 2, 3), filtered.map { it.rank })
+    }
+
+    @Test
     fun bookmarkLevels_coverHighTiersAndFormatLabels() {
         assertEquals(0, SearchRules.BOOKMARK_LEVELS.first())
         assertEquals(100000, SearchRules.BOOKMARK_LEVELS.max())

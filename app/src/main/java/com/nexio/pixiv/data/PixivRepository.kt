@@ -499,7 +499,9 @@ class PixivRepository(
                 end = true
                 break
             }
-            SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews, requiredTags)
+            val added = SearchRules.appendFiltered(out, seen, batch, minBookmarks, minViews, requiredTags)
+            // 序号跨页连续：解析器给的是页内序号（每页从 1 起），这里按累计结果重排
+            if (added > 0) SearchRules.renumberFrom(out, out.size - added)
             page += 1
             used += 1
             // 借号会话处于 Active / CachedCursor 时，翻页继续跟随 next_url；降级回预览后停在 30 条。
