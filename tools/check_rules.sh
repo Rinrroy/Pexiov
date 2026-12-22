@@ -118,6 +118,40 @@ else
     grn "  ✓ 二级页弹窗都挂在页面自己的 popupHost 上"
 fi
 
+# ── 规则 7：凭据不入库（local.properties 必须被忽略，受控文件里不得出现凭据值）──
+# PixShaft 开发者平台凭据只放在被 .gitignore 的 local.properties 或环境变量里；
+# release APK 会公开上传到 GitHub Releases，所以 release buildType 也不能内嵌它。
+section "规则 7 · 凭据不入库（local.properties 与 PIXSHAFT 凭据）"
+CRED_FAIL=0
+if grep -qx 'local.properties' .gitignore; then
+    grn "  ✓ local.properties 已在 .gitignore"
+else
+    red "  ✗ .gitignore 缺少 local.properties"
+    CRED_FAIL=1
+fi
+if git ls-files --error-unmatch local.properties >\/dev\/null 2>&1; then
+    red "  ✗ local.properties 被 Git 跟踪了，请立刻 git rm --cached 并轮换凭据"
+    CRED_FAIL=1
+fi
+if [ -f local.properties ]; then
+    while IFS='=' read -r key value; do
+        case "$key" in
+            PIXSHAFT_CLIENT_ID|PIXSHAFT_CLIENT_SECRET)
+                value="${value%%$'\r'}"
+                if [ -n "$value" ] && git grep -qF -- "$value" -- . ':!local.properties' 2>\/dev\/null; then
+                    red "  ✗ 受控文件里出现了 $key 的值（凭据泄露）"
+                    CRED_FAIL=1
+                fi
+                ;;
+        esac
+    done < local.properties
+fi
+if [ "$CRED_FAIL" -eq 0 ]; then
+    grn "  ✓ 受控文件里没有 PixShaft 凭据值"
+else
+    FAIL=1
+fi
+
 printf '\n'
 if [ "$FAIL" -eq 0 ]; then
     grn "全部规则通过。"

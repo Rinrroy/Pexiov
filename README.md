@@ -3,10 +3,11 @@
 Pexiov 是一款非官方 Android pixiv 客户端，支持浏览插画、播放动图、追更漫画和小说。
 Kotlin + Jetpack Compose，UI 基于 [NexioUI](https://github.com/HaoZai000/NexioUI) 与 [SoftGlass](https://github.com/HaoZai000/SoftGlass) 液态玻璃。
 iOS 版由社区维护的非官方移植：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI 重写，独立仓库，提供未签名 IPA）。
+其他平台的社区非官方移植：HarmonyOS NEXT 版 [trusts3596-create/Pexiov-ohos](https://github.com/trusts3596-create/Pexiov-ohos)（ArkTS / ArkUI 原生重构，HAP 调试包），Windows 版 [Linglu233/Pexiov-Windows](https://github.com/Linglu233/Pexiov-Windows)（Electron 桌面复刻，便携版）。
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[下载安装包 · Pexiov-1.6.122.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.122/Pexiov-1.6.122.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.122)
+**[下载安装包 · Pexiov-1.6.123.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.123/Pexiov-1.6.123.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.123)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)

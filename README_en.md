@@ -3,10 +3,11 @@
 Pexiov is an unofficial Android client for pixiv. Browse illustrations, play Ugoira, and follow manga and novel series.
 Kotlin + Jetpack Compose, with liquid glass UI built on [NexioUI](https://github.com/HaoZai000/NexioUI) and [SoftGlass](https://github.com/HaoZai000/SoftGlass).
 An unofficial iOS port is maintained separately: [Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS) (SwiftUI rewrite, unsigned IPA releases).
+Community ports for other platforms: HarmonyOS NEXT — [trusts3596-create/Pexiov-ohos](https://github.com/trusts3596-create/Pexiov-ohos) (ArkTS / ArkUI rewrite, debug-signed HAP); Windows — [Linglu233/Pexiov-Windows](https://github.com/Linglu233/Pexiov-Windows) (Electron desktop port, portable build).
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.122.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.122/Pexiov-1.6.122.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.122)
+**[Download · Pexiov-1.6.123.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.123/Pexiov-1.6.123.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.123)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)

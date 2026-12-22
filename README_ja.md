@@ -3,10 +3,11 @@
 Pexiov は非公式の Android 用 pixiv クライアントです。イラストの閲覧、うごイラの再生、漫画・小説シリーズの新着確認に対応しています。
 Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI) と [SoftGlass](https://github.com/HaoZai000/SoftGlass) のリキッドグラスで構成しています。
 iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI による書き直し、未署名 IPA を配布）。
+その他のプラットフォーム向けのコミュニティ非公式移植：HarmonyOS NEXT 版 [trusts3596-create/Pexiov-ohos](https://github.com/trusts3596-create/Pexiov-ohos)（ArkTS / ArkUI でネイティブ再構築、デバッグ署名 HAP）、Windows 版 [Linglu233/Pexiov-Windows](https://github.com/Linglu233/Pexiov-Windows)（Electron デスクトップ移植、ポータブル版）。
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.122.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.122/Pexiov-1.6.122.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.122)
+**[ダウンロード · Pexiov-1.6.123.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.123/Pexiov-1.6.123.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.123)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
