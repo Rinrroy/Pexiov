@@ -39,6 +39,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
@@ -199,16 +201,20 @@ private fun RankingHeader(
             onSelectDate = viewModel::selectDate,
             onSheetVisibilityChange = onDateSheetVisibilityChange,
         )
-        SegmentedControl(
-            options = normalModes.map { it.label },
-            selectedIndex = selectedIndex,
-            onSelect = { viewModel.selectMode(normalModes[it]) },
-            backdrop = backdrop,
-            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        )
+        // 关掉融球：顶栏右侧的搜索玻璃按钮离分段很近，不关会跟分段粘成一块（推荐 / 动态同款处理）
+        GlassMeltGroup(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            config = GlassMeltConfig(enabled = false),
+        ) {
+            SegmentedControl(
+                options = normalModes.map { it.label },
+                selectedIndex = selectedIndex,
+                onSelect = { viewModel.selectMode(normalModes[it]) },
+                backdrop = backdrop,
+                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         HotTagRow(onOpenTag = onOpenTag)
 
         if (AuthManager.isLoggedIn && AppSettings.r18Enabled) {
@@ -235,19 +241,22 @@ private fun RankingHeader(
                 }
                 CardExpand(visible = r18Expanded || viewModel.mode.r18) {
                     val r18Index = r18Modes.indexOf(viewModel.mode).coerceAtLeast(0)
-                    SegmentedControl(
-                        options = r18Modes.map { it.label },
-                        selectedIndex = r18Index,
-                        onSelect = {
-                            viewModel.selectMode(r18Modes[it])
-                            r18Expanded = false
-                        },
-                        backdrop = backdrop,
-                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                    GlassMeltGroup(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        config = GlassMeltConfig(enabled = false),
+                    ) {
+                        SegmentedControl(
+                            options = r18Modes.map { it.label },
+                            selectedIndex = r18Index,
+                            onSelect = {
+                                viewModel.selectMode(r18Modes[it])
+                                r18Expanded = false
+                            },
+                            backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             Card(
