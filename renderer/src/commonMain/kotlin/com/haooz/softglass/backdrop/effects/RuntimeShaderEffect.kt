@@ -29,14 +29,16 @@ fun GlassEffectScope.runtimeShaderEffect(
         needsMelt -> LiveShaderVariant.MELT_4
         else -> LiveShaderVariant.SELF_LIGHT
     }
-    // Smooth 适配。渐进模糊的两遍均支持 downsampleScale，其他自定义着色器走原路径。
-    val chrome = key == "NexioSoftGlassLiveTextButton" || key == "NexioSoftGlassLiveBottomBarPill" ||
-        key == "NexioSoftGlassLiveIconButton" || key.startsWith("PexiovLiquidBottomBarGlass_") ||
-        key == "NexioSoftGlassLiveTabletNav"
+    // Smooth 适配。渐进模糊的两遍、液态底栏的滑块透镜都自己换算 pxScale，其他自定义着色器走原路径。
+    // 标准实时玻璃程序（柔光 / 液态 / 清透磨砂共用 SOFT_GLASS_LIVE_SHADER）全都支持
+    // downsampleScale：分段胶囊、搜索框、弹层、弹窗、书签圆钮这些液态 / 磨砂档的控件
+    // 滑动时也一起降采样，不再只有最初那几颗钮在降。
     // 全尺寸也用同一份程序，转场只切换像素比例，避免第一次点开时再编译一个变体。
-    val scaleGlass = variant == LiveShaderVariant.SELF_LIGHT && chrome
+    val scaleGlass = variant == LiveShaderVariant.SELF_LIGHT
     if (this is GlassEffectScopeImpl) {
-        val supported = scaleGlass || key.startsWith("ProgressiveBlurRadial_")
+        val supported = scaleGlass ||
+            key.startsWith("ProgressiveBlurRadial_") ||
+            key.startsWith("PexiovLiquidBottomBarSliderLens")
         supportsScale = supported && supportsScale != false
     }
     val source = when (variant) {
