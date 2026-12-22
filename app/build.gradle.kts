@@ -22,11 +22,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.nexio.pixiv.smooth"
+        applicationId = "com.nexio.pixiv"
         minSdk = 33
         targetSdk = 37
-        versionCode = 294
-        versionName = "1.6.121.4"
+        versionCode = 292
+        versionName = "1.6.122"
     }
 
     signingConfigs {

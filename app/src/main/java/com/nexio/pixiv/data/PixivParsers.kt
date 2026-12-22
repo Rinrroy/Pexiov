@@ -297,11 +297,37 @@ internal object PixivParsers {
     }
 
     /** 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。 */
-    fun parseTrendingTags(body: String): List<String> {
+    fun parseTrendingTags(body: String): List<String> = parseTrendingTagPreviews(body).map { it.tag }
+
+    /**
+     * 官方热门标签 + 官方预览图：`trend_tags[].illust/novel.image_urls`（px_540 > px_360 > px_170 > px_128 > px_64）。
+     * 没带预览图的标签返回空串，由调用方回落到该标签首图。
+     * 预览作品如果带了 x_restrict / R-18 标签，也一并解析出来供调用方过滤。
+     */
+    fun parseTrendingTagPreviews(body: String): List<TrendingTagPreview> {
         val root = parseObject(body) ?: return emptyList()
-        return root.getAsJsonArray("trend_tags")?.mapNotNull { el ->
-            el.asJsonObject?.get("tag")?.takeIf { v -> !v.isJsonNull }?.asString
-        } ?: emptyList()
+        val array = root.getAsJsonArray("trend_tags") ?: return emptyList()
+        return array.mapNotNull { el ->
+            val obj = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val tag = obj.get("tag")?.takeIf { v -> !v.isJsonNull }?.asString ?: return@mapNotNull null
+            val work = listOf("illust", "novel", "manga")
+                .asSequence()
+                .mapNotNull { key -> obj.get(key)?.takeIf { it.isJsonObject }?.asJsonObject }
+                .firstOrNull { it.get("image_urls")?.takeIf { v -> v.isJsonObject } != null }
+            val preview = work?.get("image_urls")?.asJsonObject?.let { images ->
+                sequenceOf("px_540", "px_360", "px_170", "px_128", "px_64")
+                    .mapNotNull { key -> images.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
+                    .firstOrNull()
+            }.orEmpty()
+            TrendingTagPreview(tag, preview, work?.let { previewRating(it) } ?: 0)
+        }
+    }
+
+    /** 推荐用户：`v1/user/recommended` 的 `user_previews[].user` + `next_url`。 */
+    fun parseRecommendedUsers(body: String): UserBatch {
+        val root = parseObject(body) ?: return UserBatch(emptyList(), null)
+        val next = root.get("next_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        return UserBatch(parseUserPreviews(body).distinctBy { it.userId }, next)
     }
 
     /** 用户搜索 `v1/search/user` 的 `user_previews[].user`。 */
@@ -313,9 +339,48 @@ internal object PixivParsers {
             PixivUser(
                 userId = user.longOrZero("id"),
                 name = user.stringOrEmpty("name"),
-                avatarUrl = user.obj("profile_image_urls")?.stringOrEmpty("px_170x170").orEmpty(),
+                // App API 头像字段是 medium（网页才有 px_170x170），两个都认，先 medium
+                avatarUrl = user.obj("profile_image_urls")?.let {
+                    it.stringOrEmpty("medium").ifBlank { it.stringOrEmpty("px_170x170") }
+                }.orEmpty(),
+                // 作品预览：插画/漫画在前，没插画就退到小说封面，最多 3 张
+                previews = previewThumbs(obj),
+                // 接口带了关注状态就用它，省得每张卡再单独查一次 follow/detail
+                isFollowed = user.get("is_followed")
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                    ?.asBoolean,
             )
         } ?: emptyList()
+    }
+
+    /** `user_previews[]` 里作品的缩略图：`illusts[].image_urls` 优先，空则用 `novels[].image_urls`。 */
+    private fun previewThumbs(obj: JsonObject): List<UserPreviewThumb> {
+        fun thumbs(key: String): List<UserPreviewThumb> = obj.get(key)
+            ?.takeIf { it.isJsonArray }
+            ?.asJsonArray
+            ?.mapNotNull { el ->
+                val work = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val images = work.get("image_urls")?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?: return@mapNotNull null
+                val url = listOf("medium", "square_medium", "large")
+                    .mapNotNull { k -> images.get(k)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
+                    .firstOrNull() ?: return@mapNotNull null
+                UserPreviewThumb(url, previewRating(work))
+            }
+            .orEmpty()
+        val illusts = thumbs("illusts")
+        val novels = thumbs("novels")
+        return (illusts + novels).distinctBy { it.url }.take(3)
+    }
+
+    /** 预览作品的分级：接口的 x_restrict 优先，缺省时退回 R-18 / R-18G 标签兜底。 */
+    private fun previewRating(work: JsonObject): Int {
+        val restrict = work.intOrZero("x_restrict")
+        if (restrict > 0) return restrict
+        val tags = work.tagNames()
+        if (tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
+        if (tags.any { it.equals("R-18", ignoreCase = true) }) return 1
+        return 0
     }
 
     /** 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。 */

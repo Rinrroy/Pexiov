@@ -90,13 +90,14 @@ import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
-import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
+import com.nexio.pixiv.ui.components.TagTile
+import com.nexio.pixiv.ui.components.UserPreviewCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -123,6 +124,18 @@ private val FallbackTags = listOf(
     "女の子",
     "背景",
     "立ち絵",
+)
+
+/** 未登录时小说标签墙的固定热门标签。 */
+private val FallbackNovelTags = listOf(
+    "オリジナル小説",
+    "短編",
+    "恋愛",
+    "異世界",
+    "ファンタジー",
+    "日常",
+    "猫",
+    "百合",
 )
 
 /**
@@ -197,11 +210,20 @@ fun SearchScreen(
     var expanded by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
+    // 小说分类自己的热门标签墙（和插画分开拉，切到小说才加载）
+    var novelTags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
     // 标签墙一屏放 8 个，「显示更多」再拉一批
     var tagLimit by remember { mutableIntStateOf(8) }
     /** 当前搜索词的标签信息（pixpedia 词条），没有词条为 null。 */
     var tagInfo by remember { mutableStateOf<com.nexio.pixiv.data.TagInfo?>(null) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
+    // 「用户」分类还没搜过时展示官方同款「推荐用户」（按账号口味，v1/user/recommended）
+    var recUsers by remember { mutableStateOf<List<PixivUser>>(emptyList()) }
+    var recUsersLoading by remember { mutableStateOf(false) }
+    var recUsersNext by remember { mutableStateOf<String?>(null) }
+    var recUsersEnd by remember { mutableStateOf(false) }
+    var recUsersLoaded by remember { mutableStateOf(false) }
+    val recUsersState = rememberLazyListState()
     val listState = rememberLazyListState()
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
@@ -227,13 +249,62 @@ fun SearchScreen(
 
     val sortMode = AppSettings.searchSort
 
-    LaunchedEffect(AuthManager.isLoggedIn) {
-        tags = if (AuthManager.isLoggedIn) {
-            runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
+    val novelCategory = SearchSession.searchType == 2
+
+    LaunchedEffect(AuthManager.isLoggedIn, novelCategory) {
+        if (novelCategory) {
+            if (novelTags.isNotEmpty()) return@LaunchedEffect
+            novelTags = if (AuthManager.isLoggedIn) {
+                runCatching { repository.recommendedTags(tagLimit, novel = true) }.getOrDefault(emptyList())
+            } else {
+                runCatching { repository.fallbackTags(tagLimit, novel = true) }.getOrElse {
+                    FallbackNovelTags.map { RecommendedTag(it, "", 0) }
+                }
+            }
         } else {
-            // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
-            runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
-                FallbackTags.map { RecommendedTag(it, "", 0) }
+            if (tags.isNotEmpty()) return@LaunchedEffect
+            tags = if (AuthManager.isLoggedIn) {
+                runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
+            } else {
+                // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
+                runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
+                    FallbackTags.map { RecommendedTag(it, "", 0) }
+                }
+            }
+        }
+    }
+
+    // 推荐用户：切到「用户」分类且还没搜过时拉一次；登录后才有
+    LaunchedEffect(SearchSession.searchType, SearchSession.searched, AuthManager.isLoggedIn) {
+        if (SearchSession.searchType != 1 || SearchSession.searched || !AuthManager.isLoggedIn) return@LaunchedEffect
+        if (recUsersLoaded || recUsersLoading) return@LaunchedEffect
+        recUsersLoading = true
+        val batch = runCatching { repository.recommendedUsers() }.getOrDefault(com.nexio.pixiv.data.UserBatch(emptyList(), null))
+        recUsers = batch.users
+        recUsersNext = batch.nextUrl
+        recUsersEnd = batch.nextUrl == null
+        recUsersLoaded = true
+        recUsersLoading = false
+    }
+    // 推荐用户触底续页
+    LaunchedEffect(recUsersState, SearchSession.searchType) {
+        snapshotFlow {
+            val info = recUsersState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (SearchSession.searchType == 1 && !SearchSession.searched && total > 0 && last >= total - 3) {
+                val cursor = recUsersNext ?: return@collect
+                if (recUsersLoading || recUsersEnd) return@collect
+                recUsersLoading = true
+                val batch = runCatching { repository.recommendedUsers(cursor) }
+                    .getOrDefault(com.nexio.pixiv.data.UserBatch(emptyList(), null))
+                if (batch.users.isNotEmpty()) {
+                    val seen = recUsers.mapTo(HashSet()) { it.userId }
+                    recUsers = recUsers + batch.users.filter { seen.add(it.userId) }
+                }
+                recUsersNext = batch.nextUrl?.takeIf { it != cursor }
+                if (recUsersNext == null) recUsersEnd = true
+                recUsersLoading = false
             }
         }
     }
@@ -244,6 +315,12 @@ fun SearchScreen(
         delay(3500)
         val filled = runCatching { repository.fillTagCovers(tags) }.getOrDefault(tags)
         if (filled.any { it.thumbUrl.isNotEmpty() }) tags = filled
+    }
+    LaunchedEffect(novelTags) {
+        if (novelTags.isEmpty() || novelTags.none { it.thumbUrl.isEmpty() }) return@LaunchedEffect
+        delay(3500)
+        val filled = runCatching { repository.fillTagCovers(novelTags, novel = true) }.getOrDefault(novelTags)
+        if (filled.any { it.thumbUrl.isNotEmpty() }) novelTags = filled
     }
 
     fun doSearch(word: String) {
@@ -431,11 +508,21 @@ fun SearchScreen(
             doSearch(SearchSession.lastQuery)
         } else {
             scope.launch {
-                tags = if (AuthManager.isLoggedIn) {
-                    runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
+                if (novelCategory) {
+                    novelTags = if (AuthManager.isLoggedIn) {
+                        runCatching { repository.recommendedTags(tagLimit, novel = true) }.getOrDefault(emptyList())
+                    } else {
+                        runCatching { repository.fallbackTags(tagLimit, novel = true) }.getOrElse {
+                            FallbackNovelTags.map { RecommendedTag(it, "", 0) }
+                        }
+                    }
                 } else {
-                    runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
-                        FallbackTags.map { RecommendedTag(it, "", 0) }
+                    tags = if (AuthManager.isLoggedIn) {
+                        runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
+                    } else {
+                        runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
+                            FallbackTags.map { RecommendedTag(it, "", 0) }
+                        }
                     }
                 }
             }
@@ -524,7 +611,8 @@ fun SearchScreen(
     val novels = remember(SearchSession.novels, muteVersion) {
         SearchSession.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
     }
-    val wallTags = remember(tags, muteVersion) { tags.filterNot { MuteStore.hiddenTag(it.tag) } }
+    val wallSource = if (novelCategory) novelTags else tags
+    val wallTags = remember(wallSource, muteVersion) { wallSource.filterNot { MuteStore.hiddenTag(it.tag) } }
 
     // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
     LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion, loadMoreFailed) {
@@ -593,23 +681,22 @@ fun SearchScreen(
     }
     // 顶栏渐进模糊补录指纹：滚动开始/结束或结果变化时自增，糊层才会重建采样
     val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(
-        muteVersion,
-        listState.isScrollInProgress,
-        tagListState.isScrollInProgress,
-        userListState.isScrollInProgress,
-        novelListState.isScrollInProgress,
-        gridState.isScrollInProgress,
-        SearchSession.novels.size,
-        SearchSession.searched,
-        SearchSession.results.size,
-        SearchSession.users.size,
-        SearchSession.searchType,
-        SearchSession.error,
-        tags.size,
-    ) {
-        resampleEpoch.intValue++
-    }
+    com.nexio.pixiv.ui.components.ResampleOnChange(
+        resampleEpoch,
+        { muteVersion },
+        { listState.isScrollInProgress },
+        { tagListState.isScrollInProgress },
+        { userListState.isScrollInProgress },
+        { novelListState.isScrollInProgress },
+        { gridState.isScrollInProgress },
+        { SearchSession.novels.size },
+        { SearchSession.searched },
+        { SearchSession.results.size },
+        { SearchSession.users.size },
+        { SearchSession.searchType },
+        { SearchSession.error },
+        { tags.size },
+    )
 
     // 弹层宿主提到页面最外层全屏 Scaffold：头部原先套在状态栏内边距里，
     // 宿主随之偏移/裁切，弹层才出现错位、残影与透底。
@@ -686,6 +773,85 @@ fun SearchScreen(
                         }
                     }
 
+                    SearchSession.searchType == 1 && !SearchSession.searched && AuthManager.isLoggedIn -> {
+                        // 官方同款：还没输入关键词时，先给当前账号的「推荐用户」
+                        val shownRecUsers = remember(recUsers, muteVersion) {
+                            recUsers.filterNot { MuteStore.hiddenUser(it.userId) }
+                        }
+                        LazyColumn(
+                            state = recUsersState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scrollEdge(recUsersState, scrollBehavior)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = topInset + 8.dp,
+                                bottom = 24.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            item(key = "rec-users-head") {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    NexioText(
+                                        text = "推荐用户",
+                                        style = NexioTheme.textStyles.headline2,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                    )
+                                    NexioText(
+                                        text = "按你的口味挑的，点进去逛逛吧喵",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            when {
+                                recUsersLoading && shownRecUsers.isEmpty() -> item(key = "rec-users-loading") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) { CircularProgressIndicator() }
+                                }
+                                shownRecUsers.isEmpty() -> item(key = "rec-users-empty") {
+                                    StateCard(text = "暂时没有推荐用户，待会儿再来看看")
+                                }
+                                else -> {
+                                    items(shownRecUsers, key = { "ru-${it.userId}" }) { user ->
+                                        UserPreviewCard(
+                                            name = user.name,
+                                            userId = user.userId,
+                                            avatarUrl = user.avatarUrl,
+                                            previews = user.previews,
+                                            isFollowed = user.isFollowed,
+                                            onClick = { onOpenUser(user.userId) },
+                                        )
+                                    }
+                                    item(key = "rec-users-tail") {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            when {
+                                                recUsersLoading -> CircularProgressIndicator()
+                                                recUsersEnd -> NexioText(
+                                                    text = "推荐用户都在这儿了喵",
+                                                    style = NexioTheme.textStyles.footnote1,
+                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                else -> NexioText(
+                                                    text = "继续上滑看更多推荐用户喵",
+                                                    style = NexioTheme.textStyles.footnote1,
+                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     !SearchSession.searched -> TagWall(
                         tags = wallTags,
                         history = history,
@@ -731,15 +897,15 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(users, key = { "u-${it.userId}" }) { user ->
-                                    // 和插画详情 / 小说页同一套画师行：头像 + 名称 + UID + 关注，整行进画师主页
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        AuthorRow(
-                                            userName = user.name,
-                                            userId = user.userId,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            onOpenUser = onOpenUser,
-                                        )
-                                    }
+                                    // 照「关注的作者」页：头像 + 名字 + UID + 最多 3 张作品预览，整卡进画师主页
+                                    UserPreviewCard(
+                                        name = user.name,
+                                        userId = user.userId,
+                                        avatarUrl = user.avatarUrl,
+                                        previews = user.previews,
+                                        isFollowed = user.isFollowed,
+                                        onClick = { onOpenUser(user.userId) },
+                                    )
                                 }
                             }
                         }
@@ -1030,16 +1196,25 @@ fun SearchScreen(
                                 modifier = Modifier.weight(1f).padding(end = 62.dp),
                             )
                         }
-                        // 类型切换：作品 / 画师 / 小说
+                        // 类型切换：照 pixiv 官方 App 的顺序 —— 插画·漫画 / 小说 / 用户
                         SegmentedControl(
-                            options = listOf("作品", "画师", "小说"),
-                            selectedIndex = SearchSession.searchType,
+                            options = listOf("插画·漫画", "小说", "用户"),
+                            selectedIndex = when (SearchSession.searchType) {
+                                2 -> 1
+                                1 -> 2
+                                else -> 0
+                            },
                             selectOnPress = true,
                             onSelect = { index ->
+                                val type = when (index) {
+                                    0 -> 0
+                                    1 -> 2
+                                    else -> 1
+                                }
                                 showFilter = false
                                 editing = false
-                                if (index != SearchSession.searchType) {
-                                    SearchSession.searchType = index
+                                if (type != SearchSession.searchType) {
+                                    SearchSession.searchType = type
                                     if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
                                         doSearch(SearchSession.lastQuery)
                                     }

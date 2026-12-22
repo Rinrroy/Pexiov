@@ -76,6 +76,7 @@ import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.EngineSlot
 import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -162,7 +163,7 @@ fun AiScreen(
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
+    ResampleOnChange(resampleEpoch, { listState.isScrollInProgress })
 
     fun persist() {
         AiSettings.update(draft, enabled, targetLang, noThinking)

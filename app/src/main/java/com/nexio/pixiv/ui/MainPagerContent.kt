@@ -52,6 +52,7 @@ internal fun MainPagerContent(
                     onPush(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
                 },
                 favorites = favorites,
+                onOpenNovel = { onPush(Page.Novel(it)) },
             )
             HomeTab.RANKING -> RankingScreen(
                 viewModel = rankingViewModel,
@@ -69,6 +70,8 @@ internal fun MainPagerContent(
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenUser = { onPush(Page.User(it)) },
                 onOpenLogin = { onPush(Page.Login) },
+                onOpenNovel = { onPush(Page.Novel(it)) },
+                onOpenSeries = { onPush(Page.Series(it)) },
             )
             HomeTab.FAVORITES -> FavoritesScreen(
                 onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },

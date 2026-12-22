@@ -120,36 +120,98 @@ class PixivRepository(
         }
     }
 
+    /** app-api GET 小工具：带账号令牌，未登录或失败返回 null。 */
+    private suspend fun appGet(url: String): String? = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext null
+        runCatching {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+                .header("Authorization", "Bearer $token")
+                .header("Accept-Language", "zh-CN")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                response.body?.string().orEmpty()
+            }
+        }.getOrNull()
+    }
+
+    /** 推荐页 · 漫画（按账号口味，需登录）。 */
+    suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch {
+        val body = appGet(PixivUrls.recommendedManga(nextUrl)) ?: return RecommendBatch(emptyList(), null)
+        return runCatching { PixivParsers.parseRecommendBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+    }
+
+    /** 推荐页 · 小说（按账号口味，需登录）。 */
+    suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch {
+        val body = appGet(PixivUrls.recommendedNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
+        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+    }
+
+    /** 推荐用户（按账号口味，需登录）：搜索页「用户」与动态页「好P友」共用。 */
+    suspend fun recommendedUsers(nextUrl: String? = null): UserBatch {
+        val body = appGet(PixivUrls.recommendedUsers(nextUrl)) ?: return UserBatch(emptyList(), null)
+        return runCatching { PixivParsers.parseRecommendedUsers(body) }.getOrDefault(UserBatch(emptyList(), null))
+    }
+
+    /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画（需登录，游标 next_url）。 */
+    suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch {
+        val body = appGet(PixivUrls.mypixivIllusts(nextUrl)) ?: return RecommendBatch(emptyList(), null)
+        return runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+    }
+
+    /** 好P友的新小说（需登录，游标 next_url）。 */
+    suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch {
+        val body = appGet(PixivUrls.mypixivNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
+        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+    }
+
+    /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
+    suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
+        val body = appGet(PixivUrls.newIllusts(contentType, maxId)) ?: return RecommendBatch(emptyList(), null)
+        return runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+    }
+
+    /** 最新小说：`maxId` 为上一批最后一条的 id。 */
+    suspend fun newNovels(maxId: Long? = null): NovelBatch {
+        val body = appGet(PixivUrls.newNovels(maxId)) ?: return NovelBatch(emptyList(), null)
+        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+    }
+
     /**
      * 热门标签 + 封面。
      *
-     * `trending-tags/illust` 只给标签名（不给封面），所以封面要自己补——但必须并发：
-     * 旧实现是 24 个标签**串行**各拉一次 popular-preview（每次返回 30 条作品 JSON），
-     * 标签墙要转十几秒。现在改成：
-     * 1. 先试 pixpedia 官方封面（`ajax/search/tags/{tag}`，单个小 JSON）；
-     * 2. pixpedia 是重定向占位图（`/common/images/redirect/`）或没有词条，再退到该标签首图；
-     * 3. 全程并发 8 路 + 结果缓存 10 分钟，反复进搜索页不再重拉。
+     * 标签名取 `trending-tags/{illust|novel}`，封面一律取该标签**热门排序第一**且通过
+     * R-18 / R-18G 过滤的作品缩略图（见 [resolveTagCover]）：
+     * - trending 接口自带的官方预览图没有分级字段，关着 R-18 时过滤不了，所以不用；
+     * - 全程并发 4 路 + 结果缓存 10 分钟（缓存键带 R-18 开关状态），反复进搜索页不再重拉。
      */
-    suspend fun recommendedTags(limit: Int = 60): List<RecommendedTag> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext fallbackTags(limit)
+    suspend fun recommendedTags(
+        limit: Int = 60,
+        novel: Boolean = false,
+    ): List<RecommendedTag> = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext fallbackTags(limit, novel)
         val request = Request.Builder()
-            .url(PixivUrls.trendingTags())
+            .url(PixivUrls.trendingTags(if (novel) "novel" else "illust"))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Authorization", "Bearer $token")
             .header("Accept-Language", "zh-CN")
             .build()
-        val tags = runCatching {
+        // 官方预览图不带分级（x_restrict 缺失），关着 R-18 时没法过滤，所以只取它的标签顺序，
+        // 封面一律走下面的「热门第一 + R-18 过滤」。
+        val trendingTags = runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) emptyList()
-                else PixivParsers.parseTrendingTags(response.body?.string().orEmpty())
+                else PixivParsers.parseTrendingTagPreviews(response.body?.string().orEmpty())
             }
         }.getOrDefault(emptyList())
 
         // trending 接口只给 8 个左右；不足 18 个就用固定热门标签补齐，保证一次铺满一屏，
         // 用户不用再点「显示更多」。
         val merged = LinkedHashSet<String>()
-        merged.addAll(tags)
-        merged.addAll(TagSeeds)
+        merged.addAll(trendingTags.map { it.tag })
+        merged.addAll(if (novel) TagSeedsNovel else TagSeeds)
         val finalTags = merged.take(maxOf(limit, 18))
 
         if (finalTags.isEmpty()) return@withContext emptyList()
@@ -159,10 +221,11 @@ class PixivRepository(
                 async {
                     semaphore.withPermit {
                         val now = System.currentTimeMillis()
-                        val cached = TagCoverCache.peek(tag, now)
-                        val cover = cached ?: resolveTagCover(tag).also {
+                        val key = coverKey(tag, novel)
+                        val cached = TagCoverCache.peek(key, now)
+                        val cover = cached ?: resolveTagCover(tag, novel).also {
                             // 空封面不缓存，下次进页面还会重试（限流时偶发）
-                            if (it.isNotEmpty()) TagCoverCache.put(tag, it, System.currentTimeMillis())
+                            if (it.isNotEmpty()) TagCoverCache.put(key, it, System.currentTimeMillis())
                         }
                         tag to cover
                     }
@@ -173,19 +236,64 @@ class PixivRepository(
     }
 
     /**
-     * 标签封面：直接用该标签搜索结果的**第一张作品缩略图**。
+     * 标签封面：取该标签**热门排序第一**（且通过 R-18 / R-18G 过滤）的作品缩略图（不是按最新第一张）。
      *
      * 不走 pixpedia 的 `image` —— 缺图时它会返回一张「転送 / Redirect」蓝色占位图，
-     * URL 看起来完全正常，没法靠地址过滤；首图则一定是真作品。
+     * URL 看起来完全正常，没法靠地址过滤；热门第一则一定是真作品、也更有代表性。
+     * 登录态才有热度接口：未登录时插画只能退回按最新，小说退回网页搜索首条。
      */
-    private suspend fun resolveTagCover(tag: String): String {
+    private suspend fun resolveTagCover(tag: String, novel: Boolean = false): String {
         repeat(2) {
-            val cover = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull()?.coverUrl.orEmpty() }
-                .getOrDefault("")
+            val cover = runCatching {
+                if (novel) novelPopularCover(tag) else illustPopularCover(tag)
+            }.getOrDefault("")
             if (cover.isNotEmpty()) return cover
             kotlinx.coroutines.delay(400)
         }
         return ""
+    }
+
+    /** 插画标签：登录走 app-api 热度搜索（非会员拿 popular-preview 前 30）；没登录退回按最新。 */
+    private suspend fun illustPopularCover(tag: String): String {
+        if (AuthManager.isLoggedIn) {
+            val popular = runCatching {
+                // target 给 30（刚好一页）：热度第一若是 R-18 被过滤掉，还要能从这一页里挑出下一条
+                searchFiltered(
+                    query = SearchQuery.tagToken(tag),
+                    startPage = 1,
+                    sort = 0,
+                    minBookmarks = 0,
+                    minViews = 0,
+                    target = 30,
+                    pageBudget = 1,
+                ).items.firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
+            }.getOrDefault("")
+            if (popular.isNotEmpty()) return popular
+        }
+        return searchWeb(SearchQuery.tagToken(tag), 1)
+            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
+    }
+
+    /** 小说标签：登录走 app-api 热度预览；拿不到再退回网页搜索首条。 */
+    private suspend fun novelPopularCover(tag: String): String {
+        val popular = appGet(PixivUrls.popularPreviewNovel(SearchQuery.tagToken(tag)))
+            ?.let { body ->
+                runCatching {
+                    NovelParsers.parseAppNovels(body).items
+                        .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }?.coverUrl.orEmpty()
+                }.getOrNull()
+            }
+            .orEmpty()
+        if (popular.isNotEmpty()) return popular
+        return searchNovels(SearchQuery.tagToken(tag), 1)
+            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }?.coverUrl.orEmpty()
+    }
+
+    /** 插画与小说的同名标签封面各存各的；R-18 开关不同选出来的封面也不同，缓存键跟着分。 */
+    private fun coverKey(tag: String, novel: Boolean): String {
+        val base = if (novel) "novel:$tag" else tag
+        val mode = "${if (AppSettings.r18Enabled) 1 else 0}${if (AppSettings.r18gEnabled) 1 else 0}"
+        return "$base|r$mode"
     }
 
     /**
@@ -194,7 +302,10 @@ class PixivRepository(
      * 首屏 18 个标签并发拉封面，偶发限流会让其中几个是空的；进页面几秒后拿这份名单
      * 低并发补一轮，补到的写进 [TagCoverCache]，下次进页面直接命中。
      */
-    suspend fun fillTagCovers(tags: List<RecommendedTag>): List<RecommendedTag> = withContext(Dispatchers.IO) {
+    suspend fun fillTagCovers(
+        tags: List<RecommendedTag>,
+        novel: Boolean = false,
+    ): List<RecommendedTag> = withContext(Dispatchers.IO) {
         val missing = tags.filter { it.thumbUrl.isEmpty() }
         if (missing.isEmpty()) return@withContext tags
         val semaphore = Semaphore(2)
@@ -202,9 +313,9 @@ class PixivRepository(
             missing.map { tag ->
                 async {
                     semaphore.withPermit {
-                        val cover = resolveTagCover(tag.tag)
+                        val cover = resolveTagCover(tag.tag, novel)
                         if (cover.isNotEmpty()) {
-                            TagCoverCache.put(tag.tag, cover, System.currentTimeMillis())
+                            TagCoverCache.put(coverKey(tag.tag, novel), cover, System.currentTimeMillis())
                         }
                         tag.tag to cover
                     }
@@ -490,61 +601,21 @@ class PixivRepository(
         }.getOrDefault("")
     }
 
-    /** 标签信息（pixpedia 简介 + 官方封面）；取不到返回 null。 */
+    /** 标签信息（pixpedia 简介 + 封面）；取不到返回 null。 */
     suspend fun tagInfo(tag: String): TagInfo? = withContext(Dispatchers.IO) {
         val info = runCatching { PixivParsers.parseTagInfo(webGet(PixivUrls.tagInfo(tag), webLanguage()), tag) }.getOrNull()
             ?: return@withContext null
-        // 标签词条接口不带作品总数：顺手取一次网页搜索首屏的 total，缺图时也拿首图兜底。
+        // 标签词条接口不带作品总数：顺手取一次网页搜索首屏的 total。
         val web = runCatching { webGet(PixivUrls.webSearch(SearchQuery.tagToken(tag), 1), webLanguage()) }.getOrNull()
         val total = web?.let { PixivParsers.parseWebSearchTotal(it) } ?: 0
-        var result = info.copy(workCount = total)
-        if (!isRealCover(result.coverUrl)) {
-            // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：
-            // 退到该标签搜索结果首图，一定是真作品
-            val fallback = web?.let { PixivParsers.parseWebSearch(it).firstOrNull()?.coverUrl.orEmpty() }.orEmpty()
-            result = result.copy(coverUrl = fallback)
+        // 封面不用 pixpedia 的图（不带分级、也没法保证是热门第一），一律走
+        // 「该标签热门排序第一且通过 R-18 / R-18G 过滤」，与标签墙封面同一套逻辑、同一份缓存。
+        val now = System.currentTimeMillis()
+        val key = coverKey(tag, novel = false)
+        val cover = TagCoverCache.peek(key, now) ?: resolveTagCover(tag).also {
+            if (it.isNotEmpty()) TagCoverCache.put(key, it, System.currentTimeMillis())
         }
-        result
-    }
-
-    /**
-     * 封面是不是真作品图：pixpedia 的 Redirect 占位图固定 256×256、十几 KB；
-     * 真实作品缩略图长边 ≥540。拉前 64KB 解 JPEG 头即可判断，不用整图下载。
-     */
-    private fun isRealCover(url: String): Boolean {
-        if (url.isEmpty()) return false
-        return runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", WEB_UA)
-                .header("Referer", "https://www.pixiv.net/")
-                .header("Range", "bytes=0-65535")
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching false
-                val bytes = response.body?.bytes() ?: return@runCatching false
-                val (w, h) = jpegSize(bytes) ?: return@runCatching true // 解不出就不误杀
-                maxOf(w, h) > 300
-            }
-        }.getOrDefault(true) // 探测失败按真图处理，交给 Coil 正常加载
-    }
-
-    /** 从 JPEG 字节里解宽高（SOF0/SOF2 段）；解不出返回 null。 */
-    private fun jpegSize(bytes: ByteArray): Pair<Int, Int>? {
-        if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return null
-        var i = 2
-        while (i + 9 < bytes.size) {
-            if (bytes[i] != 0xFF.toByte()) return null
-            val marker = bytes[i + 1].toInt() and 0xFF
-            if (marker == 0xC0 || marker == 0xC2) {
-                val h = ((bytes[i + 5].toInt() and 0xFF) shl 8) or (bytes[i + 6].toInt() and 0xFF)
-                val w = ((bytes[i + 7].toInt() and 0xFF) shl 8) or (bytes[i + 8].toInt() and 0xFF)
-                return w to h
-            }
-            val len = ((bytes[i + 2].toInt() and 0xFF) shl 8) or (bytes[i + 3].toInt() and 0xFF)
-            i += 2 + len
-        }
-        return null
+        info.copy(workCount = total, coverUrl = cover)
     }
 
     /**
@@ -578,6 +649,22 @@ class PixivRepository(
                 .getOrDefault(emptyList())
                 .map { if (it.userId == 0L) it.copy(userId = userId) else it }
         }
+
+    /** 作者的小说 id 列表（网页 profile/all 的 novels 键，新→旧；未登录可用）。 */
+    suspend fun userNovelIds(userId: Long): List<Long> = withContext(Dispatchers.IO) {
+        runCatching { NovelParsers.parseUserNovelIds(webGet(PixivUrls.userWorkIds(userId), webLanguage())) }
+            .getOrDefault(emptyList())
+    }
+
+    /** 按 id 批量水合作者的小说（网页，未登录可用）；保持 [ids] 的顺序。 */
+    suspend fun userNovels(userId: Long, ids: List<Long>): List<Novel> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
+        val query = ids.joinToString("&") { "ids%5B%5D=$it" }
+        runCatching {
+            NovelParsers.parseUserNovels(webGet(PixivUrls.userNovels(userId, query), webLanguage()), ids)
+        }.getOrDefault(emptyList())
+            .map { if (it.userId == 0L) it.copy(userId = userId) else it }
+    }
 
     /** 只向固定的 pixiv 接口发送当前账号的令牌，翻页时仅取返回地址里的数字偏移量。 */
     internal suspend fun following(owner: Long, visibility: FollowVisibility, offset: Int): FollowingPage =
@@ -620,21 +707,31 @@ class PixivRepository(
         runCatching { PixivParsers.parseUserProfile(webGet(PixivUrls.userInfo(userId))) }.getOrNull()
     }
 
-    /** 画师的作品列表（app-api，需登录；未登录返回空）。 */
-    suspend fun userIllusts(userId: Long): List<Illust> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext emptyList()
+    /**
+     * 画师的作品列表（app-api，需登录；未登录返回空）。
+     * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；不限 type，插画和漫画一起给。
+     */
+    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
+        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
         runCatching {
+            // 只跟自家游标，防止把别处地址当 next_url 请求出去
+            val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
+                ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
             val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android&type=illust")
+                .url(url)
                 .header("User-Agent", UA)
                 .header("Authorization", "Bearer $token")
+                .header("Accept-Language", "zh-CN")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching emptyList()
-                PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+                if (!response.isSuccessful) return@runCatching RecommendBatch(emptyList(), null)
+                PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(RecommendBatch(emptyList(), null))
     }
+
+    /** 画师作品首屏（只要列表的老口径，保留给不需要翻页的调用方）。 */
+    suspend fun userIllusts(userId: Long): List<Illust> = userIllustsBatch(userId).items
 
     /** 画师的全部作品（插画 / 漫画 / 动图，app-api，需登录）：给「其他作品」用，条目带宽高和计数。 */
     private suspend fun appUserIllusts(userId: Long): List<Illust> {
@@ -685,23 +782,41 @@ class PixivRepository(
     }
 
     /** 未登录也能用的标签墙：固定一批热门标签，各自取搜索结果首图当缩略图。 */
-    suspend fun fallbackTags(limit: Int): List<RecommendedTag> = coroutineScope {
-        val seeds = listOf(
-            "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
-            "女の子", "風景", "東方Project", "ウマ娘", "ポケモン",
-            "五等分の花嫁", "アイドルマスター",
-        ).take(limit)
+    suspend fun fallbackTags(limit: Int, novel: Boolean = false): List<RecommendedTag> = coroutineScope {
+        val seeds = (if (novel) TagSeedsNovel else TagSeeds).take(limit)
         seeds.map { tag ->
             async {
-                val cover = runCatching { searchWeb(SearchQuery.tagToken(tag), 1).firstOrNull() }.getOrNull()
-                RecommendedTag(
-                    tag = tag,
-                    thumbUrl = cover?.thumbUrl.orEmpty(),
-                    bookmarkCount = cover?.bookmarkCount ?: 0,
-                )
+                if (novel) {
+                    val cover = runCatching {
+                        searchNovels(SearchQuery.tagToken(tag), 1)
+                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }
+                    }.getOrNull()
+                    RecommendedTag(
+                        tag = tag,
+                        thumbUrl = cover?.coverUrl.orEmpty(),
+                        bookmarkCount = cover?.bookmarkCount ?: 0,
+                    )
+                } else {
+                    val cover = runCatching {
+                        searchWeb(SearchQuery.tagToken(tag), 1)
+                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
+                    }.getOrNull()
+                    RecommendedTag(
+                        tag = tag,
+                        thumbUrl = cover?.thumbUrl.orEmpty(),
+                        bookmarkCount = cover?.bookmarkCount ?: 0,
+                    )
+                }
             }
         }.awaitAll()
     }
+
+    /** 小说标签墙的固定种子（按 pixiv 长期热度挑的，不含 R-18）。 */
+    private val TagSeedsNovel = listOf(
+        "オリジナル小説", "短編", "恋愛", "異世界", "ファンタジー", "日常",
+        "猫", "百合", "学園", "創作", "ほのぼの", "詩",
+        "童話", "エッセイ", "ホラー", "ミステリー", "青春", "転生",
+    )
 
     /** 补齐标签墙用的固定热门标签（按 pixiv 长期热度挑的，不含 R-18）。 */
     private val TagSeeds = listOf(

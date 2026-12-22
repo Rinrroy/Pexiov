@@ -19,6 +19,10 @@ object PrefsKeys {
     /** 标签词条简介的译文缓存（键为 语言 + 原文 的摘要）。 */
     const val FILE_TAG_TRANSLATION = "tag_translations"
     const val FILE_HISTORY = "browse_history"
+    /** 小说阅读器自己的数据：书签等。 */
+    const val FILE_NOVEL_READER = "novel_reader"
+    /** 小说阅读器书签（JSON 数组，按 novelId 区分）。 */
+    const val NOVEL_BOOKMARKS = "novel_bookmarks"
 
     /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"
@@ -54,6 +58,14 @@ object PrefsKeys {
     const val R18_ENABLED = "r18_enabled"
     const val GRID_COLUMNS = "grid_columns"
     const val GRID_ROW_SCALE = "grid_row_scale"
+    /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */
+    const val FEED_COLUMNS = "feed_columns"
+    /** 动态页是否显示「好P友」标签。 */
+    const val FEED_SHOW_USERS = "feed_show_users"
+    /** 动态页是否显示「最新」标签。 */
+    const val FEED_SHOW_NEW = "feed_show_new"
+    /** 动态页是否显示「追更列表」标签。 */
+    const val FEED_SHOW_SHELF = "feed_show_shelf"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"
@@ -85,6 +97,21 @@ object PrefsKeys {
 
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
+
+    // ── 小说阅读器排版（app_settings）──────────────────────────
+    const val READER_FONT_SIZE = "reader_font_size"
+    const val READER_LINE_SPACING = "reader_line_spacing"
+    const val READER_WEIGHT = "reader_weight"
+    const val READER_FONT = "reader_font"
+    const val READER_PAPER = "reader_paper"
+    const val READER_PAGED = "reader_paged"
+    const val READER_H_MARGIN = "reader_h_margin"
+    const val READER_V_MARGIN = "reader_v_margin"
+    const val READER_PARAGRAPH_GAP = "reader_paragraph_gap"
+    const val READER_INDENT = "reader_indent"
+    const val READER_RUBY = "reader_ruby"
+    const val READER_KEEP_ON = "reader_keep_on"
+    const val READER_VOLUME_KEY = "reader_volume_key"
     // ── pixiv_notify ──────────────────────────────────────────
     /** 关注画师新作提醒总开关。 */
     const val FOLLOW_NOTIFY = "follow_notify"

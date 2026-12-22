@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -17,28 +18,38 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.I18n
 
 /**
- * 「展开 / 收起」切换：蓝字保持原样，整块可点范围抬到 40dp 高，
- * 不用瞄准文字本身（详情页信息卡、标签词条卡共用）。
+ * 「展开简介 / 收起」切换（详情页信息卡、标签词条卡共用）：
+ * 浅主色底的小胶囊、主色字，整块可点范围抬到 40dp 高。
  */
 @Composable
 fun ExpandToggle(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    expandLabel: String = I18n.t("展开简介"),
+    collapseLabel: String = I18n.t("收起"),
 ) {
+    val scheme = NexioTheme.colorScheme
     Box(
         modifier = modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = 6.dp),
+            .heightIn(min = 40.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        NexioText(
-            text = I18n.t(if (expanded) "收起" else "展开"),
-            style = NexioTheme.textStyles.footnote1,
-            color = NexioTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium,
-        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(scheme.primary.copy(alpha = 0.10f))
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            NexioText(
+                text = if (expanded) collapseLabel else expandLabel,
+                style = NexioTheme.textStyles.footnote1,
+                color = scheme.primary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
     }
 }

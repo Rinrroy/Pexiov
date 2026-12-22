@@ -10,14 +10,40 @@ import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FeedPage
 import com.nexio.pixiv.data.FollowFeed
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.RecommendBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-class FeedViewModel : ViewModel() {
+/**
+ * 动态页（照官方 App「最新」页分四个标签）：关注者 / 追更列表 / 好P友 / 最新。
+ *
+ * - 关注者：关注画师的新作（[FollowFeed]，游标 offset 续页）；
+ * - 追更列表：系列追更架（数据在 SeriesStore，不在这里存）；
+ * - 好P友：MyPixiv 互关好友的新作 —— `v2/illust/mypixiv` 与 `v1/novel/mypixiv`，游标 next_url 续页；
+ * - 最新：插画·漫画 / 小说，`v1/illust/new` 与 `v1/novel/new` 按 max_id 续页。
+ */
+class FeedViewModel(
+    private val repository: PixivRepository = PixivRepository(),
+) : ViewModel() {
     internal var owner by mutableStateOf(FollowFeed.owner)
         private set
+    /** 0 关注者 / 1 追更列表 / 2 好P友 / 3 最新。 */
+    var tab by mutableStateOf(0)
+        private set
+    /** 「最新」里的二级分类：0 插画·漫画 / 1 小说。 */
+    var newTab by mutableStateOf(0)
+        private set
+    /** 「好P友」里的二级分类：0 插画·漫画 / 1 小说。 */
+    var mypixivTab by mutableStateOf(0)
+        private set
+
     internal var scroll by mutableStateOf(LazyListState())
         private set
     internal var page by mutableStateOf<FeedPage?>(null)
@@ -32,6 +58,65 @@ class FeedViewModel : ViewModel() {
         private set
     private var request: Job? = null
 
+    // ── 好P友 · 插画·漫画（MyPixiv 互关好友的新作） ──────────
+    var mypixivWorks by mutableStateOf<List<Illust>>(emptyList())
+        private set
+    var mypixivWorksLoading by mutableStateOf(false)
+        private set
+    var mypixivWorksLoadingMore by mutableStateOf(false)
+        private set
+    var mypixivWorksEnd by mutableStateOf(false)
+        private set
+    var mypixivWorksLoaded by mutableStateOf(false)
+        private set
+    private var mypixivWorksNext: String? = null
+    private var mypixivWorksJob: Job? = null
+
+    // ── 好P友 · 小说 ────────────────────────────────────────
+    var mypixivNovels by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    var mypixivNovelsLoading by mutableStateOf(false)
+        private set
+    var mypixivNovelsLoadingMore by mutableStateOf(false)
+        private set
+    var mypixivNovelsEnd by mutableStateOf(false)
+        private set
+    var mypixivNovelsLoaded by mutableStateOf(false)
+        private set
+    private var mypixivNovelsNext: String? = null
+    private var mypixivNovelsJob: Job? = null
+
+    // ── 最新 · 插画·漫画 ───────────────────────────────────
+    var newWorks by mutableStateOf<List<Illust>>(emptyList())
+        private set
+    var newWorksLoading by mutableStateOf(false)
+        private set
+    var newWorksLoadingMore by mutableStateOf(false)
+        private set
+    var newWorksEnd by mutableStateOf(false)
+        private set
+    var newWorksLoaded by mutableStateOf(false)
+        private set
+    private var illustCursor: Long? = null
+    private var mangaCursor: Long? = null
+    private var illustDone = false
+    private var mangaDone = false
+    private var newWorksJob: Job? = null
+
+    // ── 最新 · 小说 ────────────────────────────────────────
+    var newNovels by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    var newNovelsLoading by mutableStateOf(false)
+        private set
+    var newNovelsLoadingMore by mutableStateOf(false)
+        private set
+    var newNovelsEnd by mutableStateOf(false)
+        private set
+    var newNovelsLoaded by mutableStateOf(false)
+        private set
+    private var novelCursor: Long? = null
+    private var newNovelsJob: Job? = null
+
     init {
         // 离开动态页后仍然监听登出 / 换号，销毁旧账号的列表、游标和位置。
         viewModelScope.launch {
@@ -39,16 +124,67 @@ class FeedViewModel : ViewModel() {
                 if (account != owner) {
                     request?.cancel()
                     request = null
+                    mypixivWorksJob?.cancel()
+                    mypixivNovelsJob?.cancel()
+                    newWorksJob?.cancel()
+                    newNovelsJob?.cancel()
                     page = null
                     scroll = LazyListState()
                     failedOffset = null
                     refreshing = false
                     loadingMore = false
                     manualMore = false
+                    mypixivWorks = emptyList()
+                    mypixivWorksNext = null
+                    mypixivWorksEnd = false
+                    mypixivWorksLoaded = false
+                    mypixivWorksLoading = false
+                    mypixivWorksLoadingMore = false
+                    mypixivNovels = emptyList()
+                    mypixivNovelsNext = null
+                    mypixivNovelsEnd = false
+                    mypixivNovelsLoaded = false
+                    mypixivNovelsLoading = false
+                    mypixivNovelsLoadingMore = false
+                    newWorks = emptyList()
+                    newWorksLoaded = false
+                    newWorksEnd = false
+                    newWorksLoading = false
+                    newWorksLoadingMore = false
+                    illustCursor = null
+                    mangaCursor = null
+                    illustDone = false
+                    mangaDone = false
+                    newNovels = emptyList()
+                    newNovelsLoaded = false
+                    newNovelsEnd = false
+                    newNovelsLoading = false
+                    newNovelsLoadingMore = false
+                    novelCursor = null
                     owner = account
                 }
             }
         }
+    }
+
+    /** 切标签：第一次切到某标签才拉它的首屏。 */
+    fun selectTab(index: Int) {
+        tab = index.coerceIn(0, 3)
+        when (tab) {
+            0 -> ensureLoaded()
+            2 -> ensureMypixivLoaded()
+            3 -> ensureNewLoaded()
+        }
+    }
+
+    fun selectNewTab(index: Int) {
+        newTab = index.coerceIn(0, 1)
+        ensureNewLoaded()
+    }
+
+    fun selectMypixivTab(index: Int) {
+        mypixivTab = index.coerceIn(0, 1)
+        ensureMypixivLoaded()
     }
 
     internal fun ensureLoaded() {
@@ -104,6 +240,156 @@ class FeedViewModel : ViewModel() {
                     loadingMore = false
                 }
             }
+        }
+    }
+
+    // ── 好P友（MyPixiv 互关好友的新作） ──────────────────────
+    fun ensureMypixivLoaded() {
+        if (mypixivTab == 0) {
+            if (!mypixivWorksLoaded && !mypixivWorksLoading) loadMypixivWorks(null)
+        } else {
+            if (!mypixivNovelsLoaded && !mypixivNovelsLoading) loadMypixivNovels(null)
+        }
+    }
+
+    fun loadMoreMypixiv() {
+        if (mypixivTab == 0) {
+            val cursor = mypixivWorksNext ?: return
+            if (mypixivWorksLoading || mypixivWorksLoadingMore || mypixivWorksEnd) return
+            loadMypixivWorks(cursor)
+        } else {
+            val cursor = mypixivNovelsNext ?: return
+            if (mypixivNovelsLoading || mypixivNovelsLoadingMore || mypixivNovelsEnd) return
+            loadMypixivNovels(cursor)
+        }
+    }
+
+    private fun loadMypixivWorks(cursor: String?) {
+        if (cursor == null) mypixivWorksLoading = true else mypixivWorksLoadingMore = true
+        mypixivWorksJob = viewModelScope.launch {
+            val batch = runCatching { repository.mypixivIllusts(cursor) }
+                .getOrDefault(RecommendBatch(emptyList(), null))
+            if (cursor == null) {
+                mypixivWorks = batch.items.distinctBy { it.id }
+                mypixivWorksLoaded = true
+            } else if (batch.items.isNotEmpty()) {
+                val seen = mypixivWorks.mapTo(HashSet()) { it.id }
+                mypixivWorks = mypixivWorks + batch.items.filter { seen.add(it.id) }
+            }
+            mypixivWorksNext = batch.nextUrl?.takeIf { it != cursor }
+            if (mypixivWorksNext == null) mypixivWorksEnd = true
+            mypixivWorksLoading = false
+            mypixivWorksLoadingMore = false
+        }
+    }
+
+    private fun loadMypixivNovels(cursor: String?) {
+        if (cursor == null) mypixivNovelsLoading = true else mypixivNovelsLoadingMore = true
+        mypixivNovelsJob = viewModelScope.launch {
+            val batch = runCatching { repository.mypixivNovels(cursor) }
+                .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
+            if (cursor == null) {
+                mypixivNovels = batch.items.distinctBy { it.id }
+                mypixivNovelsLoaded = true
+            } else if (batch.items.isNotEmpty()) {
+                val seen = mypixivNovels.mapTo(HashSet()) { it.id }
+                mypixivNovels = mypixivNovels + batch.items.filter { seen.add(it.id) }
+            }
+            mypixivNovelsNext = batch.nextUrl?.takeIf { it != cursor }
+            if (mypixivNovelsNext == null) mypixivNovelsEnd = true
+            mypixivNovelsLoading = false
+            mypixivNovelsLoadingMore = false
+        }
+    }
+
+    // ── 最新 ───────────────────────────────────────────────
+    fun ensureNewLoaded() {
+        if (newTab == 0) {
+            if (!newWorksLoaded && !newWorksLoading) loadNewWorks(refresh = true)
+        } else {
+            if (!newNovelsLoaded && !newNovelsLoading) loadNewNovels(refresh = true)
+        }
+    }
+
+    fun loadMoreNew() {
+        if (newTab == 0) {
+            if (!newWorksLoading && !newWorksLoadingMore && !newWorksEnd) loadNewWorks(refresh = false)
+        } else {
+            if (!newNovelsLoading && !newNovelsLoadingMore && !newNovelsEnd) loadNewNovels(refresh = false)
+        }
+    }
+
+    private fun loadNewWorks(refresh: Boolean) {
+        if (refresh) {
+            newWorksLoading = true
+            illustCursor = null
+            mangaCursor = null
+            illustDone = false
+            mangaDone = false
+            newWorks = emptyList()
+            newWorksEnd = false
+            newWorksLoaded = false
+        } else {
+            newWorksLoadingMore = true
+        }
+        newWorksJob = viewModelScope.launch {
+            coroutineScope {
+                val illustId = if (refresh) null else illustCursor
+                val mangaId = if (refresh) null else mangaCursor
+                val illustDeferred = if (illustDone) null else async {
+                    runCatching { repository.newIllusts("illust", illustId) }
+                        .getOrDefault(RecommendBatch(emptyList(), null))
+                }
+                val mangaDeferred = if (mangaDone) null else async {
+                    runCatching { repository.newIllusts("manga", mangaId) }
+                        .getOrDefault(RecommendBatch(emptyList(), null))
+                }
+                val illustBatch = illustDeferred?.await()
+                val mangaBatch = mangaDeferred?.await()
+                if (illustDeferred != null) {
+                    if (illustBatch!!.items.isEmpty()) illustDone = true
+                    else illustCursor = illustBatch.items.minOf { it.id }.takeIf { it < (illustId ?: Long.MAX_VALUE) }
+                }
+                if (mangaDeferred != null) {
+                    if (mangaBatch!!.items.isEmpty()) mangaDone = true
+                    else mangaCursor = mangaBatch.items.minOf { it.id }.takeIf { it < (mangaId ?: Long.MAX_VALUE) }
+                }
+                val incoming = (illustBatch?.items.orEmpty() + mangaBatch?.items.orEmpty())
+                    .sortedByDescending { it.id }
+                val seen = newWorks.mapTo(HashSet()) { it.id }
+                newWorks = (newWorks + incoming.filter { seen.add(it.id) })
+                newWorksLoaded = true
+                if (illustDone && mangaDone) newWorksEnd = true
+            }
+            newWorksLoading = false
+            newWorksLoadingMore = false
+        }
+    }
+
+    private fun loadNewNovels(refresh: Boolean) {
+        if (refresh) {
+            newNovelsLoading = true
+            novelCursor = null
+            newNovels = emptyList()
+            newNovelsEnd = false
+            newNovelsLoaded = false
+        } else {
+            newNovelsLoadingMore = true
+        }
+        newNovelsJob = viewModelScope.launch {
+            val batch = runCatching { repository.newNovels(if (refresh) null else novelCursor) }
+                .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
+            if (batch.items.isEmpty()) {
+                newNovelsEnd = true
+            } else {
+                val seen = newNovels.mapTo(HashSet()) { it.id }
+                newNovels = newNovels + batch.items.filter { seen.add(it.id) }
+                novelCursor = batch.items.minOf { it.id }
+                if (batch.nextUrl == null && batch.items.size < 20) newNovelsEnd = true
+            }
+            newNovelsLoaded = true
+            newNovelsLoading = false
+            newNovelsLoadingMore = false
         }
     }
 }

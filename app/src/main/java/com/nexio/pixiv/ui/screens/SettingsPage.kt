@@ -24,6 +24,7 @@ fun SettingsPage(
     onBack: () -> Unit,
     onOpenAppearance: () -> Unit = {},
     onOpenBrowse: () -> Unit = {},
+    onOpenDynamic: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenLinks: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
@@ -45,6 +46,12 @@ fun SettingsPage(
                     title = t("浏览与内容"),
                     summary = t("图片加载、R-18 与 AI 过滤都在这喵"),
                     onClick = onOpenBrowse,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+                ArrowPreference(
+                    title = t("动态"),
+                    summary = t("动态页显示哪些标签、单列还是多列都在这喵"),
+                    onClick = onOpenDynamic,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(

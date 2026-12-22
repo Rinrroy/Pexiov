@@ -340,6 +340,71 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
     }
 }
 
+/** 动态：显示哪些标签（好P友 / 最新）与动态页列数。 */
+@Composable
+internal fun DynamicSettingsScreen(onBack: () -> Unit) {
+    val columns = AppSettings.feedColumns
+    SettingsSubScaffold(
+        title = t("动态"),
+        onBack = onBack,
+        recordKey = listOf(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew, columns),
+    ) { backdrop ->
+        SettingsGroup(title = t("动态页标签")) {
+            SwitchPreference(
+                checked = AppSettings.feedShowShelf,
+                onCheckedChange = { AppSettings.updateFeedShowShelf(it) },
+                title = t("追更列表"),
+                summary = t("追的漫画和小说连载有没有新篇，关掉就不显示这一栏喵"),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.feedShowUsers,
+                onCheckedChange = { AppSettings.updateFeedShowUsers(it) },
+                title = t("好P友"),
+                summary = t("好P友（互关好友）的新作品，关掉就不显示这一栏喵"),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.feedShowNew,
+                onCheckedChange = { AppSettings.updateFeedShowNew(it) },
+                title = t("最新"),
+                summary = t("全站最新投稿的插画、漫画和小说，关掉就不显示这一栏喵"),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = t("动态页排列")) {
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            "1" to "单列",
+                            "2" to "两列",
+                            "3" to "三列",
+                            "4" to "四列",
+                        ).map { (value, name) ->
+                            DropdownItem(
+                                text = name,
+                                selected = value == columns.toString(),
+                                onClick = { AppSettings.updateFeedColumns(value.toInt()) },
+                            )
+                        },
+                    ),
+                ),
+                title = t("动态页列数"),
+                summary = when (columns) {
+                    2 -> "两列"
+                    3 -> "三列"
+                    4 -> "四列"
+                    else -> "单列"
+                },
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+        }
+    }
+}
+
 /** 保存与缓存：命名、分类文件夹与缓存管理入口。 */
 @Composable
 internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) {

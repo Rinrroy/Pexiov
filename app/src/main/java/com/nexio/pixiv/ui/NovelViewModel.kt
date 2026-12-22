@@ -10,19 +10,36 @@ import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
 import kotlinx.coroutines.launch
 
-/** 小说阅读页的正文加载：正文、失败原因、重试。页面出栈时由 [PageViewModelScope] 一起清掉。 */
+/** 刚读过的正文留一份在内存里：详情页点「阅读」进阅读器不用再等一次网络。 */
+internal object NovelDetailCache {
+    private const val LIMIT = 4
+    private val entries = LinkedHashMap<Long, Novel>()
+
+    fun get(id: Long): Novel? = synchronized(entries) { entries[id] }
+
+    fun put(novel: Novel) {
+        if (novel.content.isBlank()) return
+        synchronized(entries) {
+            entries.remove(novel.id)
+            entries[novel.id] = novel
+            while (entries.size > LIMIT) entries.remove(entries.keys.first())
+        }
+    }
+}
+
+/** 小说详情与阅读器的正文加载：正文、失败原因、重试。页面出栈时由 [PageViewModelScope] 一起清掉。 */
 internal class NovelViewModel(
     private val novel: Novel,
     private val repository: PixivRepository = PixivRepository(),
 ) : ViewModel() {
 
-    var detail by mutableStateOf<Novel?>(null)
+    var detail by mutableStateOf(NovelDetailCache.get(novel.id))
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
     init {
-        load()
+        if (detail == null) load()
     }
 
     fun load() {
@@ -32,7 +49,11 @@ internal class NovelViewModel(
             when {
                 loaded == null || loaded.id != novel.id -> error = I18n.t("正文加载失败，请检查网络或访问权限")
                 loaded.content.isBlank() -> error = I18n.t("暂时没有可阅读的正文")
-                else -> detail = loaded.withPreview(novel)
+                else -> {
+                    val merged = loaded.withPreview(novel)
+                    detail = merged
+                    NovelDetailCache.put(merged)
+                }
             }
         }
     }

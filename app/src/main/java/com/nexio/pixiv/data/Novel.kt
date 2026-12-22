@@ -3,6 +3,12 @@ package com.nexio.pixiv.data
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
+/** app-api 小说列表的一批：推荐 / 最新 / 新作提醒共用。 */
+data class NovelBatch(
+    val items: List<Novel>,
+    val nextUrl: String?,
+)
+
 /** pixiv 小说：搜索列表项与详情共用一套字段，[content] 只有详情接口才带正文。 */
 data class Novel(
     val id: Long,
@@ -11,6 +17,8 @@ data class Novel(
     val userId: Long,
     val description: String,
     val tags: List<String>,
+    /** 标签原名 -> 官方译文（详情接口 `tags[].translation`，没有就空）。 */
+    val tagTranslations: Map<String, String> = emptyMap(),
     /** 搜索接口给的字数（详情接口换成 [characterCount]）。 */
     val textCount: Int,
     val bookmarkCount: Int,
@@ -38,6 +46,7 @@ data class Novel(
             userId = userId.takeIf { it > 0 } ?: preview.userId,
             userName = userName.ifBlank { preview.userName },
             tags = tags.ifEmpty { preview.tags },
+            tagTranslations = tagTranslations.ifEmpty { preview.tagTranslations },
             seriesId = seriesId ?: preview.seriesId,
             seriesTitle = seriesTitle?.takeIf { it.isNotBlank() } ?: preview.seriesTitle?.takeIf { sameSeries },
             seriesOrder = seriesOrder ?: preview.seriesOrder?.takeIf { sameSeries },
@@ -72,12 +81,74 @@ internal object NovelParsers {
         }
     }
 
+    /** app-api 小说列表（`/v1/novel/recommended`、`/v1/novel/new` 等）：`novels[]` + `next_url`。 */
+    fun parseAppNovels(body: String): NovelBatch {
+        val root = parseObject(body) ?: return NovelBatch(emptyList(), null)
+        val array = root.getAsJsonArray("novels") ?: return NovelBatch(emptyList(), null)
+        val next = root.get("next_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        val items = array.mapNotNull { element ->
+            element.takeIf { it.isJsonObject }?.asJsonObject?.let { parseAppNovel(it) }
+        }.distinctBy { it.id }
+        return NovelBatch(items, next)
+    }
+
+    /** app-api 单条小说：字段名有下划线版（text_length/total_bookmarks）也有驼峰版，两种都认。 */
+    private fun parseAppNovel(obj: JsonObject): Novel? {
+        val id = obj.string("id").toLongOrNull() ?: return null
+        val user = obj.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
+        val images = obj.get("image_urls")?.takeIf { it.isJsonObject }?.asJsonObject
+        val cover = listOf("medium", "large", "square_medium")
+            .mapNotNull { key -> images?.string(key)?.takeIf { it.isNotBlank() } }
+            .firstOrNull()
+            ?: obj.string("url").ifEmpty { obj.string("coverUrl") }
+        val series = obj.get("series")?.takeIf { it.isJsonObject }?.asJsonObject
+        val seriesId = series?.string("id")?.toLongOrNull()?.takeIf { it > 0 }
+            ?: obj.long("seriesId").takeIf { it > 0 }
+        val tags = ArrayList<String>()
+        val translations = LinkedHashMap<String, String>()
+        obj.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
+            val row = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val name = row.string("name").ifEmpty { row.string("tag") }
+            if (name.isEmpty()) return@forEach
+            tags += name
+            val translated = row.string("translated_name")
+            if (translated.isNotBlank() && translated != name) translations[name] = translated
+        }
+        val textCount = obj.int("text_length").takeIf { it > 0 }
+            ?: obj.int("text_count").takeIf { it > 0 }
+            ?: obj.int("textCount").takeIf { it > 0 }
+            ?: obj.int("characterCount")
+        return Novel(
+            id = id,
+            title = obj.string("title"),
+            userName = user?.string("name") ?: obj.string("userName"),
+            userId = user?.string("id")?.toLongOrNull() ?: obj.string("userId").toLongOrNull() ?: 0L,
+            description = cleanText(obj.string("caption").ifEmpty { obj.string("description") }),
+            tags = tags,
+            tagTranslations = translations,
+            textCount = textCount,
+            bookmarkCount = obj.int("total_bookmarks").takeIf { it > 0 }
+                ?: obj.int("bookmark_count").takeIf { it > 0 }
+                ?: obj.int("bookmarkCount"),
+            coverUrl = cover,
+            createDate = obj.string("create_date").ifEmpty { obj.string("createDate") },
+            isOriginal = obj.get("is_original")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false,
+            seriesId = seriesId,
+            seriesTitle = series?.string("title")?.takeIf { it.isNotBlank() } ?: obj.string("seriesTitle").takeIf { it.isNotBlank() },
+            seriesOrder = obj.int("seriesContentOrder").takeIf { it > 0 },
+            characterCount = textCount,
+            readingTime = obj.int("readingTime"),
+            viewCount = obj.int("total_view").takeIf { it > 0 } ?: obj.int("view_count").takeIf { it > 0 } ?: obj.int("viewCount"),
+        )
+    }
+
     fun parseDetail(body: String): Novel? {
         val root = parseObject(body) ?: return null
         val obj = root.getAsJsonObject("body") ?: return null
         val base = parseItem(obj, rank = 0) ?: return null
         val series = obj.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
         return base.copy(
+            tagTranslations = readTagTranslations(obj),
             description = cleanText(obj.string("description")),
             content = obj.string("content"),
             characterCount = obj.int("characterCount"),
@@ -100,6 +171,7 @@ internal object NovelParsers {
             userId = obj.string("userId").toLongOrNull() ?: 0L,
             description = cleanText(obj.string("description")),
             tags = readTags(obj),
+            tagTranslations = readTagTranslations(obj),
             textCount = obj.int("textCount"),
             bookmarkCount = obj.int("bookmarkCount"),
             coverUrl = obj.string("url").ifEmpty { obj.string("coverUrl") },
@@ -109,6 +181,66 @@ internal object NovelParsers {
             seriesTitle = obj.string("seriesTitle").takeIf { it.isNotBlank() },
             seriesOrder = obj.int("seriesOrder").takeIf { it > 0 },
         )
+    }
+
+    /** 作者的小说 id 列表：`ajax/user/{id}/profile/all` 的 `body.novels` 键（新→旧）。 */
+    fun parseUserNovelIds(body: String): List<Long> {
+        val root = parseObject(body) ?: return emptyList()
+        val novels = root.getAsJsonObject("body")?.getAsJsonObject("novels") ?: return emptyList()
+        return novels.keySet().mapNotNull { it.toLongOrNull() }.sortedDescending()
+    }
+
+    /**
+     * 作者的小说批量详情：`ajax/user/{id}/profile/novels?ids[]=…` 的 `body.works` 映射。
+     * 按传入 [ids] 的顺序返回，缺的条目直接跳过。
+     */
+    fun parseUserNovels(body: String, ids: List<Long>): List<Novel> {
+        val root = parseObject(body) ?: return emptyList()
+        val works = root.getAsJsonObject("body")?.getAsJsonObject("works") ?: return emptyList()
+        return ids.mapNotNull { id ->
+            val obj = works.get(id.toString())?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val parsedId = obj.string("id").toLongOrNull() ?: id
+            Novel(
+                id = parsedId,
+                title = obj.string("title"),
+                userName = obj.string("userName"),
+                userId = obj.string("userId").toLongOrNull() ?: 0L,
+                description = cleanText(obj.string("description")),
+                tags = runCatching {
+                    obj.getAsJsonArray("tags")?.mapNotNull { it.takeIf { t -> t.isJsonPrimitive }?.asString }
+                }.getOrNull().orEmpty(),
+                textCount = obj.int("textCount"),
+                bookmarkCount = obj.int("bookmarkCount"),
+                coverUrl = obj.string("url").ifEmpty { obj.string("coverUrl") },
+                createDate = obj.string("createDate"),
+                isOriginal = obj.get("isOriginal")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
+                seriesId = obj.long("seriesId").takeIf { it > 0 },
+                seriesTitle = obj.string("seriesTitle").takeIf { it.isNotBlank() },
+                seriesOrder = obj.int("seriesContentOrder").takeIf { it > 0 },
+                characterCount = obj.int("textCount"),
+                readingTime = obj.int("readingTime"),
+            )
+        }
+    }
+
+    /** 标签官方译文：`tags.tags[].translation`（键名固定 en，内容随请求语言本地化）。 */
+    private fun readTagTranslations(obj: JsonObject): Map<String, String> {
+        val element = obj.get("tags")?.takeIf { it.isJsonObject } ?: return emptyMap()
+        val nodes = element.asJsonObject.getAsJsonArray("tags") ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        nodes.forEach { node ->
+            val row = node.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val tag = row.string("tag")
+            if (tag.isEmpty()) return@forEach
+            val translation = row.get("translation")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val value = listOf("zh", "zh_tw", "zh-CN", "en")
+                .mapNotNull { key -> translation.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
+                .firstOrNull()
+                ?: translation.entrySet().firstOrNull { it.value.isJsonPrimitive && it.value.asString.isNotBlank() }
+                    ?.value?.asString
+            if (!value.isNullOrBlank() && value != tag) out[tag] = value
+        }
+        return out
     }
 
     /** 搜索接口的 `tags` 是字符串数组，详情接口是 `{ tags: [{ tag }] }`，两种都认。 */

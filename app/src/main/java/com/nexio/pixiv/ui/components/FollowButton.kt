@@ -42,21 +42,27 @@ import kotlinx.coroutines.launch
  * - 未登录：点一下只提示，不跳转，避免打断阅读；
  * - 已登录：先查一次 follow/detail，点击在「关注 / 已关注」之间切换。
  * 关注接口要 Bearer token，走 app-api（`v1/user/follow/add` 与 `v1/user/follow/delete`）。
+ * @param initialFollowing 接口已给的关注状态；非 null 时直接用，不再单独请求 follow/detail。
  */
 @Composable
 fun FollowButton(
     userId: Long,
     modifier: Modifier = Modifier,
+    initialFollowing: Boolean? = null,
 ) {
     val repository = remember { PixivRepository() }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    var following by remember(userId) { mutableStateOf<Boolean?>(null) }
+    var following by remember(userId) { mutableStateOf(initialFollowing) }
     var busy by remember(userId) { mutableStateOf(false) }
     var hint by remember(userId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(userId, AuthManager.isLoggedIn) {
-        following = if (AuthManager.isLoggedIn) repository.isFollowing(userId) else null
+    LaunchedEffect(userId, AuthManager.isLoggedIn, initialFollowing) {
+        following = when {
+            !AuthManager.isLoggedIn -> null
+            initialFollowing != null -> initialFollowing
+            else -> repository.isFollowing(userId)
+        }
     }
 
     val isFollowed = following == true

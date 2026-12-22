@@ -58,8 +58,49 @@ internal object PixivUrls {
     fun related(illustId: Long): String =
         "$APP_API_BASE/v2/illust/related?illust_id=$illustId&filter=for_android"
 
-    fun trendingTags(): String =
-        "$APP_API_BASE/v1/trending-tags/illust?filter=for_android"
+    /** 热门标签：`illust` 插画·漫画 / `novel` 小说。 */
+    fun trendingTags(kind: String = "illust"): String =
+        "$APP_API_BASE/v1/trending-tags/$kind?filter=for_android"
+
+    /** 推荐页 · 漫画：`next_url` 只接受 `/v1/manga/recommended` 前缀，其余回落首屏。 */
+    fun recommendedManga(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/manga/recommended") }
+            ?: "$APP_API_BASE/v1/manga/recommended?filter=for_android&include_ranking_label=false"
+
+    /** 推荐页 · 小说：`next_url` 只接受 `/v1/novel/recommended` 前缀。 */
+    fun recommendedNovels(nextUrl: String? = null): String {
+        val cursor = nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/recommended") }
+        if (cursor != null) return cursor
+        return "$APP_API_BASE/v1/novel/recommended?filter=for_android&include_ranking_label=false" +
+            "&include_ranking_novels=false"
+    }
+
+    /** 推荐用户（按账号口味，需登录）：`next_url` 只接受 `/v1/user/recommended` 前缀。 */
+    fun recommendedUsers(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/recommended") }
+            ?: "$APP_API_BASE/v1/user/recommended?filter=for_android"
+
+    /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画：`next_url` 只接受 `/v2/illust/mypixiv` 前缀。 */
+    fun mypixivIllusts(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v2/illust/mypixiv") }
+            ?: "$APP_API_BASE/v2/illust/mypixiv?filter=for_android"
+
+    /** 好P友的新小说：`next_url` 只接受 `/v1/novel/mypixiv` 前缀。 */
+    fun mypixivNovels(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/mypixiv") }
+            ?: "$APP_API_BASE/v1/novel/mypixiv?filter=for_android"
+
+    /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 是上一批最后一条的 id。 */
+    fun newIllusts(contentType: String, maxId: Long? = null): String {
+        val tail = if (maxId != null && maxId > 0) "&max_illust_id=$maxId" else ""
+        return "$APP_API_BASE/v1/illust/new?content_type=$contentType&filter=for_android$tail"
+    }
+
+    /** 最新小说：`maxId` 是上一批最后一条的 id。 */
+    fun newNovels(maxId: Long? = null): String {
+        val tail = if (maxId != null && maxId > 0) "&max_novel_id=$maxId" else ""
+        return "$APP_API_BASE/v1/novel/new?filter=for_android$tail"
+    }
 
     /** 默认关键词搜索；`#标签` 走标签完全一致，多个标签空格分隔即同时满足。 */
     private fun appSearchWord(query: String): Pair<String, String> {
@@ -79,6 +120,13 @@ internal object PixivUrls {
         } else {
             (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "s_tc"
         }
+    }
+
+    /** 小说热度预览（app-api）：标签封面取热度第一张用；非会员也能拿到前几页。 */
+    fun popularPreviewNovel(query: String): String {
+        val (word, target) = appSearchWord(query)
+        return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
+            "&search_target=$target&filter=for_android"
     }
 
     fun popularPreview(query: String): String {
@@ -101,6 +149,10 @@ internal object PixivUrls {
     /** 按 id 批量拉作品详情（`ajax/illust/{id}` 的批量版）。 */
     fun userWorks(userId: Long, ids: String): String =
         "$WEB_BASE/ajax/user/$userId/profile/illusts?$ids&work_category=illustManga&is_first_page=1"
+
+    /** 按 id 批量拉小说详情（`ajax/user/{id}/profile/novels?ids[]=…`）。 */
+    fun userNovels(userId: Long, ids: String): String =
+        "$WEB_BASE/ajax/user/$userId/profile/novels?$ids"
 
     fun userInfo(userId: Long): String = "$WEB_BASE/ajax/user/$userId?full=1&lang=zh"
 
