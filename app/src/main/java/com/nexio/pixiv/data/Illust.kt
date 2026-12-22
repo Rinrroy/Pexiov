@@ -141,6 +141,13 @@ data class RecommendedTag(
     val bookmarkCount: Int,
 )
 
+/** 热门标签的官方预览图 + 预览作品的分级（0 全年龄 / 1 R-18 / 2 R-18G）。 */
+data class TrendingTagPreview(
+    val tag: String,
+    val thumbUrl: String,
+    val rating: Int = 0,
+)
+
 enum class RankingMode(val apiValue: String, val label: String, val r18: Boolean = false) {
     DAILY("daily", "日排行"),
     WEEKLY("weekly", "周排行"),

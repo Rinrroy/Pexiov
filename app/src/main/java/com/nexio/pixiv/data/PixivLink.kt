@@ -13,6 +13,9 @@ sealed interface PixivLink {
     /** 作品详情。 */
     data class Artwork(val id: Long) : PixivLink
 
+    /** 小说详情（`/novel/show.php?id={id}`）。 */
+    data class Novel(val id: Long) : PixivLink
+
     /** 画师主页。 */
     data class User(val id: Long) : PixivLink
 
@@ -64,6 +67,12 @@ sealed interface PixivLink {
                 "artworks", "i" -> path.getOrNull(1)?.toLongOrNull()
                     ?.let { Artwork(it) }
                     ?: Unknown
+
+                "novel" -> if (path.getOrNull(1)?.lowercase() == "show.php") {
+                    uri.getQueryParameter("id")?.toLongOrNull()?.takeIf { it > 0 }?.let { Novel(it) } ?: Unknown
+                } else {
+                    Unknown
+                }
 
                 "users" -> path.getOrNull(1)?.toLongOrNull()
                     ?.let { User(it) }

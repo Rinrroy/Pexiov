@@ -6,7 +6,7 @@ An unofficial iOS port is maintained separately: [Akina114/Pexiov-iOS](https://g
 
 **English** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[Download · Pexiov-1.6.121.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.121/Pexiov-1.6.121.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.121)
+**[Download · Pexiov-1.6.122.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.122/Pexiov-1.6.122.apk)**  ·  Android 13+  ·  [Release notes and SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.122)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)

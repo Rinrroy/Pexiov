@@ -210,4 +210,65 @@ class PixivUrlsTest {
         assertEquals("https://www.pixiv.net/ajax/illust/123", PixivUrls.illustDetail(123L))
         assertEquals("https://www.pixiv.net/ajax/user/7?full=1&lang=zh", PixivUrls.userInfo(7L))
     }
+
+    @Test
+    fun recommendAndNewUrls_keep_only_own_cursors() {
+        assertEquals(
+            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false",
+            PixivUrls.recommendedManga(),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false&offset=30",
+            PixivUrls.recommendedManga(
+                "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false&offset=30",
+            ),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/recommended?filter=for_android&include_ranking_label=false" +
+                "&include_ranking_novels=false",
+            PixivUrls.recommendedNovels("https://evil.example.com/v1/novel/recommended"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/recommended?filter=for_android",
+            PixivUrls.recommendedUsers(),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/new?content_type=manga&filter=for_android&max_illust_id=123",
+            PixivUrls.newIllusts("manga", 123L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/new?filter=for_android&max_novel_id=456",
+            PixivUrls.newNovels(456L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/new?filter=for_android",
+            PixivUrls.newNovels(null),
+        )
+        // 好P友（MyPixiv 互关好友）新作：只认自家端点前缀
+        assertEquals(
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android",
+            PixivUrls.mypixivIllusts(),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android&offset=30",
+            PixivUrls.mypixivIllusts("https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android&offset=30"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android",
+            PixivUrls.mypixivIllusts("https://evil.example.com/v2/illust/mypixiv?offset=1"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android",
+            PixivUrls.mypixivNovels(),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android&offset=30",
+            PixivUrls.mypixivNovels("https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android&offset=30"),
+        )
+        // 小说热度预览：标签走 exact_match_for_tags，关键词走 keyword
+        assertEquals(
+            "https://app-api.pixiv.net/v1/search/popular-preview/novel?word=%E7%8C%AB&search_target=exact_match_for_tags&filter=for_android",
+            PixivUrls.popularPreviewNovel("#猫"),
+        )
+    }
 }

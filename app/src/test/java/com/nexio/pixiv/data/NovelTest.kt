@@ -53,6 +53,103 @@ class NovelTest {
     }
 
     @Test
+    fun parseDetail_reads_official_tag_translations() {
+        val body = """
+            {"body":{"id":"29900720","title":"标题","userName":"作者","userId":"111",
+              "content":"正文",
+              "tags":{"tags":[
+                {"tag":"魔入間【夢】","translation":{"en":"求更多后续"}},
+                {"tag":"純愛"},
+                {"tag":"純愛","translation":{"en":"純愛"}}
+              ]}}}
+        """.trimIndent()
+        val novel = requireNotNull(NovelParsers.parseDetail(body))
+        assertEquals(listOf("魔入間【夢】", "純愛", "純愛"), novel.tags)
+        assertEquals(mapOf("魔入間【夢】" to "求更多后续"), novel.tagTranslations)
+        assertTrue(NovelParsers.parseSearch("{}").isEmpty())
+    }
+
+    @Test
+    fun parseUserNovelIds_sorts_newest_first_and_skips_junk() {
+        val body = """
+            {"error":false,"body":{"illusts":{"122483416":null},"novels":{"29923377":null,"29865840":null,"bad":null}}}
+        """.trimIndent()
+        assertEquals(listOf(29923377L, 29865840L), NovelParsers.parseUserNovelIds(body))
+        assertTrue(NovelParsers.parseUserNovelIds("{}").isEmpty())
+        assertTrue(NovelParsers.parseUserNovelIds("oops").isEmpty())
+    }
+
+    @Test
+    fun parseUserNovels_reads_works_map_in_request_order() {
+        val body = """
+            {"error":false,"body":{"works":{
+              "29865840":{"id":"29865840","title":"旧篇","userName":"アミ","userId":"23917949",
+                "url":"https://i.pximg.net/a.jpg","tags":["夢術廻戦","HQ夢"],"textCount":8480,"readingTime":1017,
+                "bookmarkCount":12,"description":"说明<br />换行","createDate":"2026-07-25T06:29:48+09:00",
+                "isOriginal":false,"xRestrict":0,"seriesId":"16836740","seriesTitle":"魔入間詰め","seriesContentOrder":7},
+              "29923377":{"id":"29923377","title":"新篇","userName":"アミ","userId":"23917949",
+                "url":"https://i.pximg.net/b.jpg","tags":["魔入間【夢】"],"textCount":14606,"readingTime":1752,
+                "bookmarkCount":823,"description":"简介","createDate":"2026-12-19T06:19:31+09:00",
+                "isOriginal":false,"seriesId":"","seriesTitle":"","seriesContentOrder":0}
+            }}}
+        """.trimIndent()
+        val list = NovelParsers.parseUserNovels(body, listOf(29923377L, 29865840L, 999L))
+        assertEquals(listOf(29923377L, 29865840L), list.map { it.id })
+        val first = list[0]
+        assertEquals("新篇", first.title)
+        assertEquals("アミ", first.userName)
+        assertEquals(23917949L, first.userId)
+        assertEquals(14606, first.characterCount)
+        assertEquals("14606 字", first.charLabel)
+        assertEquals(29, first.readMinutes)
+        assertEquals(823, first.bookmarkCount)
+        assertEquals("https://i.pximg.net/b.jpg", first.coverUrl)
+        assertNull(first.seriesRef)
+        val second = list[1]
+        assertEquals("说明\n换行", second.description)
+        assertEquals(listOf("夢術廻戦", "HQ夢"), second.tags)
+        assertEquals(16836740L, second.seriesRef?.id)
+        assertEquals("魔入間詰め", second.seriesTitle)
+        assertEquals(7, second.seriesOrder)
+        assertTrue(NovelParsers.parseUserNovels("{}", listOf(1L)).isEmpty())
+    }
+
+    @Test
+    fun parseAppNovels_reads_app_api_fields_and_next_url() {
+        val body = """
+            {"novels":[
+              {"id":29923377,"title":"新篇","caption":"简介<br />第二行","x_restrict":0,"is_original":false,
+               "image_urls":{"square_medium":"https://i.pximg.net/sq.jpg","medium":"https://i.pximg.net/md.jpg"},
+               "create_date":"2026-12-19T06:19:31+09:00",
+               "tags":[{"name":"魔入間【夢】","translated_name":"魔入间【梦】"},{"name":"猫"}],
+               "text_length":14606,"user":{"id":"23917949","name":"アミ"},
+               "series":{"id":"16836740","title":"魔入間詰め"},
+               "total_bookmarks":823,"total_view":12345}
+            ],
+            "next_url":"https://app-api.pixiv.net/v1/novel/recommended?offset=30"}
+        """.trimIndent()
+        val batch = NovelParsers.parseAppNovels(body)
+        assertEquals(1, batch.items.size)
+        val novel = batch.items[0]
+        assertEquals(29923377L, novel.id)
+        assertEquals("新篇", novel.title)
+        assertEquals("アミ", novel.userName)
+        assertEquals(23917949L, novel.userId)
+        assertEquals("https://i.pximg.net/md.jpg", novel.coverUrl)
+        assertEquals(listOf("魔入間【夢】", "猫"), novel.tags)
+        assertEquals(mapOf("魔入間【夢】" to "魔入间【梦】"), novel.tagTranslations)
+        assertEquals(14606, novel.characterCount)
+        assertEquals("14606 字", novel.charLabel)
+        assertEquals(823, novel.bookmarkCount)
+        assertEquals(12345, novel.viewCount)
+        assertEquals("简介\n第二行", novel.description)
+        assertEquals(16836740L, novel.seriesRef?.id)
+        assertEquals("魔入間詰め", novel.seriesTitle)
+        assertEquals("https://app-api.pixiv.net/v1/novel/recommended?offset=30", batch.nextUrl)
+        assertTrue(NovelParsers.parseAppNovels("{}").items.isEmpty())
+    }
+
+    @Test
     fun parseDetail_returns_null_for_empty_body() {
         assertNull(NovelParsers.parseDetail("{}"))
         assertNull(NovelParsers.parseDetail("not json"))

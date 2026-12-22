@@ -11,7 +11,11 @@ object ContentFilter {
     fun visible(illust: Illust): Boolean {
         if (MuteStore.hidden(illust.id, illust.userId, illust.tags)) return false
         if (illust.aiType == 2 && !AppSettings.showAi) return false
-        val rating = ratingOf(illust)
+        return ratingAllowed(ratingOf(illust))
+    }
+
+    /** 当前 R-18 / R-18G 开关下，这个分级允不允许显示。 */
+    fun ratingAllowed(rating: Int): Boolean {
         if (rating >= 1 && !AppSettings.r18Enabled) return false
         if (rating >= 2 && !AppSettings.r18gEnabled) return false
         return true
@@ -21,10 +25,15 @@ object ContentFilter {
      * 分级：优先用接口给的 xRestrict；缺失（0）时退回标签兜底——
      * 有些条目接口不带分级但确实挂着 R-18 / R-18G 标签，不兜底就会漏过去。
      */
-    private fun ratingOf(illust: Illust): Int {
+    fun ratingOf(illust: Illust): Int {
         if (illust.xRestrict > 0) return illust.xRestrict
-        if (illust.tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
-        if (illust.tags.any { it.equals("R-18", ignoreCase = true) }) return 1
+        return ratingOfTags(illust.tags)
+    }
+
+    /** 小说没有 xRestrict，只能靠标签兜底。 */
+    fun ratingOfTags(tags: List<String>): Int {
+        if (tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
+        if (tags.any { it.equals("R-18", ignoreCase = true) }) return 1
         return 0
     }
 

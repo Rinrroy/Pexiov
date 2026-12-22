@@ -283,16 +283,17 @@ internal fun IllustReflectionArtwork(
                     // 1) 封面：上方区域按自身比例完整显示
                     nativeCanvas.drawBitmap(clearArtwork, null, clearRect, bitmapPaint)
 
-                    // 2) 倒影：整幅开层（层边界不参与裁剪就不会出接缝），倒影只画在 fadeStart 以下
-                    val layerSave = nativeCanvas.saveLayer(0f, 0f, size.width, size.height, layerPaint)
+                    // 2) 倒影：开层只覆盖 fadeStart 以下的倒影带 —— 渐变遮罩在 fadeStart 之上是全透明，
+                    //    裁掉上半张卡能少开近一半的离屏缓冲（一屏十几张卡、材质档每帧重录内容层时最吃这个）
+                    val layerSave = nativeCanvas.saveLayer(0f, fadeStart, size.width, size.height, layerPaint)
                     val transformSave = nativeCanvas.save()
                     // 以绘制区中线上下翻转：倒影既贴住封面底边、又占满下方信息带
                     nativeCanvas.scale(1f, -1f, size.width / 2f, pivotY)
                     nativeCanvas.drawBitmap(reflectedArtwork, null, dstRect, bitmapPaint)
                     nativeCanvas.restoreToCount(transformSave)
 
-                    // 3) 渐变遮罩
-                    nativeCanvas.drawRect(0f, 0f, size.width, size.height, gradientMaskPaint)
+                    // 3) 渐变遮罩（只画层内那一段）
+                    nativeCanvas.drawRect(0f, fadeStart, size.width, size.height, gradientMaskPaint)
                     nativeCanvas.restoreToCount(layerSave)
                 }
             }

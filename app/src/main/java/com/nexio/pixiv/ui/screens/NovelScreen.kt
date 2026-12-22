@@ -1,28 +1,36 @@
 package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
+import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -35,58 +43,68 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.button.ButtonDefaults
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Link
+import com.haooz.nexioui.icon.extended.More
+import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.nexio.pixiv.data.AiSettings
-import com.nexio.pixiv.data.AiTranslationCache
-import com.nexio.pixiv.data.AiTranslator
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.SeriesRef
-import com.nexio.pixiv.data.TranslationProgress
-import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.NovelViewModel
+import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.ExpandToggle
+import com.nexio.pixiv.ui.components.ResampleOnChange
+import com.nexio.pixiv.ui.components.TagFlow
+import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
-import kotlinx.coroutines.CancellationException
+import com.nexio.pixiv.ui.components.rememberTranslatedText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 小说阅读页：结构与作品详情页（DetailScreen）一致。
- * 顶栏 = ProgressiveBlurTopBar 渐进模糊 + CollapsibleTopAppBar（标题居中）
- *        + 左右玻璃圆钮（返回 / 保存 MorphDropdownMenu）；
- * 内容 = LazyColumn 段落，滚动时从模糊顶栏下穿过；页底色走 DetailPageBackdrop 的 surface。
+ * 小说详情页（版式照 Hikari-Pixiv 的小说详情）：
+ * 封面 + 标题 → 类型/PID/日期 → 作者行 → 统计卡 → 简介卡 → 系列卡 → 标签 → 底部操作栏。
+ *
+ * 不在详情页里铺原文，正文只在阅读器 [NovelReaderScreen] 里显示。
+ * 顶栏与底部操作栏的圆钮都用 NexioUI 的玻璃 IconButton（半透明，采内容层），
+ * 标签用 app 统一的 TagFlow（TagChip 胶囊）。
  */
 @Composable
 fun NovelScreen(
@@ -94,118 +112,47 @@ fun NovelScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenUser: (Long) -> Unit = {},
-    onOpenAi: () -> Unit = {},
+    onOpenTag: (String) -> Unit = {},
     onOpenSeries: (SeriesRef) -> Unit,
+    onStartReading: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    // 正文加载收进 ViewModel，页面出栈随 ViewModel 一起清掉
     val viewModel: NovelViewModel = viewModel(key = "novel-${novel.id}") { NovelViewModel(novel) }
     val detail = viewModel.detail
-    val error = viewModel.error
-    var hint by remember(novel.id) { mutableStateOf<String?>(null) }
-
     val shown = detail ?: novel
+    var hint by remember(novel.id) { mutableStateOf<String?>(null) }
+    var showMore by remember(novel.id) { mutableStateOf(false) }
+    var descExpanded by remember(novel.id) { mutableStateOf(false) }
+    val descText = rememberTranslatedText(shown.description)
+
     if (MuteStore.hidden(shown.id, shown.userId, shown.tags, novel = true)) {
         Column(
             modifier = modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Hint(t("此小说已被屏蔽"))
+            NexioText(text = t("此小说已被屏蔽"), color = NexioTheme.colorScheme.onSurfaceVariant)
             MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
-            FlatTextButton(text = t("返回"), onClick = onBack)
+            NovelSmallButton(text = t("返回"), onClick = onBack)
         }
         return
-    }
-    val paragraphs = remember(detail?.content) {
-        detail?.content?.split("\n")
-            ?.map { it.trimEnd() }
-            ?.filter { it.isNotBlank() }
-            ?: emptyList()
-    }
-    val language = AiSettings.targetLang
-    val rules = AiSettings.activeRules
-    var store by remember(novel.id, language, rules, paragraphs) { mutableStateOf<TranslationStore?>(null) }
-    var progress by remember(novel.id, language, rules, paragraphs) {
-        mutableStateOf(TranslationProgress(List(paragraphs.size) { null }))
-    }
-    var showingTranslation by remember(novel.id, language, rules, paragraphs) { mutableStateOf(false) }
-    var translateJob by remember(novel.id, language, rules, paragraphs) { mutableStateOf<Job?>(null) }
-    var saved by remember(novel.id, language, rules, paragraphs) { mutableStateOf(true) }
-    val translating = translateJob != null
-    var cacheReady by remember(novel.id, language, rules, paragraphs) { mutableStateOf(false) }
-    LaunchedEffect(novel.id, language, rules, paragraphs) {
-        if (paragraphs.isEmpty()) return@LaunchedEffect
-        try {
-            val (cache, snapshot) = withContext(Dispatchers.IO) {
-                val cache = AiTranslationCache.open(context, novel.id, language, rules, paragraphs)
-                cache to cache.load()
-            }
-            if (snapshot != null) {
-                progress = snapshot
-                showingTranslation = true
-            }
-            store = cache
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // 译文缓存不可用时继续恢复原文断点。
-            store = null
-        }
-        cacheReady = true
-    }
-    DisposableEffect(novel.id, language, rules, paragraphs) {
-        onDispose { translateJob?.cancel() }
     }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    fun translate(only: Int? = null) {
-        val cache = store ?: return
-        if (translateJob != null || progress.complete) return
-        if (!AiSettings.isReady()) {
-            toast("先启用翻译并配置当前引擎喵")
-            onOpenAi()
-            return
-        }
-        val engine = AiSettings.snapshot()
-        val before = progress
-        showingTranslation = true
-        translateJob = scope.launch {
-            try {
-                AiTranslator.translateNovel(paragraphs, before, engine, rules, language, only) { snapshot ->
-                    withContext(NonCancellable) {
-                        val persisted = cache.save(snapshot)
-                        withContext(Dispatchers.Main.immediate) {
-                            progress = snapshot
-                            saved = persisted
-                        }
-                    }
-                }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                toast("翻译中断，请检查当前服务配置")
-            } finally {
-                translateJob = null
-            }
-        }
-    }
-
     fun saveTxt() {
         val content = detail?.content
-        android.util.Log.d("PexiovNovel", "saveTxt: id=${shown.id} content=${content?.length ?: 0}")
         if (content.isNullOrBlank()) {
-            hint = "正文还没加载好"
-            toast("正文还没加载好")
+            hint = t("正文还没加载好")
+            toast(t("正文还没加载好"))
+            viewModel.load()
             return
         }
-        hint = "保存中…"
-        toast("开始保存…")
+        hint = t("保存中…")
         scope.launch {
             val text = buildString {
                 appendLine(shown.title)
@@ -215,335 +162,466 @@ fun NovelScreen(
                 appendLine()
                 append(content)
             }
-            val result = NovelSaver.saveText(
-                context = context,
-                fileName = "pixiv_novel_${shown.id}.txt",
-                text = text,
-                subDir = if (AppSettings.saveByType) "小说" else "",
-            )
-            hint = if (result.isSuccess) {
-                "已保存到 Download/NexioPixiv" + if (AppSettings.saveByType) "/小说" else ""
-            } else {
-                "保存失败：${result.exceptionOrNull()?.message}"
+            val result = withContext(Dispatchers.IO) {
+                NovelSaver.saveText(
+                    context = context,
+                    fileName = "pixiv_novel_${shown.id}.txt",
+                    text = text,
+                    subDir = if (AppSettings.saveByType) "小说" else "",
+                )
             }
-            android.util.Log.d("PexiovNovel", "saveTxt result=${result.isSuccess} err=${result.exceptionOrNull()?.message}")
+            hint = if (result.isSuccess) {
+                t("已保存到 Download/NexioPixiv")
+            } else {
+                t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
+            }
             toast(hint ?: "")
         }
     }
 
-    val reading = rememberNovelReadingPosition(shown, paragraphs, cacheReady)
-    val listState = reading.list
-    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-    // 顶栏模糊的采样重录指纹：滚动开始/结束、正文到达、提示变化时自增
-    val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(paragraphs.size, hint) { resampleEpoch.intValue++ }
+    fun copyLink() {
+        scope.launch {
+            clipboard.setClipEntry(
+                ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
+            )
+            toast(t("已复制链接"))
+        }
+    }
 
-    DetailPageBackdrop(
-        modifier = modifier,
-        recordKey = listOf(
-            paragraphs.size,
-            error,
-            hint,
-            progress.done,
-            translating,
-            showingTranslation,
-            progress.issues.size,
-            reading.ready,
-        ),
-        content = { scrollBehavior, _ ->
-            LazyColumn(
-                state = listState,
-                userScrollEnabled = paragraphs.isEmpty() || reading.ready,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(listState, scrollBehavior)
-                    .collapsibleTopInset(scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(
-                    top = topBarContentTopPadding(scrollBehavior),
-                    bottom = 84.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp).padding(end = 44.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                NexioText(text = shown.title, style = NexioTheme.textStyles.headline1)
-                                com.nexio.pixiv.ui.components.AuthorRow(
-                                    userName = shown.userName,
-                                    userId = shown.userId,
-                                    meta = buildString {
-                                        if (shown.charLabel.isNotEmpty()) append("${shown.charLabel} · ")
-                                        if (shown.readMinutes > 0) append("约 ${shown.readMinutes} 分钟 · ")
-                                        append("PID ${shown.id}")
-                                    },
-                                    onOpenUser = onOpenUser,
-                                )
-                                shown.seriesTitle?.let { series ->
-                                    NexioText(
-                                        text = "系列：$series" + (shown.seriesOrder?.let { " · 第 $it 话" } ?: ""),
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                shown.seriesRef?.let { ref ->
-                                    FlatTextButton(
-                                        text = t("系列目录与追更"),
-                                        onClick = { onOpenSeries(ref) },
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
-                                }
-                                if (shown.tags.isNotEmpty()) {
-                                    NexioText(
-                                        text = shown.tags.joinToString("  ") { "#$it" },
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
-                            }
-                            // 卡片右上角：复制全文。
-                            // 注意：这里在 DetailPageBackdrop 的采样子树内，**不能用玻璃 IconButton**，
-                            // 否则玻璃采到自己所在层会 RenderThread 递归栈溢出（SIGSEGV），所以用普通圆钮。
-                            Box(
+    fun openBrowser() {
+        ExternalOpen.open(context, "https://www.pixiv.net/novel/show.php?id=${shown.id}")
+    }
+
+    fun share() {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "${shown.title} ${shown.userName}\nhttps://www.pixiv.net/novel/show.php?id=${shown.id}")
+            }
+            context.startActivity(Intent.createChooser(send, t("分享")))
+        } catch (_: android.content.ActivityNotFoundException) {
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val resampleEpoch = remember { mutableIntStateOf(0) }
+    ResampleOnChange(resampleEpoch, { listState.isScrollInProgress }, { detail != null }, { showMore }, { descExpanded }, { hint })
+
+    Box(modifier = modifier.fillMaxSize()) {
+        DetailPageBackdrop(
+            recordKey = listOf(detail != null, showMore, descExpanded, hint),
+            content = { scrollBehavior, _ ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(listState, scrollBehavior)
+                        .collapsibleTopInset(scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(
+                        top = topBarContentTopPadding(scrollBehavior) + 4.dp,
+                        bottom = 112.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // 封面 + 标题
+                    item(key = "head") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            AsyncImage(
+                                model = shown.coverUrl,
+                                contentDescription = shown.title,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        scope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipEntry(
-                                                    ClipData.newPlainText(
-                                                        "novel",
-                                                        detail?.content.orEmpty(),
-                                                    ),
-                                                ),
+                                    .width(112.dp)
+                                    .height(158.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(NexioTheme.colorScheme.surfaceContainer),
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NexioText(
+                                    text = shown.title,
+                                    style = NexioTheme.textStyles.title3,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                NovelMetaRow(novel = shown)
+                            }
+                        }
+                    }
+
+                    // 作者行
+                    item(key = "author") {
+                        AuthorRow(
+                            userName = shown.userName,
+                            userId = shown.userId,
+                            onOpenUser = onOpenUser,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+
+                    // 统计：字数 / 分钟
+                    item(key = "stats-reading") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NovelStat(
+                                    value = if (shown.characterCount > 0) shown.characterCount.toString() else shown.textCount.toString(),
+                                    label = t("字数"),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                NovelStat(
+                                    value = if (shown.readMinutes > 0) shown.readMinutes.toString() else "—",
+                                    label = t("分钟"),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+
+                    // 统计：收藏 / 浏览
+                    item(key = "stats-eng") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NovelStat(value = shown.bookmarkCount.toString(), label = t("收藏"), modifier = Modifier.weight(1f))
+                                NovelStat(value = shown.viewCount.toString(), label = t("浏览"), modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // 简介
+                    if (shown.description.isNotBlank()) {
+                        item(key = "desc-title") { NovelSectionTitle(t("简介")) }
+                        item(key = "desc") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    NexioText(
+                                        text = descText.text,
+                                        style = NexioTheme.textStyles.body2,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                        maxLines = if (descExpanded) Int.MAX_VALUE else 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (shown.description.length > 80 || shown.description.lines().size > 3) {
+                                            ExpandToggle(
+                                                expanded = descExpanded,
+                                                onToggle = { descExpanded = !descExpanded },
                                             )
                                         }
-                                        hint = "已复制到剪贴板"
-                                        toast("已复制全文")
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = "复制全文",
-                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                        TranslatePill(state = descText)
+                                    }
+                                }
                             }
                         }
                     }
-                }
 
-                if (paragraphs.isNotEmpty()) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                val count = "${progress.done}/${paragraphs.size} 段"
-                                val status = when {
-                                    !cacheReady -> "读取进度中…"
-                                    store == null -> t("译文缓存没读出来，还能接着看原文喵")
-                                    translating -> "翻译中 · $count"
-                                    progress.complete -> "已完成 · $count"
-                                    progress.done > 0 || progress.issues.isNotEmpty() -> "已译 $count · 待译 ${progress.remaining} 段"
-                                    !AiSettings.isReady() -> "未配置"
-                                    else -> "待译 ${paragraphs.size} 段"
-                                }
-                                Hint(status)
-                                if (!progress.complete) {
-                                    val model = AiSettings.model.ifBlank { "未选模型" }
-                                    Hint("${AiSettings.engineLabel} · $model · $language")
-                                }
-                                if (!saved) Hint("本次进度写入失败，离开后可能需要重译")
-                                if (progress.issues.isNotEmpty()) {
-                                    Hint(
-                                        progress.issues.values.groupingBy { it }.eachCount().entries.joinToString(" · ") {
-                                            "${it.key.label} ${it.value} 段"
-                                        },
+                    // 系列
+                    shown.seriesRef?.let { ref ->
+                        item(key = "series-title") { NovelSectionTitle(t("系列")) }
+                        item(key = "series") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    NexioText(
+                                        text = shown.seriesTitle ?: t("系列"),
+                                        style = NexioTheme.textStyles.body1,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!progress.complete) {
-                                        FlatTextButton(
-                                            text = when {
-                                                translating -> "取消翻译"
-                                                progress.done > 0 || progress.issues.isNotEmpty() -> "继续翻译"
-                                                else -> "AI 翻译"
-                                            },
-                                            enabled = store != null,
-                                            onClick = {
-                                                if (translating) translateJob?.cancel() else translate()
-                                            },
-                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    shown.seriesOrder?.let { order ->
+                                        NexioText(
+                                            text = t("第") + " $order " + t("话"),
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = NexioTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    if (progress.done > 0 || progress.issues.isNotEmpty()) {
-                                        FlatTextButton(
-                                            text = if (showingTranslation) "看原文" else "看译文",
-                                            onClick = { showingTranslation = !showingTranslation },
-                                        )
-                                    }
-                                }
-                                if (!translating && !progress.complete) {
-                                    FlatTextButton(text = "切换引擎", onClick = onOpenAi)
-                                }
-                                if (translating) {
-                                    ProgressBar(
-                                        progress = progress.done.toFloat() / paragraphs.size,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    NovelSmallButton(
+                                        text = t("系列目录与追更"),
+                                        onClick = { onOpenSeries(ref) },
+                                        modifier = Modifier.align(Alignment.Start),
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                if (detail == null && error == null) {
-                    item {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator() }
+                    // 标签：与插画详情页同一套 TagFlow（TagChip 胶囊，带 # 前缀）
+                    if (shown.tags.isNotEmpty()) {
+                        item(key = "tags-title") { NovelSectionTitle(t("标签")) }
+                        item(key = "tags") {
+                            TagFlow(
+                                tags = shown.tags,
+                                translations = shown.tagTranslations,
+                                onPick = onOpenTag,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        }
                     }
-                }
 
-                error?.let { message ->
-                    item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Hint(message)
-                            FlatTextButton(text = t("重试"), onClick = { viewModel.load() })
+                    item(key = "mute") {
+                        MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
+                    }
+
+                    hint?.let { text ->
+                        item(key = "hint") {
+                            NexioText(
+                                text = text,
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
                         }
                     }
                 }
-
-                itemsIndexed(paragraphs, key = { index, _ -> index }) { index, paragraph ->
-                    val line = if (showingTranslation) progress.lines[index] else null
-                    if (showingTranslation && line == null && (!translating || index in progress.issues)) {
-                        val reason = progress.issues[index]?.label ?: "待翻译"
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Hint("第 ${index + 1} 段 · $reason · 原文")
-                            if (!translating) FlatTextButton(text = "重试此段", onClick = { translate(index) })
-                        }
-                    }
-                    Text(
-                        text = line ?: paragraph,
-                        color = NexioTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        lineHeight = 28.sp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (paragraphs.isNotEmpty()) {
-                    item(key = "end") {
-                        Text(
-                            text = "— 完 —",
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                        )
-                    }
-                }
-
-                hint?.let { text ->
-                    item {
-                        NexioText(
-                            text = text,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                item { Box(modifier = Modifier.navigationBarsPadding()) }
-            }
-        },
-        overlay = { scrollBehavior, backdrop ->
-            if (reading.ready && scrolled) {
-                Box(
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .navigationBarsPadding().padding(16.dp),
+            },
+            overlay = { scrollBehavior, backdrop ->
+                // 底部操作栏：和插画详情页同款——三颗 NexioUI 玻璃圆钮（下载/链接/分享）+ 主按钮
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     IconButton(
-                        onClick = { scope.launch { reading.restart() } },
+                        onClick = { saveTxt() },
                         backdrop = backdrop,
-                        contentDescription = t("回到开头"),
-                        performHapticFeedback = false,
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.ChevronBackward,
-                            contentDescription = null,
-                            tint = if (NexioTheme.isDark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.85f),
-                            modifier = Modifier.size(25.dp).graphicsLayer { rotationZ = 90f },
+                        icon = NexioIcons.Download,
+                        contentDescription = t("导出"),
+                    )
+                    IconButton(
+                        onClick = { openBrowser() },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Link,
+                        contentDescription = t("在浏览器打开"),
+                    )
+                    IconButton(
+                        onClick = { share() },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Share,
+                        contentDescription = t("分享"),
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        TextButton(
+                            text = t("开始阅读"),
+                            backdrop = backdrop,
+                            primary = true,
+                            onClick = onStartReading,
                         )
                     }
                 }
-            }
-            val material = rememberTopBarMaterialState(scrollBehavior)
-            val blurAlpha = material.alpha()
-            ProgressiveBlurTopBar(
-                backdrop = backdrop,
-                height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
-                resampleKey = resampleEpoch.intValue,
-                sampleTrack = {
-                    scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
-                        scrollBehavior.edge.overScrollPx
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                CollapsibleTopAppBar(
-                    title = shown.title,
-                    largeTitle = shown.title,
-                    // 小说页不需要展开态的大标题：只留居中的标准标题栏
-                    showLargeTitle = false,
-                    titleModifier = Modifier.padding(horizontal = 56.dp),
-                    scrollBehavior = scrollBehavior,
-                    materialState = material,
-                    startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+
+                val material = rememberTopBarMaterialState(scrollBehavior)
+                val blurAlpha = material.alpha()
+                ProgressiveBlurTopBar(
+                    backdrop = backdrop,
+                    height = documentTopBarBlurHeight(),
+                    tintIntensity = 0.12f,
+                    blurAlpha = blurAlpha,
+                    maskAlpha = { blurAlpha },
+                    resampleKey = resampleEpoch.intValue,
+                    sampleTrack = {
+                        scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
+                            scrollBehavior.edge.overScrollPx
                     },
-                    endAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = {
-                                android.util.Log.d("PexiovNovel", "save button clicked")
-                                saveTxt()
-                            },
-                            backdrop = backdrop,
-                            icon = NexioIcons.Download,
-                            contentDescription = "保存为 txt",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    },
-                )
-            }
-        },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    CollapsibleTopAppBar(
+                        title = shown.title,
+                        largeTitle = shown.title,
+                        showLargeTitle = false,
+                        titleModifier = Modifier.padding(horizontal = 56.dp),
+                        scrollBehavior = scrollBehavior,
+                        materialState = material,
+                        startAction = { backdropAlpha, shadowAlpha ->
+                            IconButton(
+                                onClick = onBack,
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = t("返回"),
+                                performHapticFeedback = false,
+                                iconSize = 25.dp,
+                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        },
+                        endAction = { backdropAlpha, shadowAlpha ->
+                            IconButton(
+                                onClick = { showMore = true },
+                                backdrop = backdrop,
+                                icon = NexioIcons.More,
+                                contentDescription = t("更多"),
+                                performHapticFeedback = false,
+                                iconSize = 22.dp,
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        },
+                    )
+                }
+            },
+        )
+
+        NovelMoreSheet(
+            show = showMore,
+            onDismiss = { showMore = false },
+            onExport = {
+                showMore = false
+                saveTxt()
+            },
+            onCopyLink = {
+                showMore = false
+                copyLink()
+            },
+            onOpenBrowser = {
+                showMore = false
+                openBrowser()
+            },
+        )
+    }
+}
+
+/** 简洁小按钮：浅底主色字，比 FlatTextButton 主色填充态小一号。 */
+@Composable
+internal fun NovelSmallButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = NexioTheme.colorScheme
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(scheme.primary.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NexioText(
+            text = text,
+            style = NexioTheme.textStyles.footnote1,
+            color = scheme.primary,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun NovelMetaRow(novel: Novel) {
+    val scheme = NexioTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(scheme.primary.copy(alpha = 0.14f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            NexioText(text = t("小说"), style = NexioTheme.textStyles.footnote2, color = scheme.primary)
+        }
+        NexioText(
+            text = "PID ${novel.id}",
+            style = NexioTheme.textStyles.footnote2,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+    if (novel.createDate.isNotBlank()) {
+        NexioText(
+            text = novel.createDate.take(10).replace("-", "."),
+            style = NexioTheme.textStyles.footnote2,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun NovelSectionTitle(text: String) {
+    NexioText(
+        text = text,
+        style = NexioTheme.textStyles.footnote1,
+        color = NexioTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
     )
+}
+
+@Composable
+private fun NovelStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        NexioText(
+            text = value,
+            style = NexioTheme.textStyles.title4,
+            color = NexioTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+        )
+        NexioText(text = label, style = NexioTheme.textStyles.footnote2, color = NexioTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 详情页「更多」菜单：导出 TXT / 复制链接 / 浏览器打开。 */
+@Composable
+private fun NovelMoreSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onExport: () -> Unit,
+    onCopyLink: () -> Unit,
+    onOpenBrowser: () -> Unit,
+) {
+    BlurBottomSheet(
+        show = show,
+        title = t("更多"),
+        onDismissRequest = onDismiss,
+        liquidGlassBackdrop = null,
+        dimBackground = true,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 76.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                BasicComponent(
+                    title = t("导出 TXT"),
+                    summary = t("保存到 Download/NexioPixiv，正文原样导出喵"),
+                    onClick = onExport,
+                )
+                BasicComponent(title = t("复制链接"), onClick = onCopyLink)
+                BasicComponent(title = t("在浏览器打开"), onClick = onOpenBrowser)
+            }
+        }
+    }
 }

@@ -71,6 +71,17 @@ object AppSettings {
     var gridColumns by mutableStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
     var gridRowScale by mutableStateOf(1)
+    /** 动态页自己的列数：1 = 单列，2–4 = 多列（与排列列数分开）。 */
+    var feedColumns by mutableStateOf(1)
+    /** 动态页是否显示「好P友」标签。 */
+    var feedShowUsers by mutableStateOf(true)
+        private set
+    /** 动态页是否显示「最新」标签。 */
+    var feedShowNew by mutableStateOf(true)
+        private set
+    /** 动态页是否显示「追更列表」标签。 */
+    var feedShowShelf by mutableStateOf(true)
+        private set
     /** 搜索时的最低收藏数筛选，0 = 不限。 */
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
@@ -126,6 +137,7 @@ object AppSettings {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        NovelReaderSettings.init(prefs)
         val previous = prefs.getString(PrefsKeys.GUIDE_STATE, null)
         val existing = previous == null && (
             prefs.all.isNotEmpty() || AuthManager.isLoggedIn ||
@@ -150,6 +162,10 @@ object AppSettings {
         showAi = prefs.getBoolean(PrefsKeys.SHOW_AI, true)
         gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
+        feedColumns = prefs.getInt(PrefsKeys.FEED_COLUMNS, 1).coerceIn(1, 4)
+        feedShowUsers = prefs.getBoolean(PrefsKeys.FEED_SHOW_USERS, true)
+        feedShowNew = prefs.getBoolean(PrefsKeys.FEED_SHOW_NEW, true)
+        feedShowShelf = prefs.getBoolean(PrefsKeys.FEED_SHOW_SHELF, true)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
@@ -180,6 +196,26 @@ object AppSettings {
     fun updateGridColumns(value: Int) {
         gridColumns = value.coerceIn(1, 5)
         prefs.edit().putInt(PrefsKeys.GRID_COLUMNS, gridColumns).apply()
+    }
+
+    fun updateFeedColumns(value: Int) {
+        feedColumns = value.coerceIn(1, 4)
+        prefs.edit().putInt(PrefsKeys.FEED_COLUMNS, feedColumns).apply()
+    }
+
+    fun updateFeedShowUsers(value: Boolean) {
+        feedShowUsers = value
+        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_USERS, value).apply()
+    }
+
+    fun updateFeedShowNew(value: Boolean) {
+        feedShowNew = value
+        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_NEW, value).apply()
+    }
+
+    fun updateFeedShowShelf(value: Boolean) {
+        feedShowShelf = value
+        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_SHELF, value).apply()
     }
 
     fun updateGridRowScale(value: Int) {

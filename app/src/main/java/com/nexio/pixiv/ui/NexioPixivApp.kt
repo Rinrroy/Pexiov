@@ -96,6 +96,7 @@ import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
+import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
 import com.nexio.pixiv.ui.screens.FeedbackHubScreen
@@ -109,6 +110,7 @@ import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.MuteScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
 import com.nexio.pixiv.ui.screens.NotifyScreen
+import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
@@ -248,6 +250,11 @@ sealed interface Page {
         override val key get() = "settings-browse"
     }
 
+    /** 设置 · 动态：显示哪些标签与动态页列数。 */
+    data object DynamicSettings : Page {
+        override val key get() = "settings-dynamic"
+    }
+
     /** 设置 · 保存与缓存：命名、分类文件夹与缓存管理入口。 */
     data object StorageSettings : Page {
         override val key get() = "settings-storage"
@@ -263,9 +270,14 @@ sealed interface Page {
         override val key get() = "user-$userId"
     }
 
-    /** 小说阅读页。 */
+    /** 小说详情页。 */
     data class Novel(val novel: com.nexio.pixiv.data.Novel) : Page {
         override val key get() = "novel-${novel.id}"
+    }
+
+    /** 小说阅读器（沉浸式）。 */
+    data class NovelReader(val novel: com.nexio.pixiv.data.Novel) : Page {
+        override val key get() = "novel-reader-${novel.id}"
     }
 
     data object Following : Page {
@@ -371,6 +383,7 @@ fun NexioPixivApp(
             com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
             com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
             com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
+            com.nexio.pixiv.data.NovelBookmarks.init(context.applicationContext)
             com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
             MuteStore.init(context.applicationContext)
             SeriesStore.init(context.applicationContext)
@@ -521,6 +534,23 @@ fun NexioPixivApp(
                         ),
                     )
 
+                    is com.nexio.pixiv.data.PixivLink.Novel -> push(
+                        Page.Novel(
+                            com.nexio.pixiv.data.Novel(
+                                id = link.id,
+                                title = "",
+                                userName = "",
+                                userId = 0,
+                                description = "",
+                                tags = emptyList(),
+                                textCount = 0,
+                                bookmarkCount = 0,
+                                coverUrl = "",
+                                createDate = "",
+                            ),
+                        ),
+                    )
+
                     is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(link.id))
 
                     is com.nexio.pixiv.data.PixivLink.Pixivision -> push(
@@ -566,9 +596,14 @@ fun NexioPixivApp(
             val topBarResampleEpoch = remember { mutableIntStateOf(0) }
             // 侧栏伸缩 / 变顶栏胶囊期间强制续录采样层的帧数（每帧减一，绘制期求值）。
             val railForceRecordFrames = remember { intArrayOf(0) }
-            LaunchedEffect(tab, activeBehavior, pagerState.isScrollInProgress, stack.size) {
-                topBarResampleEpoch.intValue++
-            }
+            // 读数收进 ResampleOnChange：滚动开始/结束时只重组那个空壳，不再带动整个根布局
+            com.nexio.pixiv.ui.components.ResampleOnChange(
+                topBarResampleEpoch,
+                { tab },
+                { activeBehavior },
+                { pagerState.isScrollInProgress },
+                { stack.size },
+            )
             LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
                 // 侧栏伸缩形态：前 12 帧补录采样层，等弹簧动画走完再自增指纹让糊层重建
                 railForceRecordFrames[0] = 12
@@ -676,7 +711,8 @@ fun NexioPixivApp(
                                                 onDateSheetOpen = { dateSheetOpen = it },
                                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                                 onOpenTag = { tag ->
-                                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
+                                                        com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                                     push(Page.Search)
                                                 },
@@ -760,7 +796,8 @@ fun NexioPixivApp(
                                     onOpenUser = { push(Page.User(it)) },
                                     // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
                                     onOpenTag = { tag ->
-                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
+                                            com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                         com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                         push(Page.Search)
                                     },
@@ -822,12 +859,33 @@ fun NexioPixivApp(
                                     modifier = Modifier.fillMaxSize(),
                                     containerColor = Color.Transparent,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                    popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
                                 ) {
                                     NovelScreen(
                                         novel = page.novel,
                                         onOpenSeries = { push(Page.Series(it)) },
                                         onBack = { pop() },
                                         onOpenUser = { push(Page.User(it)) },
+                                        onOpenTag = { tag ->
+                                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
+                                                com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                            push(Page.Search)
+                                        },
+                                        onStartReading = { push(Page.NovelReader(page.novel)) },
+                                    )
+                                }
+                                is Page.NovelReader -> Scaffold(
+                                    modifier = Modifier.fillMaxSize(),
+                                    containerColor = Color.Transparent,
+                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                    popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
+                                ) {
+                                    NovelReaderScreen(
+                                        novel = page.novel,
+                                        onBack = { pop() },
+                                        onOpenSeries = { push(Page.Series(it)) },
+                                        onOpenEpisode = { push(Page.NovelReader(it)) },
                                         onOpenAi = { push(Page.AiSettingsPage) },
                                     )
                                 }
@@ -855,7 +913,8 @@ fun NexioPixivApp(
                                     onBack = { pop() },
                                     onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                     onOpenTag = { tag ->
-                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
+                                            com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                         com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                         push(Page.Search)
                                     },
@@ -925,6 +984,7 @@ fun NexioPixivApp(
                                 Page.Settings -> SettingsPage(
                                     onOpenAppearance = { push(Page.AppearanceSettings) },
                                     onOpenBrowse = { push(Page.BrowseSettings) },
+                                    onOpenDynamic = { push(Page.DynamicSettings) },
                                     onOpenStorage = { push(Page.StorageSettings) },
                                     onOpenLinks = { push(Page.LinkSettings) },
                                     onOpenNetwork = { push(Page.Network) },
@@ -938,6 +998,7 @@ fun NexioPixivApp(
                                     onOpenGuide = { push(Page.Guide) },
                                 )
                                 Page.BrowseSettings -> BrowseSettingsScreen(onBack = { pop() })
+                                Page.DynamicSettings -> DynamicSettingsScreen(onBack = { pop() })
                                 Page.StorageSettings -> StorageSettingsScreen(
                                     onBack = { pop() },
                                     onOpenCache = { push(Page.Cache) },
@@ -952,6 +1013,7 @@ fun NexioPixivApp(
                                         userId = page.userId,
                                         onBack = { pop() },
                                         onOpenDetail = { push(Page.Detail(it)) },
+                                        onOpenNovel = { push(Page.Novel(it)) },
                                         onOpenLogin = { push(Page.Login) },
                                     )
                                 }

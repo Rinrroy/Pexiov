@@ -222,14 +222,62 @@ class PixivParsersTest {
     fun parseUserPreviews_parses_user_fields() {
         val body = """
             {"user_previews":[{"user":{"id":5,"name":"画师",
-             "profile_image_urls":{"px_170x170":"https://i.pximg.net/u.jpg"}}}]}
+             "profile_image_urls":{"medium":"https://i.pximg.net/m.jpg","px_170x170":"https://i.pximg.net/u.jpg"}}}]}
         """.trimIndent()
         val users = PixivParsers.parseUserPreviews(body)
         assertEquals(1, users.size)
         assertEquals(5L, users[0].userId)
         assertEquals("画师", users[0].name)
-        assertEquals("https://i.pximg.net/u.jpg", users[0].avatarUrl)
+        assertEquals("https://i.pximg.net/m.jpg", users[0].avatarUrl)
+        // 没有 medium 时退回 px_170x170
+        val fallback = PixivParsers.parseUserPreviews(
+            """{"user_previews":[{"user":{"id":5,"name":"画师","profile_image_urls":{"px_170x170":"https://i.pximg.net/u.jpg"}}}]}""",
+        )
+        assertEquals("https://i.pximg.net/u.jpg", fallback[0].avatarUrl)
+        assertEquals(null, users[0].isFollowed)
+        val followed = PixivParsers.parseUserPreviews(
+            """{"user_previews":[{"user":{"id":5,"name":"画师","is_followed":true,"profile_image_urls":{}}},
+               {"user":{"id":6,"name":"没关注","is_followed":false,"profile_image_urls":{}}}]}""",
+        )
+        assertEquals(listOf(true, false), followed.map { it.isFollowed })
         assertTrue(PixivParsers.parseUserPreviews("{}").isEmpty())
+    }
+
+    @Test
+    fun parseUserPreviews_reads_work_previews_fallback_to_novels() {
+        val body = """
+            {"user_previews":[
+              {"user":{"id":5,"name":"画师","profile_image_urls":{"px_170x170":"https://i.pximg.net/u.jpg"}},
+               "illusts":[
+                 {"id":"1","image_urls":{"square_medium":"https://i.pximg.net/s1.jpg","medium":"https://i.pximg.net/m1.jpg"}},
+                 {"id":"2","image_urls":{"square_medium":"https://i.pximg.net/s2.jpg"}},
+                 {"id":"3","image_urls":{"large":"https://i.pximg.net/l3.jpg"}},
+                 {"id":"4","image_urls":{"medium":"https://i.pximg.net/m4.jpg"}}
+               ]},
+              {"user":{"id":6,"name":"只发小说","profile_image_urls":{"px_170x170":""}},
+               "illusts":[],"novels":[{"id":"9","image_urls":{"medium":"https://i.pximg.net/n9.jpg"}}]}
+            ]}
+        """.trimIndent()
+        val users = PixivParsers.parseUserPreviews(body)
+        assertEquals(
+            listOf("https://i.pximg.net/m1.jpg", "https://i.pximg.net/s2.jpg", "https://i.pximg.net/l3.jpg"),
+            users[0].previews.map { it.url },
+        )
+        assertEquals(listOf("https://i.pximg.net/n9.jpg"), users[1].previews.map { it.url })
+    }
+
+    @Test
+    fun parseUserPreviews_marks_r18_preview_rating() {
+        val body = """
+            {"user_previews":[{"user":{"id":5,"name":"画师","profile_image_urls":{"medium":"https://i.pximg.net/m.jpg"}},
+             "illusts":[
+               {"id":"1","x_restrict":1,"image_urls":{"medium":"https://i.pximg.net/r18.jpg"}},
+               {"id":"2","tags":[{"name":"R-18G"}],"image_urls":{"medium":"https://i.pximg.net/r18g.jpg"}},
+               {"id":"3","image_urls":{"medium":"https://i.pximg.net/safe.jpg"}}
+             ]}]}
+        """.trimIndent()
+        val previews = PixivParsers.parseUserPreviews(body)[0].previews
+        assertEquals(listOf(1, 2, 0), previews.map { it.rating })
     }
 
     @Test
@@ -296,6 +344,52 @@ class PixivParsersTest {
         val illust = PixivParsers.parseWebSearch(body).single()
         assertEquals(1, illust.xRestrict)
         assertEquals(1, illust.aiType)
+    }
+
+    @Test
+    fun parseTrendingTagPreviews_reads_official_preview_images() {
+        val body = """
+            {"trend_tags":[
+              {"tag":"初音ミク","translated_name":"初音未来","illust":{"id":"1","image_urls":{"px_170":"https://i.pximg.net/170.jpg","px_540":"https://i.pximg.net/540.jpg"}}},
+              {"tag":"短編","novel":{"id":"2","image_urls":{"px_360":"https://i.pximg.net/n360.jpg"}}},
+              {"tag":"没有预览"}
+            ]}
+        """.trimIndent()
+        val list = PixivParsers.parseTrendingTagPreviews(body)
+        assertEquals(listOf("初音ミク", "短編", "没有预览"), list.map { it.tag })
+        assertEquals("https://i.pximg.net/540.jpg", list[0].thumbUrl)
+        assertEquals("https://i.pximg.net/n360.jpg", list[1].thumbUrl)
+        assertEquals("", list[2].thumbUrl)
+        assertEquals(0, list[0].rating)
+        assertEquals(listOf("初音ミク", "短編", "没有预览"), PixivParsers.parseTrendingTags(body))
+    }
+
+    @Test
+    fun parseTrendingTagPreviews_reads_preview_rating() {
+        val body = """
+            {"trend_tags":[
+              {"tag":"A","illust":{"id":"1","x_restrict":1,"image_urls":{"px_540":"https://i.pximg.net/a.jpg"}}},
+              {"tag":"B","novel":{"id":"2","tags":[{"name":"R-18G"}],"image_urls":{"px_540":"https://i.pximg.net/b.jpg"}}},
+              {"tag":"C","illust":{"id":"3","image_urls":{"px_540":"https://i.pximg.net/c.jpg"}}}
+            ]}
+        """.trimIndent()
+        val list = PixivParsers.parseTrendingTagPreviews(body)
+        assertEquals(listOf(1, 2, 0), list.map { it.rating })
+    }
+
+    @Test
+    fun parseRecommendedUsers_reads_user_previews_and_next_url() {
+        val body = """
+            {"user_previews":[
+              {"user":{"id":7,"name":"A","profile_image_urls":{"px_170x170":"https://i.pximg.net/a.jpg"}}},
+              {"user":{"id":8,"name":"B","profile_image_urls":{"px_170x170":""}}}
+            ],"next_url":"https://app-api.pixiv.net/v1/user/recommended?filter=for_android&offset=30"}
+        """.trimIndent()
+        val batch = PixivParsers.parseRecommendedUsers(body)
+        assertEquals(listOf(7L, 8L), batch.users.map { it.userId })
+        assertEquals("https://i.pximg.net/a.jpg", batch.users[0].avatarUrl)
+        assertEquals("https://app-api.pixiv.net/v1/user/recommended?filter=for_android&offset=30", batch.nextUrl)
+        assertTrue(PixivParsers.parseRecommendedUsers("{}").users.isEmpty())
     }
 
     @Test

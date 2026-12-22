@@ -81,7 +81,6 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
-import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
@@ -92,17 +91,21 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
+import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.BookmarkGlassButton
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
+import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
+import com.nexio.pixiv.ui.components.rememberTranslatedText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -280,8 +283,7 @@ private fun DetailContent(
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(related.size, authorWorks.size) { resampleEpoch.intValue++ }
+    ResampleOnChange(resampleEpoch, { listState.isScrollInProgress }, { related.size }, { authorWorks.size })
     // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
@@ -470,13 +472,15 @@ private fun DetailContent(
                                 }
                                 val intro = remember(detail.comment) { stripHtml(detail.comment) }
                                 if (intro.isNotEmpty()) {
+                                    val introText = rememberTranslatedText(intro)
                                     NexioText(
-                                        text = intro,
+                                        text = introText.text,
                                         style = NexioTheme.textStyles.footnote1,
                                         color = NexioTheme.colorScheme.onSurface,
                                         maxLines = 6,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    TranslatePill(state = introText)
                                 }
                             }
                             // 只有标题 + 作者行露在外面，其余收起来；蓝字切换（整行都能点，不用瞄准字）
