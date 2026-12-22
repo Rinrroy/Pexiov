@@ -119,8 +119,8 @@ else
 fi
 
 # ── 规则 7：凭据不入库（local.properties 必须被忽略，受控文件里不得出现凭据值）──
-# PixShaft 开发者平台凭据只放在被 .gitignore 的 local.properties 或环境变量里；
-# release APK 会公开上传到 GitHub Releases，所以 release buildType 也不能内嵌它。
+# PixShaft 开发者平台凭据只放在被 .gitignore 的 local.properties 或环境变量里，构建时注入；
+# 凭据值绝不能被 git 跟踪，也不能出现在任何受控文件里。
 section "规则 7 · 凭据不入库（local.properties 与 PIXSHAFT 凭据）"
 CRED_FAIL=0
 if grep -qx 'local.properties' .gitignore; then

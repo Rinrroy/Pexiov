@@ -9,10 +9,9 @@ plugins {
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
 //   PEXIOV_STOREPASS  store 与 key 密码
-// PixShaft 开发者平台凭据：只从 local.properties（已在 .gitignore）或环境变量读，缺省为空串，
-// 代码会优雅降级回原来的 popular-preview 前 30 条。
-// 只有 debug 构建会内嵌凭据（本机调试用）；release APK 会公开上传到 GitHub Releases，
-// 一律写空串，绝不把 client secret 打进分发包里。
+// PixShaft 开发者平台凭据：只在构建时从 local.properties（已在 .gitignore）或环境变量读，
+// 缺省为空串，代码会优雅降级回原来的 popular-preview 前 30 条。
+// 凭据值不进仓库、不进历史；公开的 release 包也带着这个接入功能（按主人要求内嵌）。
 val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.isFile) file.inputStream().use { load(it) }
@@ -44,9 +43,9 @@ android {
         targetSdk = 37
         versionCode = 293
         versionName = "1.6.123"
-        // 默认空串；只有 debug buildType 才用 local.properties 里的值覆盖。release 分发包永远不带凭据。
-        buildConfigField("String", "PIXSHAFT_CLIENT_ID", "\"\"")
-        buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", "\"\"")
+        // 构建时注入，缺省空串；凭据本身只在被忽略的 local.properties 里，不入库。
+        buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
+        buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
     }
 
     signingConfigs {
@@ -63,8 +62,6 @@ android {
     buildTypes {
         debug {
             if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
-            buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
-            buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
         }
         release {
             if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")

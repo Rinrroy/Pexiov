@@ -23,6 +23,7 @@ internal val changelogData: List<ChangelogEntry> = listOf(
             "搜索翻页后序号接着上一页继续排，不再每页都从 #1 重新开始。",
             "NexioUI 升级到 0.1.14-pexiov1；关于页和 README 的特别致谢补齐 NexioSchedule、pixiv-premium-session、" +
                 "Gson、kotlinx-datetime 与 AndroidX / Jetpack Compose。",
+            "会员热度搜索接入：非会员按热度搜索时会向 pixshaft.com 借用共享会话，继续加载全部热度结果；借用失败仍自动退回热门预览前 30 条。",
         ),
     ),
     ChangelogEntry(
