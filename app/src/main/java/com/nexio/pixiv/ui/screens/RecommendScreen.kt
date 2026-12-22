@@ -4,14 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -19,9 +17,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +55,7 @@ import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
@@ -67,7 +65,9 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
  * 首页推荐（照官方 App 主页分三栏）：插画 / 漫画 / 小说，都是按账号口味的推荐。
  * 未登录时提示去登录，不请求接口。
  * 下拉刷新走 miuix PullToRefresh 标准动画；首屏未回来时先铺脉冲占位格（高 = 宽 × 2）。
- * 三栏各用各的游标续页，第一次切到某栏才拉首屏。
+ *
+ * 结构照排行页：整页只有一个列表，分段切换是列表第一项（内容层内，跟内容一起滚）。
+ * 切分类时列表不重建 —— 分段胶囊的滑动动画、顶栏折叠动画都不会断。
  */
 @Composable
 fun RecommendScreen(
@@ -137,15 +137,54 @@ fun RecommendScreen(
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
     val surface = NexioTheme.colorScheme.surface
     // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
-    // 分段放在列表第一项里（和内容同一层，跟排行页一样），不再浮在内容上方。
     val tabsBackdrop = rememberLayerBackdrop()
+    val gridState = rememberLazyStaggeredGridState()
+    val scope = rememberCoroutineScope()
+
+    // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
+    val items = if (tab == 0) shown else shownManga
+    val loading = if (tab == 0) viewModel.loading else viewModel.mangaLoading
+    val loaded = if (tab == 0) viewModel.loaded else viewModel.mangaLoaded
+    val loadingMore = if (tab == 0) viewModel.loadingMore else viewModel.mangaLoadingMore
+    val endReached = if (tab == 0) viewModel.endReached else viewModel.mangaEndReached
+    val error = if (tab == 0) viewModel.error else viewModel.mangaError
+    val refreshing = when (tab) {
+        0 -> viewModel.refreshing
+        1 -> viewModel.mangaRefreshing
+        else -> viewModel.novelsRefreshing
+    }
+
+    val selectTab: (Int) -> Unit = { index ->
+        if (index != tab) {
+            viewModel.selectTab(index)
+            // 切分类回到顶部（与排行页切榜单一致）
+            scope.launch {
+                if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
+            }
+        }
+    }
+
+    // 触底续页：列表和瀑布流各看各的可见范围，都交给 viewModel.loadMore()（内部按当前分类派发）
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (total > 0 && last >= total - 3) viewModel.loadMore()
+        }
+    }
+    LaunchedEffect(gridState, columns) {
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (total > 0 && last >= total - columns * 2) viewModel.loadMore()
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().background(surface)) {
         PullToRefresh(
-            isRefreshing = when (tab) {
-                0 -> viewModel.refreshing
-                1 -> viewModel.mangaRefreshing
-                else -> viewModel.novelsRefreshing
-            },
+            isRefreshing = refreshing,
             onRefresh = { viewModel.refresh() },
             modifier = Modifier.fillMaxSize(),
             pullToRefreshState = rememberPullToRefreshState(),
@@ -154,71 +193,144 @@ fun RecommendScreen(
             refreshTexts = PullRefreshTexts,
             refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
         ) {
-            when (tab) {
-                0 -> IllustRecommendTab(
-                    items = shown,
-                    loading = viewModel.loading,
-                    loaded = viewModel.loaded,
-                    loadingMore = viewModel.loadingMore,
-                    endReached = viewModel.endReached,
-                    error = viewModel.error,
-                    columns = columns,
-                    listState = listState,
-                    scrollBehavior = scrollBehavior,
-                    bottomPadding = bottomPadding,
-                    tabsBackdrop = tabsBackdrop,
-                    pixivision = viewModel.pixivision,
-                    onOpenPixivision = onOpenPixivision,
-                    onOpenDetail = onOpenDetail,
-                    loadMore = viewModel::loadMore,
-                    reload = { viewModel.load() },
-                    tab = viewModel.tab,
-                    onSelectTab = viewModel::selectTab,
-                )
-
-                1 -> IllustRecommendTab(
-                    items = shownManga,
-                    loading = viewModel.mangaLoading,
-                    loaded = viewModel.mangaLoaded,
-                    loadingMore = viewModel.mangaLoadingMore,
-                    endReached = viewModel.mangaEndReached,
-                    error = viewModel.mangaError,
-                    columns = columns,
-                    listState = listState,
-                    scrollBehavior = scrollBehavior,
-                    bottomPadding = bottomPadding,
-                    tabsBackdrop = tabsBackdrop,
-                    pixivision = emptyList(),
-                    onOpenPixivision = onOpenPixivision,
-                    onOpenDetail = onOpenDetail,
-                    loadMore = viewModel::loadMore,
-                    reload = { viewModel.loadManga() },
-                    tab = viewModel.tab,
-                    onSelectTab = viewModel::selectTab,
-                )
-
-                else -> NovelRecommendTab(
-                    novels = shownNovels,
-                    loading = viewModel.novelsLoading,
-                    loaded = viewModel.novelsLoaded,
-                    loadingMore = viewModel.novelsLoadingMore,
-                    endReached = viewModel.novelsEndReached,
-                    error = viewModel.novelsError,
-                    scrollBehavior = scrollBehavior,
-                    bottomPadding = bottomPadding,
-                    tabsBackdrop = tabsBackdrop,
-                    tab = viewModel.tab,
-                    onSelectTab = viewModel::selectTab,
-                    onOpenNovel = onOpenNovel,
-                    loadMore = viewModel::loadMore,
-                    reload = { viewModel.loadNovels() },
-                )
+            if (columns <= 1) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(listState, scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
+                    if (tab <= 1) {
+                        if (error != null && items.isEmpty()) {
+                            item(key = "error") { RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() } }
+                        } else {
+                            if (tab == 0 && viewModel.pixivision.isNotEmpty()) {
+                                item(key = "pixivision") {
+                                    PixivisionCarousel(
+                                        items = viewModel.pixivision,
+                                        onOpen = onOpenPixivision,
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    )
+                                }
+                            }
+                            if (items.isEmpty()) {
+                                items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
+                            } else {
+                                items(items, key = { it.id }) { illust ->
+                                    IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
+                                }
+                                item(key = "recommend-footer") {
+                                    RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
+                                }
+                            }
+                        }
+                    } else {
+                        if (error != null && shownNovels.isEmpty()) {
+                            item(key = "error") { RecommendError(error) { viewModel.loadNovels() } }
+                        } else if (shownNovels.isEmpty() && (loading || !loaded)) {
+                            item(key = "novels-loading") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else if (shownNovels.isEmpty()) {
+                            item(key = "novels-empty") { StateCard(text = "暂时没有推荐的小说，待会儿再来看看") }
+                        } else {
+                            items(shownNovels, key = { "n-${it.id}" }) { novel ->
+                                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                            }
+                            item(key = "novels-footer") {
+                                RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columns),
+                    state = gridState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(gridState, scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                        RecommendTabsHeader(tab, selectTab, tabsBackdrop)
+                    }
+                    if (tab <= 1) {
+                        if (error != null && items.isEmpty()) {
+                            item(key = "error", span = StaggeredGridItemSpan.FullLine) {
+                                RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() }
+                            }
+                        } else {
+                            if (tab == 0 && viewModel.pixivision.isNotEmpty()) {
+                                item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
+                                    PixivisionCarousel(
+                                        items = viewModel.pixivision,
+                                        onOpen = onOpenPixivision,
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    )
+                                }
+                            }
+                            if (items.isEmpty() && !loaded) {
+                                items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
+                            } else if (items.isEmpty()) {
+                                item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                                    StateCard(text = "暂时没有推荐，待会儿再来看看")
+                                }
+                            } else {
+                                items(items, key = { it.id }) { illust ->
+                                    IllustTile(illust = illust, favorites = null, onClick = { onOpenDetail(illust) })
+                                }
+                                item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
+                                    RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
+                                }
+                            }
+                        }
+                    } else {
+                        if (error != null && shownNovels.isEmpty()) {
+                            item(key = "error", span = StaggeredGridItemSpan.FullLine) {
+                                RecommendError(error) { viewModel.loadNovels() }
+                            }
+                        } else if (shownNovels.isEmpty() && (loading || !loaded)) {
+                            item(key = "novels-loading", span = StaggeredGridItemSpan.FullLine) {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else if (shownNovels.isEmpty()) {
+                            item(key = "novels-empty", span = StaggeredGridItemSpan.FullLine) {
+                                StateCard(text = "暂时没有推荐的小说，待会儿再来看看")
+                            }
+                        } else {
+                            items(
+                                items = shownNovels,
+                                key = { "n-${it.id}" },
+                                span = { StaggeredGridItemSpan.FullLine },
+                            ) { novel ->
+                                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                            }
+                            item(key = "novels-footer", span = StaggeredGridItemSpan.FullLine) {
+                                RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+    // favorites 目前只有外部传入（保留参数兼容调用方），瀑布流卡片暂不带收藏按钮
+    if (favorites != null) Unit
 }
 
-/** 推荐页的玻璃分段切换：插画 / 漫画 / 小说。和排行页的分段一样放在列表第一项里（内容层内）。 */
+/** 推荐页的玻璃分段切换：插画 / 漫画 / 小说。跟排行页的分段一样放在列表第一项里（内容层内）。 */
 @Composable
 private fun RecommendTabsHeader(
     selectedIndex: Int,
@@ -241,194 +353,10 @@ private fun RecommendTabsHeader(
     }
 }
 
-/** 插画 / 漫画共用的推荐列表：单列大卡或 N 列瀑布流，顶部是分类标签栏。 */
 @Composable
-private fun IllustRecommendTab(
-    items: List<Illust>,
-    loading: Boolean,
-    loaded: Boolean,
-    loadingMore: Boolean,
-    endReached: Boolean,
-    error: String?,
-    columns: Int,
-    listState: LazyListState,
-    scrollBehavior: SharedScrollBehavior,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    tabsBackdrop: GlassBackdrop,
-    pixivision: List<PixivisionItem>,
-    onOpenPixivision: (PixivisionItem) -> Unit,
-    onOpenDetail: (Illust) -> Unit,
-    loadMore: () -> Unit,
-    reload: () -> Unit,
-    tab: Int,
-    onSelectTab: (Int) -> Unit,
-) {
-    if (error != null && items.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Column2(title = error, action = "重试", onAction = reload)
-        }
-        return
-    }
-    when {
-        columns <= 1 -> {
-            // 上滑接近底部时自动续接下一页（不要求回到顶部刷新）
-            LaunchedEffect(listState) {
-                snapshotFlow {
-                    val info = listState.layoutInfo
-                    (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-                }.distinctUntilChanged().collect { (last, total) ->
-                    if (total > 0 && last >= total - 3) loadMore()
-                }
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(listState, scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // 分段切换放在列表第一项：和内容同一层，跟排行页一样随滚动被顶栏糊带盖住；
-                // 也兼作顶部锚点，避免列表从空变为有内容时被尾部项钉住而跳到末尾
-                item(key = "tabs") { RecommendTabsHeader(tab, onSelectTab, tabsBackdrop) }
-                if (pixivision.isNotEmpty()) {
-                    item(key = "pixivision") {
-                        PixivisionCarousel(
-                            items = pixivision,
-                            onOpen = onOpenPixivision,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                }
-                if (items.isEmpty()) {
-                    items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
-                } else {
-                    items(items, key = { it.id }) { illust ->
-                        IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
-                    }
-                    item(key = "recommend-footer") {
-                        RecommendFooter(loadingMore = loadingMore, loadMore = loadMore, endReached = endReached)
-                    }
-                }
-            }
-        }
-
-        else -> {
-            val gridState = rememberLazyStaggeredGridState()
-            LaunchedEffect(gridState, columns) {
-                snapshotFlow {
-                    val info = gridState.layoutInfo
-                    (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-                }.distinctUntilChanged().collect { (last, total) ->
-                    if (total > 0 && last >= total - columns * 2) loadMore()
-                }
-            }
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
-                state = gridState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(gridState, scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
-                verticalItemSpacing = 10.dp,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                    RecommendTabsHeader(tab, onSelectTab, tabsBackdrop)
-                }
-                if (pixivision.isNotEmpty()) {
-                    item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
-                        PixivisionCarousel(
-                            items = pixivision,
-                            onOpen = onOpenPixivision,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                }
-                if (items.isEmpty() && !loaded) {
-                    items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
-                } else if (items.isEmpty()) {
-                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                        StateCard(text = "暂时没有推荐，待会儿再来看看")
-                    }
-                } else {
-                    items(items, key = { it.id }) { illust ->
-                        IllustTile(illust = illust, favorites = null, onClick = { onOpenDetail(illust) })
-                    }
-                    item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
-                        RecommendFooter(loadingMore = loadingMore, loadMore = loadMore, endReached = endReached)
-                    }
-                }
-            }
-        }
-    }
-    // loading 仅用于防止未使用的告警；首屏骨架在 items 为空时已铺
-    if (loading && items.isNotEmpty()) Unit
-}
-
-/** 推荐页 · 小说栏：NovelCard 列表，顶部是分类标签栏。 */
-@Composable
-private fun NovelRecommendTab(
-    novels: List<Novel>,
-    loading: Boolean,
-    loaded: Boolean,
-    loadingMore: Boolean,
-    endReached: Boolean,
-    error: String?,
-    scrollBehavior: SharedScrollBehavior,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    tabsBackdrop: GlassBackdrop,
-    tab: Int,
-    onSelectTab: (Int) -> Unit,
-    onOpenNovel: (Novel) -> Unit,
-    loadMore: () -> Unit,
-    reload: () -> Unit,
-) {
-    if (error != null && novels.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Column2(title = error, action = "重试", onAction = reload)
-        }
-        return
-    }
-    val listState = rememberLazyListState()
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 3) loadMore()
-        }
-    }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .scrollEdge(listState, scrollBehavior)
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "tabs") { RecommendTabsHeader(tab, onSelectTab, tabsBackdrop) }
-        when {
-            novels.isEmpty() && (loading || !loaded) -> item(key = "novels-loading") {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-            novels.isEmpty() -> item(key = "novels-empty") {
-                StateCard(text = "暂时没有推荐的小说，待会儿再来看看")
-            }
-            else -> {
-                items(novels, key = { "n-${it.id}" }) { novel ->
-                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-                }
-                item(key = "novels-footer") {
-                    RecommendFooter(loadingMore = loadingMore, loadMore = loadMore, endReached = endReached)
-                }
-            }
-        }
+private fun RecommendError(message: String, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column2(title = message, action = "重试", onAction = onRetry)
     }
 }
 

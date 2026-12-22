@@ -114,6 +114,12 @@ class FeedViewModel(
         private set
     var newNovelsLoaded by mutableStateOf(false)
         private set
+
+    /** 下拉刷新中（只在用户主动下拉时亮，首屏加载不算）。 */
+    var mypixivRefreshing by mutableStateOf(false)
+        private set
+    var newRefreshing by mutableStateOf(false)
+        private set
     private var novelCursor: Long? = null
     private var newNovelsJob: Job? = null
 
@@ -264,6 +270,36 @@ class FeedViewModel(
         }
     }
 
+    /** 下拉刷新好P友：当前二级分类从首屏重拉。 */
+    fun refreshMypixiv() {
+        if (mypixivTab == 0) {
+            if (mypixivWorksLoading || mypixivWorksLoadingMore) return
+            mypixivRefreshing = true
+            mypixivWorksEnd = false
+            mypixivWorksNext = null
+            loadMypixivWorks(null)
+        } else {
+            if (mypixivNovelsLoading || mypixivNovelsLoadingMore) return
+            mypixivRefreshing = true
+            mypixivNovelsEnd = false
+            mypixivNovelsNext = null
+            loadMypixivNovels(null)
+        }
+    }
+
+    /** 下拉刷新最新：当前二级分类从首屏重拉。 */
+    fun refreshNew() {
+        if (newTab == 0) {
+            if (newWorksLoading || newWorksLoadingMore) return
+            newRefreshing = true
+            loadNewWorks(refresh = true)
+        } else {
+            if (newNovelsLoading || newNovelsLoadingMore) return
+            newRefreshing = true
+            loadNewNovels(refresh = true)
+        }
+    }
+
     private fun loadMypixivWorks(cursor: String?) {
         if (cursor == null) mypixivWorksLoading = true else mypixivWorksLoadingMore = true
         mypixivWorksJob = viewModelScope.launch {
@@ -280,6 +316,7 @@ class FeedViewModel(
             if (mypixivWorksNext == null) mypixivWorksEnd = true
             mypixivWorksLoading = false
             mypixivWorksLoadingMore = false
+            mypixivRefreshing = false
         }
     }
 
@@ -299,6 +336,7 @@ class FeedViewModel(
             if (mypixivNovelsNext == null) mypixivNovelsEnd = true
             mypixivNovelsLoading = false
             mypixivNovelsLoadingMore = false
+            mypixivRefreshing = false
         }
     }
 
@@ -363,6 +401,7 @@ class FeedViewModel(
             }
             newWorksLoading = false
             newWorksLoadingMore = false
+            newRefreshing = false
         }
     }
 
@@ -390,6 +429,7 @@ class FeedViewModel(
             newNovelsLoaded = true
             newNovelsLoading = false
             newNovelsLoadingMore = false
+            newRefreshing = false
         }
     }
 }

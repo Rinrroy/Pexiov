@@ -10,15 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -27,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -40,7 +40,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -69,6 +68,8 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.SeriesApi
+import com.nexio.pixiv.data.SeriesEntry
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesLibrary
 import com.nexio.pixiv.data.SeriesRef
@@ -96,6 +97,9 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
  * - 追更列表：系列追更架；
  * - 好P友：按账号口味推荐的用户；
  * - 最新：二级分类「插画·漫画 / 小说」，按最新 id 续页。
+ *
+ * 结构照排行页：整页只有一个列表，分段切换是列表第一项（内容层内，跟内容一起滚）。
+ * 切标签时列表不重建 —— 分段胶囊的滑动动画、顶栏折叠动画都不会断。
  */
 @Composable
 internal fun FeedScreen(
@@ -145,20 +149,452 @@ internal fun FeedScreen(
         // 追更列表 / 好P友 / 最新 全关时只剩「关注者」一栏，分段控件就不画了
         val showTabs = feedTabs().size > 1
         // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
-        // 分段放在列表第一项里（和内容同一层，跟排行页一样），不再浮在内容上方。
         val tabsBackdrop = rememberLayerBackdrop()
         val bottom = bottomBarContentPadding()
+        val columns = AppSettings.feedColumns
+        val tab = viewModel.tab
+        val listState = viewModel.scroll
+        val gridState = rememberLazyStaggeredGridState()
+        val scope = rememberCoroutineScope()
+
+        // 切标签回到顶部（与排行页切榜单一致）；切主页 tab 回来时 remember 重新初始化，不会误重置
+        var lastTab by remember { mutableIntStateOf(tab) }
+        LaunchedEffect(tab) {
+            if (tab != lastTab) {
+                lastTab = tab
+                if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
+            }
+        }
+
+        // ── 关注者 ────────────────────────────────────────────
+        val page = viewModel.page
+        val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+            page?.entries.orEmpty().filter { ContentFilter.visible(it.work) }
+        }
+        val failure = viewModel.failedOffset
+        val next = page?.nextOffset
+
+        // ── 追更列表 ──────────────────────────────────────────
+        val shelfOwner = SeriesApi.owner
+        val shelfFilter = SeriesFilter.current()
+        val shelfEntries by SeriesStore.state.collectAsState()
+        val shelfBusy by SeriesStore.busy.collectAsState()
+        val shelfIssues by SeriesStore.issues.collectAsState()
+        val shelfRows = remember(shelfOwner, shelfFilter, shelfEntries) {
+            SeriesLibrary.shelf(shelfEntries.values, shelfOwner, shelfFilter)
+        }
+        LaunchedEffect(tab, shelfOwner, shelfFilter) {
+            if (tab == 1 && shelfOwner > 0 && shelfRows.isNotEmpty()) SeriesStore.checkUpdates()
+        }
+
+        // ── 好P友 / 最新：切到对应标签才拉首屏 ────────────────
+        LaunchedEffect(tab, viewModel) {
+            if (tab == 2) viewModel.ensureMypixivLoaded()
+            if (tab == 3) viewModel.ensureNewLoaded()
+        }
+        val mypixivSub = viewModel.mypixivTab
+        val mypixivWorks = remember(
+            viewModel.mypixivWorks,
+            MuteStore.version,
+            AppSettings.r18Enabled,
+            AppSettings.r18gEnabled,
+            AppSettings.showAi,
+        ) {
+            ContentFilter.visible(viewModel.mypixivWorks)
+        }
+        val mypixivNovels = remember(viewModel.mypixivNovels, MuteStore.version) {
+            viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        }
+        val mypixivLoading = if (mypixivSub == 0) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
+        val mypixivLoadingMore = if (mypixivSub == 0) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
+        val mypixivEnd = if (mypixivSub == 0) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
+        val mypixivEmpty = if (mypixivSub == 0) mypixivWorks.isEmpty() else mypixivNovels.isEmpty()
+
+        val newSub = viewModel.newTab
+        val newWorks = remember(
+            viewModel.newWorks,
+            MuteStore.version,
+            AppSettings.r18Enabled,
+            AppSettings.r18gEnabled,
+            AppSettings.showAi,
+        ) {
+            ContentFilter.visible(viewModel.newWorks)
+        }
+        val newNovels = remember(viewModel.newNovels, MuteStore.version) {
+            viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        }
+
+        // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
+        LaunchedEffect(listState, tab) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+            }.distinctUntilChanged().collect { (last, total) ->
+                if (total > 0 && last >= total - 3) {
+                    if (tab == 2) viewModel.loadMoreMypixiv()
+                    if (tab == 3) viewModel.loadMoreNew()
+                }
+            }
+        }
+        LaunchedEffect(gridState, columns, tab) {
+            snapshotFlow {
+                val info = gridState.layoutInfo
+                (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
+            }.distinctUntilChanged().collect { (last, total) ->
+                if (total > 0 && last >= total - columns * 2) {
+                    if (tab == 2) viewModel.loadMoreMypixiv()
+                    if (tab == 3) viewModel.loadMoreNew()
+                }
+            }
+        }
+
         Box(Modifier.fillMaxSize().background(surface)) {
-            when (viewModel.tab) {
-                0 -> FollowFeedTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenUser, bottom, tabsBackdrop, showTabs)
-                1 -> SeriesShelfTab(viewModel, scrollBehavior, onOpenSeries, bottom, tabsBackdrop, showTabs)
-                2 -> MyPixivTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, bottom, tabsBackdrop, showTabs)
-                else -> NewWorksTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, bottom, tabsBackdrop, showTabs)
+            PullToRefresh(
+                isRefreshing = when (tab) {
+                    0 -> viewModel.refreshing
+                    1 -> shelfBusy
+                    2 -> viewModel.mypixivRefreshing
+                    3 -> viewModel.newRefreshing
+                    else -> false
+                },
+                onRefresh = {
+                    when (tab) {
+                        0 -> viewModel.refresh()
+                        1 -> scope.launch { SeriesStore.checkUpdates() }
+                        2 -> viewModel.refreshMypixiv()
+                        3 -> viewModel.refreshNew()
+                        else -> Unit
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                pullToRefreshState = rememberPullToRefreshState(),
+                contentPadding = homePadding(scrollBehavior),
+                color = color,
+                refreshTexts = listOf(
+                    feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
+                    feedText("松手刷新", "放開以重新整理", "Release to refresh", "離して更新"),
+                    feedText("刷新中…", "重新整理中…", "Refreshing…", "更新中…"),
+                    feedText("刷新完成", "重新整理完成", "Refreshed", "更新完了"),
+                ),
+                refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color),
+            ) {
+                if (columns <= 1) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollEdge(listState, scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
+                        verticalArrangement = if (tab == 0) Arrangement.spacedBy(14.dp) else Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
+                    ) {
+                        if (showTabs) {
+                            item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
+                        } else {
+                            // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
+                            item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
+                        }
+                        feedItems(
+                            emit = LazyEmit(list = this),
+                            tab = tab,
+                            columns = columns,
+                            viewModel = viewModel,
+                            favorites = favorites,
+                            entries = entries,
+                            failure = failure,
+                            next = next,
+                            shelfRows = shelfRows,
+                            shelfBusy = shelfBusy,
+                            shelfIssues = shelfIssues,
+                            mypixivWorks = mypixivWorks,
+                            mypixivNovels = mypixivNovels,
+                            mypixivSub = mypixivSub,
+                            mypixivLoading = mypixivLoading,
+                            mypixivLoadingMore = mypixivLoadingMore,
+                            mypixivEnd = mypixivEnd,
+                            mypixivEmpty = mypixivEmpty,
+                            newWorks = newWorks,
+                            newNovels = newNovels,
+                            newSub = newSub,
+                            onOpenDetail = onOpenDetail,
+                            onOpenUser = onOpenUser,
+                            onOpenNovel = onOpenNovel,
+                            onOpenSeries = onOpenSeries,
+                        )
+                    }
+                } else {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(columns),
+                        state = gridState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollEdge(gridState, scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
+                        verticalItemSpacing = 10.dp,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (showTabs) {
+                            item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                                FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                            }
+                        } else {
+                            item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
+                        }
+                        feedItems(
+                            emit = LazyEmit(grid = this),
+                            tab = tab,
+                            columns = columns,
+                            viewModel = viewModel,
+                            favorites = favorites,
+                            entries = entries,
+                            failure = failure,
+                            next = next,
+                            shelfRows = shelfRows,
+                            shelfBusy = shelfBusy,
+                            shelfIssues = shelfIssues,
+                            mypixivWorks = mypixivWorks,
+                            mypixivNovels = mypixivNovels,
+                            mypixivSub = mypixivSub,
+                            mypixivLoading = mypixivLoading,
+                            mypixivLoadingMore = mypixivLoadingMore,
+                            mypixivEnd = mypixivEnd,
+                            mypixivEmpty = mypixivEmpty,
+                            newWorks = newWorks,
+                            newNovels = newNovels,
+                            newSub = newSub,
+                            onOpenDetail = onOpenDetail,
+                            onOpenUser = onOpenUser,
+                            onOpenNovel = onOpenNovel,
+                            onOpenSeries = onOpenSeries,
+                        )
+                    }
+                }
             }
         }
     }
 }
-/** 动态页主标签：追更列表 / 好P友 / 最新 可以在设置→动态里单独关掉；三个全关时只剩关注者，不再画分段控件。 */
+
+/** 动态页四个标签的条目：同一份代码既进 LazyColumn 也进瀑布流（跨列项由 [LazyEmit] 补 fullSpan）。 */
+private fun feedItems(
+    emit: LazyEmit,
+    tab: Int,
+    columns: Int,
+    viewModel: FeedViewModel,
+    favorites: FavoritesStore,
+    entries: List<FeedEntry>,
+    failure: Int?,
+    next: Int?,
+    shelfRows: List<SeriesEntry>,
+    shelfBusy: Boolean,
+    shelfIssues: Map<String, String>,
+    mypixivWorks: List<Illust>,
+    mypixivNovels: List<Novel>,
+    mypixivSub: Int,
+    mypixivLoading: Boolean,
+    mypixivLoadingMore: Boolean,
+    mypixivEnd: Boolean,
+    mypixivEmpty: Boolean,
+    newWorks: List<Illust>,
+    newNovels: List<Novel>,
+    newSub: Int,
+    onOpenDetail: (Illust) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    onOpenNovel: (Novel) -> Unit,
+    onOpenSeries: (SeriesRef) -> Unit,
+) {
+    when (tab) {
+        0 -> {
+            if (failure == 0) {
+                emit.item(key = "retry-first", fullSpan = true) { FeedRetry(viewModel::retry) }
+            }
+            emit.items(entries, key = { it.work.id }) { entry ->
+                if (columns <= 1) {
+                    FeedCard(entry, favorites, onOpenDetail, onOpenUser)
+                } else {
+                    IllustTile(illust = entry.work, favorites = favorites, onClick = { onOpenDetail(entry.work) })
+                }
+            }
+            if (failure != 0) {
+                emit.item(key = "tail-$next", fullSpan = true) {
+                    FollowTail(viewModel, entries, failure, next)
+                }
+            }
+        }
+
+        1 -> {
+            if (shelfRows.isEmpty()) {
+                emit.item(key = "shelf-empty", fullSpan = true) {
+                    NexioText(
+                        text = I18n.t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦"),
+                        style = NexioTheme.textStyles.footnote1,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                emit.item(key = "shelf-summary", fullSpan = true) {
+                    SeriesShelfSummary(
+                        rows = shelfRows,
+                        busy = shelfBusy,
+                        issues = shelfIssues,
+                        onCheckUpdates = { SeriesStore.checkUpdates() },
+                    )
+                }
+                emit.items(shelfRows, key = { it.key }, fullSpan = true) { row ->
+                    SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
+                }
+            }
+        }
+
+        2 -> {
+            if (mypixivSub == 0) {
+                emit.items(mypixivWorks, key = { it.id }) { work ->
+                    if (columns <= 1) {
+                        IllustCard(illust = work, onClick = { onOpenDetail(work) })
+                    } else {
+                        IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
+                    }
+                }
+            } else {
+                emit.items(mypixivNovels, key = { "n-${it.id}" }, fullSpan = true) { novel ->
+                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                }
+            }
+            emit.item(key = "mypixiv-tail", fullSpan = true) {
+                MyPixivTail(
+                    loading = mypixivLoading,
+                    loadingMore = mypixivLoadingMore,
+                    end = mypixivEnd,
+                    empty = mypixivEmpty,
+                    onMore = viewModel::loadMoreMypixiv,
+                )
+            }
+        }
+
+        else -> {
+            if (newSub == 0) {
+                emit.items(newWorks, key = { it.id }) { work ->
+                    if (columns <= 1) {
+                        IllustCard(illust = work, onClick = { onOpenDetail(work) })
+                    } else {
+                        IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
+                    }
+                }
+            } else {
+                emit.items(newNovels, key = { "n-${it.id}" }, fullSpan = true) { novel ->
+                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                }
+            }
+            emit.item(key = "new-tail", fullSpan = true) {
+                NewTail(viewModel, newSub, empty = if (newSub == 0) newWorks.isEmpty() else newNovels.isEmpty())
+            }
+        }
+    }
+}
+
+/** 关注者列表尾部：失败重试 / 加载中 / 到底提示 / 手动加载更多 / 自动续页。 */
+@Composable
+private fun FollowTail(
+    viewModel: FeedViewModel,
+    entries: List<FeedEntry>,
+    failure: Int?,
+    next: Int?,
+) {
+    val color = NexioTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
+        when {
+            failure != null -> FeedRetry(viewModel::retry)
+            viewModel.page == null || viewModel.loadingMore -> CircularProgressIndicator()
+            viewModel.refreshing -> Unit
+            next == null -> NexioText(
+                text = if (entries.isEmpty()) {
+                    feedText("暂时没看到新作，晚点再来喵", "暫時沒看到新作，晚點再來喵", "No new works to show yet", "表示できる新作はまだありません")
+                } else {
+                    feedText("新作都看完啦，歇歇眼睛喵", "新作都看完啦，歇歇眼睛喵", "You’re all caught up", "すべての新作を表示しました")
+                },
+                style = NexioTheme.textStyles.footnote2,
+                color = color,
+            )
+            viewModel.manualMore -> FlatTextButton(
+                text = feedText("加载更多", "載入更多", "Load more", "もっと見る"),
+                onClick = viewModel::loadMore,
+            )
+            else -> LaunchedEffect(next) { viewModel.loadMore() }
+        }
+    }
+}
+
+/** 追更架顶部：未读统计 + 检查更新按钮。 */
+@Composable
+private fun SeriesShelfSummary(
+    rows: List<SeriesEntry>,
+    busy: Boolean,
+    issues: Map<String, String>,
+    onCheckUpdates: suspend () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NexioText(
+            text = "${I18n.t("最新篇未读")} ${rows.count { it.unread }} / ${rows.size}  ·  ${I18n.t("未读排前面，再按更新排喵")}",
+            style = NexioTheme.textStyles.footnote2,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+        )
+        when {
+            busy -> NexioText(
+                text = I18n.t("看看有没有新篇喵…"),
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> FlatTextButton(
+                text = I18n.t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
+                onClick = { scope.launch { onCheckUpdates() } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit) {
+    val kind = I18n.t(if (row.ref.novel) "小说" else "漫画")
+    val status = when {
+        row.latest == null -> I18n.t("暂无可显示的最新篇")
+        row.unread -> I18n.t("最新篇未读")
+        else -> I18n.t("最新篇已读")
+    }
+    Card(
+        onClick = { onOpenSeries(row.ref) },
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NexioText(
+                text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
+                style = NexioTheme.textStyles.footnote2,
+                color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NexioText(
+                text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
+                style = NexioTheme.textStyles.body1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            row.latest?.let { latest ->
+                NexioText(
+                    text = latest.title.ifBlank { "#${latest.id}" },
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 动态页主标签：追更列表 / 好P友 / 最新 可以在设置→动态里单独关掉；三个全关时只剩「关注者」，不再画分段控件。 */
 private fun feedTabs(): List<Pair<Int, String>> = buildList {
     add(0 to "关注者")
     if (AppSettings.feedShowShelf) add(1 to "追更列表")
@@ -216,329 +652,6 @@ private fun FeedGlassTabs(
 }
 
 @Composable
-private fun FollowFeedTab(
-    viewModel: FeedViewModel,
-    scrollBehavior: SharedScrollBehavior,
-    favorites: FavoritesStore,
-    onOpenDetail: (Illust) -> Unit,
-    onOpenUser: (Long) -> Unit,
-    bottom: Dp,
-    tabsBackdrop: GlassBackdrop,
-    showTabs: Boolean,
-) {
-    val color = NexioTheme.colorScheme.onSurfaceVariant
-    val scroll = viewModel.scroll
-    val page = viewModel.page
-    val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        page?.entries.orEmpty().filter { ContentFilter.visible(it.work) }
-    }
-    val failure = viewModel.failedOffset
-    val next = page?.nextOffset
-    val columns = AppSettings.feedColumns
-    PullToRefresh(
-        isRefreshing = viewModel.refreshing,
-        onRefresh = viewModel::refresh,
-        modifier = Modifier.fillMaxSize(),
-        pullToRefreshState = rememberPullToRefreshState(),
-        contentPadding = homePadding(scrollBehavior),
-        color = color,
-        refreshTexts = listOf(
-            feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
-            feedText("松手刷新", "放開以重新整理", "Release to refresh", "離して更新"),
-            feedText("刷新中…", "重新整理中…", "Refreshing…", "更新中…"),
-            feedText("刷新完成", "重新整理完成", "Refreshed", "更新完了"),
-        ),
-        refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color),
-    ) {
-        if (columns <= 1) {
-            LazyColumn(
-                state = scroll,
-                modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // 顶部锚点：列表从空变成有内容时，Lazy 会把第一个可见项（原本只有尾部提示）钉住，
-                // 结果一加载完就跳到末尾；垫一个 0 高度的锚点把位置钉在最上面
-                if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
-                if (failure == 0) item(key = "retry-first") { FeedRetry(viewModel::retry) }
-                items(entries, key = { it.work.id }) { entry ->
-                    FeedCard(entry, favorites, onOpenDetail, onOpenUser)
-                }
-                if (failure != 0) {
-                    item(key = "tail-$next") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                failure != null -> FeedRetry(viewModel::retry)
-                                page == null || viewModel.loadingMore -> CircularProgressIndicator()
-                                viewModel.refreshing -> Unit
-                                next == null -> NexioText(
-                                    text = if (entries.isEmpty()) {
-                                        feedText("暂时没看到新作，晚点再来喵", "暫時沒看到新作，晚點再來喵", "No new works to show yet", "表示できる新作はまだありません")
-                                    } else {
-                                        feedText("新作都看完啦，歇歇眼睛喵", "新作都看完啦，歇歇眼睛喵", "You’re all caught up", "すべての新作を表示しました")
-                                    },
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = color,
-                                )
-                                viewModel.manualMore -> FlatTextButton(
-                                    text = feedText("加载更多", "載入更多", "Load more", "もっと見る"),
-                                    onClick = viewModel::loadMore,
-                                )
-                                else -> LaunchedEffect(next) { viewModel.loadMore() }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // 动态页自己的多列瀑布流：卡片按各自比例排，不再一行对齐留空
-            val gridState = rememberLazyStaggeredGridState()
-            LaunchedEffect(gridState, columns) {
-                snapshotFlow {
-                    val info = gridState.layoutInfo
-                    (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-                }.distinctUntilChanged().collect { (last, total) ->
-                    if (total > 0 && last >= total - columns * 2) viewModel.loadMore()
-                }
-            }
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
-                state = gridState,
-                modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-                verticalItemSpacing = 10.dp,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (showTabs) {
-                    item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                        FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
-                    }
-                }
-                if (failure == 0) item(key = "retry-first", span = StaggeredGridItemSpan.FullLine) { FeedRetry(viewModel::retry) }
-                items(entries, key = { it.work.id }) { entry ->
-                    IllustTile(illust = entry.work, favorites = favorites, onClick = { onOpenDetail(entry.work) })
-                }
-                item(key = "tail-$next", span = StaggeredGridItemSpan.FullLine) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-                        when {
-                            failure != null -> FeedRetry(viewModel::retry)
-                            page == null || viewModel.loadingMore -> CircularProgressIndicator()
-                            viewModel.refreshing -> Unit
-                            next == null -> NexioText(
-                                text = if (entries.isEmpty()) {
-                                    feedText("暂时没看到新作，晚点再来喵", "暫時沒看到新作，晚點再來喵", "No new works to show yet", "表示できる新作はまだありません")
-                                } else {
-                                    feedText("新作都看完啦，歇歇眼睛喵", "新作都看完啦，歇歇眼睛喵", "You’re all caught up", "すべての新作を表示しました")
-                                },
-                                style = NexioTheme.textStyles.footnote2,
-                                color = color,
-                            )
-                            viewModel.manualMore -> FlatTextButton(
-                                text = feedText("加载更多", "載入更多", "Load more", "もっと見る"),
-                                onClick = viewModel::loadMore,
-                            )
-                            else -> LaunchedEffect(next) { viewModel.loadMore() }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 追更列表：把系列追更架搬进动态页标签。 */
-@Composable
-private fun SeriesShelfTab(
-    viewModel: FeedViewModel,
-    scrollBehavior: SharedScrollBehavior,
-    onOpenSeries: (SeriesRef) -> Unit,
-    bottom: Dp,
-    tabsBackdrop: GlassBackdrop,
-    showTabs: Boolean,
-) {
-    val owner = com.nexio.pixiv.data.SeriesApi.owner
-    val filter = SeriesFilter.current()
-    val entries by SeriesStore.state.collectAsState()
-    val busy by SeriesStore.busy.collectAsState()
-    val issues by SeriesStore.issues.collectAsState()
-    val rows = remember(owner, filter, entries) { SeriesLibrary.shelf(entries.values, owner, filter) }
-    LaunchedEffect(owner, filter) {
-        if (owner > 0 && rows.isNotEmpty()) SeriesStore.checkUpdates()
-    }
-    val scope = rememberCoroutineScope()
-    val scroll = remember { androidx.compose.foundation.lazy.LazyListState() }
-    LazyColumn(
-        state = scroll,
-        modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
-        if (rows.isEmpty()) {
-            item(key = "shelf-empty") {
-                NexioText(
-                    text = I18n.t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦"),
-                    style = NexioTheme.textStyles.footnote1,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            return@LazyColumn
-        }
-        item(key = "shelf-summary") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NexioText(
-                    text = "${I18n.t("最新篇未读")} ${rows.count { it.unread }} / ${rows.size}  ·  ${I18n.t("未读排前面，再按更新排喵")}",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                )
-                when {
-                    busy -> NexioText(
-                        text = I18n.t("看看有没有新篇喵…"),
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> FlatTextButton(
-                        text = I18n.t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
-                        onClick = { scope.launch { SeriesStore.checkUpdates() } },
-                    )
-                }
-            }
-        }
-        items(rows, key = { it.key }) { row ->
-            val kind = I18n.t(if (row.ref.novel) "小说" else "漫画")
-            val status = when {
-                row.latest == null -> I18n.t("暂无可显示的最新篇")
-                row.unread -> I18n.t("最新篇未读")
-                else -> I18n.t("最新篇已读")
-            }
-            Card(
-                onClick = { onOpenSeries(row.ref) },
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(14.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NexioText(
-                        text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    NexioText(
-                        text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
-                        style = NexioTheme.textStyles.body1,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    row.latest?.let { latest ->
-                        NexioText(
-                            text = latest.title.ifBlank { "#${latest.id}" },
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 好P友：MyPixiv 互关好友的新作（官方同款，不是「推荐用户」）。
- * 二级分类 插画·漫画 / 小说，各自走 `v2/illust/mypixiv` 与 `v1/novel/mypixiv` 的 next_url 续页。
- */
-@Composable
-private fun MyPixivTab(
-    viewModel: FeedViewModel,
-    scrollBehavior: SharedScrollBehavior,
-    favorites: FavoritesStore,
-    onOpenDetail: (Illust) -> Unit,
-    onOpenNovel: (Novel) -> Unit,
-    bottom: Dp,
-    tabsBackdrop: GlassBackdrop,
-    showTabs: Boolean,
-) {
-    LaunchedEffect(viewModel) { viewModel.ensureMypixivLoaded() }
-    val subTab = viewModel.mypixivTab
-    val works = remember(viewModel.mypixivWorks, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visible(viewModel.mypixivWorks)
-    }
-    val novels = remember(viewModel.mypixivNovels, MuteStore.version) {
-        viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-    }
-    val columns = AppSettings.feedColumns
-    val scroll = remember { androidx.compose.foundation.lazy.LazyListState() }
-    LaunchedEffect(scroll, subTab) {
-        snapshotFlow {
-            val info = scroll.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 3) viewModel.loadMoreMypixiv()
-        }
-    }
-    val loading = if (subTab == 0) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
-    val loadingMore = if (subTab == 0) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
-    val end = if (subTab == 0) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
-    val empty = if (subTab == 0) works.isEmpty() else novels.isEmpty()
-
-    if (subTab == 0 && columns > 1) {
-        val gridState = rememberLazyStaggeredGridState()
-        LaunchedEffect(gridState, columns) {
-            snapshotFlow {
-                val info = gridState.layoutInfo
-                (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-            }.distinctUntilChanged().collect { (last, total) ->
-                if (total > 0 && last >= total - columns * 2) viewModel.loadMoreMypixiv()
-            }
-        }
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(columns),
-            state = gridState,
-            modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-            verticalItemSpacing = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (showTabs) {
-                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
-                }
-            }
-            items(works, key = { it.id }) { work ->
-                IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
-            }
-            item(key = "mypixiv-tail", span = StaggeredGridItemSpan.FullLine) {
-                MyPixivTail(loading = loading, loadingMore = loadingMore, end = end, empty = empty, onMore = viewModel::loadMoreMypixiv)
-            }
-        }
-        return
-    }
-    LazyColumn(
-        state = scroll,
-        modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
-        if (subTab == 0) {
-            items(works, key = { it.id }) { work ->
-                IllustCard(illust = work, onClick = { onOpenDetail(work) })
-            }
-        } else {
-            items(novels, key = { "n-${it.id}" }) { novel ->
-                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-            }
-        }
-        item(key = "mypixiv-tail") {
-            MyPixivTail(loading = loading, loadingMore = loadingMore, end = end, empty = empty, onMore = viewModel::loadMoreMypixiv)
-        }
-    }
-}
-
-@Composable
 private fun MyPixivTail(loading: Boolean, loadingMore: Boolean, end: Boolean, empty: Boolean, onMore: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         when {
@@ -551,87 +664,6 @@ private fun MyPixivTail(loading: Boolean, loadingMore: Boolean, end: Boolean, em
             loadingMore -> CircularProgressIndicator()
             else -> FlatTextButton(text = "加载更多", onClick = onMore)
         }
-    }
-}
-
-/** 最新：二级分类 插画·漫画 / 小说；插画·漫画按设置里的动态页列数排单列或多列瀑布流。 */
-@Composable
-private fun NewWorksTab(
-    viewModel: FeedViewModel,
-    scrollBehavior: SharedScrollBehavior,
-    favorites: FavoritesStore,
-    onOpenDetail: (Illust) -> Unit,
-    onOpenNovel: (Novel) -> Unit,
-    bottom: Dp,
-    tabsBackdrop: GlassBackdrop,
-    showTabs: Boolean,
-) {
-    val subTab = viewModel.newTab
-    val works = remember(viewModel.newWorks, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visible(viewModel.newWorks)
-    }
-    val novels = remember(viewModel.newNovels, MuteStore.version) {
-        viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-    }
-    val columns = AppSettings.feedColumns
-    val scroll = remember { androidx.compose.foundation.lazy.LazyListState() }
-    LaunchedEffect(scroll, subTab) {
-        snapshotFlow {
-            val info = scroll.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 3) viewModel.loadMoreNew()
-        }
-    }
-    if (subTab == 0 && columns > 1) {
-        val gridState = rememberLazyStaggeredGridState()
-        LaunchedEffect(gridState, columns) {
-            snapshotFlow {
-                val info = gridState.layoutInfo
-                (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-            }.distinctUntilChanged().collect { (last, total) ->
-                if (total > 0 && last >= total - columns * 2) viewModel.loadMoreNew()
-            }
-        }
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(columns),
-            state = gridState,
-            modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-            verticalItemSpacing = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (showTabs) {
-                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
-                }
-            }
-            items(works, key = { it.id }) { work ->
-                IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
-            }
-            item(key = "new-tail", span = StaggeredGridItemSpan.FullLine) {
-                NewTail(viewModel, subTab, empty = works.isEmpty())
-            }
-        }
-        return
-    }
-    LazyColumn(
-        state = scroll,
-        modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
-        if (subTab == 0) {
-            items(works, key = { it.id }) { work ->
-                IllustCard(illust = work, onClick = { onOpenDetail(work) })
-            }
-        } else {
-            items(novels, key = { "n-${it.id}" }) { novel ->
-                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-            }
-        }
-        item(key = "new-tail") { NewTail(viewModel, subTab, empty = if (subTab == 0) works.isEmpty() else novels.isEmpty()) }
     }
 }
 
