@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,15 +33,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -66,6 +69,7 @@ import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
+import com.haooz.nexioui.navstack.NavTransitionState
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
@@ -76,7 +80,6 @@ import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
@@ -94,6 +97,7 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.BookmarkGlassButton
+import com.nexio.pixiv.ui.components.CardCache
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.IllustCard
@@ -105,6 +109,7 @@ import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 作品在 pixiv 上的规范地址。 */
@@ -175,6 +180,7 @@ private fun stripHtml(html: String): String =
 @Composable
 fun DetailScreen(
     illust: Illust,
+    transition: NavTransitionState,
     favorites: FavoritesStore,
     onBack: () -> Unit,
     onOpenViewer: (Illust, Int) -> Unit,
@@ -195,6 +201,7 @@ fun DetailScreen(
     ) {
         DetailContent(
             illust = illust,
+            transition = transition,
             favorites = favorites,
             onBack = onBack,
             onOpenViewer = onOpenViewer,
@@ -211,6 +218,7 @@ fun DetailScreen(
 @Composable
 private fun DetailContent(
     illust: Illust,
+    transition: NavTransitionState,
     favorites: FavoritesStore,
     onBack: () -> Unit,
     onOpenViewer: (Illust, Int) -> Unit,
@@ -227,6 +235,10 @@ private fun DetailContent(
     val repository = remember { PixivRepository() }
     // 详情补齐、相关推荐、作者其他作品都在 ViewModel 里拉，页面出栈随 ViewModel 一起清掉
     val viewModel: DetailViewModel = viewModel(key = "detail-${illust.id}") { DetailViewModel(illust) }
+    LaunchedEffect(viewModel, transition) {
+        snapshotFlow { transition.value >= 1f }.first { it }
+        viewModel.loadExtras()
+    }
     val detail = viewModel.detail
     var saveNotice by remember(illust.id) { mutableStateOf<String?>(null) }
     var noticeJob by remember { mutableStateOf<Job?>(null) }
@@ -279,9 +291,6 @@ private fun DetailContent(
     }
 
     val listState = rememberLazyListState()
-    val resampleEpoch = remember { mutableIntStateOf(0) }
-    LaunchedEffect(listState.isScrollInProgress) { resampleEpoch.intValue++ }
-    LaunchedEffect(related.size, authorWorks.size) { resampleEpoch.intValue++ }
     // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
@@ -303,10 +312,7 @@ private fun DetailContent(
                     .collapsibleTopInset(scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(
-                    top = topBarContentTopPadding(scrollBehavior),
-                    bottom = 200.dp,
-                ),
+                contentPadding = homePadding(scrollBehavior, bottom = 200.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // ── 主图：多 P 可左右滑，点击进全屏 ─────────────────────────
@@ -327,8 +333,17 @@ private fun DetailContent(
                             if (detail.isUgoira) {
                                 UgoiraPlayer(illust = detail, modifier = artwork)
                             } else {
+                                // 首图用刚点过的封面填充，原尺寸请求照常进行。翻到其他页不复用首页图。
+                                val cover = remember(detail.thumbUrl, page) {
+                                    if (page == 0 && detail.thumbUrl.isNotBlank()) {
+                                        val cached = CardCache.peek(detail.masterUrl) ?: CardCache.peek(detail.coverUrl)
+                                        cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
+                                    } else null
+                                }
                                 AsyncImage(
-                                    model = detail.pageUrl(page),
+                                    model = remember(detail.thumbUrl, page) { detail.pageUrl(page) },
+                                    placeholder = cover,
+                                    error = cover,
                                     contentDescription = detail.title,
                                     contentScale = ContentScale.Fit,
                                     modifier = artwork.pointerInput(detail, page) {
@@ -360,7 +375,7 @@ private fun DetailContent(
                             items(detail.pageCount) { index ->
                                 val selected = index == pagerState.currentPage
                                 AsyncImage(
-                                    model = detail.pageUrl(index, thumb = true),
+                                    model = remember(detail.thumbUrl, index) { detail.pageUrl(index, thumb = true) },
                                     contentDescription = "第 ${index + 1} 页",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -559,7 +574,8 @@ private fun DetailContent(
                 tintIntensity = 0.12f,
                 blurAlpha = blurAlpha,
                 maskAlpha = { blurAlpha },
-                resampleKey = resampleEpoch.intValue,
+                // 只在结构和滚动状态改变时换采样键，首次挂载不再重建两次。
+                resampleKey = (related.size * 31 + authorWorks.size) * 2 + if (listState.isScrollInProgress) 1 else 0,
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -629,9 +645,14 @@ private fun DetailContent(
 
             // 底部操作栏：底色铺到屏幕底边（否则内容会从栏下沿漏出来），
             // 圆钮采内容层（在 overlay 里，安全）；主按钮粘滞「查看大图 ↔ 回顶」。
+            // 转场期间把操作栏合成一次，按钮下方采样内容变化时仍正常重绘。
+            val sliding = LocalContentFrozen.current
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        compositingStrategy = if (sliding) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }
                     .fillMaxWidth(),
             ) {
                 Row(

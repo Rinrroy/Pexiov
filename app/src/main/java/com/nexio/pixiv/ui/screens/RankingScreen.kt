@@ -37,7 +37,6 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AppSettings
@@ -108,7 +107,6 @@ fun RankingScreen(
         )
     }
 
-    val topPadding = topBarContentTopPadding(scrollBehavior)
     val bottomPadding = bottomBarContentPadding()
 
     when {
@@ -138,7 +136,7 @@ fun RankingScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
+            contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "header") { header() }
@@ -164,7 +162,7 @@ fun RankingScreen(
                     .fillMaxSize()
                     .scrollEdge(gridState, scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

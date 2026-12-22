@@ -108,7 +108,8 @@ fun IllustTile(
     // 全局单例由 PexiovApplication 提供（带 Referer），直接取即可
     val imageLoader = context.imageLoader
     // 缩略图用等比版：thumbUrl 常是方形裁切图，会切掉画面
-    val url = if (AppSettings.masterImage) illust.masterUrl else illust.coverUrl
+    val master = AppSettings.masterImage
+    val url = remember(illust.thumbUrl, master) { if (master) illust.masterUrl else illust.coverUrl }
 
     val cachedArtwork = remember(url) { CardCache.peek(url) }
     var artwork by remember(url) { mutableStateOf(cachedArtwork) }
@@ -117,19 +118,20 @@ fun IllustTile(
     }
     // 尺寸直接按作品比例固定（不做占位比例 → 真实比例的变形动画）
     val ratio = targetRatio
-    LaunchedEffect(url) {
-        if (artwork != null) return@LaunchedEffect
-        artwork = CardCache.load(context, imageLoader, url) { p -> preview = p }
+    if (cachedArtwork == null) {
+        LaunchedEffect(url) {
+            artwork = CardCache.load(context, imageLoader, url) { p -> preview = p }
+        }
     }
 
-    val previewFade = animateFloatAsState(
+    val previewFade = if (cachedArtwork != null) null else animateFloatAsState(
         targetValue = if (preview != null || artwork != null) 1f else 0f,
         animationSpec = tween(durationMillis = 300),
         label = "tilePreviewFade",
     )
     // 完整就绪（图片 + 主色 + 倒影 + 模糊都在）才整体淡入；
     // 淡入结束后撤掉底下那层预览图，少画一层（外观不变）
-    val fade = animateFloatAsState(
+    val fade = if (cachedArtwork != null) null else animateFloatAsState(
         targetValue = if (artwork != null) 1f else 0f,
         animationSpec = tween(durationMillis = 260),
         finishedListener = { alpha -> if (alpha >= 1f && preview != null) preview = null },
@@ -140,7 +142,7 @@ fun IllustTile(
     // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡。
     // 不做 by 解包：颜色只在 drawBehind 阶段读 .value，渐变期间不触发卡片重组
     // （否则每帧重建 Card / 圆角裁切 / 倒影画布，一屏十几张同时渐变就掉帧、费电）。
-    val cardColor = animateColorAsState(
+    val cardColor = if (cachedArtwork != null) null else animateColorAsState(
         targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
         animationSpec = tween(durationMillis = 360),
         label = "tileCardColor",
@@ -160,7 +162,7 @@ fun IllustTile(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .drawBehind { drawRect(color = cardColor.value) },
+                    .drawBehind { drawRect(color = cardColor?.value ?: cachedArtwork?.infoColor ?: placeholderColor) },
             )
             // 尺寸占位：封面按作品比例 + 底部倒影带
             Column {
@@ -184,7 +186,7 @@ fun IllustTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(ratio)
-                        .graphicsLayer { alpha = previewFade.value },
+                        .graphicsLayer { alpha = previewFade?.value ?: 1f },
                 )
             }
             // 3) 完整卡片：封面 + 柔化倒影 + 信息区，整卡淡入
@@ -192,7 +194,7 @@ fun IllustTile(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer { alpha = fade.value },
+                        .then(if (fade == null) Modifier else Modifier.graphicsLayer { alpha = fade.value }),
                 ) {
                     IllustReflectionArtwork(
                         clearArtwork = card.bitmap,

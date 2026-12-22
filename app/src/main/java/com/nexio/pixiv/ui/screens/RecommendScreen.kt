@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,7 +31,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
@@ -76,7 +74,6 @@ fun RecommendScreen(
     val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         com.nexio.pixiv.data.ContentFilter.visible(viewModel.items)
     }
-    val topPadding = topBarContentTopPadding(scrollBehavior)
     val bottomPadding = bottomBarContentPadding()
 
     when {
@@ -111,7 +108,7 @@ fun RecommendScreen(
                 modifier = modifier.fillMaxSize(),
                 pullToRefreshState = pullState,
                 // 刷新头落点只由 contentPadding.top 决定：落在折叠顶栏下方
-                contentPadding = PaddingValues(top = topPadding),
+                contentPadding = homePadding(scrollBehavior),
                 color = refreshColor,
                 refreshTexts = PullRefreshTexts,
                 refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
@@ -139,12 +136,7 @@ fun RecommendScreen(
                                 .fillMaxSize()
                                 .scrollEdge(listState, scrollBehavior)
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = topPadding,
-                                bottom = bottomPadding,
-                            ),
+                            contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (viewModel.pixivision.isNotEmpty()) {
@@ -190,12 +182,7 @@ fun RecommendScreen(
                                 .fillMaxSize()
                                 .scrollEdge(gridState, scrollBehavior)
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = topPadding,
-                                bottom = bottomPadding,
-                            ),
+                            contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                             verticalItemSpacing = 10.dp,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {

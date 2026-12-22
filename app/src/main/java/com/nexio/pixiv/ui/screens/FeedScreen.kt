@@ -43,7 +43,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
@@ -73,10 +72,9 @@ internal fun FeedScreen(
 ) {
     val owner = FollowFeed.owner
     val color = NexioTheme.colorScheme.onSurfaceVariant
-    val top = topBarContentTopPadding(scrollBehavior)
     val bottom = bottomBarContentPadding()
     if (owner <= 0L || owner != viewModel.owner) {
-        Box(Modifier.fillMaxSize().padding(top = top, bottom = bottom), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(homePadding(scrollBehavior, bottom = bottom)), contentAlignment = Alignment.Center) {
             if (owner <= 0L) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NexioText(
@@ -111,7 +109,7 @@ internal fun FeedScreen(
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
             pullToRefreshState = rememberPullToRefreshState(),
-            contentPadding = PaddingValues(top = top),
+            contentPadding = homePadding(scrollBehavior),
             color = color,
             refreshTexts = listOf(
                 feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
@@ -124,7 +122,7 @@ internal fun FeedScreen(
             LazyColumn(
                 state = scroll,
                 modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

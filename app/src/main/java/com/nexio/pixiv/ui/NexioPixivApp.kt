@@ -47,6 +47,8 @@ import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.MainLayerTransition
+import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
@@ -196,7 +198,7 @@ sealed interface Page {
         val illustType: Int = 0,
         val mangaTag: Boolean = false,
     ) : Page {
-        override val key get() = "viewer-${urls.hashCode()}-$startIndex"
+        override val key = "viewer-$illustId-${urls.firstOrNull()?.hashCode()}-${urls.size}-$startIndex"
     }
 
     /** AI 翻译设置页。 */
@@ -363,10 +365,10 @@ fun NexioPixivApp(
             ),
         )
     }
-    var initialized by remember { mutableStateOf(false) }
+    var loadedFavorites by remember(scope) { mutableStateOf<FavoritesStore?>(null) }
     LaunchedEffect(Unit) {
-        // 读偏好与 JSON 解码（浏览历史、屏蔽规则、追更）都在 IO 线程，做完再放行首帧。
-        withContext(Dispatchers.IO) {
+        // 星标和导入副本可能很大，和其他存档一起在后台解码。
+        loadedFavorites = withContext(Dispatchers.IO) {
             AuthManager.init(context.applicationContext)
             com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
             com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
@@ -374,18 +376,17 @@ fun NexioPixivApp(
             com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
             MuteStore.init(context.applicationContext)
             SeriesStore.init(context.applicationContext)
+            FavoritesStore(context.applicationContext, scope)
         }
-        initialized = true
     }
     // 首次完成前不创建主页、不发起作品请求，也不提前消费外链。
-    if (!initialized) return
+    val favorites = loadedFavorites ?: return
     if (AppSettings.guideState == GuideState.PENDING) {
         NexioPixivTheme(isDark = isDark) {
             OnboardingScreen(onFinish = AppSettings::completeGuide, onExit = { activity?.finish() })
         }
         return
     }
-    val favorites = remember(scope) { FavoritesStore(context.applicationContext, scope) }
     LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
     var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }
@@ -466,6 +467,7 @@ fun NexioPixivApp(
             var direction by remember { mutableStateOf(NavStackDirection.Push) }
             var lastPopped by remember { mutableStateOf<Page?>(null) }
             val mainTransition = rememberNavTransitionState()
+            val pageTransition = rememberNavTransitionState(initialValue = 1f)
             val cornerRadii = with(LocalDensity.current) {
                 ScreenCornerRadiiPx.uniform(28.dp.toPx())
             }
@@ -576,7 +578,7 @@ fun NexioPixivApp(
                 topBarResampleEpoch.intValue++
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            MotionAwareContent(pagerState, stack.size, pageTransition) {
                 // 主界面：常驻底座，被二级页推开时做视差
                 MainLayerTransition(state = mainTransition) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -714,6 +716,7 @@ fun NexioPixivApp(
                     lastPopped = lastPopped,
                     routeKey = { it.key },
                     mainTransition = mainTransition,
+                    transitionState = pageTransition,
                     screenCornerRadii = cornerRadii,
                     // 不叠入场暗幕：白底登录页和正文页不会在转场结束时突然亮一下。
                     config = NavTransitionConfig(scrimAlpha = 0f),
@@ -728,43 +731,44 @@ fun NexioPixivApp(
                                 ),
                         ) {
                             when (page) {
-                                is Page.Detail -> DetailScreen(
-                                    illust = page.illust,
-                                    recordHistory = page.recordHistory,
-                                    onOpenSeries = { push(Page.Series(it)) },
-                                    onOpenDownloads = { push(Page.Downloads) },
-                                    favorites = favorites,
-                                    onBack = { pop() },
-                                    onOpenViewer = { art, index ->
-                                        push(
-                                            Page.Viewer(
-                                                urls = art.pageUrls,
-                                                startIndex = index,
-                                                aspectRatio = if (art.height > 0) {
-                                                    art.width.toFloat() / art.height
-                                                } else {
-                                                    0f
-                                                },
-                                                thumbs = art.pageUrls.indices.map {
-                                                    art.pageUrl(it, thumb = true)
-                                                },
-                                                illustId = art.id,
-                                                title = art.title,
-                                                userName = art.userName,
-                                                illustType = art.type,
-                                                mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
-                                            ),
-                                        )
-                                    },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenUser = { push(Page.User(it)) },
-                                    // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
-                                    onOpenTag = { tag ->
-                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                        push(Page.Search)
-                                    },
-                                )
+                                is Page.Detail -> CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
+                                    DetailScreen(
+                                        transition = pageTransition,
+                                        illust = page.illust,
+                                        recordHistory = page.recordHistory,
+                                        onOpenSeries = { push(Page.Series(it)) },
+                                        onOpenDownloads = { push(Page.Downloads) },
+                                        favorites = favorites,
+                                        onBack = { pop() },
+                                        onOpenViewer = { art, index ->
+                                            push(
+                                                Page.Viewer(
+                                                    urls = art.pageUrls,
+                                                    startIndex = index,
+                                                    aspectRatio = if (art.height > 0) {
+                                                        art.width.toFloat() / art.height
+                                                    } else {
+                                                        0f
+                                                    },
+                                                    thumbs = art.pageThumbnails,
+                                                    illustId = art.id,
+                                                    title = art.title,
+                                                    userName = art.userName,
+                                                    illustType = art.type,
+                                                    mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
+                                                ),
+                                            )
+                                        },
+                                        onOpenDetail = { push(Page.Detail(it)) },
+                                        onOpenUser = { push(Page.User(it)) },
+                                        // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
+                                        onOpenTag = { tag ->
+                                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(tag)
+                                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                                            push(Page.Search)
+                                        },
+                                    )
+                                }
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },

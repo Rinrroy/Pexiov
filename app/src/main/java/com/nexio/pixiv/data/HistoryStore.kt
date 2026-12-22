@@ -8,6 +8,12 @@ import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 特辑与珍藏册仅保留旧路由。小说与插画的数字 ID 分属不同空间。 */
 enum class HistoryKind(val key: String, val label: String) {
@@ -112,6 +118,8 @@ internal object HistoryRecords {
 /** 本机浏览历史与小说断点同存同清。只在主线程打开、更新，SharedPreferences.apply 异步落盘。 */
 object HistoryStore {
     private lateinit var prefs: SharedPreferences
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var pending: Job? = null
     private var entries = emptyList<HistoryEntry>()
     var version by mutableStateOf(0)
         private set
@@ -129,16 +137,23 @@ object HistoryStore {
     private fun persist(next: List<HistoryEntry>) {
         if (!::prefs.isInitialized || next === entries) return
         entries = next
-        val editor = prefs.edit()
-        if (next.isEmpty()) editor.remove(PrefsKeys.HISTORY_ENTRIES)
-        else editor.putString(PrefsKeys.HISTORY_ENTRIES, HistoryRecords.encode(next))
-        editor.apply()
+        // 历史最多 200 条。后台序列化不可变快照，回到主线程才提交，清空或更新会废弃旧写入。
+        pending?.cancel()
+        pending = if (next.isEmpty()) {
+            prefs.edit().remove(PrefsKeys.HISTORY_ENTRIES).apply()
+            null
+        } else {
+            writer.launch {
+                val json = withContext(Dispatchers.Default) { HistoryRecords.encode(next) }
+                if (entries === next) prefs.edit().putString(PrefsKeys.HISTORY_ENTRIES, json).apply()
+            }
+        }
         version++
     }
 
     fun record(kind: HistoryKind, id: String, title: String, cover: String, authorId: Long = 0L, tags: List<String> = emptyList()) {
         if (id.isBlank()) return
-        val entry = HistoryEntry(id, kind, title, cover, System.currentTimeMillis(), authorId = authorId, tags = tags)
+        val entry = HistoryEntry(id, kind, title, cover, System.currentTimeMillis(), authorId = authorId, tags = tags.toList())
         persist(HistoryRecords.opened(entries, entry))
     }
 
@@ -150,7 +165,7 @@ object HistoryStore {
             novel.coverUrl,
             System.currentTimeMillis(),
             authorId = novel.userId,
-            tags = novel.tags,
+            tags = novel.tags.toList(),
         )
         val next = HistoryRecords.opened(entries, entry)
         persist(next)

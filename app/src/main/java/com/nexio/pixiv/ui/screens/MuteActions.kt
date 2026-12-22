@@ -34,7 +34,7 @@ import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.I18n.t

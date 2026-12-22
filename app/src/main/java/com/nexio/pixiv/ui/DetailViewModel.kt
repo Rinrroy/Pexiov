@@ -27,6 +27,8 @@ internal class DetailViewModel(
     var otherWorks by mutableStateOf<List<Illust>>(emptyList())
         private set
 
+    private var extrasStarted = false
+
     init {
         viewModelScope.launch {
             repository.illustDetail(initial.id)?.takeIf { it.id == initial.id }?.let { d ->
@@ -34,11 +36,17 @@ internal class DetailViewModel(
                 val authorChanged = merged.userId != detail.userId
                 detail = merged
                 // 列表条目没带画师 id（如外链预览）时，等详情回来再拉其他作品。
-                if (authorChanged) loadOtherWorks(merged.userId)
+                if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
             }
         }
+    }
+
+    // 先保障主图和作品详情。二屏列表等进入动画到终点，快速返回时不发出这两组请求。
+    fun loadExtras() {
+        if (extrasStarted) return
+        extrasStarted = true
         loadRelated()
-        loadOtherWorks(initial.userId)
+        loadOtherWorks(detail.userId)
     }
 
     private fun loadRelated() {
@@ -52,9 +60,11 @@ internal class DetailViewModel(
     private fun loadOtherWorks(authorId: Long) {
         if (authorId <= 0) return
         viewModelScope.launch {
-            otherWorks = runCatching {
+            val works = runCatching {
                 repository.userWorks(authorId, excludeId = initial.id, limit = 10)
-            }.getOrDefault(emptyList()).map { work ->
+            }.getOrDefault(emptyList())
+            if (authorId != detail.userId) return@launch
+            otherWorks = works.map { work ->
                 // 精简条目可能缺少署名。
                 if (work.userName.isBlank()) work.copy(userName = detail.userName) else work
             }

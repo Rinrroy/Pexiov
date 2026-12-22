@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
@@ -15,12 +12,13 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.LocalGlassInTransit
 
 /**
  * 二级页统一骨架：DetailPageBackdrop + 渐进模糊顶栏 + 折叠标题栏。
@@ -44,61 +42,62 @@ fun NexioSubPage(
     bottomOverlay: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     content: @Composable (scrollBehavior: SharedScrollBehavior, resample: Int) -> Unit,
 ) {
-    val scrollBehavior = rememberSharedScrollBehavior()
-    var resampleEpoch by remember { mutableIntStateOf(0) }
-
-    DetailPageBackdrop(
-        modifier = modifier,
-        recordKey = recordKey ?: resampleEpoch,
-        headerOverlay = headerOverlay,
-        content = { sb, _ ->
-            content(sb, resampleEpoch)
-        },
-        overlay = { sb, backdrop ->
-            val material = rememberTopBarMaterialState(sb)
-            val blurAlpha = material.alpha()
-            ProgressiveBlurTopBar(
-                backdrop = backdrop,
-                height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
-                resampleKey = resampleEpoch,
-                sampleTrack = {
-                    sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                CollapsibleTopAppBar(
-                    title = title,
-                    largeTitle = title,
-                    showLargeTitle = false,
-                    titleModifier = Modifier.padding(horizontal = 56.dp),
-                    scrollBehavior = sb,
-                    materialState = material,
-                    startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+    // 整页平移时复用相对位置不变的玻璃采样，滚动仍由 sampleTrack 驱动。
+    CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
+        val resampleEpoch = 0
+        DetailPageBackdrop(
+            modifier = modifier,
+            recordKey = recordKey ?: resampleEpoch,
+            headerOverlay = headerOverlay,
+            content = { sb, _ ->
+                content(sb, resampleEpoch)
+            },
+            overlay = { sb, backdrop ->
+                val material = rememberTopBarMaterialState(sb)
+                val blurAlpha = material.alpha()
+                ProgressiveBlurTopBar(
+                    backdrop = backdrop,
+                    height = documentTopBarBlurHeight(),
+                    tintIntensity = 0.12f,
+                    blurAlpha = blurAlpha,
+                    maskAlpha = { blurAlpha },
+                    resampleKey = resampleEpoch,
+                    sampleTrack = {
+                        sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx
                     },
-                    endAction = if (endAction == null) {
-                        null
-                    } else {
-                        { backdropAlpha, shadowAlpha ->
-                            endAction(backdrop, backdropAlpha, shadowAlpha)
-                        }
-                    },
-                )
-            }
-            bottomOverlay?.invoke(this, sb, backdrop)
-        },
-    )
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    CollapsibleTopAppBar(
+                        title = title,
+                        largeTitle = title,
+                        showLargeTitle = false,
+                        titleModifier = Modifier.padding(horizontal = 56.dp),
+                        scrollBehavior = sb,
+                        materialState = material,
+                        startAction = { backdropAlpha, shadowAlpha ->
+                            IconButton(
+                                onClick = onBack,
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "返回",
+                                performHapticFeedback = false,
+                                iconSize = 25.dp,
+                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        },
+                        endAction = if (endAction == null) {
+                            null
+                        } else {
+                            { backdropAlpha, shadowAlpha ->
+                                endAction(backdrop, backdropAlpha, shadowAlpha)
+                            }
+                        },
+                    )
+                }
+                bottomOverlay?.invoke(this, sb, backdrop)
+            },
+        )
+    }
 }

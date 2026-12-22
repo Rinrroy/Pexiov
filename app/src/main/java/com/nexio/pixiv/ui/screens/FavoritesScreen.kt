@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +48,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
 import com.nexio.pixiv.data.BookmarkPage
@@ -60,6 +58,7 @@ import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import kotlinx.coroutines.CancellationException
@@ -135,17 +134,14 @@ fun FavoritesScreen(
                 }
             }
             val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
-            val visible = ContentFilter.visible(raw)
+            val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+                ContentFilter.visible(raw)
+            }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(AppSettings.gridColumns.coerceIn(1, 5)),
                 state = grid,
                 modifier = modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = topBarContentTopPadding(scrollBehavior),
-                    bottom = bottomBarContentPadding(),
-                ),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding()),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

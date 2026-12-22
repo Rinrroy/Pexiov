@@ -1,8 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +21,10 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -58,7 +55,9 @@ internal fun SettingsSubScaffold(
     recordKey: Any? = null,
     content: @Composable ColumnScope.(backdrop: GlassBackdrop) -> Unit,
 ) {
-    val menuBand = rememberLayerBackdrop()
+    // DetailPageBackdrop 已铺好底色。弹出菜单时直接绘制同一颜色，省去全屏录制层。
+    val surface = NexioTheme.colorScheme.surface
+    val menuBand = rememberCanvasBackdrop { drawRect(surface) }
     val dark = NexioTheme.isDark
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -67,16 +66,7 @@ internal fun SettingsSubScaffold(
         popupHost = { NexioPopupHost() },
     ) { _ ->
         NexioSubPage(title = title, onBack = onBack, recordKey = Pair(recordKey, dark)) { behavior, _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .layerBackdrop(menuBand, recordKey = dark),
-                ) {
-                    Box(Modifier.matchParentSize().background(NexioTheme.colorScheme.surface))
-                }
-                PreferenceBody(behavior) { content(menuBand) }
-            }
+            PreferenceBody(behavior) { content(menuBand) }
         }
     }
 }
@@ -165,6 +155,14 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Uni
         SettingsGroup(title = t("材质与排列")) {
             MaterialEntriesPage(backdrop = backdrop)
             BlurStyleEntryPage(backdrop = backdrop)
+            SwitchPreference(
+                checked = AppMaterialSettings.motionGlass,
+                onCheckedChange = AppMaterialSettings::setMotionGlassEnabled,
+                title = t("滑动时优化玻璃渲染"),
+                summary = t("滑动和切页时降低玻璃背景采样分辨率，停下后恢复全分辨率"),
+                enabled = AppMaterialSettings.glassEffectsEnabled(),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(

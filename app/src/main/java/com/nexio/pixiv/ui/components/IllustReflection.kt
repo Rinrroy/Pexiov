@@ -1,13 +1,16 @@
 package com.nexio.pixiv.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.ComposeShader
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +31,7 @@ import kotlin.math.round
  *  2. 5×5 mesh 扭曲（顶点故意越界，拉出「水玻璃」鼓包）；
  *  3. 饱和度 ×1.5 + 两层 30% 黑；
  *  4. 三遍盒式模糊（等效半径 ≈ 25）糊成色雾；
- *  5. 绘制时 saveLayer + scale(1,-1) 翻转，再用 DST_IN 竖直渐变从封面 2/3 高度
+ *  5. 绘制时 用 BitmapShader 翻转，再用 DST_IN 竖直渐变从封面 2/3 高度
  *     柔化淡入到封面底边，接缝处不硬切。
  */
 
@@ -107,77 +110,34 @@ private fun createReflectionMesh(width: Int, height: Int): FloatArray =
         ReflectionNormalizedMesh[index] * scale
     }
 
-/** 中心裁成正方形再缩到 [sizePx]。返回的可能是新位图，也可能就是自身。 */
+/** 中心裁成正方形再缩到 [sizePx]。直接缩放源矩形，避免构造中间大图。 */
 internal fun Bitmap.centerCropAndScale(sizePx: Int): Bitmap {
     val cropSize = minOf(width, height)
-    val cropped = Bitmap.createBitmap(
+    val left = (width - cropSize) / 2
+    val top = (height - cropSize) / 2
+    val result = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    Canvas(result).drawBitmap(
         this,
-        (width - cropSize) / 2,
-        (height - cropSize) / 2,
-        cropSize,
-        cropSize,
+        Rect(left, top, left + cropSize, top + cropSize),
+        Rect(0, 0, sizePx, sizePx),
+        Paint(Paint.FILTER_BITMAP_FLAG),
     )
-    val scaled = Bitmap.createScaledBitmap(cropped, sizePx, sizePx, true)
-    if (cropped !== this && cropped !== scaled) cropped.recycle()
-    return scaled
+    return result
 }
 
-/** 三遍可分离盒式模糊，半径 [radius] 每遍，边缘 clamp 取样。卡片预览图也复用这套。 */
+/** 每次只需两个数组，六次扫描交替读写，最后结果仍在 pixels。 */
 internal fun blurInPlace(bitmap: Bitmap, radius: Int) {
     if (radius <= 0) return
     val w = bitmap.width
     val h = bitmap.height
-    if (w <= 0 || h <= 0) return
-    var pixels = IntArray(w * h)
+    val pixels = IntArray(w * h)
+    val temp = IntArray(pixels.size)
     bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
     repeat(ReflectionBlurPasses) {
-        pixels = boxBlurPass(pixels, w, h, radius, horizontal = true)
-        pixels = boxBlurPass(pixels, w, h, radius, horizontal = false)
+        boxBlurPass(pixels, temp, w, h, radius, horizontal = true)
+        boxBlurPass(temp, pixels, w, h, radius, horizontal = false)
     }
     bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
-}
-
-private fun boxBlurPass(
-    src: IntArray,
-    w: Int,
-    h: Int,
-    radius: Int,
-    horizontal: Boolean,
-): IntArray {
-    val dst = IntArray(src.size)
-    if (src.isEmpty()) return dst
-    val div = radius * 2 + 1
-    val lines = if (horizontal) h else w
-    val len = if (horizontal) w else h
-    if (len <= 0) return dst
-    val lineStride = if (horizontal) 1 else w
-    val lineStartStep = if (horizontal) w else 1
-
-    for (line in 0 until lines) {
-        val base = line * lineStartStep
-        var a = 0
-        var r = 0
-        var g = 0
-        var b = 0
-        for (k in -radius..radius) {
-            val p = src[base + k.coerceIn(0, len - 1) * lineStride]
-            a += (p ushr 24) and 0xFF
-            r += (p ushr 16) and 0xFF
-            g += (p ushr 8) and 0xFF
-            b += p and 0xFF
-        }
-        for (x in 0 until len) {
-            dst[base + x * lineStride] =
-                ((a / div) shl 24) or ((r / div) shl 16) or ((g / div) shl 8) or (b / div)
-            val out = src[base + (x - radius).coerceIn(0, len - 1) * lineStride]
-            val inc = src[base + (x + radius + 1).coerceIn(0, len - 1) * lineStride]
-            a += ((inc ushr 24) and 0xFF) - ((out ushr 24) and 0xFF)
-            r += ((inc ushr 16) and 0xFF) - ((out ushr 16) and 0xFF)
-            g += ((inc ushr 8) and 0xFF) - ((out ushr 8) and 0xFF)
-            b += (inc and 0xFF) - (out and 0xFF)
-        }
-    }
-    return dst
 }
 
 private class CropPlacement(
@@ -230,7 +190,7 @@ internal fun IllustReflectionArtwork(
     modifier: Modifier = Modifier,
 ) {
     // drawWithCache：画布尺寸 / 位图不变时，Paint、渐变遮罩、目标矩形都只建一次；
-    // 避免每次重绘都 new Paint / LinearGradient / Xfermode（滚动与淡入时省掉大量分配）
+    // 避免每次重绘都 new Paint / LinearGradient / ComposeShader（滚动与淡入时省掉大量分配）
     Spacer(
         modifier = modifier.drawWithCache {
             val band = bandHeight.toPx().coerceAtMost((size.height - 1f).coerceAtLeast(0f))
@@ -238,7 +198,6 @@ internal fun IllustReflectionArtwork(
             // 对齐到整数像素：saveLayer / 绘制边界落在半像素上会留一条 1px 暗线
             val fadeStart = round(clearHeight * 2f / 3f)
             val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            val layerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             val clearRect = cropPlacement(
                 sourceWidth = clearArtwork.width,
                 sourceHeight = clearArtwork.height,
@@ -252,16 +211,19 @@ internal fun IllustReflectionArtwork(
                 destinationHeight = size.height - fadeStart,
             )
             val dstTop = fadeStart + placement.top
-            val dstRect = RectF(
-                placement.left,
-                dstTop,
-                placement.left + placement.width,
-                dstTop + placement.height,
-            )
-            val pivotY = (fadeStart + size.height) / 2f
+            // 直接在目标区域混合倒影与遮罩，避免为每个卡片分配整幅离屏层。
+            val reflection = BitmapShader(reflectedArtwork, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(
+                    Matrix().apply {
+                        setScale(placement.width / reflectedArtwork.width, -placement.height / reflectedArtwork.height)
+                        postTranslate(placement.left, fadeStart + size.height - dstTop)
+                    },
+                )
+                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            }
             // DST_IN 遮罩（MGAide 四段渐变色）：fadeStart 全透明 → clearHeight 全不透明，CLAMP 让信息带保持不透明
-            val gradientMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
+            val reflectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val mask = LinearGradient(
                     0f,
                     fadeStart,
                     0f,
@@ -275,7 +237,7 @@ internal fun IllustReflectionArtwork(
                     null,
                     Shader.TileMode.CLAMP,
                 )
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                shader = ComposeShader(reflection, mask, PorterDuff.Mode.DST_IN)
             }
             onDrawBehind {
                 drawIntoCanvas { composeCanvas ->
@@ -283,17 +245,7 @@ internal fun IllustReflectionArtwork(
                     // 1) 封面：上方区域按自身比例完整显示
                     nativeCanvas.drawBitmap(clearArtwork, null, clearRect, bitmapPaint)
 
-                    // 2) 倒影：整幅开层（层边界不参与裁剪就不会出接缝），倒影只画在 fadeStart 以下
-                    val layerSave = nativeCanvas.saveLayer(0f, 0f, size.width, size.height, layerPaint)
-                    val transformSave = nativeCanvas.save()
-                    // 以绘制区中线上下翻转：倒影既贴住封面底边、又占满下方信息带
-                    nativeCanvas.scale(1f, -1f, size.width / 2f, pivotY)
-                    nativeCanvas.drawBitmap(reflectedArtwork, null, dstRect, bitmapPaint)
-                    nativeCanvas.restoreToCount(transformSave)
-
-                    // 3) 渐变遮罩
-                    nativeCanvas.drawRect(0f, 0f, size.width, size.height, gradientMaskPaint)
-                    nativeCanvas.restoreToCount(layerSave)
+                    nativeCanvas.drawRect(0f, fadeStart, size.width, size.height, reflectionPaint)
                 }
             }
         },

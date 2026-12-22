@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -50,8 +51,11 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     internal var editor by mutableStateOf<BookmarkEdit?>(null)
         private set
 
-    val items: List<Illust>
-        get() = BookmarkLibrary.local(device, copies, BookmarkApi.owner)
+    val items: List<Illust> by derivedStateOf {
+        BookmarkLibrary.local(device, copies, BookmarkApi.owner)
+    }
+    // 账号、导入或本地星标变化时重建一次。滚动中新卡片只查当前账号可见的 ID。
+    private val starredIds by derivedStateOf { items.mapTo(HashSet(items.size)) { it.id } }
 
     private fun saveDevice(value: List<Illust>) {
         local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
@@ -74,7 +78,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     }
 
     // 星形只表示本地收藏。浏览云端列表不会把私密作品自动加入本机。
-    fun contains(id: Long): Boolean = device.any { it.id == id } || copies[BookmarkApi.owner]?.any { it.id == id } == true
+    fun contains(id: Long): Boolean = id in starredIds
 
     internal fun syncing(id: Long) = pending.containsKey(id)
 
