@@ -82,6 +82,18 @@ class IllustTest {
     }
 
     @Test
+    fun batchUrlsMatchIndividualPages() {
+        for (url in listOf("", "unusual", "a_p8_b_p2_c", "https://i.pximg.net/c/250x250/img-master/123_p0_square1200.jpg")) {
+            for (count in listOf(0, 1, 117)) {
+                val art = illustWithUrl(url).copy(pageCount = count)
+                val pages = 0 until count.coerceAtLeast(1)
+                assertEquals(pages.map { art.pageUrl(it) }, art.pageUrls)
+                assertEquals(pages.map { art.pageUrl(it, thumb = true) }, art.pageThumbnails)
+            }
+        }
+    }
+
+    @Test
     fun pageLabel_only_for_multi_page() {
         val thumb = "https://i.pximg.net/a_p0_b.jpg"
         assertNull(illustWithUrl(thumb).pageLabel)

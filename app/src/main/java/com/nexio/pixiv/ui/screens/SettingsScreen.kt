@@ -31,7 +31,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
@@ -90,7 +89,7 @@ fun SettingsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp)
-            .padding(top = topBarContentTopPadding(scrollBehavior), bottom = bottomPadding),
+            .padding(homePadding(scrollBehavior, bottom = bottomPadding)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (AuthManager.isLoggedIn) {

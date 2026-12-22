@@ -31,7 +31,16 @@ import coil.request.SuccessResult
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.theme.NexioTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** 未拿到图片比例前的占位格比例：高 = 宽 × 2。 */
@@ -123,7 +132,16 @@ internal object CardCache {
         override fun sizeOf(key: String, value: CardPreview): Int = value.byteSize
     }
 
-    private val loadDispatcher = Dispatchers.IO.limitedParallelism(4)
+    // 加载挂起时仍占一个名额。详情页的 Coil 请求不会排在整批缩略图之后。
+    private val slots = Semaphore(4)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private class Flight {
+        val observers = mutableListOf<(CardPreview) -> Unit>()
+        lateinit var result: Deferred<CardArtwork?>
+    }
+
+    // 仅在 Main 上访问。所有卡片共用相同的预览、封面尺寸和材质参数。
+    private val flights = mutableMapOf<String, Flight>()
 
     fun peek(url: String): CardArtwork? = cache.get(url)
 
@@ -140,21 +158,53 @@ internal object CardCache {
         onPreview: (CardPreview) -> Unit,
     ): CardArtwork? {
         if (url.isBlank()) return null
-        cache.get(url)?.let { return it }
-        return withContext(loadDispatcher) {
+        return withContext(Dispatchers.Main.immediate) {
             cache.get(url)?.let { return@withContext it }
-            if (previewCache.get(url) == null) {
-                val preview = buildPreview(context, imageLoader, url)
-                if (preview != null) {
-                    previewCache.put(url, preview)
-                    withContext(Dispatchers.Main.immediate) { onPreview(preview) }
+            val flight = flights.getOrPut(url) {
+                val next = Flight()
+                next.result = scope.async(Dispatchers.IO) {
+                    slots.withPermit {
+                        loadOnce(context.applicationContext, imageLoader, url, next)
+                    }
+                }
+                next
+            }
+            flight.observers.add(onPreview)
+            try {
+                previewCache.get(url)?.let(onPreview)
+                flight.result.await()
+            } finally {
+                flight.observers.remove(onPreview)
+                if (flight.observers.isEmpty()) {
+                    flights.remove(url)
+                    flight.result.cancel()
                 }
             }
-            val artwork = buildCardArtwork(context, imageLoader, url) ?: return@withContext null
-            cache.put(url, artwork)
-            previewCache.remove(url)
-            artwork
         }
+    }
+
+    private suspend fun loadOnce(
+        context: Context,
+        imageLoader: ImageLoader,
+        url: String,
+        flight: Flight,
+    ): CardArtwork? {
+        cache.get(url)?.let { return it }
+        if (previewCache.get(url) == null) {
+            val preview = buildPreview(context, imageLoader, url)
+            if (preview != null) {
+                withContext(Dispatchers.Main.immediate) {
+                    previewCache.put(url, preview)
+                    flight.observers.forEach { it(preview) }
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        val artwork = buildCardArtwork(context, imageLoader, url) ?: return null
+        currentCoroutineContext().ensureActive()
+        cache.put(url, artwork)
+        previewCache.remove(url)
+        return artwork
     }
 
     private suspend fun buildPreview(
@@ -174,6 +224,8 @@ internal object CardCache {
         if (soft != null) blurInPlace(soft, PreviewBlurRadius)
         val previewBitmap = soft ?: raw
         CardPreview(previewBitmap, dominantCardColor(previewBitmap))
+    } catch (cancel: CancellationException) {
+        throw cancel
     } catch (_: Exception) {
         null
     }
@@ -193,7 +245,12 @@ internal object CardCache {
         // 同一张 96px 小图干两件事：取主色 + 造倒影（避免扫两遍 512px 位图）
         val small = bitmap.centerCropAndScale(ReflectionSizePx)
         val reflection = runCatching { createIllustReflectionFromSmall(small) }.getOrElse { small }
-        CardArtwork(bitmap, reflection, dominantCardColor(small))
+        val color = dominantCardColor(small)
+        bitmap.prepareToDraw()
+        reflection.prepareToDraw()
+        CardArtwork(bitmap, reflection, color)
+    } catch (cancel: CancellationException) {
+        throw cancel
     } catch (_: Exception) {
         null
     }

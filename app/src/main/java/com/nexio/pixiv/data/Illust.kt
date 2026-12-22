@@ -1,5 +1,10 @@
 package com.nexio.pixiv.data
 
+import java.util.concurrent.atomic.AtomicReferenceArray
+
+private val pageSuffix = Regex("_p\\d+_")
+private val croppedSuffix = Regex("_(square|custom)1200(\\.\\w+)$")
+
 /** 排行榜里的一条作品。字段与 ranking.php?format=json 的 contents 一一对应。 */
 data class Illust(
     val rank: Int,
@@ -80,7 +85,7 @@ data class Illust(
     fun pageUrl(index: Int, thumb: Boolean = false): String {
         val base = if (thumb) coverUrl else masterUrl
         if (index <= 0 || base.isEmpty()) return base
-        return base.replaceFirst(Regex("_p\\d+_"), "_p${index}_")
+        return base.replaceFirst(pageSuffix, "_p${index}_")
     }
 
     /**
@@ -88,15 +93,21 @@ data class Illust(
      * 接口给的 `thumbUrl` 多半是方形裁切版（`_p0_square1200`），直接拿来当封面会把画面切掉。
      */
     val coverUrl: String
-        get() = if (masterUrl.isEmpty()) {
-            thumbUrl
-        } else {
-            masterUrl.replace("/img-master/", "/c/540x540_70/img-master/")
-        }
+        get() = masterUrl.ifEmpty { thumbUrl }.replace("/img-master/", "/c/540x540_70/img-master/")
 
     /** 所有页的地址（单页作品只有一个元素）。 */
     val pageUrls: List<String>
-        get() = (0 until pageCount.coerceAtLeast(1)).map { pageUrl(it) }
+        get() = buildPageUrls(masterUrl)
+
+    val pageThumbnails: List<String>
+        get() = buildPageUrls(coverUrl)
+
+    // 展开漫画时每种尺寸只解析一次路径，页号以外的前后缀复用。
+    private fun buildPageUrls(base: String): List<String> {
+        val count = pageCount.coerceAtLeast(1)
+        if (count == 1) return listOf(base)
+        return PageUrls(base, count)
+    }
 
     /**
      * 等比完整图（1200px 长边）。
@@ -116,8 +127,22 @@ data class Illust(
             }
             return noCrop
                 .replace("/custom-thumb/", "/img-master/")
-                .replace(Regex("_(square|custom)1200(\\.\\w+)$"), "_master1200$2")
+                .replace(croppedSuffix, "_master1200$2")
         }
+}
+
+// 翻译缓存可能在 IO 线程遍历，缩略条和分页器在主线程按需取图。
+private class PageUrls(private val base: String, override val size: Int) : AbstractList<String>(), RandomAccess {
+    private val token = pageSuffix.find(base)?.range
+    private val prefix = token?.let { base.substring(0, it.first) + "_p" }
+    private val suffix = token?.let { base.substring(it.last + 1) }
+    private val entries = AtomicReferenceArray<String>(size)
+
+    override fun get(index: Int): String {
+        entries.get(index)?.let { return it }
+        if (index == 0 || token == null) return base
+        return "$prefix${index}_$suffix".also { entries.set(index, it) }
+    }
 }
 
 /** 一次推荐批量：本页作品 + 下一页地址（响应 next_url，为空/缺失表示到底）。 */

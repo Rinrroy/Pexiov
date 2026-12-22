@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage

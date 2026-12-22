@@ -40,7 +40,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -61,7 +60,7 @@ internal fun PreferenceBody(
             .collapsibleTopInset(scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .verticalScroll(scroll).navigationBarsPadding()
-            .padding(horizontal = 16.dp).padding(top = topBarContentTopPadding(scrollBehavior), bottom = 24.dp),
+            .padding(homePadding(scrollBehavior, horizontal = 16.dp, bottom = 24.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )

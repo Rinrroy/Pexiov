@@ -83,6 +83,7 @@ object PrefsKeys {
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
     const val APP_MATERIAL = "app_material"
+    const val MOTION_GLASS = "motion_glass"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
 
     /** 莫奈取色：跟随系统壁纸给应用配色（Android 12+）。 */

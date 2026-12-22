@@ -15,7 +15,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        google { content { excludeGroupByRegex("com\\.github\\.HaoZai000.*") } }
         mavenCentral()
         // 本地补丁构建的 NexioUI（0.1.11 + 二级菜单对齐修复）优先于 JitPack。
         mavenLocal {
@@ -29,3 +29,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "NexioPixiv"
 include(":app")
+
+includeBuild("renderer") {
+    dependencySubstitution {
+        substitute(module("com.github.HaoZai000.SoftGlass:softglass")).using(project(":"))
+    }
+}
