@@ -31,7 +31,7 @@ internal fun FeedbackHubScreen(
                 ArrowPreference(
                     title = t("项目官网"),
                     summary = t("功能介绍、设置说明和更新都在这里喵"),
-                    onClick = { uriHandler.openUri("https://rinrroy.github.io/pexiov-site/") },
+                    onClick = { uriHandler.openUri("https://pexiov.top/") },
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
