@@ -658,7 +658,6 @@ fun NexioPixivApp(
                                         sampleTrack = tabletNavExpandSampleTrack,
                                         onSearch = { push(Page.Search) },
                                         showActions = activeTab != HomeTab.FAVORITES && activeTab != HomeTab.PROFILE,
-                                        compactBar = activeTab == HomeTab.RECOMMEND || activeTab == HomeTab.FEED,
                                     )
                                 }
                             },

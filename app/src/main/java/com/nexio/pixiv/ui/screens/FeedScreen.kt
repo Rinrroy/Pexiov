@@ -7,17 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,13 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -67,7 +57,6 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -90,13 +79,11 @@ import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
-import com.nexio.pixiv.ui.components.rememberDocumentMustRecord
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -154,71 +141,23 @@ internal fun FeedScreen(
             val visible = feedTabs().map { it.first }
             if (viewModel.tab !in visible) viewModel.selectTab(0)
         }
-        val density = LocalDensity.current
         val surface = NexioTheme.colorScheme.surface
-        val noneTier = AppMaterialSettings.isNoneTier()
-        // 动态页自己的一层采样层：顶部分段切换是玻璃控件，画在这层之外采这层，才不会采到自己
-        val feedBackdrop = rememberLayerBackdrop()
-        val mustRecord = rememberDocumentMustRecord(scrollBehavior)
-        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        var tabsHeightPx by remember { mutableIntStateOf(0) }
         // 追更列表 / 好P友 / 最新 全关时只剩「关注者」一栏，分段控件就不画了
         val showTabs = feedTabs().size > 1
-        val top = topBarContentTopPadding(scrollBehavior) +
-            (if (showTabs) with(density) { tabsHeightPx.toDp() } + 8.dp else 0.dp)
+        // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
+        // 分段放在列表第一项里（和内容同一层，跟排行页一样），不再浮在内容上方。
+        val tabsBackdrop = rememberLayerBackdrop()
         val bottom = bottomBarContentPadding()
-        val tabsRecord = listOf(
-            viewModel.tab,
-            viewModel.mypixivTab,
-            viewModel.newTab,
-            AppSettings.feedShowShelf,
-            AppSettings.feedShowUsers,
-            AppSettings.feedShowNew,
-            AppSettings.feedColumns,
-            tabsHeightPx,
-        )
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier.fillMaxSize().then(
-                    if (noneTier) {
-                        Modifier
-                    } else {
-                        Modifier.layerBackdrop(feedBackdrop, recordKey = tabsRecord, mustRecord = mustRecord)
-                    },
-                ),
-            ) {
-                Box(Modifier.fillMaxSize().background(surface)) {
-                    when (viewModel.tab) {
-                        0 -> FollowFeedTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenUser, top, bottom)
-                        1 -> SeriesShelfTab(viewModel, scrollBehavior, onOpenSeries, top, bottom)
-                        2 -> MyPixivTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, top, bottom)
-                        else -> NewWorksTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, top, bottom)
-                    }
-                }
-            }
-            // 玻璃分段切换：采样层之外，采 feedBackdrop（NexioUI 材质）
-            if (showTabs) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .offset {
-                            IntOffset(
-                                0,
-                                (with(this) { statusBar.toPx() } + scrollBehavior.currentHeightPx + 8.dp.toPx())
-                                    .roundToInt(),
-                            )
-                        }
-                        .padding(horizontal = 16.dp)
-                        .onSizeChanged { tabsHeightPx = it.height },
-                ) {
-                    FeedGlassTabs(viewModel = viewModel, backdrop = feedBackdrop)
-                }
+        Box(Modifier.fillMaxSize().background(surface)) {
+            when (viewModel.tab) {
+                0 -> FollowFeedTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenUser, bottom, tabsBackdrop, showTabs)
+                1 -> SeriesShelfTab(viewModel, scrollBehavior, onOpenSeries, bottom, tabsBackdrop, showTabs)
+                2 -> MyPixivTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, bottom, tabsBackdrop, showTabs)
+                else -> NewWorksTab(viewModel, scrollBehavior, favorites, onOpenDetail, onOpenNovel, bottom, tabsBackdrop, showTabs)
             }
         }
     }
 }
-
 /** 动态页主标签：追更列表 / 好P友 / 最新 可以在设置→动态里单独关掉；三个全关时只剩关注者，不再画分段控件。 */
 private fun feedTabs(): List<Pair<Int, String>> = buildList {
     add(0 to "关注者")
@@ -283,8 +222,9 @@ private fun FollowFeedTab(
     favorites: FavoritesStore,
     onOpenDetail: (Illust) -> Unit,
     onOpenUser: (Long) -> Unit,
-    top: Dp,
     bottom: Dp,
+    tabsBackdrop: GlassBackdrop,
+    showTabs: Boolean,
 ) {
     val color = NexioTheme.colorScheme.onSurfaceVariant
     val scroll = viewModel.scroll
@@ -300,7 +240,7 @@ private fun FollowFeedTab(
         onRefresh = viewModel::refresh,
         modifier = Modifier.fillMaxSize(),
         pullToRefreshState = rememberPullToRefreshState(),
-        contentPadding = PaddingValues(top = top),
+        contentPadding = homePadding(scrollBehavior),
         color = color,
         refreshTexts = listOf(
             feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
@@ -314,13 +254,13 @@ private fun FollowFeedTab(
             LazyColumn(
                 state = scroll,
                 modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // 顶部锚点：列表从空变成有内容时，Lazy 会把第一个可见项（原本只有尾部提示）钉住，
                 // 结果一加载完就跳到末尾；垫一个 0 高度的锚点把位置钉在最上面
-                item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+                if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
                 if (failure == 0) item(key = "retry-first") { FeedRetry(viewModel::retry) }
                 items(entries, key = { it.work.id }) { entry ->
                     FeedCard(entry, favorites, onOpenDetail, onOpenUser)
@@ -366,11 +306,15 @@ private fun FollowFeedTab(
                 columns = StaggeredGridCells.Fixed(columns),
                 state = gridState,
                 modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(0.dp)) }
+                if (showTabs) {
+                    item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                        FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                    }
+                }
                 if (failure == 0) item(key = "retry-first", span = StaggeredGridItemSpan.FullLine) { FeedRetry(viewModel::retry) }
                 items(entries, key = { it.work.id }) { entry ->
                     IllustTile(illust = entry.work, favorites = favorites, onClick = { onOpenDetail(entry.work) })
@@ -409,8 +353,9 @@ private fun SeriesShelfTab(
     viewModel: FeedViewModel,
     scrollBehavior: SharedScrollBehavior,
     onOpenSeries: (SeriesRef) -> Unit,
-    top: Dp,
     bottom: Dp,
+    tabsBackdrop: GlassBackdrop,
+    showTabs: Boolean,
 ) {
     val owner = com.nexio.pixiv.data.SeriesApi.owner
     val filter = SeriesFilter.current()
@@ -426,10 +371,10 @@ private fun SeriesShelfTab(
     LazyColumn(
         state = scroll,
         modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
         if (rows.isEmpty()) {
             item(key = "shelf-empty") {
                 NexioText(
@@ -512,8 +457,9 @@ private fun MyPixivTab(
     favorites: FavoritesStore,
     onOpenDetail: (Illust) -> Unit,
     onOpenNovel: (Novel) -> Unit,
-    top: Dp,
     bottom: Dp,
+    tabsBackdrop: GlassBackdrop,
+    showTabs: Boolean,
 ) {
     LaunchedEffect(viewModel) { viewModel.ensureMypixivLoaded() }
     val subTab = viewModel.mypixivTab
@@ -552,11 +498,15 @@ private fun MyPixivTab(
             columns = StaggeredGridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+            contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
             verticalItemSpacing = 10.dp,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(0.dp)) }
+            if (showTabs) {
+                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                }
+            }
             items(works, key = { it.id }) { work ->
                 IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
             }
@@ -569,10 +519,10 @@ private fun MyPixivTab(
     LazyColumn(
         state = scroll,
         modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
         if (subTab == 0) {
             items(works, key = { it.id }) { work ->
                 IllustCard(illust = work, onClick = { onOpenDetail(work) })
@@ -612,8 +562,9 @@ private fun NewWorksTab(
     favorites: FavoritesStore,
     onOpenDetail: (Illust) -> Unit,
     onOpenNovel: (Novel) -> Unit,
-    top: Dp,
     bottom: Dp,
+    tabsBackdrop: GlassBackdrop,
+    showTabs: Boolean,
 ) {
     val subTab = viewModel.newTab
     val works = remember(viewModel.newWorks, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
@@ -646,11 +597,15 @@ private fun NewWorksTab(
             columns = StaggeredGridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+            contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
             verticalItemSpacing = 10.dp,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(0.dp)) }
+            if (showTabs) {
+                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                }
+            }
             items(works, key = { it.id }) { work ->
                 IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
             }
@@ -663,10 +618,10 @@ private fun NewWorksTab(
     LazyColumn(
         state = scroll,
         modifier = Modifier.fillMaxSize().scrollEdge(scroll, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottom),
+        contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+        if (showTabs) item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
         if (subTab == 0) {
             items(works, key = { it.id }) { work ->
                 IllustCard(illust = work, onClick = { onOpenDetail(work) })

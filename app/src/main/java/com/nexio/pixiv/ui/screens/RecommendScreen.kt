@@ -5,15 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -26,18 +20,14 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
@@ -47,8 +37,7 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -67,9 +56,7 @@ import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
-import com.nexio.pixiv.ui.components.rememberDocumentMustRecord
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -109,7 +96,6 @@ fun RecommendScreen(
 
     val columns = AppSettings.gridColumns
     val tab = viewModel.tab
-    val topPadding = topBarContentTopPadding(scrollBehavior)
     val bottomPadding = bottomBarContentPadding()
 
     if (!AuthManager.isLoggedIn) {
@@ -149,138 +135,109 @@ fun RecommendScreen(
     }
 
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
-    val density = LocalDensity.current
     val surface = NexioTheme.colorScheme.surface
-    val noneTier = AppMaterialSettings.isNoneTier()
-    // 推荐页自己的一层采样层：顶部分段切换是 NexioUI 玻璃控件，画在这层之外采这层
-    val pageBackdrop = rememberLayerBackdrop()
-    val mustRecord = rememberDocumentMustRecord(scrollBehavior)
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    var tabsHeightPx by remember { mutableIntStateOf(0) }
-    val contentTop = topPadding + with(density) { tabsHeightPx.toDp() } + 8.dp
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize().then(
-                if (noneTier) {
-                    Modifier
-                } else {
-                    Modifier.layerBackdrop(
-                        pageBackdrop,
-                        recordKey = listOf(tab, tabsHeightPx, columns, shown.size, shownManga.size, shownNovels.size),
-                        mustRecord = mustRecord,
-                    )
-                },
-            ),
+    // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
+    // 分段放在列表第一项里（和内容同一层，跟排行页一样），不再浮在内容上方。
+    val tabsBackdrop = rememberLayerBackdrop()
+    Box(modifier = modifier.fillMaxSize().background(surface)) {
+        PullToRefresh(
+            isRefreshing = when (tab) {
+                0 -> viewModel.refreshing
+                1 -> viewModel.mangaRefreshing
+                else -> viewModel.novelsRefreshing
+            },
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier.fillMaxSize(),
+            pullToRefreshState = rememberPullToRefreshState(),
+            contentPadding = homePadding(scrollBehavior),
+            color = refreshColor,
+            refreshTexts = PullRefreshTexts,
+            refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
         ) {
-            Box(Modifier.fillMaxSize().background(surface)) {
-                PullToRefresh(
-                    isRefreshing = when (tab) {
-                        0 -> viewModel.refreshing
-                        1 -> viewModel.mangaRefreshing
-                        else -> viewModel.novelsRefreshing
-                    },
-                    onRefresh = { viewModel.refresh() },
-                    modifier = Modifier.fillMaxSize(),
-                    pullToRefreshState = rememberPullToRefreshState(),
-                    // 刷新头落点只由 contentPadding.top 决定：落在折叠顶栏下方
-                    contentPadding = PaddingValues(top = topPadding),
-                    color = refreshColor,
-                    refreshTexts = PullRefreshTexts,
-                    refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
-                ) {
-                    when (tab) {
-                        0 -> IllustRecommendTab(
-                            items = shown,
-                            loading = viewModel.loading,
-                            loaded = viewModel.loaded,
-                            loadingMore = viewModel.loadingMore,
-                            endReached = viewModel.endReached,
-                            error = viewModel.error,
-                            columns = columns,
-                            listState = listState,
-                            scrollBehavior = scrollBehavior,
-                            topPadding = contentTop,
-                            bottomPadding = bottomPadding,
-                            pixivision = viewModel.pixivision,
-                            onOpenPixivision = onOpenPixivision,
-                            onOpenDetail = onOpenDetail,
-                            loadMore = viewModel::loadMore,
-                            reload = { viewModel.load() },
-                            tab = viewModel.tab,
-                            onSelectTab = viewModel::selectTab,
-                        )
+            when (tab) {
+                0 -> IllustRecommendTab(
+                    items = shown,
+                    loading = viewModel.loading,
+                    loaded = viewModel.loaded,
+                    loadingMore = viewModel.loadingMore,
+                    endReached = viewModel.endReached,
+                    error = viewModel.error,
+                    columns = columns,
+                    listState = listState,
+                    scrollBehavior = scrollBehavior,
+                    bottomPadding = bottomPadding,
+                    tabsBackdrop = tabsBackdrop,
+                    pixivision = viewModel.pixivision,
+                    onOpenPixivision = onOpenPixivision,
+                    onOpenDetail = onOpenDetail,
+                    loadMore = viewModel::loadMore,
+                    reload = { viewModel.load() },
+                    tab = viewModel.tab,
+                    onSelectTab = viewModel::selectTab,
+                )
 
-                        1 -> IllustRecommendTab(
-                            items = shownManga,
-                            loading = viewModel.mangaLoading,
-                            loaded = viewModel.mangaLoaded,
-                            loadingMore = viewModel.mangaLoadingMore,
-                            endReached = viewModel.mangaEndReached,
-                            error = viewModel.mangaError,
-                            columns = columns,
-                            listState = listState,
-                            scrollBehavior = scrollBehavior,
-                            topPadding = contentTop,
-                            bottomPadding = bottomPadding,
-                            pixivision = emptyList(),
-                            onOpenPixivision = onOpenPixivision,
-                            onOpenDetail = onOpenDetail,
-                            loadMore = viewModel::loadMore,
-                            reload = { viewModel.loadManga() },
-                            tab = viewModel.tab,
-                            onSelectTab = viewModel::selectTab,
-                        )
+                1 -> IllustRecommendTab(
+                    items = shownManga,
+                    loading = viewModel.mangaLoading,
+                    loaded = viewModel.mangaLoaded,
+                    loadingMore = viewModel.mangaLoadingMore,
+                    endReached = viewModel.mangaEndReached,
+                    error = viewModel.mangaError,
+                    columns = columns,
+                    listState = listState,
+                    scrollBehavior = scrollBehavior,
+                    bottomPadding = bottomPadding,
+                    tabsBackdrop = tabsBackdrop,
+                    pixivision = emptyList(),
+                    onOpenPixivision = onOpenPixivision,
+                    onOpenDetail = onOpenDetail,
+                    loadMore = viewModel::loadMore,
+                    reload = { viewModel.loadManga() },
+                    tab = viewModel.tab,
+                    onSelectTab = viewModel::selectTab,
+                )
 
-                        else -> NovelRecommendTab(
-                            novels = shownNovels,
-                            loading = viewModel.novelsLoading,
-                            loaded = viewModel.novelsLoaded,
-                            loadingMore = viewModel.novelsLoadingMore,
-                            endReached = viewModel.novelsEndReached,
-                            error = viewModel.novelsError,
-                            scrollBehavior = scrollBehavior,
-                            topPadding = contentTop,
-                            bottomPadding = bottomPadding,
-                            tab = viewModel.tab,
-                            onSelectTab = viewModel::selectTab,
-                            onOpenNovel = onOpenNovel,
-                            loadMore = viewModel::loadMore,
-                            reload = { viewModel.loadNovels() },
-                        )
-                    }
-                }
-            }
-        }
-        // 玻璃分段切换（NexioUI SegmentedControl）：插画 / 漫画 / 小说，采样层之外
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .offset {
-                    IntOffset(
-                        0,
-                        (with(this) { statusBar.toPx() } + scrollBehavior.currentHeightPx + 8.dp.toPx())
-                            .roundToInt(),
-                    )
-                }
-                .padding(horizontal = 16.dp)
-                .onSizeChanged { tabsHeightPx = it.height },
-        ) {
-            GlassMeltGroup(
-                modifier = Modifier.fillMaxWidth(),
-                config = GlassMeltConfig(enabled = false),
-            ) {
-                SegmentedControl(
-                    options = listOf("插画", "漫画", "小说"),
-                    selectedIndex = viewModel.tab.coerceIn(0, 2),
-                    onSelect = viewModel::selectTab,
-                    backdrop = pageBackdrop,
-                    surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                    selectOnPress = true,
-                    modifier = Modifier.fillMaxWidth(),
+                else -> NovelRecommendTab(
+                    novels = shownNovels,
+                    loading = viewModel.novelsLoading,
+                    loaded = viewModel.novelsLoaded,
+                    loadingMore = viewModel.novelsLoadingMore,
+                    endReached = viewModel.novelsEndReached,
+                    error = viewModel.novelsError,
+                    scrollBehavior = scrollBehavior,
+                    bottomPadding = bottomPadding,
+                    tabsBackdrop = tabsBackdrop,
+                    tab = viewModel.tab,
+                    onSelectTab = viewModel::selectTab,
+                    onOpenNovel = onOpenNovel,
+                    loadMore = viewModel::loadMore,
+                    reload = { viewModel.loadNovels() },
                 )
             }
         }
+    }
+}
+
+/** 推荐页的玻璃分段切换：插画 / 漫画 / 小说。和排行页的分段一样放在列表第一项里（内容层内）。 */
+@Composable
+private fun RecommendTabsHeader(
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    backdrop: GlassBackdrop,
+) {
+    GlassMeltGroup(
+        modifier = Modifier.fillMaxWidth(),
+        config = GlassMeltConfig(enabled = false),
+    ) {
+        SegmentedControl(
+            options = listOf("插画", "漫画", "小说"),
+            selectedIndex = selectedIndex.coerceIn(0, 2),
+            onSelect = onSelectTab,
+            backdrop = backdrop,
+            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+            selectOnPress = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -296,8 +253,8 @@ private fun IllustRecommendTab(
     columns: Int,
     listState: LazyListState,
     scrollBehavior: SharedScrollBehavior,
-    topPadding: androidx.compose.ui.unit.Dp,
     bottomPadding: androidx.compose.ui.unit.Dp,
+    tabsBackdrop: GlassBackdrop,
     pixivision: List<PixivisionItem>,
     onOpenPixivision: (PixivisionItem) -> Unit,
     onOpenDetail: (Illust) -> Unit,
@@ -329,16 +286,12 @@ private fun IllustRecommendTab(
                     .fillMaxSize()
                     .scrollEdge(listState, scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = topPadding,
-                    bottom = bottomPadding,
-                ),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 顶部锚点：避免列表从空变为有内容时被尾部项钉住而跳到末尾
-                item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+                // 分段切换放在列表第一项：和内容同一层，跟排行页一样随滚动被顶栏糊带盖住；
+                // 也兼作顶部锚点，避免列表从空变为有内容时被尾部项钉住而跳到末尾
+                item(key = "tabs") { RecommendTabsHeader(tab, onSelectTab, tabsBackdrop) }
                 if (pixivision.isNotEmpty()) {
                     item(key = "pixivision") {
                         PixivisionCarousel(
@@ -378,16 +331,13 @@ private fun IllustRecommendTab(
                     .fillMaxSize()
                     .scrollEdge(gridState, scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = topPadding,
-                    bottom = bottomPadding,
-                ),
+                contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(0.dp)) }
+                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                    RecommendTabsHeader(tab, onSelectTab, tabsBackdrop)
+                }
                 if (pixivision.isNotEmpty()) {
                     item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
                         PixivisionCarousel(
@@ -428,8 +378,8 @@ private fun NovelRecommendTab(
     endReached: Boolean,
     error: String?,
     scrollBehavior: SharedScrollBehavior,
-    topPadding: androidx.compose.ui.unit.Dp,
     bottomPadding: androidx.compose.ui.unit.Dp,
+    tabsBackdrop: GlassBackdrop,
     tab: Int,
     onSelectTab: (Int) -> Unit,
     onOpenNovel: (Novel) -> Unit,
@@ -457,15 +407,10 @@ private fun NovelRecommendTab(
             .fillMaxSize()
             .scrollEdge(listState, scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = topPadding,
-            bottom = bottomPadding,
-        ),
+        contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "top-anchor") { Spacer(Modifier.height(0.dp)) }
+        item(key = "tabs") { RecommendTabsHeader(tab, onSelectTab, tabsBackdrop) }
         when {
             novels.isEmpty() && (loading || !loaded) -> item(key = "novels-loading") {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
