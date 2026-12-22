@@ -198,6 +198,9 @@ internal fun AboutScreen(
                             ThanksRow("UI 修改与横屏适配", "Sennagi") {
                                 uriHandler.openUri("https://github.com/Sennagi")
                             }
+                            ThanksRow("首次引导设计参考", "NexioSchedule") {
+                                uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
+                            }
                             ThanksRow("NexioUI", "HaoZai000") {
                                 uriHandler.openUri("https://github.com/HaoZai000/NexioUI")
                             }
@@ -212,6 +215,18 @@ internal fun AboutScreen(
                             }
                             ThanksRow("Coil", "Coil-kt") {
                                 uriHandler.openUri("https://github.com/coil-kt/coil")
+                            }
+                            ThanksRow("会员会话借用", "pixiv-premium-session") {
+                                uriHandler.openUri("https://github.com/SoxiaLiSA/pixiv-premium-session")
+                            }
+                            ThanksRow("Gson", "Google") {
+                                uriHandler.openUri("https://github.com/google/gson")
+                            }
+                            ThanksRow("kotlinx-datetime", "JetBrains") {
+                                uriHandler.openUri("https://github.com/Kotlin/kotlinx-datetime")
+                            }
+                            ThanksRow("AndroidX / Jetpack Compose", "Google") {
+                                uriHandler.openUri("https://developer.android.com/jetpack/androidx")
                             }
                         }
                     }

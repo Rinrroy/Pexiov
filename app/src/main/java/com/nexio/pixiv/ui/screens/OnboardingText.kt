@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 
 /** 跟随应用当前生效的语言，包括系统语言。导航标签仍共用 I18n 的译文。 */
@@ -47,11 +48,17 @@ internal object OnboardingText {
     )
     val optionalTitle get() = text("可选功能", "選用功能", "Optional features", "任意の機能")
     val optional get() = text(
-        "翻译时，原文会发给你配置的翻译服务，可能由第三方处理。开启 ECH 直连会向阿里 DNS 查询加密握手配置。新作提醒会定期查看关注动态。打开应用时默认向 GitHub 检查更新，可在设置中关闭。",
-        "翻譯時，原文會傳給你設定的翻譯服務，可能由第三方處理。開啟 ECH 直連會向阿里 DNS 查詢加密交握設定。新作提醒會定期查看追蹤動態。開啟應用程式時預設向 GitHub 檢查更新，可在設定中關閉。",
+        "翻译时，原文会发给你配置的翻译服务，可能由第三方处理。开启 ECH 直连会向阿里 DNS 查询加密握手配置。新作提醒会定期查看关注动态。打开应用时默认向 GitHub 检查更新，可在设置中关闭。\n" +
+            "非会员按热度搜索时，会向 pixshaft.com 借用共享会话，仅用于这次搜索请求，失败会自动退回热门预览；应用内反馈会附带应用版本、系统版本和机型。",
+        "翻譯時，原文會傳給你設定的翻譯服務，可能由第三方處理。開啟 ECH 直連會向阿里 DNS 查詢加密交握設定。新作提醒會定期查看追蹤動態。開啟應用程式時預設向 GitHub 檢查更新，可在設定中關閉。\n" +
+            "非會員按熱度搜尋時，會向 pixshaft.com 借用共享工作階段，僅用於這次搜尋請求，失敗會自動退回熱門預覽；應用內回饋會附帶應用版本、系統版本和機型。",
         "Translations send the original text to your chosen provider, which may be a third party. " +
-            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically. GitHub update checks on launch are on by default and can be disabled in Settings.",
-        "翻訳時は設定したサービスに原文を送信し、第三者が処理する場合があります。ECH 接続では AliDNS に暗号化設定を問い合わせます。新着通知はフォロー中の新作を定期的に確認します。起動時の GitHub 更新チェックは設定で無効にできます。",
+            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically. GitHub update checks on launch are on by default and can be disabled in Settings.\n" +
+            "When a non-member searches by popularity, the app borrows a shared session from pixshaft.com " +
+            "for that search request only, and falls back to a popular preview if it fails. " +
+            "In-app feedback includes the app version, OS version and device model.",
+        "翻訳時は設定したサービスに原文を送信し、第三者が処理する場合があります。ECH 接続では AliDNS に暗号化設定を問い合わせます。新着通知はフォロー中の新作を定期的に確認します。起動時の GitHub 更新チェックは設定で無効にできます。\n" +
+            "非会員が人気順で検索するときは pixshaft.com から共有セッションを借り、その検索リクエストにだけ使います。失敗した場合は人気プレビューに切り替わります。アプリ内のフィードバックにはバージョン・OS バージョン・機種名が添えられます。",
     )
     val termsLink get() = text("pixiv 使用条款", "pixiv 使用條款", "pixiv Terms of Use", "pixiv 利用規約")
     val privacyLink get() = text("pixiv 隐私政策", "pixiv 隱私權政策", "pixiv Privacy Policy", "pixiv プライバシーポリシー")
@@ -141,6 +148,13 @@ internal object OnboardingText {
         "Viewing and reading",
         "画像と小説の操作",
     )
+    val moreTitle get() = text("还有这些", "還有這些", "More to explore", "そのほかにも")
+    val moreHint get() = text(
+        "小说阅读页可调字号、行距和翻页方式；系列追更、下载队列、珍藏册和问题反馈都在「我的」里，外观主题与材质在设置里随时能改喵",
+        "小說閱讀頁可調字級、行距和翻頁方式；系列追更、下載佇列、珍藏冊和問題回饋都在「我的」裡，外觀主題與材質在設定裡隨時能改喵",
+        "The novel reader has its own text size, line spacing and paging controls. Series updates, downloads, collections and feedback live in Profile; theme and material can change anytime in Settings.",
+        "小説リーダーでは文字サイズ・行間・ページ送りを調整できます。シリーズの新着チェック、ダウンロード、コレクション、フィードバックはマイページに。テーマと質感は設定でいつでも変更できます。",
+    )
     val readerHint get() = text(
         "看大图时轻点收起工具栏，横向翻页时双击缩放。小说读到一半，从「我的 → 浏览历史」接着读喵",
         "看大圖時輕點收起工具列，橫向翻頁時點兩下縮放。小說讀到一半，從「我的 → 瀏覽紀錄」接著讀喵",
@@ -158,6 +172,12 @@ internal object OnboardingText {
     val home get() = text("默认启动页", "預設啟動頁", "Start page", "起動時のページ")
     val columns get() = text("作品列数", "作品欄數", "Grid columns", "作品の表示列数")
     fun columnLabel(count: Int) = text("$count 列", "$count 欄", if (count == 1) "1 column" else "$count columns", "${count}列")
+    val theme get() = text("主题模式", "主題模式", "Theme mode", "テーマモード")
+    fun themeLabel(mode: ThemeMode) = when (mode) {
+        ThemeMode.SYSTEM -> system
+        ThemeMode.LIGHT -> text("浅色", "淺色", "Light", "ライト")
+        ThemeMode.DARK -> text("深色", "深色", "Dark", "ダーク")
+    }
     val material get() = text("应用材质", "應用程式材質", "Surface style", "質感")
     fun materialLabel(level: String) = when (level) {
         AppMaterialSettings.BEST -> text("柔光玻璃", "柔光玻璃", "Soft glass", "ソフトガラス")

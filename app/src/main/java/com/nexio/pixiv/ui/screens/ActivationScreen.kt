@@ -215,10 +215,11 @@ internal fun ActivationScreen(
                 ink,
                 tint,
                 onOpen,
+                motion.buttonEnter * (1f - motion.page.value.segment(0, 145)),
                 Modifier.align(Alignment.BottomCenter).padding(bottom = bottom - diameter / 2)
                     .then(if (opened) Modifier.clearAndSetSemantics { } else Modifier)
                     .graphicsLayer {
-                        alpha = motion.buttonEnter * (1f - motion.page.value.segment(0, 145))
+                        // 只用图层缩放；淡入交给玻璃自己的 alpha，整层半透明会把玻璃效果打回方形。
                         scaleX = 0.8f + 0.2f * motion.buttonEnter
                         scaleY = scaleX
                     },
@@ -254,13 +255,23 @@ internal fun ActivationScreen(
 }
 
 @Composable
-private fun ActivationButton(backdrop: GlassBackdrop, diameter: Dp, ink: Color, tint: Color, onClick: () -> Unit, modifier: Modifier) {
+private fun ActivationButton(
+    backdrop: GlassBackdrop,
+    diameter: Dp,
+    ink: Color,
+    tint: Color,
+    onClick: () -> Unit,
+    alpha: Float,
+    modifier: Modifier,
+) {
     IconButton(
         onClick = onClick,
         backdrop = backdrop,
         contentDescription = OnboardingText.next,
         modifier = modifier,
         buttonHeight = diameter,
+        contentAlpha = alpha,
+        shadowAlpha = alpha,
         containerColor = tint,
         fill = NoneFill,
         tone = BrightLargeTone,

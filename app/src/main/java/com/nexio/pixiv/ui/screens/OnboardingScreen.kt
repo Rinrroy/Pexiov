@@ -102,6 +102,7 @@ import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.LangSettings
+import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
@@ -126,6 +127,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(AppSettings.startTab) }
     var columns by rememberSaveable { mutableIntStateOf(AppSettings.gridColumns) }
     var material by rememberSaveable { mutableStateOf(AppMaterialSettings.level) }
+    var themeId by rememberSaveable { mutableStateOf(AppSettings.themeMode.id) }
     var ech by rememberSaveable { mutableStateOf(AppHttp.directEnabled) }
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
@@ -153,6 +155,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
         finished = true
         if (tab != AppSettings.startTab) AppSettings.updateStartTab(tab)
         if (columns != AppSettings.gridColumns) AppSettings.updateGridColumns(columns)
+        val theme = ThemeMode.fromId(themeId)
+        if (theme != AppSettings.themeMode) AppSettings.updateThemeMode(theme)
         if (material != AppMaterialSettings.level && AppMaterialSettings.isMaterialSelectable()) {
             AppMaterialSettings.persistAndApply(material)
         }
@@ -212,12 +216,14 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                                     columns,
                                     material,
                                     ech,
+                                    ThemeMode.fromId(themeId),
                                     backdrop = menuBand,
                                     onColumns = { columns = it },
                                     onMaterial = { material = it },
                                     onEch = { ech = it },
+                                    onTheme = { themeId = it.id },
                                 )
-                                Step.Finish -> Summary(tab, columns, material, ech)
+                                Step.Finish -> Summary(tab, columns, material, ech, ThemeMode.fromId(themeId))
                             }
                         }
                     }
@@ -565,6 +571,7 @@ private fun GestureLesson() {
             NoticeParagraph(null, Words.muteTip)
             NoticeParagraph(Words.tagGestures, Words.tagHint)
             NoticeParagraph(Words.readerGestures, Words.readerHint)
+            NoticeParagraph(Words.moreTitle, Words.moreHint)
             Spacer(Modifier.height(6.dp))
         }
     }
@@ -575,10 +582,12 @@ private fun Setup(
     columns: Int,
     material: String,
     ech: Boolean,
+    theme: ThemeMode,
     backdrop: GlassBackdrop,
     onColumns: (Int) -> Unit,
     onMaterial: (String) -> Unit,
     onEch: (Boolean) -> Unit,
+    onTheme: (ThemeMode) -> Unit,
 ) {
     val materials = remember {
         if (AppMaterialSettings.isMaterialSelectable()) {
@@ -589,6 +598,8 @@ private fun Setup(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
+            SetupMenu(Words.theme, ThemeMode.entries, theme, Words::themeLabel, backdrop, onTheme)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SetupMenu(Words.columns, (1..5).toList(), columns, Words::columnLabel, backdrop, onColumns)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SetupMenu(Words.material, materials, material, Words::materialLabel, backdrop, onMaterial)
@@ -628,13 +639,14 @@ private fun <T> SetupMenu(
 }
 
 @Composable
-private fun Summary(tab: HomeTab, columns: Int, material: String, ech: Boolean) {
+private fun Summary(tab: HomeTab, columns: Int, material: String, ech: Boolean, theme: ThemeMode) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(color = paper),
         insideMargin = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     ) {
         SummaryRow(Words.home, I18n.t(tab.label))
+        SummaryRow(Words.theme, Words.themeLabel(theme))
         SummaryRow(Words.columns, Words.columnLabel(columns))
         SummaryRow(Words.material, Words.materialLabel(material))
         if (AppHttp.supported) SummaryRow(Words.ech, if (ech) Words.enabled else Words.disabled)

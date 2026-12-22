@@ -132,8 +132,11 @@ bash tools/check_rules.sh          # 规范护栏
 | 首次引导设计参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
-| OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
+| 借号热度搜索 | [pixiv-premium-session / SoxiaLiSA](https://github.com/SoxiaLiSA/pixiv-premium-session) |
+| OkHttp / Gson | [Square](https://github.com/square/okhttp) / [Google](https://github.com/google/gson) |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
+| kotlinx-datetime | [JetBrains](https://github.com/Kotlin/kotlinx-datetime) |
+| AndroidX / Jetpack Compose | [Google](https://developer.android.com/jetpack/androidx) |
 
 ## 许可
 
