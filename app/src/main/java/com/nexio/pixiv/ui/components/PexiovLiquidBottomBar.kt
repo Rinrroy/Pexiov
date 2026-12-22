@@ -456,13 +456,9 @@ private fun GlassEffectScope.liquidLens(
     }
 }
 
-/**
- * 液态底栏滑块透镜 shader。[scaled] = true 时带 pxScale：滑动降采样下坐标与采样一起换算
- * （pxScale = 1 时与原来逐像素等价）。
- */
-internal fun liquidLensShader(scaled: Boolean): String = """
+internal val LIQUID_LENS_SHADER = """
 uniform shader content;
-${if (scaled) "uniform float pxScale;\n" else ""}uniform float2 size;
+uniform float2 size;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
@@ -484,12 +480,7 @@ float circleMap(float x) {
     return 1.0 - sqrt(max(1.0 - x * x, 0.0));
 }
 
-half4 sampleLens(float2 p) {
-    return content.eval(p${if (scaled) " * pxScale" else ""});
-}
-
-half4 main(float2 posPx) {
-    float2 coord = posPx${if (scaled) " / pxScale" else ""};
+half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centered = coord - halfSize;
     float h = max(refractionHeight, 1e-3);
@@ -497,7 +488,7 @@ half4 main(float2 posPx) {
     float2 nrm;
     float sd = lensSd(centered, halfSize, nrm);
     if (-sd >= h) {
-        return sampleLens(coord);
+        return content.eval(coord);
     }
 
     float ramp = circleMap(clamp(1.0 + sd / h, 0.0, 1.0));
@@ -507,29 +498,26 @@ half4 main(float2 posPx) {
     float2 uv = coord + d * dir;
 
     if (dispersion <= 0.0) {
-        return sampleLens(uv);
+        return content.eval(uv);
     }
 
     float2 spread = d * dir * (dispersion * centered.x * centered.y /
         max(halfSize.x * halfSize.y, 1e-3));
     half4 color = half4(0.0);
-    half4 s0 = sampleLens(uv + spread);
+    half4 s0 = content.eval(uv + spread);
     color.r += s0.r / 3.5; color.a += s0.a / 7.0;
-    half4 s1 = sampleLens(uv + spread * (2.0 / 3.0));
+    half4 s1 = content.eval(uv + spread * (2.0 / 3.0));
     color.r += s1.r / 3.5; color.g += s1.g / 7.0; color.a += s1.a / 7.0;
-    half4 s2 = sampleLens(uv + spread * (1.0 / 3.0));
+    half4 s2 = content.eval(uv + spread * (1.0 / 3.0));
     color.r += s2.r / 3.5; color.g += s2.g / 3.5; color.a += s2.a / 7.0;
-    half4 s3 = sampleLens(uv);
+    half4 s3 = content.eval(uv);
     color.g += s3.g / 3.5; color.a += s3.a / 7.0;
-    half4 s4 = sampleLens(uv - spread * (1.0 / 3.0));
+    half4 s4 = content.eval(uv - spread * (1.0 / 3.0));
     color.g += s4.g / 3.5; color.b += s4.b / 3.0; color.a += s4.a / 7.0;
-    half4 s5 = sampleLens(uv - spread * (2.0 / 3.0));
+    half4 s5 = content.eval(uv - spread * (2.0 / 3.0));
     color.b += s5.b / 3.0; color.a += s5.a / 7.0;
-    half4 s6 = sampleLens(uv - spread);
+    half4 s6 = content.eval(uv - spread);
     color.r += s6.r / 7.0; color.b += s6.b / 3.0; color.a += s6.a / 7.0;
     return color;
 }
 """
-
-internal val LIQUID_LENS_SHADER = liquidLensShader(scaled = false)
-internal val LIQUID_LENS_SCALED_SHADER = liquidLensShader(scaled = true)
