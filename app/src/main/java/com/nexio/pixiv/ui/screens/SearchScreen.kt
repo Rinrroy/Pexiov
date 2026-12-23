@@ -1155,6 +1155,9 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                                    item(key = "borrow-limit") { BorrowLimitNote() }
+                                }
                                 SearchSession.borrowFallbackNotice?.let { notice ->
                                     item(key = "borrow-notice") { BorrowFallbackNotice(notice) }
                                 }
@@ -1210,6 +1213,9 @@ fun SearchScreen(
                                 verticalItemSpacing = 10.dp,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                                    item(key = "borrow-limit", span = StaggeredGridItemSpan.FullLine) { BorrowLimitNote() }
+                                }
                                 SearchSession.borrowFallbackNotice?.let { notice ->
                                     item(key = "borrow-notice", span = StaggeredGridItemSpan.FullLine) {
                                         BorrowFallbackNotice(notice)
@@ -1480,7 +1486,14 @@ private fun SearchFilterMenu(
         items = buildList {
             add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
             add(DropdownItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) }))
-            add(DropdownItem(text = "热门排序", selected = sortMode == 0, onClick = { onSort(0) }))
+            add(
+                DropdownItem(
+                    text = "热门排序",
+                    summary = "每台设备 5 小时 5 次",
+                    selected = sortMode == 0,
+                    onClick = { onSort(0) },
+                ),
+            )
             if (AuthManager.isLoggedIn) {
                 add(
                     DropdownItem(
@@ -1774,6 +1787,16 @@ private fun TagSuggestions(
 private fun BorrowFallbackNotice(text: String) {
     NexioText(
         text = text,
+        style = NexioTheme.textStyles.footnote2,
+        color = NexioTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** 热门排序的借号上限提示：每台设备 5 小时 5 次，用完自动退回热门预览。 */
+@Composable
+private fun BorrowLimitNote() {
+    NexioText(
+        text = com.nexio.pixiv.data.I18n.t("热门搜索每台设备 5 小时可借 5 次，用完先显示热门预览（前 30 条）喵"),
         style = NexioTheme.textStyles.footnote2,
         color = NexioTheme.colorScheme.onSurfaceVariant,
     )

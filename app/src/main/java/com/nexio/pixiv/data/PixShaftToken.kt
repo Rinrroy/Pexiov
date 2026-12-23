@@ -28,7 +28,6 @@ internal object PixShaftToken {
     }
 
     suspend fun get(force: Boolean = false): String? = withContext(Dispatchers.IO) {
-        if (!PixShaftRelay.hasBundledCredential) return@withContext null
         lock.withLock {
             val now = System.currentTimeMillis()
             if (!force && token.isNotBlank() && now < expiresAtMs - 60_000L) return@withLock token

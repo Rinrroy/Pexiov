@@ -172,6 +172,11 @@ main { flex:1; min-width:0; }
 .title { font-weight:600; margin: 6px 0; }
 pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
 #feedbackView .card, #roadmapView .card { margin-bottom:12px; }
+#pixshaftView .card { margin-bottom:12px; }
+#pixshaftView .grid { margin-bottom:12px; }
+#pixshaftView .grid .card { margin-bottom:0; }
+.sample-row { display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.sample-row:last-child { border-bottom:0; }
 .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
 @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
 .bottomnav { display:none; position:fixed; left:0; right:0; bottom:0; z-index:6; background: var(--panel); border-top:1px solid var(--line); padding:6px 8px calc(6px + env(safe-area-inset-bottom)); gap:4px; }
@@ -636,33 +641,43 @@ async function loadPixshaft() {
     const u = d.usage || {};
     const r = d.relay || {};
     const badge = d.level === 'warn' ? '异常' : (d.level === 'ok' ? '正常' : '未知');
-    box.append(el('div', { class: 'card' },
+    const monitor = el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h3', { text: '凭据直连监测' }), el('span', { class: 'pill' + (d.level === 'warn' ? ' tag-bug' : ''), text: badge })),
+      el('div', { class: 'big-num', text: d.per_device == null ? '—' : d.per_device + ' 次/台' }),
       el('div', { text: d.message }),
-      el('div', { class: 'muted', text: '今日上游用量增量 ' + (d.today_used_delta == null ? '—' : d.today_used_delta) + ' · 活跃设备 ' + (d.dau == null ? '—' : d.dau) + ' · 人均 ' + (d.per_device == null ? '—' : d.per_device) + ' 次 · 旧版中转 data ' + (r.data == null ? '—' : r.data) })
-    ));
-    box.append(el('div', { class: 'card' },
+      el('div', { class: 'muted', text: '今日上游用量增量 ' + (d.today_used_delta == null ? '—' : d.today_used_delta) + ' · 活跃设备 ' + (d.dau == null ? '—' : d.dau) + ' · 旧版中转 data ' + (r.data == null ? '—' : r.data) })
+    );
+    const quota = el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h3', { text: '上游数据额度' })),
-      el('div', { text: '已用 ' + (u.used == null ? '—' : u.used) + ' / ' + (u.quota == null ? '—' : u.quota) + ' · 剩余 ' + (u.remaining == null ? '—' : u.remaining) }),
-      el('div', { class: 'muted', text: '分钟 ' + (u.minute_used == null ? '—' : u.minute_used) + '/' + (u.minute_limit == null ? '—' : u.minute_limit) + ' · 并发 ' + (u.inflight == null ? '—' : u.inflight) + '/' + (u.concurrency_limit == null ? '—' : u.concurrency_limit) + ' · 周期 ' + (u.period || '—') }),
+      el('div', { class: 'big-num', text: (u.remaining == null ? '—' : u.remaining) + ' / ' + (u.quota == null ? '—' : u.quota) }),
+      el('div', { class: 'muted', text: '已用 ' + (u.used == null ? '—' : u.used) + ' · 分钟 ' + (u.minute_used == null ? '—' : u.minute_used) + '/' + (u.minute_limit == null ? '—' : u.minute_limit) + ' · 并发 ' + (u.inflight == null ? '—' : u.inflight) + '/' + (u.concurrency_limit == null ? '—' : u.concurrency_limit) + ' · 周期 ' + (u.period || '—') }),
       d.usage_error ? el('div', { class: 'muted', text: '拉取失败：' + d.usage_error }) : null
-    ));
-    box.append(el('div', { class: 'card' },
+    );
+    const topGrid = el('div', { class: 'grid' });
+    topGrid.append(monitor, quota);
+    box.append(topGrid);
+
+    const relayCard = el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h3', { text: '中转计数（UTC ' + (r.day || '—') + '）' })),
       el('div', { text: '数据 ' + (r.data == null ? '—' : r.data) + ' · 缓存命中 ' + (r.cache == null ? '—' : r.cache) + ' · 借号 ' + (r.borrow == null ? '—' : r.borrow) + ' · 借号重试 ' + (r.borrow_retry == null ? '—' : r.borrow_retry) + ' · 5xx ' + (r.errors == null ? '—' : r.errors) }),
+      el('div', { class: 'muted', text: '新版客户端直连后，这里只剩旧版流量与监控请求' }),
       d.relay_error ? el('div', { class: 'muted', text: '拉取失败：' + d.relay_error }) : null
-    ));
+    );
+    const samplesCard = el('div', { class: 'card' }, el('div', { class: 'card-head' }, el('h3', { text: '最近样本' })));
     if (d.samples && d.samples.length) {
-      const card = el('div', { class: 'card' }, el('div', { class: 'card-head' }, el('h3', { text: '最近样本' })));
-      d.samples.slice(-15).reverse().forEach((sp) => {
-        card.append(el('div', { class: 'row' },
+      d.samples.slice(-12).reverse().forEach((sp) => {
+        samplesCard.append(el('div', { class: 'sample-row' },
           el('span', { class: 'muted', text: fmtSampleTs(sp.ts) }),
           el('span', { text: '上游已用 ' + sp.used }),
           el('span', { class: 'muted', text: '中转 data ' + sp.relay_data + ' · cache ' + sp.relay_cache + ' · borrow ' + sp.relay_borrow })
         ));
       });
-      box.append(card);
+    } else {
+      samplesCard.append(el('div', { class: 'muted', text: '还没有样本' }));
     }
+    const bottomGrid = el('div', { class: 'grid' });
+    bottomGrid.append(relayCard, samplesCard);
+    box.append(bottomGrid);
   } catch (e) {
     box.textContent = '加载失败：' + e.message;
   }

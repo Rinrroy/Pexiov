@@ -3,10 +3,8 @@ package com.nexio.pixiv.data
 import com.nexio.pixiv.BuildConfig
 
 /**
- * PixShaft 接入地址：
- * - 借号接口（v1/borrow、v1/account）直连 pixshaft.com；
- * - 数据接口（榜单 / 检索 / 推荐）直连 open.pixshaft.com（client_credentials 令牌）；
- * - 凭据随包内嵌（已与作者确认）；没有内嵌凭据的开发构建退回 VPS 中转占位。
+ * PixShaft 接入地址：借号接口直连 pixshaft.com，数据接口直连 open.pixshaft.com。
+ * 凭据随包内嵌（已与作者确认）；VPS 中转只保留监控用途（/stats），不再作为客户端保底。
  */
 internal object PixShaftRelay {
     /** 数据接口中转根地址，末尾带 `/`。 */
@@ -29,16 +27,13 @@ internal object PixShaftRelay {
     val borrowClientSecret: String
         get() = BuildConfig.PIXSHAFT_CLIENT_SECRET.ifBlank { PLACEHOLDER_CLIENT_SECRET }
 
-    /** 有真实凭据就直连 pixshaft.com；没有就退回 VPS 中转（占位凭据由中转替换）。 */
+    /** 借号一律直连 pixshaft.com（不再经 VPS 中转）。 */
     val borrowBaseUrl: String
-        get() = if (hasBundledCredential) BORROW_DIRECT_URL else BASE_URL
+        get() = BORROW_DIRECT_URL
 
-    val hasBundledCredential: Boolean
-        get() = BuildConfig.PIXSHAFT_CLIENT_ID.isNotBlank() && BuildConfig.PIXSHAFT_CLIENT_SECRET.isNotBlank()
-
-    /** 有内嵌凭据就直连 open.pixshaft.com，没有就退回 VPS 中转。 */
+    /** 数据接口一律直连 open.pixshaft.com（不再经 VPS 中转）。 */
     val dataBaseUrl: String
-        get() = if (hasBundledCredential) DATA_DIRECT_URL else BASE_URL
+        get() = DATA_DIRECT_URL
 
     /** 数据接口地址（榜单 / 检索 / 推荐等）。 */
     fun dataUrl(path: String): String = dataBaseUrl + path.trimStart('/')

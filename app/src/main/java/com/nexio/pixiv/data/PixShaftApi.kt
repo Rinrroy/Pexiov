@@ -130,8 +130,8 @@ internal object PixShaftTags {
 /**
  * PixShaft 数据接口（open.pixshaft.com）客户端。
  *
- * 有内嵌凭据时直连 open.pixshaft.com（[PixShaftToken] 换 client_credentials 令牌并缓存，
- * 401 强制刷新重试一次）；没有凭据的开发构建仍走自建 VPS 中转（不带认证头）。
+ * 直连 open.pixshaft.com：[PixShaftToken] 换 client_credentials 令牌并缓存，
+ * 401 强制刷新重试一次；不再经 VPS 中转。
  */
 internal object PixShaftApi {
     /** 榜单每页最多 20 条。 */
@@ -228,22 +228,46 @@ internal object PixShaftApi {
     suspend fun topicAuthors(tag: String): PixShaftArtists =
         PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag)))
 
+    /** 短时缓存（60 秒、最多 64 条）：切筛选来回看同一榜单不再重复打上游。 */
+    private val cache = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?): Boolean =
+            size > 64
+    }
+    private val cacheLock = Any()
+    private const val CACHE_TTL_MS = 60_000L
+
+    private fun cacheGet(url: String): String? = synchronized(cacheLock) {
+        val hit = cache[url] ?: return null
+        if (System.currentTimeMillis() - hit.first > CACHE_TTL_MS) {
+            cache.remove(url)
+            return null
+        }
+        hit.second
+    }
+
+    private fun cachePut(url: String, text: String) = synchronized(cacheLock) {
+        cache[url] = System.currentTimeMillis() to text
+    }
+
     private suspend fun request(url: String): String = withContext(Dispatchers.IO) {
-        val direct = PixShaftRelay.hasBundledCredential
+        cacheGet(url)?.let { return@withContext it }
         var retried = false
         while (true) {
-            val token = if (direct) PixShaftToken.get(force = retried) else null
+            val token = PixShaftToken.get(force = retried)
             val builder = Request.Builder().url(url).header("Accept", "application/json")
             if (token != null) builder.header("Authorization", "Bearer $token")
             val result: String? = AppHttp.base.newCall(builder.build()).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 when {
-                    response.code == 401 && direct && !retried -> null
+                    response.code == 401 && !retried -> null
                     !response.isSuccessful -> throw IOException("HTTP ${response.code}")
                     else -> text
                 }
             }
-            if (result != null) return@withContext result
+            if (result != null) {
+                cachePut(url, result)
+                return@withContext result
+            }
             retried = true
         }
         @Suppress("UNREACHABLE_CODE")

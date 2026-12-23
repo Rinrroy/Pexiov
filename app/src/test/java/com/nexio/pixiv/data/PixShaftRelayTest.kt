@@ -29,17 +29,10 @@ class PixShaftRelayTest {
     }
 
     @Test
-    fun directUrlsOnlyWhenCredentialIsBundled() {
-        if (PixShaftRelay.hasBundledCredential) {
-            assertEquals("https://pixshaft.com/", PixShaftRelay.borrowBaseUrl)
-            assertEquals("https://open.pixshaft.com/", PixShaftRelay.dataBaseUrl)
-            assertTrue(PixShaftRelay.borrowClientId.isNotBlank())
-            assertTrue(PixShaftRelay.borrowClientSecret.isNotBlank())
-        } else {
-            assertEquals(PixShaftRelay.BASE_URL, PixShaftRelay.borrowBaseUrl)
-            assertEquals(PixShaftRelay.BASE_URL, PixShaftRelay.dataBaseUrl)
-            assertEquals(PixShaftRelay.PLACEHOLDER_CLIENT_ID, PixShaftRelay.borrowClientId)
-            assertEquals(PixShaftRelay.PLACEHOLDER_CLIENT_SECRET, PixShaftRelay.borrowClientSecret)
-        }
+    fun borrowAndDataAlwaysGoDirect() {
+        assertEquals("https://pixshaft.com/", PixShaftRelay.borrowBaseUrl)
+        assertEquals("https://open.pixshaft.com/", PixShaftRelay.dataBaseUrl)
+        assertTrue(PixShaftRelay.borrowClientId.isNotBlank())
+        assertTrue(PixShaftRelay.borrowClientSecret.isNotBlank())
     }
 }
