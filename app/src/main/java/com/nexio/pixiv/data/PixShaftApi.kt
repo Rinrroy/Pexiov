@@ -130,8 +130,8 @@ internal object PixShaftTags {
 /**
  * PixShaft 数据接口（open.pixshaft.com）客户端。
  *
- * 所有请求都发到自建 VPS 中转（[PixShaftRelay.BASE_URL]），开发者凭据由中转注入，
- * 客户端不带任何认证头；一次只读 1 次月额度，中转侧另有 10 次/分钟与 60 秒缓存。
+ * 有内嵌凭据时直连 open.pixshaft.com（[PixShaftToken] 换 client_credentials 令牌并缓存，
+ * 401 强制刷新重试一次）；没有凭据的开发构建仍走自建 VPS 中转（不带认证头）。
  */
 internal object PixShaftApi {
     /** 榜单每页最多 20 条。 */
@@ -229,12 +229,25 @@ internal object PixShaftApi {
         PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag)))
 
     private suspend fun request(url: String): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        AppHttp.base.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            text
+        val direct = PixShaftRelay.hasBundledCredential
+        var retried = false
+        while (true) {
+            val token = if (direct) PixShaftToken.get(force = retried) else null
+            val builder = Request.Builder().url(url).header("Accept", "application/json")
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            val result: String? = AppHttp.base.newCall(builder.build()).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                when {
+                    response.code == 401 && direct && !retried -> null
+                    !response.isSuccessful -> throw IOException("HTTP ${response.code}")
+                    else -> text
+                }
+            }
+            if (result != null) return@withContext result
+            retried = true
         }
+        @Suppress("UNREACHABLE_CODE")
+        ""
     }
 }
 

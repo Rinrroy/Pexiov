@@ -201,12 +201,17 @@ internal object SearchSession {
 /** 借号降级原因 → 一句轻提示（普通文字，不打扰搜索）。 */
 private fun borrowFallbackText(reason: FallbackReason): String = when {
     reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.RateLimited -> {
-        val seconds = (reason.result as AcquireResult.RateLimited).info.retryAfterSeconds
+        val info = (reason.result as AcquireResult.RateLimited).info
+        val seconds = info.retryAfterSeconds
         val minutes = if (seconds != null && seconds > 0L) ((seconds + 59L) / 60L).coerceAtLeast(1L) else 0L
-        if (minutes > 0L) {
-            "热度搜索额度已用完，先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
-        } else {
-            "热度搜索额度已用完，先显示热门预览（前 30 条）喵"
+        // 上游按设备限流：5 小时窗口 5 次借号，不是月度额度用完
+        val perDevice = info.scope == "device_5h"
+        when {
+            perDevice && minutes > 0L ->
+                "这台设备 5 小时内的借号次数用完了（5 次 / 5 小时），先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
+            perDevice -> "这台设备 5 小时内的借号次数用完了（5 次 / 5 小时），先显示热门预览（前 30 条）喵"
+            minutes > 0L -> "热度搜索额度已用完，先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
+            else -> "热度搜索额度已用完，先显示热门预览（前 30 条）喵"
         }
     }
     reason is FallbackReason.AcquireFailed -> "这次没借到会员账号，先显示热门预览（前 30 条）喵"

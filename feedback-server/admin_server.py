@@ -639,7 +639,7 @@ async function loadPixshaft() {
     box.append(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h3', { text: '凭据直连监测' }), el('span', { class: 'pill' + (d.level === 'warn' ? ' tag-bug' : ''), text: badge })),
       el('div', { text: d.message }),
-      el('div', { class: 'muted', text: '24h 差值 ' + (d.gap_24h == null ? '—' : d.gap_24h) + ' · 今日差值 ' + (d.gap_today == null ? '—' : d.gap_today) + ' · 今日上游用量增量 ' + (d.today_used_delta == null ? '—' : d.today_used_delta) })
+      el('div', { class: 'muted', text: '今日上游用量增量 ' + (d.today_used_delta == null ? '—' : d.today_used_delta) + ' · 活跃设备 ' + (d.dau == null ? '—' : d.dau) + ' · 人均 ' + (d.per_device == null ? '—' : d.per_device) + ' 次 · 旧版中转 data ' + (r.data == null ? '—' : r.data) })
     ));
     box.append(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h3', { text: '上游数据额度' })),
@@ -1259,18 +1259,34 @@ def _pixshaft_overview() -> dict:
 
     gap_24h = gap_between(rows[0], rows[-1]) if len(rows) >= 2 else None
     gap_today = gap_between(today_rows[0], today_rows[-1]) if len(today_rows) >= 2 else None
+    today_delta = (
+        int(today_rows[-1]["used"]) - int(today_rows[0]["used"]) if len(today_rows) >= 2 else None
+    )
+    # 新版客户端直连 open.pixshaft.com，中转计数不再是全部流量；
+    # 改用「今天上游用量增量 ÷ 今天活跃设备数」做异常判断。
+    with connect() as conn:
+        try:
+            dau_row = conn.execute(
+                "SELECT COUNT(DISTINCT device_id) AS n FROM analytics_events WHERE day = ?", (day,)
+            ).fetchone()
+            dau = int(dau_row["n"]) if dau_row else 0
+        except sqlite3.Error:
+            dau = 0
+    per_device = round(today_delta / dau, 1) if (today_delta is not None and dau > 0) else None
     level = "unknown"
     message = "暂无足够样本"
     if usage is None:
         message = "拿不到上游额度（relay 或上游没响应）"
-    elif gap_24h is not None and rows:
-        delta_used = int(rows[-1]["used"]) - int(rows[0]["used"])
-        if gap_24h > 20 and gap_24h > max(10, int(delta_used * 0.2)):
-            level = "warn"
-            message = f"最近 24h 有 {gap_24h} 次上游调用对不上中转计数，可能有人在直接使用凭据"
-        else:
-            level = "ok"
-            message = "最近 24h 用量与中转计数对得上，没有发现异常直连"
+    elif today_delta is None:
+        message = "今天还没攒到两条样本，稍后再看"
+    elif dau == 0:
+        message = f"今天上游用了 {today_delta} 次，但还没有活跃设备统计（analytics 为空）"
+    elif per_device is not None and per_device > 120:
+        level = "warn"
+        message = f"今天上游用了 {today_delta} 次，活跃设备 {dau} 台，人均 {per_device} 次，明显偏高，可能有人在滥用凭据"
+    else:
+        level = "ok"
+        message = f"今天上游用了 {today_delta} 次，活跃设备 {dau} 台，人均 {per_device} 次，未见异常"
     return {
         "ok": True,
         "day": day,
@@ -1278,9 +1294,9 @@ def _pixshaft_overview() -> dict:
         "usage_error": usage_error,
         "relay": relay,
         "relay_error": relay_error,
-        "today_used_delta": (
-            int(today_rows[-1]["used"]) - int(today_rows[0]["used"]) if len(today_rows) >= 2 else None
-        ),
+        "today_used_delta": today_delta,
+        "dau": dau,
+        "per_device": per_device,
         "gap_today": gap_today,
         "gap_24h": gap_24h,
         "level": level,

@@ -164,7 +164,7 @@ class PixShaftApiTest {
     @Test
     fun conversionUrlCarriesScopeLimitAndCursor() {
         val first = PixShaftApi.conversionUrl()
-        assertTrue(first.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/conversion-works?"))
+        assertTrue(first.startsWith("${PixShaftRelay.dataBaseUrl}v1/rankings/conversion-works?"))
         assertTrue(first.contains("scope=all"))
         assertTrue(first.contains("limit=20"))
         assertFalse(first.contains("cursor="))
@@ -177,7 +177,7 @@ class PixShaftApiTest {
     @Test
     fun topicAuthorsUrlEncodesTag() {
         val url = PixShaftApi.topicAuthorsUrl("初音ミク")
-        assertTrue(url.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/corpus/topic-authors?"))
+        assertTrue(url.startsWith("${PixShaftRelay.dataBaseUrl}v1/corpus/topic-authors?"))
         assertTrue(url.contains("tag=%E5%88%9D%E9%9F%B3%E3%83%9F%E3%82%AF"))
         assertTrue(url.contains("limit=12"))
     }
@@ -226,7 +226,7 @@ class PixShaftApiTest {
     @Test
     fun wallpapersUrlCarriesScreenAndCursor() {
         val url = PixShaftApi.wallpapersUrl(screen = "phone")
-        assertTrue(url.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/wallpapers?"))
+        assertTrue(url.startsWith("${PixShaftRelay.dataBaseUrl}v1/rankings/wallpapers?"))
         assertTrue(url.contains("screen=phone"))
         assertTrue(url.contains("limit=20"))
         assertFalse(url.contains("cursor="))
@@ -236,7 +236,7 @@ class PixShaftApiTest {
     @Test
     fun consistentArtistsUrlCarriesSortTypeAndMinWorks() {
         val url = PixShaftApi.consistentArtistsUrl(sort = "hit_rate", type = "novel", minWorks = "30")
-        assertTrue(url.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/consistent-artists?"))
+        assertTrue(url.startsWith("${PixShaftRelay.dataBaseUrl}v1/rankings/consistent-artists?"))
         assertTrue(url.contains("sort=hit_rate"))
         assertTrue(url.contains("type=novel"))
         assertTrue(url.contains("min_works=30"))
@@ -246,12 +246,12 @@ class PixShaftApiTest {
     @Test
     fun singleAndGalleryUrlsCarryScopeAndTier() {
         val single = PixShaftApi.singleWorksUrl(scope = "recent", cursor = "1")
-        assertTrue(single.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/single-works?"))
+        assertTrue(single.startsWith("${PixShaftRelay.dataBaseUrl}v1/rankings/single-works?"))
         assertTrue(single.contains("scope=recent"))
         assertTrue(single.contains("cursor=1"))
 
         val gallery = PixShaftApi.galleryWorksUrl(tier = "story")
-        assertTrue(gallery.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/gallery-works?"))
+        assertTrue(gallery.startsWith("${PixShaftRelay.dataBaseUrl}v1/rankings/gallery-works?"))
         assertTrue(gallery.contains("tier=story"))
     }
 }
