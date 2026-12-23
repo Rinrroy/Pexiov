@@ -12,6 +12,15 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.126",
+        date = "2026-12-23",
+        changes = listOf(
+            "大图查看修复：多图左右翻页时每页各自缩放，放大后拖到边缘不会露出相邻页；竖读双击或双指捏合也能像侧翻一样连续无极缩放；每页按自己的真实比例显示，高页不再被裁掉一截。",
+            "简介、标签词条摘要、画师留言等短文本改用 pixiv 官方译文或谷歌翻译，不用先配置 AI 引擎；漫画页和小说正文仍走 AI 翻译。",
+            "修复本地星标旧数据在新增字段后解码失败的问题。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.125",
         date = "2026-12-23",
         changes = listOf(
