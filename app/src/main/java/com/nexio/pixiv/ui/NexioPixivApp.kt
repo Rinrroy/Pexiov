@@ -550,6 +550,18 @@ fun NexioPixivApp(
             LaunchedEffect(pendingLink) {
                 val raw = pendingLink ?: return@LaunchedEffect
                 onPendingLinkHandled()
+                // 浏览器登录回调：pixiv://account/login?code=… 换令牌，成功后关掉登录页
+                val loginCode = com.nexio.pixiv.data.AuthManager.loginCodeFromCallback(raw)
+                if (loginCode != null) {
+                    val result = com.nexio.pixiv.data.AuthManager.exchangeCode(loginCode)
+                    if (result.isSuccess) {
+                        Toast.makeText(context, t("登录成功喵"), Toast.LENGTH_SHORT).show()
+                        if (stack.lastOrNull() == Page.Login) pop()
+                    } else {
+                        Toast.makeText(context, t("登录失败，请重试"), Toast.LENGTH_SHORT).show()
+                    }
+                    return@LaunchedEffect
+                }
                 // 应用内通知用的自定义链接：pexiov://series/… 与 pexiov://downloads
                 if (raw.startsWith("pexiov://")) {
                     stack.clear()

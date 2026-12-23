@@ -29,6 +29,12 @@ object ExternalOpen {
         }.getOrDefault(false)
     }
 
+    /** 只交给真正的浏览器（找不到就返回 false，不退回内置 WebView）——浏览器登录用。 */
+    fun openBrowser(context: Context, url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        return browser(context, uri)
+    }
+
     private fun browser(context: Context, uri: Uri): Boolean {
         // 0) 先挑一个能开 https 的浏览器（需要 manifest 里的 queries 声明）
         val pm = context.packageManager

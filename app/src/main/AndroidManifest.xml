@@ -65,6 +65,14 @@
                 <data android:scheme="http" android:host="pixiv.me" />
                 <data android:scheme="http" android:host="www.pixiv.me" />
             </intent-filter>
+
+            <!-- pixiv 登录回调：浏览器登录完成后，pixiv://account/login?code=… 跳回本应用换令牌 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pixiv" android:host="account" />
+            </intent-filter>
         </activity>
 
         <!-- 划词菜单：选中 pixiv 链接 / PID 时出现在系统菜单里 -->

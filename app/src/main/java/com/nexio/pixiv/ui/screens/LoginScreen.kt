@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,6 +44,7 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UserAgents
 import kotlinx.coroutines.delay
@@ -66,15 +68,19 @@ fun LoginScreen(
     onTokenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
     val web = remember { LoginWebState() }
     var attempt by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var exchanging by remember { mutableStateOf(false) }
+    // 浏览器登录模式：跳到系统浏览器登录，等 pixiv://account/login?code=… 回调换令牌。
+    var browserLogin by remember { mutableStateOf(false) }
     val loginUrl = remember { AuthManager.buildLoginUrl() }
     val loadFailed = t("登录页加载失败，请检查网络或代理设置")
     val loadTimeout = t("登录页加载超时，请检查网络或代理设置")
+    val noBrowser = t("没有找到可用的浏览器，请改用应用内登录或 Refresh Token 登录喵")
 
     fun reload() {
         web.loaded = false
@@ -85,9 +91,21 @@ fun LoginScreen(
         webView?.loadUrl(AuthManager.buildLoginUrl())
     }
 
+    fun openInBrowser() {
+        val url = AuthManager.buildLoginUrl()
+        if (ExternalOpen.openBrowser(context, url)) {
+            browserLogin = true
+            web.error = null
+            status = null
+        } else {
+            browserLogin = false
+            web.error = noBrowser
+        }
+    }
+
     // 加载卡住时也要给出口：超时后显示错误、重试和 Refresh Token 入口。
-    LaunchedEffect(attempt, web.loaded, exchanging) {
-        if (web.loaded || exchanging) return@LaunchedEffect
+    LaunchedEffect(attempt, web.loaded, exchanging, browserLogin) {
+        if (browserLogin || web.loaded || exchanging) return@LaunchedEffect
         delay(LoginTimeoutMs)
         if (!web.loaded && !exchanging && web.error == null) {
             web.error = loadTimeout
@@ -131,7 +149,8 @@ fun LoginScreen(
                             // 只留同色页面底和加载指示：网页真正加载完成前或正在转场时，
                             // 都不让原生 WebView 出画，避免它首帧/销毁时整屏闪白。
                             // 用 INVISIBLE 而不是从组合里移除：预测性返回取消时页面状态还在。
-                            view.visibility = if (web.loaded && web.error == null && !frozen) View.VISIBLE else View.INVISIBLE
+                            val visible = !browserLogin && web.loaded && web.error == null && !frozen
+                            view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
                         },
                         factory = { context ->
                             WebView(context).apply {
@@ -205,7 +224,7 @@ fun LoginScreen(
                         },
                     )
                 }
-                if (!web.loaded) {
+                if (browserLogin || !web.loaded) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -213,7 +232,42 @@ fun LoginScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         val error = web.error
-                        if (error == null) {
+                        if (browserLogin && error == null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                CircularProgressIndicator()
+                                NexioText(
+                                    text = t("已跳到浏览器，登录完成后会自动跳回来喵…"),
+                                    style = NexioTheme.textStyles.body1,
+                                    textAlign = TextAlign.Center,
+                                )
+                                NexioText(
+                                    text = t("如果弹出「打开方式」，请选 Pexiov 喵"),
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FlatTextButton(
+                                        text = t("重新打开浏览器"),
+                                        onClick = ::openInBrowser,
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    )
+                                    FlatTextButton(
+                                        text = t("改用应用内登录"),
+                                        onClick = {
+                                            browserLogin = false
+                                            reload()
+                                        },
+                                    )
+                                }
+                            }
+                        } else if (error == null) {
                             CircularProgressIndicator()
                         } else {
                             Column(
@@ -239,6 +293,10 @@ fun LoginScreen(
                                         text = t("重试"),
                                         onClick = ::reload,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    )
+                                    FlatTextButton(
+                                        text = t("浏览器登录"),
+                                        onClick = ::openInBrowser,
                                     )
                                     FlatTextButton(
                                         text = t("改用 Refresh Token 登录"),
@@ -276,6 +334,12 @@ fun LoginScreen(
                     .weight(1f)
                     .padding(horizontal = 8.dp),
             )
+            if (!browserLogin) {
+                FlatTextButton(
+                    text = t("浏览器登录"),
+                    onClick = ::openInBrowser,
+                )
+            }
         }
     }
 }

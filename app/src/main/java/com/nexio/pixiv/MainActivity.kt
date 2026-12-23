@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
         val url = data.toString()
         // 应用内通知用的自定义链接（pexiov://series/…、pexiov://downloads）不走外链开关
         if (data.scheme == "pexiov") return url
+        // 浏览器登录回调 pixiv://account/login?code=…：始终交回应用内换令牌，不受「响应外部链接」开关影响
+        if (data.scheme == "pixiv" && data.host == "account") return url
         // 设置里关掉「响应外部链接」就交回浏览器，不在应用内开
         val prefs = getSharedPreferences(com.nexio.pixiv.data.PrefsKeys.FILE_SETTINGS, MODE_PRIVATE)
         if (!prefs.getBoolean(com.nexio.pixiv.data.PrefsKeys.LINK_HANDLE, true)) {

@@ -88,23 +88,34 @@ object AuthManager {
         )
     }
 
-    /** 生成 PKCE 并返回 WebView 登录地址。 */
+    /** 生成 PKCE 并返回登录地址（应用内 WebView 与外部浏览器共用）。 */
     fun buildLoginUrl(): String {
         val bytes = ByteArray(48).also { SecureRandom().nextBytes(it) }
         codeVerifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        // 浏览器登录时本进程可能在后台被回收：verifier 落盘，回调回来还能换令牌。
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(PrefsKeys.LOGIN_CODE_VERIFIER, SecurePrefs.encrypt(codeVerifier)).apply()
+        }
         val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(Charsets.US_ASCII))
         val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return "https://app-api.pixiv.net/web/v1/login?code_challenge=$challenge" +
             "&code_challenge_method=S256&client=pixiv-android"
     }
 
-    /** WebView 截获 pixiv:// 回调里的 code 后换令牌。 */
+    /** WebView 截获或浏览器回调 pixiv://account/login?code=… 后换令牌。 */
     suspend fun exchangeCode(code: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val session = generation
+            val verifier = codeVerifier.ifBlank {
+                if (::prefs.isInitialized) {
+                    SecurePrefs.decrypt(prefs.getString(PrefsKeys.LOGIN_CODE_VERIFIER, null).orEmpty())
+                } else {
+                    ""
+                }
+            }
             val body = FormBody.Builder()
                 .add("code", code)
-                .add("code_verifier", codeVerifier)
+                .add("code_verifier", verifier)
                 .add("grant_type", "authorization_code")
                 .add("client_id", CLIENT_ID)
                 .add("client_secret", CLIENT_SECRET)
@@ -114,7 +125,22 @@ object AuthManager {
             val json = postToken(body)
             currentCoroutineContext().ensureActive()
             storeToken(json, session, "web")
+            codeVerifier = ""
+            if (::prefs.isInitialized) prefs.edit().remove(PrefsKeys.LOGIN_CODE_VERIFIER).apply()
         }
+    }
+
+    /** 从浏览器登录回调（pixiv://account/login?code=…）里取授权码；不是登录回调返回 null。 */
+    fun loginCodeFromCallback(url: String): String? {
+        if (!url.startsWith("pixiv://account/", ignoreCase = true)) return null
+        val query = url.substringAfter('?', "")
+        if (query.isEmpty()) return null
+        val code = query.split('&')
+            .map { it.split('=', limit = 2) }
+            .firstOrNull { it.size == 2 && it[0] == "code" }
+            ?.get(1)
+            ?: return null
+        return runCatching { java.net.URLDecoder.decode(code, "UTF-8") }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun accessToken(): String? = withContext(Dispatchers.IO) {

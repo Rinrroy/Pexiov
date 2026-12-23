@@ -193,6 +193,8 @@ object PrefsKeys {
     const val USER_AVATAR = "user_avatar"
     const val USER_ID = "user_id"
     const val IS_PREMIUM = "is_premium"
+    /** 正在进行的 PKCE code_verifier：浏览器登录时进程被回收也能接着换令牌。 */
+    const val LOGIN_CODE_VERIFIER = "login_code_verifier"
 
     // ── pixiv_favorites / search_history ──────────────────────
     const val BOOKMARK_UNCONFIRMED = "unconfirmed_quick_stars"
