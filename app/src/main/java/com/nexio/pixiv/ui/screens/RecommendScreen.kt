@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -48,6 +47,9 @@ import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingCaption
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.StateCard
@@ -218,6 +220,7 @@ fun RecommendScreen(
                                 }
                             }
                             if (items.isEmpty()) {
+                                item(key = "sk-note") { LoadingCaption(modifier = Modifier.fillMaxWidth()) }
                                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
                                 items(items, key = { it.id }) { illust ->
@@ -234,7 +237,7 @@ fun RecommendScreen(
                         } else if (shownNovels.isEmpty() && (loading || !loaded)) {
                             item(key = "novels-loading") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                                    LoadingNote()
                                 }
                             }
                         } else if (shownNovels.isEmpty()) {
@@ -280,6 +283,9 @@ fun RecommendScreen(
                                 }
                             }
                             if (items.isEmpty() && !loaded) {
+                                item(key = "sk-note", span = StaggeredGridItemSpan.FullLine) {
+                                    LoadingCaption(modifier = Modifier.fillMaxWidth())
+                                }
                                 items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else if (items.isEmpty()) {
                                 item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
@@ -302,7 +308,7 @@ fun RecommendScreen(
                         } else if (shownNovels.isEmpty() && (loading || !loaded)) {
                             item(key = "novels-loading", span = StaggeredGridItemSpan.FullLine) {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                                    LoadingNote()
                                 }
                             }
                         } else if (shownNovels.isEmpty()) {
@@ -371,7 +377,7 @@ private fun RecommendFooter(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loadingMore -> CircularProgressIndicator()
+            loadingMore -> LoadingMoreNote()
             endReached -> NexioText(
                 text = "没有更多推荐了",
                 style = NexioTheme.textStyles.footnote2,

@@ -35,7 +35,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.cardexpand.CardExpand
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -58,6 +57,8 @@ import com.nexio.pixiv.ui.FeaturedRanking
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingCaption
+import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
@@ -246,6 +247,9 @@ private fun rankingItems(
         featured == FeaturedRanking.CONSISTENT -> {
             if (artists.isEmpty()) {
                 if (loading) {
+                    emit.item(key = "sk-note", fullSpan = true) {
+                        LoadingCaption(modifier = Modifier.fillMaxWidth())
+                    }
                     emit.count(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                 } else {
                     emit.item(key = "featured-empty", fullSpan = true) { FeaturedStateCard(viewModel) }
@@ -263,6 +267,9 @@ private fun rankingItems(
 
         shown.isEmpty() && loading -> {
             // 未加载：占位格（高 = 宽 × 2）+ 脉冲，与推荐页同款
+            emit.item(key = "sk-note", fullSpan = true) {
+                LoadingCaption(modifier = Modifier.fillMaxWidth())
+            }
             emit.count(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
         }
 
@@ -468,7 +475,7 @@ private fun FeaturedFooter(viewModel: RankingViewModel) {
         contentAlignment = Alignment.Center,
     ) {
         when {
-            viewModel.featuredLoadingMore -> CircularProgressIndicator()
+            viewModel.featuredLoadingMore -> LoadingMoreNote()
             viewModel.featuredError != null -> FlatTextButton(
                 text = "加载失败，点一下重试",
                 onClick = { viewModel.loadMoreFeatured() },

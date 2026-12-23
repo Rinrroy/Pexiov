@@ -65,7 +65,6 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -102,6 +101,8 @@ import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
@@ -858,7 +859,7 @@ fun SearchScreen(
                     loading -> Box(
                         modifier = Modifier.fillMaxSize().padding(top = topInset),
                         contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    ) { LoadingNote() }
 
                     SearchSession.error != null -> Box(
                         modifier = Modifier.fillMaxSize().padding(top = topInset).padding(24.dp),
@@ -917,7 +918,7 @@ fun SearchScreen(
                                     Box(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                                         contentAlignment = Alignment.Center,
-                                    ) { CircularProgressIndicator() }
+                                    ) { LoadingNote() }
                                 }
                                 shownRecUsers.isEmpty() -> item(key = "rec-users-empty") {
                                     StateCard(text = "暂时没有推荐用户，待会儿再来看看")
@@ -939,7 +940,7 @@ fun SearchScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             when {
-                                                recUsersLoading -> CircularProgressIndicator()
+                                                recUsersLoading -> LoadingMoreNote()
                                                 recUsersEnd -> NexioText(
                                                     text = "推荐用户都在这儿了喵",
                                                     style = NexioTheme.textStyles.footnote1,
@@ -1547,7 +1548,7 @@ private fun SearchResultTail(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loadingMore -> CircularProgressIndicator()
+            loadingMore -> LoadingMoreNote()
             failed -> FlatTextButton(text = "加载失败，点此重试", onClick = onLoadMore)
             !endReached -> NexioText(
                 text = "继续上滑加载更多",

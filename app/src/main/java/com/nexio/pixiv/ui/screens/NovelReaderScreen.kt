@@ -102,6 +102,7 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.NovelViewModel
+import com.nexio.pixiv.ui.components.rememberLoadingNote
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -474,7 +475,7 @@ internal fun NovelReaderScreen(
                                 NexioText(text = error ?: "", color = palette.subtle, textAlign = TextAlign.Center)
                                 com.haooz.nexioui.button.FlatTextButton(text = t("重试"), onClick = { viewModel.load() })
                             }
-                            else -> NexioText(text = t("正文加载中…"), color = palette.subtle)
+                            else -> NexioText(text = rememberLoadingNote(), color = palette.subtle)
                         }
                     }
                 } else if (style.paged) {

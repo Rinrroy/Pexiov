@@ -48,7 +48,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -77,6 +76,8 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
@@ -133,7 +134,7 @@ internal fun FeedScreen(
                     FlatTextButton(text = I18n.t("登录"), onClick = onOpenLogin)
                 }
             } else {
-                CircularProgressIndicator()
+                LoadingNote()
             }
         }
         return
@@ -505,7 +506,7 @@ private fun FollowTail(
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         when {
             failure != null -> FeedRetry(viewModel::retry)
-            viewModel.page == null || viewModel.loadingMore -> CircularProgressIndicator()
+            viewModel.page == null || viewModel.loadingMore -> LoadingMoreNote()
             viewModel.refreshing -> Unit
             next == null -> NexioText(
                 text = if (entries.isEmpty()) {
@@ -655,13 +656,13 @@ private fun FeedGlassTabs(
 private fun MyPixivTail(loading: Boolean, loadingMore: Boolean, end: Boolean, empty: Boolean, onMore: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         when {
-            (loading || loadingMore) && empty -> CircularProgressIndicator()
+            (loading || loadingMore) && empty -> LoadingMoreNote()
             end -> NexioText(
                 text = if (empty) "好P友还没有新作品喵" else "好P友的新作都看完啦喵",
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            loadingMore -> CircularProgressIndicator()
+            loadingMore -> LoadingMoreNote()
             else -> FlatTextButton(text = "加载更多", onClick = onMore)
         }
     }
@@ -677,13 +678,13 @@ private fun NewTail(viewModel: FeedViewModel, subTab: Int, empty: Boolean) {
     val end = if (subTab == 0) viewModel.newWorksEnd else viewModel.newNovelsEnd
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         when {
-            loading && empty -> CircularProgressIndicator()
+            loading && empty -> LoadingMoreNote()
             end -> NexioText(
                 text = if (empty) "暂时没有最新作品，晚点再来喵" else "最新作品都看完啦喵",
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            loading -> CircularProgressIndicator()
+            loading -> LoadingMoreNote()
             else -> FlatTextButton(text = "加载更多", onClick = viewModel::loadMoreNew)
         }
     }

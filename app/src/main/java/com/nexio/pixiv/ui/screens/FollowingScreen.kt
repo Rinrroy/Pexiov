@@ -47,7 +47,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -64,6 +63,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.CancellationException
@@ -181,7 +181,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                                 next != null -> {
                                     // 由尾项进入视口触发。请求由页面持有，滚离尾项时不会丢掉这一页。
                                     LaunchedEffect(list, next) { request(next) }
-                                    CircularProgressIndicator()
+                                    LoadingMoreNote()
                                 }
                                 page.authors.isEmpty() -> Hint(t("这里还没有关注的作者喵"))
                                 authors.isEmpty() -> Hint(t("已屏蔽所有关注的作者"))

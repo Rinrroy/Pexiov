@@ -38,7 +38,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
@@ -58,6 +57,8 @@ import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TranslatePill
@@ -190,7 +191,7 @@ fun UserScreen(
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                             contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator() }
+                        ) { LoadingNote() }
                     }
                 }
 
@@ -389,7 +390,7 @@ private fun UserListTail(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loadingMore -> CircularProgressIndicator()
+            loadingMore -> LoadingMoreNote()
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote1,

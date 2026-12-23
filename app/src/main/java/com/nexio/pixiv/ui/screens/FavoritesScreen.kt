@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -60,6 +59,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -217,7 +217,7 @@ fun FavoritesScreen(
                             pages.failed -> BookmarkRetry(::load)
                             visibility != null && (pages.page == null || pages.page?.next != null) -> {
                                 LaunchedEffect(pages, pages.page?.next) { load() }
-                                CircularProgressIndicator()
+                                LoadingMoreNote()
                             }
                             visible.isEmpty() -> BookmarkNote(
                                 when {
@@ -299,7 +299,7 @@ internal fun BookmarkTagPicker(
                             pages.failed -> BookmarkRetry(::more)
                             pages.page == null || pages.page?.next != null -> {
                                 LaunchedEffect(pages, pages.page?.next) { more() }
-                                CircularProgressIndicator()
+                                LoadingMoreNote()
                             }
                             pages.page?.items.isNullOrEmpty() -> BookmarkNote(
                                 bookmarkText("还没贴标签喵，编辑收藏时就能加", "還沒貼標籤，編輯收藏時就能加喵", "No bookmark tags yet", "タグはありません"),

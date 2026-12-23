@@ -55,6 +55,7 @@ import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberLoadingNote
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -103,7 +104,7 @@ internal fun FeedbackHistoryScreen(
             ) {
                 when {
                     vm.loading && vm.records.isEmpty() -> item(key = "loading") {
-                        FeedbackPlaceholder(text = t("正在加载…"))
+                        FeedbackPlaceholder(text = rememberLoadingNote())
                     }
 
                     vm.error != null && vm.records.isEmpty() -> item(key = "error") {

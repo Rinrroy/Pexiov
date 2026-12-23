@@ -47,6 +47,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberLoadingNote
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -235,7 +236,7 @@ fun CollectionsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = if (endReached) "到底了" else "加载中…",
+                                text = if (endReached) "到底了" else rememberLoadingNote(),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )

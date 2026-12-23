@@ -53,6 +53,7 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.seriesError
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberLoadingNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -143,7 +144,7 @@ internal fun SeriesScreen(
             item(key = "footer") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        loading -> SeriesCaption(t("加载中…"))
+                        loading -> SeriesCaption(rememberLoadingNote())
                         problem != null -> {
                             SeriesCaption(t(problem.orEmpty()))
                             FlatTextButton(text = t("重试"), onClick = { more() }, modifier = Modifier.fillMaxWidth())
