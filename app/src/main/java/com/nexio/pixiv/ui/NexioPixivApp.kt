@@ -218,7 +218,12 @@ sealed interface Page {
         override val key get() = "series-${ref.key}"
     }
 
-    data class Detail(val illust: Illust, val recordHistory: Boolean = true) : Page {
+    data class Detail(
+        val illust: Illust,
+        val recordHistory: Boolean = true,
+        /** 从源卡片一镜到底进入（push 时取到源卡片矩形才置 true）；否则照常走库的转场。 */
+        val morph: Boolean = false,
+    ) : Page {
         override val key get() = "detail-${illust.id}"
     }
 
@@ -678,12 +683,13 @@ private fun NexioPixivAppContent(
             fun push(page: Page) {
                 direction = NavStackDirection.Push
                 if (page is Page.Detail) {
-                    // 一镜到底：源卡片矩形由卡片点击时登记；取不到（外链直达、PID 直搜等）则按常规瞬间显示
+                    // 一镜到底：源卡片矩形由卡片点击时登记；取不到（外链直达、浏览历史、系列章节等）走普通转场
                     val source = DetailHeroRegistry.take(page.illust.id)
                     if (source != null) {
+                        val morphPage = if (page.morph) page else page.copy(morph = true)
                         val bounds = source.rect
-                        val session = DetailMorphSession(page.key, page.illust.id, bounds, source.cornerRadiusDp)
-                        detailMorphs[morphKeyOf(page)] = session
+                        val session = DetailMorphSession(morphPage.key, morphPage.illust.id, bounds, source.cornerRadiusDp)
+                        detailMorphs[morphKeyOf(morphPage)] = session
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { detailBackdrop.snapTo(0f) }
                         if (stack.isEmpty()) {
                             // 从主界面（tab 内容层）进入：录一帧主内容层，裁出源卡片快照
@@ -698,6 +704,8 @@ private fun NexioPixivAppContent(
                             session.started = true
                             syncHiddenSource()
                         }
+                        stack.add(morphPage)
+                        return
                     }
                 }
                 stack.add(page)
@@ -1080,7 +1088,7 @@ private fun NexioPixivAppContent(
                     // 不叠入场暗幕：白底登录页和正文页不会在转场结束时突然亮一下。
                     config = NavTransitionConfig(scrimAlpha = 0f),
                     // 详情页走自绘一镜到底形变（MorphPageShell）：进出场不播库的滑动转场
-                    instantRoute = { it is Page.Detail },
+                    instantRoute = { it is Page.Detail && it.morph },
                     morphBackdropProgress = {
                         val top = stack.lastOrNull()
                         if (top is Page.Detail && detailMorphs[morphKeyOf(top)] != null) detailBackdrop.value else 0f
