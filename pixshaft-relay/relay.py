@@ -101,34 +101,88 @@ def mask_ip(raw: str) -> str:
     return ".".join(parts[:-1] + ["x"]) if len(parts) == 4 else "x"
 
 
+class UpstreamPool:
+    """按 host 复用上游 HTTPS 连接（keep-alive），省掉每次请求的 TCP/TLS 握手。
+
+    实测 VPS→Cloudflare(AMS) 建连约 0.5s、TLS 0.7–1.8s，复用后这部分全省。
+    空闲连接被对端关掉时（RemoteDisconnected 等）换新连接重试一次。
+    """
+
+    def __init__(self, max_idle: int = 6):
+        self._lock = threading.Lock()
+        self._idle: dict[str, list] = {}
+        self._max_idle = max_idle
+
+    @staticmethod
+    def _key(scheme: str, host: str, port: int) -> str:
+        return f"{scheme}://{host}:{port}"
+
+    def _new(self, scheme: str, host: str, port: int):
+        if scheme == "https":
+            return http.client.HTTPSConnection(host, port, timeout=UPSTREAM_TIMEOUT, context=SSL_CONTEXT)
+        return http.client.HTTPConnection(host, port, timeout=UPSTREAM_TIMEOUT)
+
+    def acquire(self, scheme: str, host: str, port: int, force_new: bool = False):
+        key = self._key(scheme, host, port)
+        if not force_new:
+            with self._lock:
+                bucket = self._idle.get(key)
+                if bucket:
+                    return bucket.pop(), key, True
+        return self._new(scheme, host, port), key, False
+
+    def release(self, key: str, conn) -> None:
+        with self._lock:
+            bucket = self._idle.setdefault(key, [])
+            if len(bucket) < self._max_idle:
+                bucket.append(conn)
+                return
+        conn.close()
+
+
+UPSTREAM_POOL = UpstreamPool()
+
+
 def upstream_call(base: str, method: str, path_query: str, headers: dict, body: bytes | None):
     """向 PixShaft 上游发一次请求，返回 (status, 过滤后的响应头, body)。"""
     parsed = urlsplit(base)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("bad upstream base")
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    if parsed.scheme == "https":
-        conn = http.client.HTTPSConnection(
-            parsed.hostname, port, timeout=UPSTREAM_TIMEOUT, context=SSL_CONTEXT
-        )
-    else:
-        conn = http.client.HTTPConnection(parsed.hostname, port, timeout=UPSTREAM_TIMEOUT)
-    try:
-        conn.request(method, path_query, body=body, headers=headers)
-        resp = conn.getresponse()
-        data = resp.read(MAX_RESPONSE + 1)
-        if len(data) > MAX_RESPONSE:
-            raise ValueError("upstream response too large")
-        kept = {}
-        for name, value in resp.getheaders():
-            lower = name.lower()
-            if lower in ("content-type", "retry-after", "x-request-id") or lower.startswith(
-                ("x-quota", "x-ratelimit")
-            ):
-                kept[name] = value
-        return resp.status, kept, data
-    finally:
-        conn.close()
+    last_exc: Exception | None = None
+    force_new = False
+    for _ in range(2):
+        conn, key, reused = UPSTREAM_POOL.acquire(parsed.scheme, parsed.hostname, port, force_new)
+        try:
+            conn.timeout = UPSTREAM_TIMEOUT
+            if conn.sock is not None:
+                conn.sock.settimeout(UPSTREAM_TIMEOUT)
+            conn.request(method, path_query, body=body, headers=headers)
+            resp = conn.getresponse()
+            data = resp.read(MAX_RESPONSE + 1)
+            if len(data) > MAX_RESPONSE:
+                raise ValueError("upstream response too large")
+            kept = {}
+            for name, value in resp.getheaders():
+                lower = name.lower()
+                if lower in ("content-type", "retry-after", "x-request-id") or lower.startswith(
+                    ("x-quota", "x-ratelimit")
+                ):
+                    kept[name] = value
+            if resp.will_close:
+                conn.close()
+            else:
+                UPSTREAM_POOL.release(key, conn)
+            return resp.status, kept, data
+        except (http.client.RemoteDisconnected, http.client.BadStatusLine, ConnectionError,
+                ssl.SSLError, OSError) as exc:
+            conn.close()
+            last_exc = exc
+            # 只有复用的空闲连接失效才值得换新连接重试；新连接失败直接抛出
+            if not reused:
+                raise
+            force_new = True
+    raise last_exc if last_exc else RuntimeError("upstream call failed")
 
 
 class TokenBucket:
