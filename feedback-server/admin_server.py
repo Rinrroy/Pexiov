@@ -171,7 +171,8 @@ main { flex:1; min-width:0; }
 .tag-bug { background: var(--bug-bg); color: var(--bug-fg); }
 .title { font-weight:600; margin: 6px 0; }
 pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
-#feedbackView .card, #roadmapView .card { margin-bottom:12px; }
+#feedbackView .card, #roadmapView .card, #donationsView .card { margin-bottom:12px; }
+#donationsView .grid2 input { min-width:0; }
 #pixshaftView .card { margin-bottom:12px; }
 #pixshaftView .grid { margin-bottom:12px; }
 #pixshaftView .grid .card { margin-bottom:0; }
