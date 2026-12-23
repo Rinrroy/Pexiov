@@ -146,9 +146,17 @@ internal object BorrowCredentials {
                     .setMinimumFetchIntervalInSeconds(FETCH_INTERVAL_SECONDS)
                     .build(),
             )
+            val fetched = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    config.fetch().addOnCompleteListener { task ->
+                        if (cont.isActive) cont.resume(task.isSuccessful)
+                    }
+                }
+            }
+            if (fetched != true) return@runCatching null
             val activated = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 suspendCancellableCoroutine<Boolean> { cont ->
-                    config.fetchAndActivate().addOnCompleteListener { task ->
+                    config.activate().addOnCompleteListener { task ->
                         if (cont.isActive) cont.resume(task.isSuccessful && task.result == true)
                     }
                 }
