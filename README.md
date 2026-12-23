@@ -7,7 +7,7 @@ iOS 版由社区维护的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 **[English](README_en.md)** ｜ **简体中文** ｜ **[繁體中文](README_zh-TW.md)** ｜ **[日本語](README_ja.md)**
 
-**[下载安装包 · Pexiov-1.6.124.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.124/Pexiov-1.6.124.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.124)
+**[下载安装包 · Pexiov-1.6.125.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.125/Pexiov-1.6.125.apk)**  ·  Android 13+  ·  [更新说明与 SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.125)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
@@ -135,7 +135,7 @@ bash tools/check_rules.sh          # 规范护栏
 | 首次引导设计参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
-| 借号热度搜索 | [pixiv-premium-session / SoxiaLiSA](https://github.com/SoxiaLiSA/pixiv-premium-session) |
+| 技术支持 | [SoxiaLiSA](https://github.com/SoxiaLiSA) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / [Google](https://github.com/google/gson) |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
 | kotlinx-datetime | [JetBrains](https://github.com/Kotlin/kotlinx-datetime) |

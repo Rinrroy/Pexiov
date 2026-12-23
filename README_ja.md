@@ -7,7 +7,7 @@ iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](htt
 
 **[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
 
-**[ダウンロード · Pexiov-1.6.124.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.124/Pexiov-1.6.124.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.124)
+**[ダウンロード · Pexiov-1.6.125.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.125/Pexiov-1.6.125.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.125)
 
 [![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
 [![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)

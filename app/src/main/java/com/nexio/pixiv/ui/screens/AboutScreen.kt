@@ -216,8 +216,8 @@ internal fun AboutScreen(
                             ThanksRow("Coil", "Coil-kt") {
                                 uriHandler.openUri("https://github.com/coil-kt/coil")
                             }
-                            ThanksRow("会员会话借用", "pixiv-premium-session") {
-                                uriHandler.openUri("https://github.com/SoxiaLiSA/pixiv-premium-session")
+                            ThanksRow("技术支持", "SoxiaLiSA") {
+                                uriHandler.openUri("https://github.com/SoxiaLiSA")
                             }
                             ThanksRow("Gson", "Google") {
                                 uriHandler.openUri("https://github.com/google/gson")

@@ -12,6 +12,14 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.125",
+        date = "2026-12-23",
+        changes = listOf(
+            "「我的 → 浏览」新增「PixShaft 发现」：一眼沦陷榜可切全部 / 小众佳作并翻页加载；题材画师输入题材标签，看代表画师和每人最多三件代表作；混搭推荐用空格隔开 1–12 个标签，生成去重混合的新作推荐。",
+            "特别致谢：技术支持改为 SoxiaLiSA。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.124",
         date = "2026-12-23",
         changes = listOf(

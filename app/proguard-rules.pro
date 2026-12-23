@@ -22,3 +22,9 @@
 -keep class com.nexio.pixiv.data.PixivUser { *; }
 -keep class com.nexio.pixiv.data.SearchBatch { *; }
 -keep class com.nexio.pixiv.data.RecommendedTag { *; }
+
+# PixShaft 数据接口的响应模型（Gson 反射按 @SerializedName 取字段，见 data/PixShaftApi.kt）
+-keep class com.nexio.pixiv.data.PixShaftWork { *; }
+-keep class com.nexio.pixiv.data.PixShaftFeed { *; }
+-keep class com.nexio.pixiv.data.PixShaftArtist { *; }
+-keep class com.nexio.pixiv.data.PixShaftArtists { *; }

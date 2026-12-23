@@ -94,6 +94,7 @@ internal fun MainPagerContent(
                 onOpenMutes = { onPush(Page.Mutes) },
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },
+                onOpenPixShaft = { onPush(Page.PixShaft) },
                 onOpenFeedback = { onPush(Page.FeedbackHub) },
                 onOpenAbout = { onPush(Page.About) },
                 onOpenCollections = { onPush(Page.Collections) },

@@ -55,6 +55,7 @@ fun SettingsScreen(
     onOpenMutes: () -> Unit,
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenPixShaft: () -> Unit = {},
     onOpenFeedback: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCollections: () -> Unit = {},
@@ -196,10 +197,16 @@ fun SettingsScreen(
         }
         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("浏览")) {
             ArrowPreference(
+                title = t("PixShaft 发现"),
+                summary = t("一眼沦陷、题材画师和多标签推荐，来自 PixShaft 喵"),
+                onClick = onOpenPixShaft,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
                 title = com.nexio.pixiv.data.I18n.t("珍藏册"),
                 summary = com.nexio.pixiv.data.I18n.t("网页端的收藏集，插画小说都能装喵"),
                 onClick = onOpenCollections,
-                modifier = Modifier.preferenceClip(RowPosition.First),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
                 title = com.nexio.pixiv.data.I18n.t("浏览历史"),
