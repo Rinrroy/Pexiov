@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -484,25 +485,27 @@ fun NovelScreen(
                         },
                     )
                 }
+
+                NovelMoreSheet(
+                    show = showMore,
+                    backdrop = backdrop,
+                    onDismiss = { showMore = false },
+                    onExport = {
+                        showMore = false
+                        saveTxt()
+                    },
+                    onCopyLink = {
+                        showMore = false
+                        copyLink()
+                    },
+                    onOpenBrowser = {
+                        showMore = false
+                        openBrowser()
+                    },
+                )
             },
         )
 
-        NovelMoreSheet(
-            show = showMore,
-            onDismiss = { showMore = false },
-            onExport = {
-                showMore = false
-                saveTxt()
-            },
-            onCopyLink = {
-                showMore = false
-                copyLink()
-            },
-            onOpenBrowser = {
-                showMore = false
-                openBrowser()
-            },
-        )
     }
 }
 
@@ -593,6 +596,7 @@ private fun NovelStat(value: String, label: String, modifier: Modifier = Modifie
 @Composable
 private fun NovelMoreSheet(
     show: Boolean,
+    backdrop: GlassBackdrop,
     onDismiss: () -> Unit,
     onExport: () -> Unit,
     onCopyLink: () -> Unit,
@@ -601,7 +605,7 @@ private fun NovelMoreSheet(
     OverlayDialog(
         show = show,
         title = t("更多"),
-        liquidGlassBackdrop = null,
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = onDismiss,
     ) {
