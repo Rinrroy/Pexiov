@@ -118,7 +118,7 @@ internal object PremiumBorrowManager {
         }
     }
 
-    /** 凭据由 VPS 中转注入，客户端复用同一个客户端。 */
+    /** 借号接口直连 pixshaft.com（凭据随包内嵌，已与作者确认）；缺凭据时退回 VPS 中转。 */
     @Synchronized
     private fun borrowClient(): PixShaftBorrowClient? {
         val ctx = appContext ?: return null
@@ -127,13 +127,12 @@ internal object PremiumBorrowManager {
         }
         val variant = if (BuildConfig.DEBUG) "debug" else "release"
         return PixShaftBorrowClient.create {
-            clientId = PixShaftRelay.PLACEHOLDER_CLIENT_ID
-            clientSecret = PixShaftRelay.PLACEHOLDER_CLIENT_SECRET
+            clientId = PixShaftRelay.borrowClientId
+            clientSecret = PixShaftRelay.borrowClientSecret
             borrowSource = BorrowSource.variant("pexiov", variant)
-            baseUrl = PixShaftRelay.BASE_URL
+            baseUrl = PixShaftRelay.borrowBaseUrl
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
-            // 借号接口走 VPS 中转（同一张自签 CA，network_security_config 已信任）；
-            // 刷新 Pixiv OAuth 跟随 ECH 直连开关
+            // 直连 pixshaft.com 用系统 CA；退回中转时走同一张自签 CA（network_security_config 已信任）
             httpTransport = OkHttpBorrowTransport { AppHttp.base }
             pixivHttpTransport = OkHttpBorrowTransport { AppHttp.client }
             authFailureClassifier = PixivOAuthFailureMatcher.classifier(

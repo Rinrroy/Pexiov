@@ -40,6 +40,8 @@ DATA_BURST = int(os.environ.get("PIXSHAFT_DATA_BURST", "10"))
 DATA_CONCURRENCY = 2
 DATA_CACHE_TTL = 60.0
 DATA_CACHE_MAX = 256
+STATE_DIR = os.environ.get("PIXSHAFT_STATE_DIR") or (os.environ.get("STATE_DIRECTORY", "").split(":")[0] if os.environ.get("STATE_DIRECTORY") else "")
+STATS_PATH = os.path.join(STATE_DIR, "stats.json") if STATE_DIR else ""
 
 USER_AGENT = "PexiovRelay/1.0"
 REAL_BASIC = (
@@ -312,6 +314,63 @@ class TokenManager:
             return token
 
 
+class RelayStats:
+    """按 UTC 日累计的请求计数，落盘到 STATE_DIR/stats.json（重启不丢），供管理后台监控用量。"""
+
+    FIELDS = ("data", "cache", "borrow", "borrow_retry", "errors")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.since = time.time()
+        self.day = time.strftime("%Y-%m-%d", time.gmtime())
+        self.counts = {k: 0 for k in self.FIELDS}
+        self._load()
+
+    def _load(self) -> None:
+        if not STATS_PATH:
+            return
+        try:
+            with open(STATS_PATH, encoding="utf-8") as f:
+                raw = json.load(f)
+            if raw.get("day") == self.day:
+                for k in self.FIELDS:
+                    self.counts[k] = int(raw.get(k) or 0)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _save(self) -> None:
+        if not STATS_PATH:
+            return
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            tmp = STATS_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"day": self.day, **self.counts}, f)
+            os.replace(tmp, STATS_PATH)
+        except OSError:
+            pass
+
+    def _roll(self) -> None:
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        if today != self.day:
+            self.day = today
+            self.counts = {k: 0 for k in self.FIELDS}
+
+    def bump(self, field: str, n: int = 1) -> None:
+        if field not in self.FIELDS:
+            return
+        with self.lock:
+            self._roll()
+            self.counts[field] += n
+            self._save()
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            self._roll()
+            out = {"day": self.day, "since": int(self.since), **self.counts}
+        return out
+
+
 class RelayServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -322,6 +381,7 @@ class RelayServer(ThreadingHTTPServer):
         self.semaphore = threading.BoundedSemaphore(DATA_CONCURRENCY)
         self.cache = ResponseCache(DATA_CACHE_TTL, DATA_CACHE_MAX)
         self.tokens = TokenManager(DATA_BASE)
+        self.stats = RelayStats()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -389,6 +449,19 @@ class Handler(BaseHTTPRequestHandler):
             f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} "
             f"{getattr(self, '_log_method', '-')} {path} {status} {elapsed}ms {upstream} ip={ip}"
         )
+        stats = getattr(getattr(self, "server", None), "stats", None)
+        if stats is not None:
+            if upstream == "data":
+                stats.bump("data")
+            elif upstream == "cache":
+                stats.bump("cache")
+            elif upstream == "borrow-retry":
+                stats.bump("borrow")
+                stats.bump("borrow_retry")
+            elif upstream == "borrow":
+                stats.bump("borrow")
+            if status >= 500:
+                stats.bump("errors")
 
     def _read_body(self, limit: int) -> bytes:
         raw_len = self.headers.get("Content-Length")
@@ -420,6 +493,17 @@ class Handler(BaseHTTPRequestHandler):
 
             if method == "GET" and path == "/healthz":
                 self._send_json(200, {"ok": True})
+                return
+
+            if method == "GET" and path == "/stats":
+                # 只给同机管理后台看：直连 127.0.0.1 且不带 nginx 加的 X-Real-IP
+                local = self.client_address[0] in ("127.0.0.1", "::1") and "X-Real-IP" not in self.headers
+                if not local:
+                    self._send_json(404, {"error": "not_found"})
+                    return
+                payload = self.server.stats.snapshot()
+                payload["ok"] = True
+                self._send_json(200, payload)
                 return
 
             if len(path) > 200 or len(query) > MAX_QUERY:

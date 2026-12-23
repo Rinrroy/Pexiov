@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,11 +8,22 @@ plugins {
 }
 
 // Firebase 配置只在本地放（app/google-services.json 已 gitignore）：有它才启用插件，没有也能正常构建。
-// 借号与数据接口凭据已改走 VPS 中转（pixshaft-relay/，见 data/PixShaftRelay.kt），客户端不再内嵌凭据；
-// Firebase 仍保留给后续的开关 / 文案下发。
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// PixShaft 借号凭据：与作者确认过可以打包进客户端（泄露也没关系），构建时从 local.properties / 环境变量注入；
+// 凭据本身只在被 .gitignore 的 local.properties 里，不入库。数据接口仍走 VPS 中转（见 data/PixShaftRelay.kt）。
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun buildSecret(name: String): String =
+    (System.getenv(name) ?: localProps.getProperty(name) ?: "").trim()
+
+fun String.asBuildConfigString(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
@@ -35,6 +48,9 @@ android {
         targetSdk = 37
         versionCode = 297
         versionName = "1.6.127"
+        // 借号直连 pixshaft.com 用：缺省空串时客户端退回 VPS 中转的占位凭据。
+        buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
+        buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
     }
 
     signingConfigs {

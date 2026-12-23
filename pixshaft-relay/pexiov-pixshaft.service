@@ -10,6 +10,8 @@ Group=nogroup
 EnvironmentFile=/opt/pexiov-pixshaft/env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+# 每日请求计数落在这里（/var/lib/pexiov-pixshaft/stats.json），供管理后台监控用量
+StateDirectory=pexiov-pixshaft
 ExecStart=/usr/bin/python3 /opt/pexiov-pixshaft/relay.py
 Restart=always
 RestartSec=3

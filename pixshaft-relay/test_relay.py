@@ -233,6 +233,14 @@ def main():
                 retry_after = headers.get("Retry-After")
                 break
         check("data rate limited 429", got429 and retry_after is not None, f"retry_after={retry_after}")
+
+        # /stats 只给本机直连看；带 nginx 的 X-Real-IP 一律 404
+        status, _, body = call("GET", "/stats")
+        stats = json.loads(body) if status == 200 else {}
+        check("stats local ok", status == 200 and stats.get("ok") is True and stats.get("data", 0) >= 1, str(stats)[:160])
+        check("stats counts borrow", stats.get("borrow", 0) >= 1, str(stats)[:160])
+        status, _, _ = call("GET", "/stats", {"X-Real-IP": "1.2.3.4"})
+        check("stats via nginx blocked", status == 404)
     finally:
         proc.terminate()
         try:

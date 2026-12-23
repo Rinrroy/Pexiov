@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** PixShaft 中转地址的纯规则单测：地址与反馈接口同源、占位凭据非空。 */
+/** PixShaft 地址的纯规则单测：数据走中转、借号有凭据就直连 pixshaft.com。 */
 class PixShaftRelayTest {
 
     @Test
@@ -31,5 +31,18 @@ class PixShaftRelayTest {
     fun placeholderCredentialIsNonBlank() {
         assertTrue(PixShaftRelay.PLACEHOLDER_CLIENT_ID.isNotBlank())
         assertTrue(PixShaftRelay.PLACEHOLDER_CLIENT_SECRET.isNotBlank())
+    }
+
+    @Test
+    fun borrowGoesDirectOnlyWhenCredentialIsBundled() {
+        if (PixShaftRelay.hasBundledCredential) {
+            assertEquals("https://pixshaft.com/", PixShaftRelay.borrowBaseUrl)
+            assertTrue(PixShaftRelay.borrowClientId.isNotBlank())
+            assertTrue(PixShaftRelay.borrowClientSecret.isNotBlank())
+        } else {
+            assertEquals(PixShaftRelay.BASE_URL, PixShaftRelay.borrowBaseUrl)
+            assertEquals(PixShaftRelay.PLACEHOLDER_CLIENT_ID, PixShaftRelay.borrowClientId)
+            assertEquals(PixShaftRelay.PLACEHOLDER_CLIENT_SECRET, PixShaftRelay.borrowClientSecret)
+        }
     }
 }

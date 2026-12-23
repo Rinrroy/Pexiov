@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 import urllib.parse
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -27,6 +29,15 @@ STATUSES = [
 ]
 KINDS = ("bug", "feature")
 MAX_BODY = 64 * 1024
+
+# PixShaft 中转（同机 127.0.0.1:8014）：/stats 是 relay 的每日计数，/v1/usage 是上游额度
+RELAY_STATS_URL = os.environ.get("PEXIOV_RELAY_STATS_URL", "http://127.0.0.1:8014/stats")
+RELAY_USAGE_URL = os.environ.get("PEXIOV_RELAY_USAGE_URL", "http://127.0.0.1:8014/v1/usage")
+USAGE_CACHE_SECONDS = 30
+SAMPLE_MIN_INTERVAL = 60
+
+_usage_cache = {"at": 0.0, "data": None}
+_usage_lock = threading.Lock()
 
 # 简单的登录失败节流：每 IP 10 分钟内最多 20 次错误
 _fails: dict[str, list[float]] = {}
@@ -191,6 +202,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
     <button class="nav on" id="tabAnalytics" onclick="switchTab('analytics')">Analytics 概览</button>
     <button class="nav" id="tabFeedback" onclick="switchTab('feedback')">反馈</button>
     <button class="nav" id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+    <button class="nav" id="tabPixshaft" onclick="switchTab('pixshaft')">PixShaft 监控</button>
     <div class="side-foot">本地自建统计 · 无第三方 SDK</div>
   </aside>
   <main>
@@ -273,6 +285,13 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
         </div>
         <div id="roadmapList"></div>
       </section>
+
+      <section id="pixshaftView" class="hidden">
+        <div class="page-head">
+          <div><h2>PixShaft 监控</h2><div class="muted">上游额度 · 中转计数 · 凭据直连异常检测</div></div>
+        </div>
+        <div id="pixshaftBody"></div>
+      </section>
     </div>
   </main>
 </div>
@@ -281,6 +300,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
   <button class="on" id="bnAnalytics" onclick="switchTab('analytics')">概览</button>
   <button id="bnFeedback" onclick="switchTab('feedback')">反馈</button>
   <button id="bnRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+  <button id="bnPixshaft" onclick="switchTab('pixshaft')">API</button>
 </nav>
 
 <script>
@@ -411,19 +431,22 @@ function logout() {
   token = ''; localStorage.removeItem('pexiov_admin_token'); showLogin('');
 }
 
-const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度' };
+const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度', pixshaft: 'PixShaft 监控' };
 
 function switchTab(t) {
   tab = t;
   document.getElementById('tabAnalytics').className = 'nav' + (t === 'analytics' ? ' on' : '');
   document.getElementById('tabFeedback').className = 'nav' + (t === 'feedback' ? ' on' : '');
   document.getElementById('tabRoadmap').className = 'nav' + (t === 'roadmap' ? ' on' : '');
+  document.getElementById('tabPixshaft').className = 'nav' + (t === 'pixshaft' ? ' on' : '');
   document.getElementById('bnAnalytics').className = t === 'analytics' ? 'on' : '';
   document.getElementById('bnFeedback').className = t === 'feedback' ? 'on' : '';
   document.getElementById('bnRoadmap').className = t === 'roadmap' ? 'on' : '';
+  document.getElementById('bnPixshaft').className = t === 'pixshaft' ? 'on' : '';
   document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
+  document.getElementById('pixshaftView').classList.toggle('hidden', t !== 'pixshaft');
   document.getElementById('crumbName').textContent = TAB_NAMES[t] || '';
   reload();
 }
@@ -432,6 +455,7 @@ function reload() {
   if (!token) { showLogin(''); return; }
   if (tab === 'feedback') loadFeedback();
   else if (tab === 'analytics') loadAnalytics();
+  else if (tab === 'pixshaft') loadPixshaft();
   else loadRoadmap();
 }
 
@@ -594,6 +618,54 @@ async function loadAnalytics() {
     const data = await api('/api/analytics/overview?days=' + analyticsDays);
     renderAnalytics(data);
   } catch (e) {}
+}
+
+// ── PixShaft 监控 ───────────────────────────────────────────────────
+
+function fmtSampleTs(ts) {
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+async function loadPixshaft() {
+  const box = document.getElementById('pixshaftBody');
+  try {
+    const d = await api('/api/pixshaft/overview');
+    box.innerHTML = '';
+    const u = d.usage || {};
+    const r = d.relay || {};
+    const badge = d.level === 'warn' ? '异常' : (d.level === 'ok' ? '正常' : '未知');
+    box.append(el('div', { class: 'card' },
+      el('div', { class: 'card-head' }, el('h3', { text: '凭据直连监测' }), el('span', { class: 'pill' + (d.level === 'warn' ? ' tag-bug' : ''), text: badge })),
+      el('div', { text: d.message }),
+      el('div', { class: 'muted', text: '24h 差值 ' + (d.gap_24h == null ? '—' : d.gap_24h) + ' · 今日差值 ' + (d.gap_today == null ? '—' : d.gap_today) + ' · 今日上游用量增量 ' + (d.today_used_delta == null ? '—' : d.today_used_delta) })
+    ));
+    box.append(el('div', { class: 'card' },
+      el('div', { class: 'card-head' }, el('h3', { text: '上游数据额度' })),
+      el('div', { text: '已用 ' + (u.used == null ? '—' : u.used) + ' / ' + (u.quota == null ? '—' : u.quota) + ' · 剩余 ' + (u.remaining == null ? '—' : u.remaining) }),
+      el('div', { class: 'muted', text: '分钟 ' + (u.minute_used == null ? '—' : u.minute_used) + '/' + (u.minute_limit == null ? '—' : u.minute_limit) + ' · 并发 ' + (u.inflight == null ? '—' : u.inflight) + '/' + (u.concurrency_limit == null ? '—' : u.concurrency_limit) + ' · 周期 ' + (u.period || '—') }),
+      d.usage_error ? el('div', { class: 'muted', text: '拉取失败：' + d.usage_error }) : null
+    ));
+    box.append(el('div', { class: 'card' },
+      el('div', { class: 'card-head' }, el('h3', { text: '中转计数（UTC ' + (r.day || '—') + '）' })),
+      el('div', { text: '数据 ' + (r.data == null ? '—' : r.data) + ' · 缓存命中 ' + (r.cache == null ? '—' : r.cache) + ' · 借号 ' + (r.borrow == null ? '—' : r.borrow) + ' · 借号重试 ' + (r.borrow_retry == null ? '—' : r.borrow_retry) + ' · 5xx ' + (r.errors == null ? '—' : r.errors) }),
+      d.relay_error ? el('div', { class: 'muted', text: '拉取失败：' + d.relay_error }) : null
+    ));
+    if (d.samples && d.samples.length) {
+      const card = el('div', { class: 'card' }, el('div', { class: 'card-head' }, el('h3', { text: '最近样本' })));
+      d.samples.slice(-15).reverse().forEach((sp) => {
+        card.append(el('div', { class: 'row' },
+          el('span', { class: 'muted', text: fmtSampleTs(sp.ts) }),
+          el('span', { text: '上游已用 ' + sp.used }),
+          el('span', { class: 'muted', text: '中转 data ' + sp.relay_data + ' · cache ' + sp.relay_cache + ' · borrow ' + sp.relay_borrow })
+        ));
+      });
+      box.append(card);
+    }
+  } catch (e) {
+    box.textContent = '加载失败：' + e.message;
+  }
 }
 
 // ── 反馈 ────────────────────────────────────────────────────────────
@@ -809,6 +881,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_analytics_overview(parsed.query)
             return
+        if path == "/api/pixshaft/overview":
+            if not self.authorized():
+                self.error(401, "令牌不对")
+                return
+            self.handle_pixshaft_overview()
+            return
         self.error(404, "not found")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -950,6 +1028,12 @@ class Handler(BaseHTTPRequestHandler):
             self.error(404, "找不到这条开发进度")
             return
         self.send_json(200, {"ok": True})
+
+    def handle_pixshaft_overview(self) -> None:
+        try:
+            self.send_json(200, _pixshaft_overview())
+        except Exception as exc:  # noqa: BLE001
+            self.error(500, f"pixshaft overview failed: {exc}"[:200])
 
     def handle_analytics_overview(self, query: str) -> None:
         q = urllib.parse.parse_qs(query)
@@ -1108,6 +1192,107 @@ class Handler(BaseHTTPRequestHandler):
                 "last_event_at": last["t"] if last else None,
             },
         )
+
+
+def _fetch_json(url: str, timeout: float):
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _pixshaft_overview() -> dict:
+    """拉 relay 计数与上游额度，存样本并算出「对不上的调用」——可能有人在直接使用凭据。"""
+    now = int(time.time())
+    relay = None
+    relay_error = None
+    try:
+        relay = _fetch_json(RELAY_STATS_URL, 3)
+    except Exception as exc:  # noqa: BLE001
+        relay_error = str(exc)[:120]
+    with _usage_lock:
+        cached = _usage_cache["data"]
+        fresh = cached is not None and now - _usage_cache["at"] < USAGE_CACHE_SECONDS
+    usage = cached if fresh else None
+    usage_error = None
+    if usage is None:
+        try:
+            usage = _fetch_json(RELAY_USAGE_URL, 20)
+            with _usage_lock:
+                _usage_cache["at"] = now
+                _usage_cache["data"] = usage
+        except Exception as exc:  # noqa: BLE001
+            usage_error = str(exc)[:120]
+            usage = cached
+
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with connect() as conn:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS pixshaft_usage_samples (
+                   ts INTEGER PRIMARY KEY, day TEXT, used INTEGER, remaining INTEGER, quota INTEGER,
+                   relay_data INTEGER, relay_borrow INTEGER, relay_cache INTEGER)"""
+        )
+        last = conn.execute("SELECT * FROM pixshaft_usage_samples ORDER BY ts DESC LIMIT 1").fetchone()
+        if usage is not None and usage.get("used") is not None:
+            if last is None or now - int(last["ts"]) >= SAMPLE_MIN_INTERVAL:
+                conn.execute(
+                    "INSERT OR REPLACE INTO pixshaft_usage_samples VALUES (?,?,?,?,?,?,?,?)",
+                    (
+                        now, day, int(usage.get("used") or 0), int(usage.get("remaining") or 0),
+                        int(usage.get("quota") or 0),
+                        int((relay or {}).get("data") or 0), int((relay or {}).get("borrow") or 0),
+                        int((relay or {}).get("cache") or 0),
+                    ),
+                )
+        rows = conn.execute(
+            "SELECT * FROM pixshaft_usage_samples WHERE ts >= ? ORDER BY ts ASC", (now - 86400,)
+        ).fetchall()
+        today_rows = conn.execute(
+            "SELECT * FROM pixshaft_usage_samples WHERE day = ? ORDER BY ts ASC", (day,)
+        ).fetchall()
+
+    def gap_between(a, b):
+        if a is None or b is None:
+            return None
+        du = int(b["used"]) - int(a["used"])
+        dr = int(b["relay_data"]) - int(a["relay_data"])
+        return du - dr
+
+    gap_24h = gap_between(rows[0], rows[-1]) if len(rows) >= 2 else None
+    gap_today = gap_between(today_rows[0], today_rows[-1]) if len(today_rows) >= 2 else None
+    level = "unknown"
+    message = "暂无足够样本"
+    if usage is None:
+        message = "拿不到上游额度（relay 或上游没响应）"
+    elif gap_24h is not None and rows:
+        delta_used = int(rows[-1]["used"]) - int(rows[0]["used"])
+        if gap_24h > 20 and gap_24h > max(10, int(delta_used * 0.2)):
+            level = "warn"
+            message = f"最近 24h 有 {gap_24h} 次上游调用对不上中转计数，可能有人在直接使用凭据"
+        else:
+            level = "ok"
+            message = "最近 24h 用量与中转计数对得上，没有发现异常直连"
+    return {
+        "ok": True,
+        "day": day,
+        "usage": usage,
+        "usage_error": usage_error,
+        "relay": relay,
+        "relay_error": relay_error,
+        "today_used_delta": (
+            int(today_rows[-1]["used"]) - int(today_rows[0]["used"]) if len(today_rows) >= 2 else None
+        ),
+        "gap_today": gap_today,
+        "gap_24h": gap_24h,
+        "level": level,
+        "message": message,
+        "samples": [
+            {
+                "ts": int(r["ts"]), "used": int(r["used"]), "relay_data": int(r["relay_data"]),
+                "relay_borrow": int(r["relay_borrow"]), "relay_cache": int(r["relay_cache"]),
+            }
+            for r in rows[-120:]
+        ],
+    }
 
 
 _lock = __import__("threading").Lock()

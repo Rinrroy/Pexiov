@@ -126,7 +126,7 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
-借号与 PixShaft 数据接口都走自建 VPS 中转（`pixshaft-relay/`，地址见 `data/PixShaftRelay.kt`），客户端不内嵌、也不缓存任何开发者凭据；中转连不上时，非会员热度搜索退回热门预览前 30 条。
+借号接口直连 pixshaft.com（开发者凭据构建时从 `local.properties` / 环境变量注入、随包内嵌，已与作者确认；未注入时退回 VPS 中转的占位凭据）；PixShaft 数据接口仍走自建 VPS 中转（`pixshaft-relay/`，地址见 `data/PixShaftRelay.kt`），中转连不上时非会员热度搜索退回热门预览前 30 条。
 
 ## 检查与测试
 
