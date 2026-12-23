@@ -26,8 +26,11 @@ GLASS = re.compile(
     r"(?<![A-Za-z])(IconButton|MorphDropdownMenu|OptionDropdownMenu|SegmentedControl|GlassBackdrop)\("
     r"|IconButtonDefaults"
 )
-# 独立 band：liquidGlassBackdrop 不是 content 自己的 backdrop（如 menuBand）
-OWN_BAND = re.compile(r"liquidGlassBackdrop\s*=\s*(?!backdrop\b)([A-Za-z0-9_.]+)")
+# 独立 band：liquidGlassBackdrop / backdrop 不是 content 自己的 backdrop（如 menuBand、tabsBackdrop）
+OWN_BAND = re.compile(
+    r"liquidGlassBackdrop\s*=\s*(?!backdrop\b)([A-Za-z0-9_.]+)"
+    r"|(?<![A-Za-z])backdrop\s*=\s*(?!backdrop\b)([A-Za-z0-9_.]+)"
+)
 
 
 def main() -> int:
