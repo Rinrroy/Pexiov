@@ -77,6 +77,7 @@ import com.haooz.nexioui.slider.Slider
 import com.haooz.nexioui.slider.SliderColors
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -897,115 +898,118 @@ internal fun NovelReaderScreen(
         }
     }
 
-    ReaderSettingsSheet(
-        show = showSettings,
-        style = style,
-        appDark = appDark,
-        onDismiss = { showSettings = false },
-        onUpdate = { next -> NovelReaderSettings.update { next } },
-        onReset = { NovelReaderSettings.reset() },
-    )
-    ReaderTocSheet(
-        show = showToc,
-        chapters = chapters,
-        blocks = blocks,
-        currentBlock = currentBlock,
-        seriesTitle = shown.seriesTitle,
-        episodes = episodes.map { it.id to it.title },
-        currentNovelId = shown.id,
-        episodesLoading = episodesLoading,
-        onDismiss = { showToc = false },
-        onJump = { block ->
-            showToc = false
-            jumpToBlock(block)
-        },
-        onOpenEpisode = { id ->
-            showToc = false
-            episodes.firstOrNull { it.id == id }?.let(onOpenEpisode)
-        },
-        onOpenSeries = novel.seriesRef?.let { ref ->
-            {
+    // 阅读器的弹层改用正文采样层当玻璃背景：弹层在 Scaffold 弹层宿主里画，采得到纸面正文
+    CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop) {
+        ReaderSettingsSheet(
+            show = showSettings,
+            style = style,
+            appDark = appDark,
+            onDismiss = { showSettings = false },
+            onUpdate = { next -> NovelReaderSettings.update { next } },
+            onReset = { NovelReaderSettings.reset() },
+        )
+        ReaderTocSheet(
+            show = showToc,
+            chapters = chapters,
+            blocks = blocks,
+            currentBlock = currentBlock,
+            seriesTitle = shown.seriesTitle,
+            episodes = episodes.map { it.id to it.title },
+            currentNovelId = shown.id,
+            episodesLoading = episodesLoading,
+            onDismiss = { showToc = false },
+            onJump = { block ->
                 showToc = false
-                onOpenSeries(ref)
-            }
-        },
-    )
-    ReaderBookmarkSheet(
-        show = showBookmarks,
-        bookmarks = bookmarks,
-        currentChapter = chapters.lastOrNull { it.blockIndex <= currentBlock }?.title.orEmpty(),
-        currentExcerpt = paragraphIndexOfBlock.getOrNull(currentBlock)
-            ?.let { displayLines.getOrNull(it) }.orEmpty(),
-        onDismiss = { showBookmarks = false },
-        onAdd = { addBookmark() },
-        onJump = { bookmark ->
-            showBookmarks = false
-            jumpToBlock(bookmark.blockIndex)
-        },
-        onRemove = { bookmark ->
-            NovelBookmarks.remove(novel.id, bookmark.id)
-            bookmarkVersion++
-        },
-    )
-    ReaderMoreSheet(
-        show = showMore,
-        translating = translating,
-        hasTranslation = progress.done > 0 || progress.complete || progress.issues.isNotEmpty(),
-        showingTranslation = showingTranslation,
-        onDismiss = { showMore = false },
-        onTranslate = {
-            showMore = false
-            if (translating) translateJob?.cancel() else translate()
-        },
-        onToggleTranslation = {
-            showMore = false
-            showingTranslation = !showingTranslation
-        },
-        onOpenAi = {
-            showMore = false
-            onOpenAi()
-        },
-        onExport = {
-            showMore = false
-            scope.launch {
-                val text = buildString {
-                    appendLine(shown.title)
-                    appendLine(shown.userName)
-                    appendLine("PID ${shown.id}")
-                    appendLine()
-                    append(content)
+                jumpToBlock(block)
+            },
+            onOpenEpisode = { id ->
+                showToc = false
+                episodes.firstOrNull { it.id == id }?.let(onOpenEpisode)
+            },
+            onOpenSeries = novel.seriesRef?.let { ref ->
+                {
+                    showToc = false
+                    onOpenSeries(ref)
                 }
-                val result = withContext(Dispatchers.IO) {
-                    NovelSaver.saveText(
-                        context = context,
-                        fileName = "pixiv_novel_${shown.id}.txt",
-                        text = text,
-                        subDir = if (com.nexio.pixiv.data.AppSettings.saveByType) "小说" else "",
+            },
+        )
+        ReaderBookmarkSheet(
+            show = showBookmarks,
+            bookmarks = bookmarks,
+            currentChapter = chapters.lastOrNull { it.blockIndex <= currentBlock }?.title.orEmpty(),
+            currentExcerpt = paragraphIndexOfBlock.getOrNull(currentBlock)
+                ?.let { displayLines.getOrNull(it) }.orEmpty(),
+            onDismiss = { showBookmarks = false },
+            onAdd = { addBookmark() },
+            onJump = { bookmark ->
+                showBookmarks = false
+                jumpToBlock(bookmark.blockIndex)
+            },
+            onRemove = { bookmark ->
+                NovelBookmarks.remove(novel.id, bookmark.id)
+                bookmarkVersion++
+            },
+        )
+        ReaderMoreSheet(
+            show = showMore,
+            translating = translating,
+            hasTranslation = progress.done > 0 || progress.complete || progress.issues.isNotEmpty(),
+            showingTranslation = showingTranslation,
+            onDismiss = { showMore = false },
+            onTranslate = {
+                showMore = false
+                if (translating) translateJob?.cancel() else translate()
+            },
+            onToggleTranslation = {
+                showMore = false
+                showingTranslation = !showingTranslation
+            },
+            onOpenAi = {
+                showMore = false
+                onOpenAi()
+            },
+            onExport = {
+                showMore = false
+                scope.launch {
+                    val text = buildString {
+                        appendLine(shown.title)
+                        appendLine(shown.userName)
+                        appendLine("PID ${shown.id}")
+                        appendLine()
+                        append(content)
+                    }
+                    val result = withContext(Dispatchers.IO) {
+                        NovelSaver.saveText(
+                            context = context,
+                            fileName = "pixiv_novel_${shown.id}.txt",
+                            text = text,
+                            subDir = if (com.nexio.pixiv.data.AppSettings.saveByType) "小说" else "",
+                        )
+                    }
+                    toast(
+                        if (result.isSuccess) {
+                            t("已保存到 Download/NexioPixiv")
+                        } else {
+                            t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
+                        },
                     )
                 }
-                toast(
-                    if (result.isSuccess) {
-                        t("已保存到 Download/NexioPixiv")
-                    } else {
-                        t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
-                    },
-                )
-            }
-        },
-        onOpenBrowser = {
-            showMore = false
-            ExternalOpen.open(context, "https://www.pixiv.net/novel/show.php?id=${shown.id}")
-        },
-        onCopyLink = {
-            showMore = false
-            scope.launch {
-                clipboard.setClipEntry(
-                    ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
-                )
-                toast(t("已复制链接"))
-            }
-        },
-    )
+            },
+            onOpenBrowser = {
+                showMore = false
+                ExternalOpen.open(context, "https://www.pixiv.net/novel/show.php?id=${shown.id}")
+            },
+            onCopyLink = {
+                showMore = false
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
+                    )
+                    toast(t("已复制链接"))
+                }
+            },
+        )
+    }
 }
 
 /** 底部工具圆钮：NexioUI 玻璃 IconButton + 小字标签。 */

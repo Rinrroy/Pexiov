@@ -139,7 +139,6 @@ internal fun ReaderSettingsSheet(
         show = show,
         title = t("阅读设置"),
         onDismissRequest = onDismiss,
-        liquidGlassBackdrop = null,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
         endAction = {
@@ -450,7 +449,6 @@ internal fun ReaderTocSheet(
         show = show,
         title = t("目录"),
         onDismissRequest = onDismiss,
-        liquidGlassBackdrop = null,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
     ) {
@@ -586,7 +584,6 @@ internal fun ReaderBookmarkSheet(
         show = show,
         title = t("书签"),
         onDismissRequest = onDismiss,
-        liquidGlassBackdrop = null,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
     ) {
@@ -711,7 +708,6 @@ internal fun ReaderMoreSheet(
         show = show,
         title = t("更多"),
         onDismissRequest = onDismiss,
-        liquidGlassBackdrop = null,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
     ) {
