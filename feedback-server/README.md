@@ -41,16 +41,20 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 
 > 之所以直连 VPS 的 NAT 端口而不是走 `pexiov.cc.cd`：域名走 Cloudflare，国内网络会被间歇重置。
 
-## 网页管理后台（23541）
+## 网页管理后台
 
-- `admin_server.py`：只监听 `127.0.0.1:8012`，systemd 服务 `pexiov-feedback-admin`；nginx 站点
-  `pexiov-feedback-admin` 在 `23541 ssl` 用同一张自签证书反代出去。
-- 地址：`https://103.236.70.241:23541/`，令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`
-  （请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
+- `admin_server.py`：只监听 `127.0.0.1:8012`，systemd 服务 `pexiov-feedback-admin`。
+- **推荐地址：`https://pexiov.top/admin/`** —— 走 pexiov.top 的 Cloudflare 隧道 → nginx `pexiov-site`
+  的 `location /admin/` 反代到 8012，证书由 Cloudflare 签发，浏览器不再提示不安全。
+  （nginx 里 `location = /admin` 配了 `absolute_redirect off`，只回相对 301 `/admin/`，否则会带上内部端口 8000。）
+- 备用地址：`https://103.236.70.241:23541/`（nginx 站点 `pexiov-feedback-admin`，自签证书，会有不安全警告）。
+- 令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`（请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
+  登录失败节流按 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` 取真实来访 IP（经反代时 `client_address` 全是 127.0.0.1）。
+- 页面特性：浅色 / 深色跟随系统并可在顶栏手动切换（`localStorage.pexiov_admin_theme`）；桌面左侧栏、手机底部
+  三标签导航（概览 / 反馈 / 开发进度）；接口用相对路径，能挂在子路径下。
 - 能做：按状态筛选反馈、改状态 / 回复 / 版本并保存、删除反馈；新增 / 编辑 / 删除开发进度条目；
-  「Analytics 概览」页仿 Firebase 控制台深色仪表盘：滚动活跃趋势（1 / 7 / 30 天活跃设备折线图）、过去 30 分钟实时活跃、
+  「Analytics 概览」页仿 Firebase 控制台仪表盘：滚动活跃趋势（1 / 7 / 30 天活跃设备折线图）、过去 30 分钟实时活跃、
   按版本活跃用户、事件计数（事件名与属性值翻译成中文，附原始 code）、属性分布、设备与系统，可切 7 / 14 / 30 / 90 天。
-- 证书是自签 CA 签的，浏览器第一次打开会提示不安全，点「高级 → 继续访问」即可。
 
 ## 命令行管理（SSH 上跑）
 

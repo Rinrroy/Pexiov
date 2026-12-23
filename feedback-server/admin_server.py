@@ -55,15 +55,44 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a73e8">
 <title>Pexiov 控制台</title>
 <style>
-:root { color-scheme: dark; --bg:#131314; --panel:#1a1a1c; --card:#1e1f21; --card2:#242528; --line:#2d2e31; --ink:#e8eaed; --muted:#9aa0a6; --blue:#8ab4f8; --pink:#e871a8; --green:#81c995; --amber:#fdd663; --danger:#f28b82; }
+:root {
+  color-scheme: light;
+  --bg:#f8f9fa; --panel:#ffffff; --card:#ffffff; --card2:#f1f3f4; --line:#e0e3e7;
+  --ink:#1f1f1f; --muted:#5f6368; --blue:#1a73e8; --pink:#c2185b; --green:#1e8e3e;
+  --amber:#b06000; --danger:#d93025; --btn-bg:#1a73e8; --btn-fg:#ffffff;
+  --navon-bg:#e8f0fe; --navon-fg:#1a73e8; --pill-bg:#e8f0fe; --pill-fg:#174ea6;
+  --bug-bg:#fce8e6; --bug-fg:#c5221f; --grid:#e0e3e7; --chart-text:#5f6368;
+  --s1:#1a73e8; --s2:#1e8e3e; --s3:#c2185b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg:#131314; --panel:#1a1a1c; --card:#1e1f21; --card2:#242528; --line:#2d2e31;
+    --ink:#e8eaed; --muted:#9aa0a6; --blue:#8ab4f8; --pink:#e871a8; --green:#81c995;
+    --amber:#fdd663; --danger:#f28b82; --btn-bg:#8ab4f8; --btn-fg:#0b1d3a;
+    --navon-bg:#1f2a3d; --navon-fg:#8ab4f8; --pill-bg:#1f2a3d; --pill-fg:#8ab4f8;
+    --bug-bg:#3a1f22; --bug-fg:#f28b82; --grid:#2d2e31; --chart-text:#9aa0a6;
+    --s1:#8ab4f8; --s2:#81c995; --s3:#e871a8;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#131314; --panel:#1a1a1c; --card:#1e1f21; --card2:#242528; --line:#2d2e31;
+  --ink:#e8eaed; --muted:#9aa0a6; --blue:#8ab4f8; --pink:#e871a8; --green:#81c995;
+  --amber:#fdd663; --danger:#f28b82; --btn-bg:#8ab4f8; --btn-fg:#0b1d3a;
+  --navon-bg:#1f2a3d; --navon-fg:#8ab4f8; --pill-bg:#1f2a3d; --pill-fg:#8ab4f8;
+  --bug-bg:#3a1f22; --bug-fg:#f28b82; --grid:#2d2e31; --chart-text:#9aa0a6;
+  --s1:#8ab4f8; --s2:#81c995; --s3:#e871a8;
+}
 * { box-sizing: border-box; }
 body { margin:0; font: 14px/1.55 "Google Sans", Roboto, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--ink); }
-button { font: inherit; border:0; border-radius:999px; padding:8px 16px; background: var(--blue); color:#0b1d3a; cursor:pointer; }
+button { font: inherit; border:0; border-radius:999px; padding:8px 16px; background: var(--btn-bg); color: var(--btn-fg); cursor:pointer; }
 button:disabled { opacity:.5; cursor:default; }
 button.ghost { background: transparent; color: var(--blue); border:1px solid var(--line); }
-button.danger { background: var(--danger); color:#3b0a0a; }
+button.danger { background: var(--danger); color:#fff; }
 button.sm { padding:5px 12px; font-size:13px; }
 input, select, textarea { font: inherit; color: var(--ink); background: var(--card2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
 textarea { width:100%; min-height:60px; resize: vertical; }
@@ -76,18 +105,28 @@ textarea { width:100%; min-height:60px; resize: vertical; }
 .brand .flame { width:26px; height:26px; border-radius:8px; background: linear-gradient(135deg,#f9ab00,#e871a8); display:inline-block; }
 .nav { display:block; width:100%; text-align:left; background:transparent; color: var(--ink); border-radius:0 22px 22px 0; padding:9px 14px; margin-left:-10px; padding-left:20px; }
 .nav:hover { background: var(--card2); }
-.nav.on { background:#1f2a3d; color: var(--blue); }
+.nav.on { background: var(--navon-bg); color: var(--navon-fg); }
 .side-foot { margin-top:auto; padding:10px 12px; color: var(--muted); font-size:12px; }
 main { flex:1; min-width:0; }
 .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); background: var(--bg); position:sticky; top:0; z-index:4; }
-.crumb { font-size:15px; color: var(--ink); }
+.crumb { font-size:15px; color: var(--ink); min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .crumb b { font-weight:500; }
 .wrap { padding: 18px 20px 40px; max-width: 1320px; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
 .page-head h2 { margin:0; font-size:22px; font-weight:500; }
 .page-head h2 .sep { color: var(--muted); font-weight:400; margin:0 4px; }
 .grid { display:grid; grid-template-columns: 1.3fr 1fr; gap:12px; align-items:stretch; }
-@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .sidebar { display:none; } }
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+  .sidebar { display:none; }
+  .topbar { padding:10px 12px; gap:6px; }
+  .crumb { font-size:13px; }
+  .crumb .prefix { display:none; }
+  .topbar button.sm { padding:4px 10px; font-size:12px; }
+  .wrap { padding: 14px 14px 92px; }
+  .trend { flex-direction: column-reverse; align-items: stretch; }
+  .legend { flex-direction: row; width:auto; justify-content: space-between; }
+}
 .card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; min-width:0; }
 .card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
 .card-head h3 { margin:0; font-size:14px; font-weight:500; }
@@ -97,13 +136,13 @@ main { flex:1; min-width:0; }
 .legend .dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
 .legend .lv { font-size:20px; font-weight:500; }
 .trend { display:flex; gap:10px; align-items:center; }
-.trend > svg { flex:1; min-width:0; }
+.trend > div:first-child { flex:1; min-width:0; }
 .big-num { font-size:44px; font-weight:400; line-height:1.1; margin:6px 0 2px; }
 .live { display:inline-flex; align-items:center; gap:6px; color: var(--green); font-size:12px; }
 .live i { width:7px; height:7px; border-radius:50%; background: var(--green); display:inline-block; }
 .rt-bars { display:flex; align-items:flex-end; gap:2px; height:46px; margin:12px 0 4px; }
 .rt-bar { flex:1; background: var(--blue); opacity:.85; border-radius:2px 2px 0 0; min-height:2px; }
-.vrow { display:grid; grid-template-columns: 72px 1fr auto; gap:8px; align-items:center; padding:5px 0; font-size:13px; }
+.vrow { display:grid; grid-template-columns: 84px 1fr auto; gap:8px; align-items:center; padding:5px 0; font-size:13px; }
 .vbar { height:8px; border-radius:4px; background: var(--card2); overflow:hidden; display:block; }
 .vbar i { display:block; height:100%; background: var(--blue); border-radius:4px; }
 .erow { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); }
@@ -116,16 +155,21 @@ main { flex:1; min-width:0; }
 .pname { font-size:13px; margin-bottom:4px; }
 .prow { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:13px; color: var(--ink); }
 .prow .pk { color: var(--muted); }
-#login { max-width: 420px; margin: 70px auto; }
+#login { max-width: 420px; margin: 70px auto; padding: 0 16px; }
 .login-card { background: var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; }
 .login-card input { flex:1; }
-.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; background:#1f2a3d; color: var(--blue); }
-.tag-bug { background:#3a1f22; color: var(--danger); }
+.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; background: var(--pill-bg); color: var(--pill-fg); }
+.tag-bug { background: var(--bug-bg); color: var(--bug-fg); }
 .title { font-weight:600; margin: 6px 0; }
 pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
 #feedbackView .card, #roadmapView .card { margin-bottom:12px; }
 .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
 @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+.bottomnav { display:none; position:fixed; left:0; right:0; bottom:0; z-index:6; background: var(--panel); border-top:1px solid var(--line); padding:6px 8px calc(6px + env(safe-area-inset-bottom)); gap:4px; }
+.bottomnav button { flex:1; background:transparent; color: var(--muted); border-radius:12px; padding:8px 4px; font-size:13px; }
+.bottomnav button.on { background: var(--navon-bg); color: var(--navon-fg); }
+@media (max-width: 900px) { .bottomnav { display:flex; } }
+@media (min-width: 901px) { .bottomnav { display:none !important; } }
 </style>
 </head>
 <body>
@@ -146,8 +190,9 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
   </aside>
   <main>
     <header class="topbar">
-      <div class="crumb">Pexiov 控制台 / <b id="crumbName">Analytics 概览</b></div>
+      <div class="crumb"><span class="prefix">Pexiov 控制台 / </span><b id="crumbName">Analytics 概览</b></div>
       <div class="row">
+        <button class="ghost sm" id="themeBtn" onclick="toggleTheme()">主题</button>
         <button class="ghost sm" onclick="reload()">刷新</button>
         <button class="ghost sm" onclick="logout()">退出</button>
       </div>
@@ -170,7 +215,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
           <div class="card">
             <div class="card-head"><h3>用户活动随时间的变化趋势</h3><span class="muted">活跃设备</span></div>
             <div class="trend">
-              <div id="anTrendChart" style="flex:1;min-width:0"></div>
+              <div id="anTrendChart"></div>
               <div id="anTrendLegend" class="legend"></div>
             </div>
           </div>
@@ -227,6 +272,12 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
   </main>
 </div>
 
+<nav class="bottomnav" id="bottomnav">
+  <button class="on" id="bnAnalytics" onclick="switchTab('analytics')">概览</button>
+  <button id="bnFeedback" onclick="switchTab('feedback')">反馈</button>
+  <button id="bnRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+</nav>
+
 <script>
 const STATUS = [
   ['pending','待处理'], ['received','已收到'], ['reviewing','评估中'], ['planned','已排期'],
@@ -262,6 +313,13 @@ let token = localStorage.getItem('pexiov_admin_token') || '';
 let tab = 'analytics';
 let analyticsDays = 30;
 
+// 后台可能挂在子路径下（如 https://pexiov.top/admin/），接口一律走相对路径。
+const API_BASE = (() => {
+  let p = location.pathname;
+  if (!p.endsWith('/')) p += '/';
+  return p;
+})();
+
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
   if (attrs) for (const k in attrs) {
@@ -277,12 +335,44 @@ function el(tag, attrs, ...kids) {
 async function api(path, opts) {
   opts = opts || {};
   const headers = Object.assign({ 'X-Admin-Token': token }, opts.body ? { 'Content-Type': 'application/json' } : {});
-  const res = await fetch(path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const res = await fetch(API_BASE + path.replace(/^\//, ''), { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
   if (res.status === 401) { showLogin('令牌不对或已失效'); throw new Error('unauthorized'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
 }
+
+// ── 主题：跟随系统，可手动切浅色 / 深色 ─────────────────────────────
+function systemDark() {
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function effectiveDark() {
+  const t = localStorage.getItem('pexiov_admin_theme') || 'auto';
+  if (t === 'light') return false;
+  if (t === 'dark') return true;
+  return systemDark();
+}
+function applyTheme() {
+  const t = localStorage.getItem('pexiov_admin_theme') || 'auto';
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = effectiveDark() ? '☀ 浅色' : '🌙 深色';
+}
+function toggleTheme() {
+  localStorage.setItem('pexiov_admin_theme', effectiveDark() ? 'light' : 'dark');
+  applyTheme();
+  if (tab === 'analytics' && token) loadAnalytics();
+}
+if (window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if ((localStorage.getItem('pexiov_admin_theme') || 'auto') === 'auto') {
+      applyTheme();
+      if (tab === 'analytics' && token) loadAnalytics();
+    }
+  });
+}
+applyTheme();
 
 function fillSelects() {
   const sf = document.getElementById('statusFilter');
@@ -297,13 +387,19 @@ function fillSelects() {
 function showLogin(msg) {
   document.getElementById('login').classList.remove('hidden');
   document.getElementById('app').classList.add('hidden');
+  document.getElementById('bottomnav').classList.add('hidden');
   document.getElementById('loginErr').textContent = msg || '';
 }
 
 function login() {
   token = document.getElementById('tokenInput').value.trim();
   localStorage.setItem('pexiov_admin_token', token);
-  api('/api/ping').then(() => { document.getElementById('login').classList.add('hidden'); document.getElementById('app').classList.remove('hidden'); reload(); }).catch(() => {});
+  api('/api/ping').then(() => {
+    document.getElementById('login').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('bottomnav').classList.remove('hidden');
+    reload();
+  }).catch(() => {});
 }
 
 function logout() {
@@ -317,6 +413,9 @@ function switchTab(t) {
   document.getElementById('tabAnalytics').className = 'nav' + (t === 'analytics' ? ' on' : '');
   document.getElementById('tabFeedback').className = 'nav' + (t === 'feedback' ? ' on' : '');
   document.getElementById('tabRoadmap').className = 'nav' + (t === 'roadmap' ? ' on' : '');
+  document.getElementById('bnAnalytics').className = t === 'analytics' ? 'on' : '';
+  document.getElementById('bnFeedback').className = t === 'feedback' ? 'on' : '';
+  document.getElementById('bnRoadmap').className = t === 'roadmap' ? 'on' : '';
   document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
@@ -347,8 +446,15 @@ function niceStep(max) {
   return Math.max(1, nice * pow);
 }
 
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
 function trendSvg(series) {
   const W = 640, H = 200, L = 34, R = 10, T = 12, B = 26;
+  const gridColor = cssVar('--grid', '#e0e3e7');
+  const textColor = cssVar('--chart-text', '#5f6368');
   const n = series[0].values.length;
   const maxV = Math.max(1, ...series.flatMap((s) => s.values.map((p) => p.v)));
   const step = niceStep(maxV);
@@ -358,15 +464,15 @@ function trendSvg(series) {
   let out = '';
   for (let v = 0; v <= top + 0.001; v += step) {
     const yy = Y(v).toFixed(1);
-    out += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#2d2e31" stroke-width="1"/>`;
-    out += `<text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" fill="#9aa0a6" font-size="11" text-anchor="end">${Math.round(v)}</text>`;
+    out += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="${gridColor}" stroke-width="1"/>`;
+    out += `<text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" fill="${textColor}" font-size="11" text-anchor="end">${Math.round(v)}</text>`;
   }
   const ticks = Math.min(n, 5);
   for (let t = 0; t < ticks; t++) {
     const i = Math.round(t * (n - 1) / Math.max(1, ticks - 1));
     const d = series[0].values[i].day.slice(5);
     const anchor = i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle');
-    out += `<text x="${X(i).toFixed(1)}" y="${H - 8}" fill="#9aa0a6" font-size="11" text-anchor="${anchor}">${d}</text>`;
+    out += `<text x="${X(i).toFixed(1)}" y="${H - 8}" fill="${textColor}" font-size="11" text-anchor="${anchor}">${d}</text>`;
   }
   for (const s of series) {
     const pts = s.values.map((p, i) => `${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
@@ -391,9 +497,9 @@ function renderAnalytics(data) {
   // 趋势：1 天 / 7 天 / 30 天滚动活跃设备
   const rolling = data.rolling || [];
   const series = [
-    { key: 'mau', label: '30 天活跃', color: '#e871a8', values: rolling.map((r) => ({ day: r.day, v: r.mau })) },
-    { key: 'wau', label: '7 天活跃', color: '#81c995', values: rolling.map((r) => ({ day: r.day, v: r.wau })) },
-    { key: 'dau', label: '1 天活跃', color: '#8ab4f8', values: rolling.map((r) => ({ day: r.day, v: r.dau })) }
+    { key: 'mau', label: '30 天活跃', color: cssVar('--s3', '#e871a8'), values: rolling.map((r) => ({ day: r.day, v: r.mau })) },
+    { key: 'wau', label: '7 天活跃', color: cssVar('--s2', '#81c995'), values: rolling.map((r) => ({ day: r.day, v: r.wau })) },
+    { key: 'dau', label: '1 天活跃', color: cssVar('--s1', '#8ab4f8'), values: rolling.map((r) => ({ day: r.day, v: r.dau })) }
   ];
   document.getElementById('anTrendChart').innerHTML = rolling.length ? trendSvg(series) : '<div class="muted">暂无数据</div>';
   const legend = document.getElementById('anTrendLegend');
@@ -472,7 +578,7 @@ function renderAnalytics(data) {
   const dMax = Math.max(1, ...devices.map((d) => d.devices));
   devices.forEach((d) => {
     dBox.append(el('div', { class: 'vrow' },
-      el('span', { text: d.model || '未知机型', style: 'grid-column: span 1' }),
+      el('span', { text: d.model || '未知机型' }),
       el('span', { class: 'vbar' }, el('i', { style: 'width:' + Math.round((d.devices / dMax) * 100) + '%' })),
       el('span', { class: 'muted', text: d.devices + ' 台' })));
   });
@@ -584,7 +690,13 @@ async function addRoadmap() {
 }
 
 fillSelects();
-if (token) { api('/api/ping').then(() => { document.getElementById('app').classList.remove('hidden'); reload(); }).catch(() => {}); } else { showLogin(''); }
+if (token) {
+  api('/api/ping').then(() => {
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('bottomnav').classList.remove('hidden');
+    reload();
+  }).catch(() => {});
+} else { showLogin(''); }
 </script>
 </body>
 </html>
@@ -622,6 +734,14 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return data if isinstance(data, dict) else None
 
+    def client_ip(self) -> str:
+        """登录失败节流按真实来访者算：经 nginx / Cloudflare 隧道时 client_address 都是 127.0.0.1。"""
+        for name in ("CF-Connecting-IP", "X-Real-IP", "X-Forwarded-For"):
+            value = self.headers.get(name)
+            if value:
+                return value.split(",")[0].strip()
+        return self.client_address[0]
+
     def authorized(self) -> bool:
         expected = read_token()
         if not expected:
@@ -632,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
             given = (q.get("token") or [""])[-1]
         if given == expected:
             return True
-        ip = self.client_address[0]
+        ip = self.client_ip()
         now = time.time()
         with _lock:
             fails = [t for t in _fails.get(ip, []) if now - t < 600]
@@ -641,7 +761,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def too_many_fails(self) -> bool:
-        ip = self.client_address[0]
+        ip = self.client_ip()
         now = time.time()
         with _lock:
             fails = [t for t in _fails.get(ip, []) if now - t < 600]
