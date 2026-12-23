@@ -124,8 +124,6 @@ main { flex:1; min-width:0; }
   .crumb .prefix { display:none; }
   .topbar button.sm { padding:4px 10px; font-size:12px; }
   .wrap { padding: 14px 14px 92px; }
-  .trend { flex-direction: column-reverse; align-items: stretch; }
-  .legend { flex-direction: row; width:auto; justify-content: space-between; }
 }
 .card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; min-width:0; }
 .card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
@@ -170,6 +168,13 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
 .bottomnav button.on { background: var(--navon-bg); color: var(--navon-fg); }
 @media (max-width: 900px) { .bottomnav { display:flex; } }
 @media (min-width: 901px) { .bottomnav { display:none !important; } }
+/* 手机端趋势卡：图例横排一行放图下方（必须写在基础规则之后，否则被覆盖） */
+@media (max-width: 900px) {
+  .trend { flex-direction: column-reverse; align-items: stretch; gap:6px; }
+  .legend { flex-direction: row; width:auto; justify-content: space-between; gap:8px; padding: 0 4px; }
+  .legend .li { flex:1; min-width:0; }
+  .legend .lv { font-size:18px; line-height:1.2; }
+}
 </style>
 </head>
 <body>
