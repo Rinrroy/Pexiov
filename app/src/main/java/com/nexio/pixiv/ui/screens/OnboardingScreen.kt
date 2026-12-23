@@ -121,10 +121,10 @@ private val paper: Color
     @Composable get() = if (NexioTheme.isDark) Color(0xDF202E3C) else Color(0xDFFFFFFF)
 
 @Composable
-internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
-    var opened by rememberSaveable { mutableStateOf(false) }
-    var step by rememberSaveable { mutableStateOf(Step.Language) }
-    var agreed by rememberSaveable { mutableStateOf(false) }
+internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean = false) {
+    var opened by rememberSaveable { mutableStateOf(startAtPrivacy) }
+    var step by rememberSaveable { mutableStateOf(if (startAtPrivacy) Step.Privacy else Step.Language) }
+    var agreed by rememberSaveable { mutableStateOf(startAtPrivacy) }
     var privacyAgreed by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(AppSettings.startTab) }
     var columns by rememberSaveable { mutableIntStateOf(AppSettings.gridColumns) }
@@ -141,6 +141,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
         if (finished) return
         when {
             !opened -> onExit()
+            // 从隐私同意页直接进入（撤回同意 / 首次同意门槛）：返回即退出，不能跳过同意
+            startAtPrivacy && step == Step.Privacy -> onExit()
             step == Step.Language -> opened = false
             else -> step = Step.entries[step.ordinal - 1]
         }

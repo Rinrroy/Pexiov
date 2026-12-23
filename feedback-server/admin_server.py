@@ -12,7 +12,7 @@ import os
 import sqlite3
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -55,121 +55,212 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pexiov 反馈后台</title>
+<title>Pexiov 控制台</title>
 <style>
-:root { color-scheme: light dark; --bg:#f5f6f8; --card:#fff; --ink:#1c1c1e; --muted:#6b7280; --line:#e5e7eb; --accent:#3482ff; --danger:#e5484d; }
-@media (prefers-color-scheme: dark) { :root { --bg:#111214; --card:#1c1d21; --ink:#f2f2f4; --muted:#9aa0a6; --line:#2c2e33; } }
+:root { color-scheme: dark; --bg:#131314; --panel:#1a1a1c; --card:#1e1f21; --card2:#242528; --line:#2d2e31; --ink:#e8eaed; --muted:#9aa0a6; --blue:#8ab4f8; --pink:#e871a8; --green:#81c995; --amber:#fdd663; --danger:#f28b82; }
 * { box-sizing: border-box; }
-body { margin:0; font: 15px/1.5 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--ink); }
-header { position: sticky; top:0; z-index:5; display:flex; gap:10px; align-items:center; padding:12px 16px; background: var(--bg); border-bottom:1px solid var(--line); flex-wrap: wrap; }
-header h1 { font-size:17px; margin:0; flex:1; }
-button { font: inherit; border:0; border-radius:10px; padding:8px 14px; background: var(--accent); color:#fff; cursor:pointer; }
-button.ghost { background: transparent; color: var(--ink); border:1px solid var(--line); }
-button.danger { background: var(--danger); }
-button:disabled { opacity:.5; cursor: default; }
-main { max-width: 920px; margin: 0 auto; padding: 16px; }
-input, select, textarea { font: inherit; color: var(--ink); background: var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+body { margin:0; font: 14px/1.55 "Google Sans", Roboto, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--ink); }
+button { font: inherit; border:0; border-radius:999px; padding:8px 16px; background: var(--blue); color:#0b1d3a; cursor:pointer; }
+button:disabled { opacity:.5; cursor:default; }
+button.ghost { background: transparent; color: var(--blue); border:1px solid var(--line); }
+button.danger { background: var(--danger); color:#3b0a0a; }
+button.sm { padding:5px 12px; font-size:13px; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--card2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
 textarea { width:100%; min-height:60px; resize: vertical; }
-.card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
-.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.hidden { display:none !important; }
 .muted { color: var(--muted); font-size:13px; }
-.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; background: #eef2ff; color:#3730a3; }
-@media (prefers-color-scheme: dark) { .pill { background:#2a2f4a; color:#c7d2fe; } }
-.tag-bug { background:#fee2e2; color:#991b1b; }
-@media (prefers-color-scheme: dark) { .tag-bug { background:#4a2323; color:#fecaca; } }
-#login { max-width: 420px; margin: 60px auto; }
-#login input { flex:1; }
-.hidden { display:none; }
-.tabs button { background: transparent; color: var(--muted); border:1px solid var(--line); }
-.tabs button.on { background: var(--accent); color:#fff; border-color: var(--accent); }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.shell { display:flex; min-height:100vh; }
+.sidebar { width:224px; flex:none; border-right:1px solid var(--line); background: var(--panel); padding:14px 10px; display:flex; flex-direction:column; gap:4px; position:sticky; top:0; height:100vh; }
+.brand { display:flex; align-items:center; gap:10px; padding:6px 10px 14px; font-size:17px; font-weight:600; }
+.brand .flame { width:26px; height:26px; border-radius:8px; background: linear-gradient(135deg,#f9ab00,#e871a8); display:inline-block; }
+.nav { display:block; width:100%; text-align:left; background:transparent; color: var(--ink); border-radius:0 22px 22px 0; padding:9px 14px; margin-left:-10px; padding-left:20px; }
+.nav:hover { background: var(--card2); }
+.nav.on { background:#1f2a3d; color: var(--blue); }
+.side-foot { margin-top:auto; padding:10px 12px; color: var(--muted); font-size:12px; }
+main { flex:1; min-width:0; }
+.topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); background: var(--bg); position:sticky; top:0; z-index:4; }
+.crumb { font-size:15px; color: var(--ink); }
+.crumb b { font-weight:500; }
+.wrap { padding: 18px 20px 40px; max-width: 1320px; }
+.page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.page-head h2 { margin:0; font-size:22px; font-weight:500; }
+.page-head h2 .sep { color: var(--muted); font-weight:400; margin:0 4px; }
+.grid { display:grid; grid-template-columns: 1.3fr 1fr; gap:12px; align-items:stretch; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .sidebar { display:none; } }
+.card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; min-width:0; }
+.card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.card-head h3 { margin:0; font-size:14px; font-weight:500; }
+.legend { display:flex; flex-direction:column; gap:10px; flex:none; width:104px; }
+.legend .li { display:flex; flex-direction:column; gap:1px; }
+.legend .lk { display:flex; align-items:center; gap:6px; color: var(--muted); font-size:12px; }
+.legend .dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+.legend .lv { font-size:20px; font-weight:500; }
+.trend { display:flex; gap:10px; align-items:center; }
+.trend > svg { flex:1; min-width:0; }
+.big-num { font-size:44px; font-weight:400; line-height:1.1; margin:6px 0 2px; }
+.live { display:inline-flex; align-items:center; gap:6px; color: var(--green); font-size:12px; }
+.live i { width:7px; height:7px; border-radius:50%; background: var(--green); display:inline-block; }
+.rt-bars { display:flex; align-items:flex-end; gap:2px; height:46px; margin:12px 0 4px; }
+.rt-bar { flex:1; background: var(--blue); opacity:.85; border-radius:2px 2px 0 0; min-height:2px; }
+.vrow { display:grid; grid-template-columns: 72px 1fr auto; gap:8px; align-items:center; padding:5px 0; font-size:13px; }
+.vbar { height:8px; border-radius:4px; background: var(--card2); overflow:hidden; display:block; }
+.vbar i { display:block; height:100%; background: var(--blue); border-radius:4px; }
+.erow { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); }
+.erow:last-child { border-bottom:0; }
+.ename { font-size:14px; }
+.ecode { font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); }
+.enum { color: var(--muted); font-size:13px; white-space:nowrap; }
+.pgroup { margin-bottom:12px; }
+.pgroup:last-child { margin-bottom:0; }
+.pname { font-size:13px; margin-bottom:4px; }
+.prow { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:13px; color: var(--ink); }
+.prow .pk { color: var(--muted); }
+#login { max-width: 420px; margin: 70px auto; }
+.login-card { background: var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; }
+.login-card input { flex:1; }
+.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; background:#1f2a3d; color: var(--blue); }
+.tag-bug { background:#3a1f22; color: var(--danger); }
+.title { font-weight:600; margin: 6px 0; }
+pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
+#feedbackView .card, #roadmapView .card { margin-bottom:12px; }
 .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
 @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
-.title { font-weight: 600; margin: 6px 0; }
-pre.body { white-space: pre-wrap; margin: 6px 0; }
-.grid4 { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-bottom:12px; }
-@media (max-width: 640px) { .grid4 { grid-template-columns: 1fr 1fr; } }
-.kpi { background: var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
-.kpi .n { font-size: 24px; font-weight: 700; margin-top: 2px; }
-.chart { display:flex; align-items:flex-end; gap:3px; height:132px; margin:8px 0 4px; }
-.chart .col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
-.chart .bar { width:100%; max-width:26px; background: var(--accent); border-radius:4px 4px 0 0; min-height:2px; }
-.chart .lbl { font-size:10px; color: var(--muted); white-space: nowrap; }
-.rowline { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); font-size:14px; }
-.rowline:last-child { border-bottom:0; }
-.tabs button.on { background: var(--accent); color:#fff; border-color: var(--accent); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Pexiov 反馈后台</h1>
-  <div class="tabs row">
-    <button id="tabFeedback" class="on" onclick="switchTab('feedback')">反馈</button>
-    <button id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
-    <button id="tabAnalytics" onclick="switchTab('analytics')">统计</button>
-  </div>
-  <button class="ghost" onclick="reload()">刷新</button>
-  <button class="ghost" onclick="logout()">退出</button>
-</header>
-<main>
-  <section id="login" class="card hidden">
-    <div class="title">输入管理令牌</div>
-    <div class="muted" style="margin-bottom:8px">令牌保存在 VPS 的 /opt/pexiov-feedback/admin_token。</div>
-    <div class="row"><input id="tokenInput" type="password" placeholder="admin token" autocomplete="off"><button onclick="login()">进入</button></div>
-    <div id="loginErr" class="muted" style="color:var(--danger);margin-top:6px"></div>
-  </section>
+<section id="login" class="login-card hidden">
+  <div class="title">输入管理令牌</div>
+  <div class="muted" style="margin-bottom:8px">令牌保存在 VPS 的 /opt/pexiov-feedback/admin_token。</div>
+  <div class="row"><input id="tokenInput" type="password" placeholder="admin token" autocomplete="off"><button onclick="login()">进入</button></div>
+  <div id="loginErr" class="muted" style="color:var(--danger);margin-top:6px"></div>
+</section>
 
-  <section id="feedbackView" class="hidden">
-    <div class="row" style="margin-bottom:10px">
-      <select id="statusFilter" onchange="loadFeedback()">
-        <option value="">全部状态</option>
-      </select>
-      <span id="feedbackCount" class="muted"></span>
-    </div>
-    <div id="feedbackList"></div>
-  </section>
-
-  <section id="roadmapView" class="hidden">
-    <div class="card">
-      <div class="title">新增开发进度条目</div>
-      <div class="grid2">
-        <select id="rmType"><option value="feature">新功能 feature</option><option value="bug">Bug 修复 bug</option></select>
-        <select id="rmStatus"></select>
-        <input id="rmTitle" placeholder="标题（必填）">
-        <input id="rmVersion" placeholder="版本号，如 1.6.121（可空）">
+<div id="app" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="flame"></span>Pexiov</div>
+    <button class="nav on" id="tabAnalytics" onclick="switchTab('analytics')">Analytics 概览</button>
+    <button class="nav" id="tabFeedback" onclick="switchTab('feedback')">反馈</button>
+    <button class="nav" id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+    <div class="side-foot">本地自建统计 · 无第三方 SDK</div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div class="crumb">Pexiov 控制台 / <b id="crumbName">Analytics 概览</b></div>
+      <div class="row">
+        <button class="ghost sm" onclick="reload()">刷新</button>
+        <button class="ghost sm" onclick="logout()">退出</button>
       </div>
-      <textarea id="rmSummary" placeholder="公开摘要（可空）"></textarea>
-      <input id="rmNote" placeholder="官方回复 / 状态说明（可空）" style="width:100%;margin-top:8px">
-      <div class="row" style="margin-top:8px"><button onclick="addRoadmap()">添加</button></div>
-    </div>
-    <div id="roadmapList"></div>
-  </section>
+    </header>
+    <div class="wrap">
+      <section id="analyticsView">
+        <div class="page-head">
+          <div>
+            <h2>Analytics <span class="sep">|</span> 概览</h2>
+            <div class="muted" id="anRangeText"></div>
+          </div>
+          <div class="row" id="anRange">
+            <button class="ghost sm" data-days="7" onclick="setAnalyticsDays(7)">7 天</button>
+            <button class="ghost sm" data-days="14" onclick="setAnalyticsDays(14)">14 天</button>
+            <button class="ghost sm" data-days="30" onclick="setAnalyticsDays(30)">30 天</button>
+            <button class="ghost sm" data-days="90" onclick="setAnalyticsDays(90)">90 天</button>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="card-head"><h3>用户活动随时间的变化趋势</h3><span class="muted">活跃设备</span></div>
+            <div class="trend">
+              <div id="anTrendChart" style="flex:1;min-width:0"></div>
+              <div id="anTrendLegend" class="legend"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>过去 30 分钟的活跃用户数</h3><span class="live"><i></i>实时</span></div>
+            <div id="anRealtime"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>按应用版本划分的活跃用户</h3><span class="muted" id="anVersionTotal"></span></div>
+            <div id="anVersions"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>事件计数</h3><span class="muted" id="anEventTotal"></span></div>
+            <div id="anEvents"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>属性分布</h3><span class="muted">按事件分类</span></div>
+            <div id="anProps"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>设备与系统</h3><span class="muted" id="anDeviceTotal"></span></div>
+            <div id="anDevices"></div>
+          </div>
+        </div>
+      </section>
 
-  <section id="analyticsView" class="hidden">
-    <div class="row" style="margin-bottom:10px">
-      <button id="an7" class="ghost" onclick="setAnalyticsDays(7)">7 天</button>
-      <button id="an14" class="ghost" onclick="setAnalyticsDays(14)">14 天</button>
-      <button id="an30" class="ghost" onclick="setAnalyticsDays(30)">30 天</button>
-      <span id="anUpdated" class="muted"></span>
+      <section id="feedbackView" class="hidden">
+        <div class="page-head">
+          <div><h2>反馈</h2><div class="muted" id="feedbackCount"></div></div>
+          <div class="row">
+            <select id="statusFilter" onchange="loadFeedback()"><option value="">全部状态</option></select>
+          </div>
+        </div>
+        <div id="feedbackList"></div>
+      </section>
+
+      <section id="roadmapView" class="hidden">
+        <div class="page-head"><div><h2>开发进度</h2><div class="muted">公开给用户看的条目</div></div></div>
+        <div class="card">
+          <div class="title">新增开发进度条目</div>
+          <div class="grid2">
+            <select id="rmType"><option value="feature">新功能 feature</option><option value="bug">Bug 修复 bug</option></select>
+            <select id="rmStatus"></select>
+            <input id="rmTitle" placeholder="标题（必填）">
+            <input id="rmVersion" placeholder="版本号，如 1.6.121（可空）">
+          </div>
+          <textarea id="rmSummary" placeholder="公开摘要（可空）"></textarea>
+          <input id="rmNote" placeholder="官方回复 / 状态说明（可空）" style="width:100%;margin-top:8px">
+          <div class="row" style="margin-top:8px"><button onclick="addRoadmap()">添加</button></div>
+        </div>
+        <div id="roadmapList"></div>
+      </section>
     </div>
-    <div class="grid4" id="anCards"></div>
-    <div class="card">
-      <div class="title">每日事件数</div>
-      <div id="anChart" class="chart"></div>
-      <div class="muted" id="anChartHint">柱高 = 当日事件数，悬停看活跃设备与新增设备</div>
-    </div>
-    <div class="card"><div class="title">事件排行</div><div id="anEvents"></div></div>
-    <div class="card"><div class="title">版本分布</div><div id="anVersions"></div></div>
-    <div class="card"><div class="title">属性分布</div><div id="anProps"></div></div>
-  </section>
-</main>
+  </main>
+</div>
+
 <script>
 const STATUS = [
   ['pending','待处理'], ['received','已收到'], ['reviewing','评估中'], ['planned','已排期'],
   ['in_progress','开发中/修复中'], ['done','开发完成'], ['pending_release','开发完成待发版'],
   ['released','已发版'], ['rejected','暂不采纳'], ['duplicate','重复提交']
 ];
+const EVENT_LABELS = {
+  app_open: '打开应用',
+  search: '搜索',
+  detail_view: '查看作品详情',
+  bookmark_add: '添加星标',
+  bookmark_remove: '移除星标',
+  download: '下载作品',
+  feedback_submit: '提交反馈'
+};
+const PROP_LABELS = {
+  kind: '类型', type: '搜索方式', sort: '排序', range: '时间范围', count: '数量'
+};
+const VALUE_LABELS = {
+  kind: { illust: '插画', manga: '漫画', ugoira: '动图', novel: '小说', user: '画师' },
+  type: { tag: '标签', mixed: '混合', keyword: '关键词' },
+  sort: { '0': '热门', '1': '最新', '2': '最早' },
+  range: { '0': '全部时间', '1': '最近一周', '2': '最近一月', '3': '最近一年' }
+};
+function eventLabel(name) { return EVENT_LABELS[name] || name; }
+function propLabel(key) { return PROP_LABELS[key] || key; }
+function valueLabel(key, value) {
+  const map = VALUE_LABELS[key];
+  return (map && map[String(value)] !== undefined) ? map[String(value)] : String(value);
+}
+
 let token = localStorage.getItem('pexiov_admin_token') || '';
-let tab = 'feedback';
+let tab = 'analytics';
+let analyticsDays = 30;
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -205,30 +296,31 @@ function fillSelects() {
 
 function showLogin(msg) {
   document.getElementById('login').classList.remove('hidden');
-  document.getElementById('feedbackView').classList.add('hidden');
-  document.getElementById('roadmapView').classList.add('hidden');
-  document.getElementById('analyticsView').classList.add('hidden');
+  document.getElementById('app').classList.add('hidden');
   document.getElementById('loginErr').textContent = msg || '';
 }
 
 function login() {
   token = document.getElementById('tokenInput').value.trim();
   localStorage.setItem('pexiov_admin_token', token);
-  api('/api/ping').then(() => { document.getElementById('login').classList.add('hidden'); reload(); }).catch(() => {});
+  api('/api/ping').then(() => { document.getElementById('login').classList.add('hidden'); document.getElementById('app').classList.remove('hidden'); reload(); }).catch(() => {});
 }
 
 function logout() {
   token = ''; localStorage.removeItem('pexiov_admin_token'); showLogin('');
 }
 
+const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度' };
+
 function switchTab(t) {
   tab = t;
-  document.getElementById('tabFeedback').className = t === 'feedback' ? 'on' : '';
-  document.getElementById('tabRoadmap').className = t === 'roadmap' ? 'on' : '';
-  document.getElementById('tabAnalytics').className = t === 'analytics' ? 'on' : '';
+  document.getElementById('tabAnalytics').className = 'nav' + (t === 'analytics' ? ' on' : '');
+  document.getElementById('tabFeedback').className = 'nav' + (t === 'feedback' ? ' on' : '');
+  document.getElementById('tabRoadmap').className = 'nav' + (t === 'roadmap' ? ' on' : '');
+  document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
-  document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
+  document.getElementById('crumbName').textContent = TAB_NAMES[t] || '';
   reload();
 }
 
@@ -239,68 +331,161 @@ function reload() {
   else loadRoadmap();
 }
 
-let analyticsDays = 7;
+// ── 统计概览（仿 Firebase Analytics Dashboard）──────────────────────
 
 function setAnalyticsDays(d) {
   analyticsDays = d;
   loadAnalytics();
 }
 
+function niceStep(max) {
+  if (max <= 4) return 1;
+  const raw = max / 4;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const unit = raw / pow;
+  const nice = unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10;
+  return Math.max(1, nice * pow);
+}
+
+function trendSvg(series) {
+  const W = 640, H = 200, L = 34, R = 10, T = 12, B = 26;
+  const n = series[0].values.length;
+  const maxV = Math.max(1, ...series.flatMap((s) => s.values.map((p) => p.v)));
+  const step = niceStep(maxV);
+  const top = Math.ceil(maxV / step) * step;
+  const X = (i) => L + (W - L - R) * (n <= 1 ? 0.5 : i / (n - 1));
+  const Y = (v) => T + (H - T - B) * (1 - v / top);
+  let out = '';
+  for (let v = 0; v <= top + 0.001; v += step) {
+    const yy = Y(v).toFixed(1);
+    out += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#2d2e31" stroke-width="1"/>`;
+    out += `<text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" fill="#9aa0a6" font-size="11" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  const ticks = Math.min(n, 5);
+  for (let t = 0; t < ticks; t++) {
+    const i = Math.round(t * (n - 1) / Math.max(1, ticks - 1));
+    const d = series[0].values[i].day.slice(5);
+    const anchor = i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle');
+    out += `<text x="${X(i).toFixed(1)}" y="${H - 8}" fill="#9aa0a6" font-size="11" text-anchor="${anchor}">${d}</text>`;
+  }
+  for (const s of series) {
+    const pts = s.values.map((p, i) => `${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+    out += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/>`;
+    const last = s.values[n - 1];
+    out += `<circle cx="${X(n - 1).toFixed(1)}" cy="${Y(last.v).toFixed(1)}" r="3.5" fill="${s.color}"><title>${last.day} · ${s.label} ${last.v}</title></circle>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${out}</svg>`;
+}
+
+function renderAnalytics(data) {
+  [7, 14, 30, 90].forEach((d) => {
+    const b = document.querySelector('#anRange button[data-days="' + d + '"]');
+    if (b) b.className = d === analyticsDays ? 'sm' : 'ghost sm';
+  });
+  const first = data.series.length ? data.series[0].day : '';
+  const last = data.series.length ? data.series[data.series.length - 1].day : '';
+  document.getElementById('anRangeText').textContent =
+    '过去 ' + data.range_days + ' 天 · ' + first + ' 至 ' + last +
+    (data.last_event_at ? ' · 最近上报 ' + data.last_event_at.replace('T', ' ').replace('Z', '') + ' UTC' : ' · 还没有收到事件');
+
+  // 趋势：1 天 / 7 天 / 30 天滚动活跃设备
+  const rolling = data.rolling || [];
+  const series = [
+    { key: 'mau', label: '30 天活跃', color: '#e871a8', values: rolling.map((r) => ({ day: r.day, v: r.mau })) },
+    { key: 'wau', label: '7 天活跃', color: '#81c995', values: rolling.map((r) => ({ day: r.day, v: r.wau })) },
+    { key: 'dau', label: '1 天活跃', color: '#8ab4f8', values: rolling.map((r) => ({ day: r.day, v: r.dau })) }
+  ];
+  document.getElementById('anTrendChart').innerHTML = rolling.length ? trendSvg(series) : '<div class="muted">暂无数据</div>';
+  const legend = document.getElementById('anTrendLegend');
+  legend.innerHTML = '';
+  series.forEach((s) => {
+    const lastV = s.values.length ? s.values[s.values.length - 1].v : 0;
+    legend.append(el('div', { class: 'li' },
+      el('div', { class: 'lk' }, el('span', { class: 'dot', style: 'background:' + s.color }), el('span', { text: s.label })),
+      el('div', { class: 'lv', text: String(lastV) })));
+  });
+
+  // 实时：过去 30 分钟
+  const rt = data.realtime || { active_30m: 0, minutes: [] };
+  const rtMax = Math.max(1, ...rt.minutes.map((m) => m.users));
+  const rtBox = document.getElementById('anRealtime');
+  rtBox.innerHTML = '';
+  rtBox.append(el('div', { class: 'big-num', text: String(rt.active_30m) }));
+  rtBox.append(el('div', { class: 'muted', text: '过去 30 分钟有事件的设备数' }));
+  const bars = el('div', { class: 'rt-bars' });
+  rt.minutes.forEach((m) => {
+    bars.append(el('span', { class: 'rt-bar', style: 'height:' + Math.round((m.users / rtMax) * 44) + 'px', title: m.minute + ' · ' + m.users + ' 台' }));
+  });
+  rtBox.append(bars);
+  rtBox.append(el('div', { class: 'muted', text: '每分钟活跃设备数' }));
+
+  // 按版本
+  const versions = data.versions || [];
+  const totalDevices = Math.max(1, data.totals.devices);
+  document.getElementById('anVersionTotal').textContent = data.totals.devices + ' 台设备';
+  const vBox = document.getElementById('anVersions');
+  vBox.innerHTML = '';
+  if (!versions.length) vBox.append(el('div', { class: 'muted', text: '暂无数据' }));
+  const vMax = Math.max(1, ...versions.map((v) => v.devices));
+  versions.forEach((v) => {
+    const share = Math.round((v.devices / totalDevices) * 100);
+    vBox.append(el('div', { class: 'vrow' },
+      el('span', { text: v.version ? 'v' + v.version : '未知版本' }),
+      el('span', { class: 'vbar' }, el('i', { style: 'width:' + Math.round((v.devices / vMax) * 100) + '%' })),
+      el('span', { class: 'muted', text: v.devices + ' 台 · ' + share + '%' })));
+  });
+
+  // 事件计数
+  const events = data.top_events || [];
+  document.getElementById('anEventTotal').textContent = data.totals.events + ' 次事件';
+  const eBox = document.getElementById('anEvents');
+  eBox.innerHTML = '';
+  if (!events.length) eBox.append(el('div', { class: 'muted', text: '暂无数据' }));
+  events.forEach((e) => {
+    eBox.append(el('div', { class: 'erow' },
+      el('div', {}, el('div', { class: 'ename', text: eventLabel(e.name) }), el('div', { class: 'ecode', text: e.name })),
+      el('div', { class: 'enum', text: e.count + ' 次 · ' + e.devices + ' 台设备' })));
+  });
+
+  // 属性分布
+  const props = data.props || [];
+  const pBox = document.getElementById('anProps');
+  pBox.innerHTML = '';
+  if (!props.length) pBox.append(el('div', { class: 'muted', text: '暂无带属性的事件' }));
+  props.forEach((g) => {
+    const box = el('div', { class: 'pgroup' },
+      el('div', { class: 'pname' }, el('span', { text: eventLabel(g.name) }), el('span', { class: 'ecode', text: ' ' + g.name })));
+    g.values.forEach((v) => {
+      box.append(el('div', { class: 'prow' },
+        el('span', {}, el('span', { class: 'pk', text: propLabel(v.key) + '：' }), el('span', { text: valueLabel(v.key, v.value) + '（' + v.key + '=' + v.value + '）' })),
+        el('span', { class: 'muted', text: v.count + ' 次' })));
+    });
+    pBox.append(box);
+  });
+
+  // 设备与系统
+  const devices = data.devices || [];
+  document.getElementById('anDeviceTotal').textContent = (data.device_count || 0) + ' 台设备上报过';
+  const dBox = document.getElementById('anDevices');
+  dBox.innerHTML = '';
+  if (!devices.length) dBox.append(el('div', { class: 'muted', text: '暂无数据' }));
+  const dMax = Math.max(1, ...devices.map((d) => d.devices));
+  devices.forEach((d) => {
+    dBox.append(el('div', { class: 'vrow' },
+      el('span', { text: d.model || '未知机型', style: 'grid-column: span 1' }),
+      el('span', { class: 'vbar' }, el('i', { style: 'width:' + Math.round((d.devices / dMax) * 100) + '%' })),
+      el('span', { class: 'muted', text: d.devices + ' 台' })));
+  });
+}
+
 async function loadAnalytics() {
   try {
     const data = await api('/api/analytics/overview?days=' + analyticsDays);
-    [7, 14, 30].forEach((d) => {
-      const b = document.getElementById('an' + d);
-      b.className = d === analyticsDays ? '' : 'ghost';
-    });
-    document.getElementById('anUpdated').textContent =
-      data.last_event_at ? '最近上报 ' + data.last_event_at.replace('T', ' ').replace('Z', '') + ' UTC' : '还没有收到任何事件';
-
-    const cards = document.getElementById('anCards');
-    cards.innerHTML = '';
-    const t = data.today;
-    [['今日活跃设备', t.dau], ['今日事件', t.events], ['今日新增设备', t.new_devices], ['区间事件', data.totals.events]].forEach(([label, value]) => {
-      cards.append(el('div', { class: 'kpi' }, el('div', { class: 'muted', text: label }), el('div', { class: 'n', text: String(value) })));
-    });
-
-    const chart = document.getElementById('anChart');
-    chart.innerHTML = '';
-    const max = Math.max(1, ...data.series.map((s) => s.events));
-    data.series.forEach((s) => {
-      const col = el('div', { class: 'col', title: s.day + ' · 事件 ' + s.events + ' · 活跃 ' + s.dau + ' · 新增 ' + s.new_devices });
-      col.append(el('div', { class: 'bar', style: 'height:' + Math.round((s.events / max) * 96) + 'px' }));
-      if (data.series.length <= 14) col.append(el('div', { class: 'lbl', text: s.day.slice(5) }));
-      chart.append(col);
-    });
-    document.getElementById('anChartHint').textContent = data.series.length > 14
-      ? '柱高 = 当日事件数（30 天视图省略横轴日期），悬停看活跃设备与新增设备'
-      : '柱高 = 当日事件数，悬停看活跃设备与新增设备';
-
-    const ev = document.getElementById('anEvents');
-    ev.innerHTML = '';
-    if (!data.top_events.length) ev.append(el('div', { class: 'muted', text: '暂无数据' }));
-    data.top_events.forEach((r) => ev.append(el('div', { class: 'rowline' },
-      el('span', { text: r.name }),
-      el('span', { class: 'muted', text: r.count + ' 次 · ' + r.devices + ' 台设备' }))));
-
-    const ver = document.getElementById('anVersions');
-    ver.innerHTML = '';
-    if (!data.versions.length) ver.append(el('div', { class: 'muted', text: '暂无数据' }));
-    data.versions.forEach((r) => ver.append(el('div', { class: 'rowline' },
-      el('span', { text: r.version ? 'v' + r.version : '未知' }),
-      el('span', { class: 'muted', text: r.devices + ' 台设备 · ' + r.events + ' 次事件' }))));
-
-    const props = document.getElementById('anProps');
-    props.innerHTML = '';
-    if (!data.props.length) props.append(el('div', { class: 'muted', text: '暂无带属性的事件' }));
-    data.props.forEach((g) => {
-      props.append(el('div', { class: 'title', text: g.name }));
-      g.values.forEach((v) => props.append(el('div', { class: 'rowline' },
-        el('span', { text: v.key + ' = ' + v.value }),
-        el('span', { class: 'muted', text: v.count + ' 次' }))));
-    });
+    renderAnalytics(data);
   } catch (e) {}
 }
+
+// ── 反馈 ────────────────────────────────────────────────────────────
 
 function statusSelect(value) {
   const s = el('select');
@@ -345,6 +530,8 @@ async function loadFeedback() {
     });
   } catch (e) {}
 }
+
+// ── 开发进度 ────────────────────────────────────────────────────────
 
 async function loadRoadmap() {
   try {
@@ -397,7 +584,7 @@ async function addRoadmap() {
 }
 
 fillSelects();
-if (token) { api('/api/ping').then(() => reload()).catch(() => {}); } else { showLogin(''); }
+if (token) { api('/api/ping').then(() => { document.getElementById('app').classList.remove('hidden'); reload(); }).catch(() => {}); } else { showLogin(''); }
 </script>
 </body>
 </html>
@@ -686,6 +873,61 @@ class Handler(BaseHTTPRequestHandler):
                 (start_str, today_str),
             ).fetchone()
             last = conn.execute("SELECT MAX(created_at) AS t FROM analytics_events").fetchone()
+            # 滚动活跃（1 天 / 7 天 / 30 天）要往前多取 29 天
+            lookback_str = (today - timedelta(days=days - 1 + 29)).strftime("%Y-%m-%d")
+            active_rows = conn.execute(
+                """SELECT day, device_id FROM analytics_events
+                   WHERE day >= ? AND day <= ? GROUP BY day, device_id""",
+                (lookback_str, today_str),
+            ).fetchall()
+            now_ts = int(time.time())
+            rt_rows = conn.execute(
+                "SELECT device_id, ts FROM analytics_events WHERE ts >= ?",
+                (now_ts - 30 * 60,),
+            ).fetchall()
+            device_rows = conn.execute(
+                """SELECT device_model, COUNT(*) AS devices FROM analytics_devices
+                   GROUP BY device_model ORDER BY devices DESC LIMIT 8"""
+            ).fetchall()
+            device_count = conn.execute("SELECT COUNT(*) AS n FROM analytics_devices").fetchone()["n"]
+        day_devices: dict[str, set[str]] = {}
+        for r in active_rows:
+            day_devices.setdefault(r["day"], set()).add(r["device_id"])
+
+        def union_devices(day: date, back: int) -> int:
+            seen: set[str] = set()
+            for k in range(back):
+                seen |= day_devices.get((day - timedelta(days=k)).strftime("%Y-%m-%d"), set())
+            return len(seen)
+
+        rolling = []
+        for i in range(days):
+            d = today - timedelta(days=days - 1 - i)
+            rolling.append(
+                {
+                    "day": d.strftime("%Y-%m-%d"),
+                    "dau": union_devices(d, 1),
+                    "wau": union_devices(d, 7),
+                    "mau": union_devices(d, 30),
+                }
+            )
+        # 过去 30 分钟：总活跃设备 + 每分钟活跃设备
+        rt_buckets: dict[int, set[str]] = {}
+        rt_active: set[str] = set()
+        for r in rt_rows:
+            rt_active.add(r["device_id"])
+            rt_buckets.setdefault(int(r["ts"]) // 60, set()).add(r["device_id"])
+        base_min = now_ts // 60
+        rt_minutes = []
+        for i in range(29, -1, -1):
+            m = base_min - i
+            rt_minutes.append(
+                {
+                    "minute": datetime.fromtimestamp(m * 60, timezone.utc).strftime("%H:%M"),
+                    "users": len(rt_buckets.get(m, ())),
+                }
+            )
+        realtime = {"active_30m": len(rt_active), "minutes": rt_minutes}
         by_day = {r["day"]: r for r in event_rows}
         new_by_day = {r["day"]: r["n"] for r in new_rows}
         series = []
@@ -723,6 +965,12 @@ class Handler(BaseHTTPRequestHandler):
                 },
                 "totals": {"events": int(totals["events"]), "devices": int(totals["devices"])},
                 "series": series,
+                "rolling": rolling,
+                "realtime": realtime,
+                "devices": [
+                    {"model": r["device_model"], "devices": int(r["devices"])} for r in device_rows
+                ],
+                "device_count": int(device_count),
                 "top_events": [
                     {"name": r["name"], "count": int(r["n"]), "devices": int(r["devices"])}
                     for r in top_rows

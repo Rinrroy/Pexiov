@@ -554,26 +554,6 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
     )
 }
 
-/** 设置 · 隐私与统计：匿名使用统计开关。 */
-@Composable
-internal fun PrivacySettingsScreen(onBack: () -> Unit) {
-    SettingsSubScaffold(
-        title = t("隐私与统计"),
-        onBack = onBack,
-        recordKey = AppSettings.analyticsEnabled,
-    ) { _ ->
-        SettingsGroup(title = t("匿名使用统计")) {
-            SwitchPreference(
-                checked = AppSettings.analyticsEnabled,
-                onCheckedChange = { AppSettings.updateAnalyticsEnabled(it) },
-                title = t("匿名使用统计"),
-                summary = t("只记录打开应用、搜索、看详情、星标、下载等事件和分类属性；不记搜索词、账号与具体作品，也不含广告标识。关掉后立刻停止并清空待发送队列"),
-                modifier = Modifier.preferenceClip(RowPosition.Single),
-            )
-        }
-    }
-}
-
 /** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */
 @Composable
 private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {

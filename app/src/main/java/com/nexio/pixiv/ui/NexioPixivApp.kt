@@ -79,6 +79,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PrivacyConsent
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.themeModeFromPrefs
@@ -118,6 +119,7 @@ import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
+import com.nexio.pixiv.ui.screens.PrivacyPolicyScreen
 import com.nexio.pixiv.ui.screens.PrivacySettingsScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
@@ -270,9 +272,14 @@ sealed interface Page {
         override val key get() = "settings-links"
     }
 
-    /** 设置 · 隐私与统计：匿名使用统计开关。 */
+    /** 设置 · 隐私与统计：匿名使用统计开关、隐私政策与撤回同意。 */
     data object PrivacySettings : Page {
         override val key get() = "settings-privacy"
+    }
+
+    /** 隐私政策全文。 */
+    data object PrivacyPolicy : Page {
+        override val key get() = "privacy-policy"
     }
 
     /** 画师主页。 */
@@ -420,7 +427,24 @@ fun NexioPixivApp(
     }
     if (AppSettings.guideState == GuideState.PENDING) {
         NexioPixivTheme(isDark = isDark) {
-            OnboardingScreen(onFinish = AppSettings::completeGuide, onExit = { activity?.finish() })
+            OnboardingScreen(
+                onFinish = {
+                    PrivacyConsent.setConsented()
+                    AppSettings.completeGuide()
+                },
+                onExit = { activity?.finish() },
+            )
+        }
+        return
+    }
+    // 未同意（或撤回同意）当前版本隐私政策：只展示隐私政策同意页，勾选同意后才能继续使用。
+    if (!PrivacyConsent.consented) {
+        NexioPixivTheme(isDark = isDark) {
+            OnboardingScreen(
+                onFinish = { PrivacyConsent.setConsented() },
+                onExit = { activity?.finish() },
+                startAtPrivacy = true,
+            )
         }
         return
     }
@@ -1007,6 +1031,7 @@ fun NexioPixivApp(
                                 )
                                 Page.Guide -> OnboardingScreen(
                                     onFinish = {
+                                        PrivacyConsent.setConsented()
                                         AppSettings.completeGuide()
                                         pop()
                                     },
@@ -1036,7 +1061,11 @@ fun NexioPixivApp(
                                     onOpenCache = { push(Page.Cache) },
                                 )
                                 Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
-                                Page.PrivacySettings -> PrivacySettingsScreen(onBack = { pop() })
+                                Page.PrivacySettings -> PrivacySettingsScreen(
+                                    onBack = { pop() },
+                                    onOpenPolicy = { push(Page.PrivacyPolicy) },
+                                )
+                                Page.PrivacyPolicy -> PrivacyPolicyScreen(onBack = { pop() })
                                 is Page.User -> Scaffold(
                                     modifier = Modifier.fillMaxSize(),
                                     containerColor = Color.Transparent,

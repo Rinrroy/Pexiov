@@ -151,6 +151,10 @@ object AppSettings {
         prefs.edit().putBoolean(key, value).apply()
     }
 
+    fun persistInt(key: String, value: Int) {
+        prefs.edit().putInt(key, value).apply()
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
         NovelReaderSettings.init(prefs)
@@ -195,6 +199,7 @@ object AppSettings {
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
+        PrivacyConsent.refresh()
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移
         com.nexio.pixiv.ui.glass.AppMaterialSettings.load()
         AiSettings.init(context)

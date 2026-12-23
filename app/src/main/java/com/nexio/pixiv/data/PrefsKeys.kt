@@ -84,6 +84,9 @@ object PrefsKeys {
     /** 还没发出去的匿名统计事件（JSON 数组，落盘防丢）。 */
     const val ANALYTICS_PENDING = "analytics_pending"
 
+    /** 已同意的隐私政策版本号；0 或低于当前版本表示需要重新同意。 */
+    const val PRIVACY_CONSENT_VERSION = "privacy_consent_version"
+
     /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
     const val R18G_ENABLED = "r18g_enabled"

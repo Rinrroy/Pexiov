@@ -43,7 +43,7 @@ object Analytics {
 
     /** 记一条事件；[props] 只放分类值（字符串 / 数字 / 布尔），不要放搜索词、账号等用户内容。 */
     fun log(name: String, props: Map<String, Any> = emptyMap(), immediate: Boolean = false) {
-        if (!AppSettings.analyticsEnabled) return
+        if (!AppSettings.analyticsEnabled || !PrivacyConsent.consented) return
         scope.launch {
             mutex.withLock {
                 loadLocked()
@@ -115,6 +115,13 @@ object Analytics {
     private suspend fun flushOnce() {
         val batch = mutex.withLock {
             loadLocked()
+            if (!AppSettings.analyticsEnabled || !PrivacyConsent.consented) {
+                // 已关闭统计或撤回同意：丢掉积压，不再上传
+                pending.clear()
+                persistLocked()
+                flushJob = null
+                return
+            }
             pending.take(MAX_BATCH).map { it.deepCopy() }
         }
         if (batch.isEmpty()) {
@@ -129,7 +136,7 @@ object Analytics {
                 persistLocked()
             }
             flushJob = null
-            if (pending.isNotEmpty() && AppSettings.analyticsEnabled) {
+            if (pending.isNotEmpty() && AppSettings.analyticsEnabled && PrivacyConsent.consented) {
                 scheduleFlushLocked(
                     when {
                         !sent -> RETRY_DELAY_MS
