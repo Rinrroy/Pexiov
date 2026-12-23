@@ -224,7 +224,7 @@ fun RecommendScreen(
                                 items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
                             } else {
                                 items(items, key = { it.id }) { illust ->
-                                    IllustCard(illust = illust, onClick = { onOpenDetail(illust) })
+                                    IllustCard(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer") {
                                     RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
@@ -293,7 +293,7 @@ fun RecommendScreen(
                                 }
                             } else {
                                 items(items, key = { it.id }) { illust ->
-                                    IllustTile(illust = illust, favorites = null, onClick = { onOpenDetail(illust) })
+                                    IllustTile(illust = illust, favorites = favorites, onClick = { onOpenDetail(illust) })
                                 }
                                 item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
                                     RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
@@ -332,8 +332,6 @@ fun RecommendScreen(
             }
         }
     }
-    // favorites 目前只有外部传入（保留参数兼容调用方），瀑布流卡片暂不带收藏按钮
-    if (favorites != null) Unit
 }
 
 /** 推荐页的玻璃分段切换：插画 / 漫画 / 小说。跟排行页的分段一样放在列表第一项里（内容层内）。 */
