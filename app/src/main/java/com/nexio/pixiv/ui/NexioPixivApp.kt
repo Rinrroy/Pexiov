@@ -142,6 +142,7 @@ import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LinkSettingsScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
+import com.nexio.pixiv.ui.screens.MaterialSettingsScreen
 import com.nexio.pixiv.ui.screens.MuteScreen
 import com.nexio.pixiv.ui.screens.NetworkScreen
 import com.nexio.pixiv.ui.screens.NotifyScreen
@@ -289,6 +290,11 @@ sealed interface Page {
     /** 设置 · 外观：主题模式、语言、材质与排列、启动与操作。 */
     data object AppearanceSettings : Page {
         override val key get() = "settings-appearance"
+    }
+
+    /** 设置 · 材质：单独一页，带无功能底栏预览。 */
+    data object MaterialSettings : Page {
+        override val key get() = "settings-material"
     }
 
     /** 设置 · 浏览与内容：内容过滤、图片加载与详情页默认展开。 */
@@ -1378,7 +1384,9 @@ private fun NexioPixivAppContent(
                                 Page.AppearanceSettings -> AppearanceSettingsScreen(
                                     onBack = { pop() },
                                     onOpenGuide = { push(Page.Guide) },
+                                    onOpenMaterial = { push(Page.MaterialSettings) },
                                 )
+                                Page.MaterialSettings -> MaterialSettingsScreen(onBack = { pop() })
                                 Page.BrowseSettings -> BrowseSettingsScreen(onBack = { pop() })
                                 Page.DynamicSettings -> DynamicSettingsScreen(onBack = { pop() })
                                 Page.StorageSettings -> StorageSettingsScreen(

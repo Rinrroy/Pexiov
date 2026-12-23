@@ -1353,6 +1353,13 @@ object I18n {
         "动图 GIF" to "Animated GIF",
         "逐像素渐变，过渡更顺滑" to "Per-pixel gradient, smoother fade",
         "两遍高斯，更接近 ColorOS 的观感" to "Two-pass Gaussian, closer to ColorOS",
+        "材质" to "Material",
+        "当前" to "Current",
+        "切换材质后，上面的底栏预览会立刻跟着变喵" to "Switch material and the bottom bar preview above updates right away.",
+        "最通透：柔光加折射边光" to "Clearest: soft light with refractive edge",
+        "流动液态：折射位移更明显" to "Liquid: stronger refraction shift",
+        "清透磨砂：只做模糊，不折射" to "Frosted: blur only, no refraction",
+        "关闭玻璃：纯实色，最省电" to "No glass: solid colors, saves battery",
     )
 
     private val ja = mapOf(
@@ -2034,5 +2041,12 @@ object I18n {
         "动图 GIF" to "うごイラ GIF",
         "逐像素渐变，过渡更顺滑" to "ピクセル単位のグラデーションで滑らかに",
         "两遍高斯，更接近 ColorOS 的观感" to "2 パスのガウスで ColorOS に近い見た目",
+        "材质" to "マテリアル",
+        "当前" to "選択中",
+        "切换材质后，上面的底栏预览会立刻跟着变喵" to "マテリアルを切り替えると、上のボトムバーのプレビューがすぐ変わりますにゃ",
+        "最通透：柔光加折射边光" to "一番透明：ソフトライト＋屈折エッジ",
+        "流动液态：折射位移更明显" to "リキッド：屈折のずれが強め",
+        "清透磨砂：只做模糊，不折射" to "フロスト：ぼかしのみ、屈折なし",
+        "关闭玻璃：纯实色，最省电" to "ガラスなし：実色のみ、省電力",
     )
 }

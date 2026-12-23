@@ -39,8 +39,6 @@ import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.data.cacheSizeLabel
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
-import com.nexio.pixiv.ui.components.BlurStylePreviewThumb
-import com.nexio.pixiv.ui.components.MaterialPreviewThumb
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,9 +80,13 @@ private fun themeModeLabel(mode: ThemeMode): String = t(
     },
 )
 
-/** 外观：主题模式、语言、材质与排列、启动与操作。 */
+/** 外观：主题模式、语言、材质与排列（材质另开一页，带底栏预览）、启动与操作。 */
 @Composable
-internal fun AppearanceSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
+internal fun AppearanceSettingsScreen(
+    onBack: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenMaterial: () -> Unit = {},
+) {
     val context = LocalContext.current
     val columns = AppSettings.gridColumns
     val rowScale = AppSettings.gridRowScale
@@ -156,7 +158,18 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Uni
             )
         }
         SettingsGroup(title = t("材质与排列")) {
-            MaterialEntriesPage(backdrop = backdrop)
+            val materialLocked = !AppMaterialSettings.isMaterialSelectable()
+            val softTierAvailable = AppMaterialSettings.isGlassCapable()
+            ArrowPreference(
+                title = t("应用材质效果"),
+                summary = when {
+                    materialLocked -> "当前系统版本不支持其他效果"
+                    !softTierAvailable -> "当前系统版本仅支持清透磨砂"
+                    else -> AppMaterialSettings.labelOf(AppMaterialSettings.level)
+                },
+                onClick = onOpenMaterial,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
             BlurStyleEntryPage(backdrop = backdrop)
             SwitchPreference(
                 checked = AppMaterialSettings.motionGlass,
@@ -495,53 +508,6 @@ internal fun LinkSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/**
- * 材质档入口：柔光 / 液态 / 清透磨砂 / 无材质四项平铺（不收二级菜单）。
- * 缺 AGSL 着色时玻璃两档不出现；本机只支持磨砂时 summary 给出原因；
- * 写盘走 [AppMaterialSettings.persistAndApply]（字符串键 + 能力降级 + NexioMaterial 同步）。
- */
-@Composable
-private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
-    val effectiveLevel = AppMaterialSettings.level
-    val softTierAvailable = AppMaterialSettings.isGlassCapable()
-    val materialLocked = !AppMaterialSettings.isMaterialSelectable()
-
-    fun selectAppMaterial(value: String) {
-        AppMaterialSettings.persistAndApply(value)
-    }
-
-    fun materialItem(value: String): DropdownItem = DropdownItem(
-        text = AppMaterialSettings.labelOf(value),
-        selected = effectiveLevel == value,
-        onClick = { selectAppMaterial(value) },
-        // 每个选项带一张小预览图，柔光 / 液态 / 清透磨砂 / 无材质长什么样一眼就能比出来
-        icon = { cell -> MaterialPreviewThumb(level = value, modifier = cell) },
-        summary = materialSummary(value),
-    )
-    val items = if (materialLocked) {
-        listOf(materialItem(AppMaterialSettings.NONE))
-    } else {
-        listOfNotNull(
-            if (softTierAvailable) materialItem(AppMaterialSettings.BEST) else null,
-            if (softTierAvailable) materialItem(AppMaterialSettings.LIQUID) else null,
-            materialItem(AppMaterialSettings.BALANCED),
-            materialItem(AppMaterialSettings.NONE),
-        )
-    }
-    OptionDropdownMenu(
-        entries = listOf(DropdownEntry(items = items)),
-        title = t("应用材质效果"),
-        summary = when {
-            materialLocked -> "当前系统版本不支持其他效果"
-            !softTierAvailable -> "当前系统版本仅支持清透磨砂"
-            else -> AppMaterialSettings.labelOf(effectiveLevel)
-        },
-        renderInRootScaffold = false,
-        liquidGlassBackdrop = backdrop,
-        modifier = Modifier.preferenceClip(RowPosition.First),
-    )
-}
-
 /** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */
 @Composable
 private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
@@ -555,15 +521,11 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
                         text = t("默认样式"),
                         selected = defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
-                        icon = { cell -> BlurStylePreviewThumb(defaultStyle = true, modifier = cell) },
-                        summary = t("逐像素渐变，过渡更顺滑"),
                     ),
                     DropdownItem(
                         text = t("COUI 样式"),
                         selected = !defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
-                        icon = { cell -> BlurStylePreviewThumb(defaultStyle = false, modifier = cell) },
-                        summary = t("两遍高斯，更接近 ColorOS 的观感"),
                     ),
                 ),
             ),
@@ -575,12 +537,4 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
         liquidGlassBackdrop = backdrop,
         modifier = Modifier.preferenceClip(RowPosition.Middle),
     )
-}
-
-/** 材质选项下的一行小字：说明这一档的手感差异。 */
-private fun materialSummary(level: String): String = when (level) {
-    AppMaterialSettings.BEST -> "最通透：柔光加折射边光"
-    AppMaterialSettings.LIQUID -> "流动液态：折射位移更明显"
-    AppMaterialSettings.BALANCED -> "清透磨砂：只做模糊，不折射"
-    else -> "关闭玻璃：纯实色，最省电"
 }
