@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -634,7 +635,9 @@ private fun NexioPixivAppContent(
             // 屏幕硬件圆角（px）：对齐 VibeMus HomeScreen 的识别方式 —— API 31+ 从
             // WindowMetrics.windowInsets.getRoundedCorner(0) 读真实物理圆角（此前写死 28dp，
             // 和机器实际圆角对不上，形变过渡态四角会露/被多裁）；拿不到时为 0（不裁）。
-            val hardwareScreenCornerPx = remember(detailConfig.screenWidthDp, detailConfig.screenHeightDp) {
+            // 键里带上当前 Display：窗口被挪到别的屏（虚拟屏等）后重新读一次，别沿用旧值。
+            val displayId = LocalView.current.display?.displayId
+            val hardwareScreenCornerPx = remember(displayId, detailConfig.screenWidthDp, detailConfig.screenHeightDp) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     try {
                         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager

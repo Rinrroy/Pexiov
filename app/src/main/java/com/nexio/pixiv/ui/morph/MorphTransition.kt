@@ -104,6 +104,14 @@ data class ScreenCornerRadiiPx(
         bottomLeft * scale,
     )
 
+    /** 给每个角设下限（px）：屏幕圆角读不到（返回 0）时兜底，过渡态不会变成硬直角。 */
+    fun coerceAtLeast(minRadius: Float): ScreenCornerRadiiPx = ScreenCornerRadiiPx(
+        maxOf(topLeft, minRadius),
+        maxOf(topRight, minRadius),
+        maxOf(bottomRight, minRadius),
+        maxOf(bottomLeft, minRadius),
+    )
+
     /** 每角插值：从 [startRadius] 变到该角自己的圆角。 */
     fun interpolateFrom(startRadius: Float, fraction: Float): ScreenCornerRadiiPx = ScreenCornerRadiiPx(
         startRadius + (topLeft - startRadius) * fraction,
@@ -238,7 +246,10 @@ private class MorphTransitionClipShape(
         val radiusPx = if (s.progress >= 1f && s.gesture <= 0f) {
             ScreenCornerRadiiPx.Zero
         } else {
+            // 屏幕物理圆角读不到（返回 0）时，插值会一路缩到 0 → 过渡态变成硬直角
+            // （用户反馈「一镜到底的开始和返回没有圆角」）；至少保住源卡片的圆角。
             screenCornerRadiusPx.interpolateFrom(startCornerRadiusPx, s.cornerProgress)
+                .coerceAtLeast(startCornerRadiusPx)
         }
         // 半径补偿：半径随图层一起缩放，除以缩放比还原成「屏幕上的视觉半径」。
         // 横纵比不等时取较小的那个，圆角宁可略大也不要先被吃掉。
