@@ -154,14 +154,15 @@ internal object BorrowCredentials {
                 }
             }
             if (fetched != true) return@runCatching null
-            val activated = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+            // activate() 在「本次没有新模板」时返回 false，此时沿用上次已激活的配置，照样可以读到值；
+            // 所以只等它跑完，不拿返回值当失败。
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 suspendCancellableCoroutine<Boolean> { cont ->
                     config.activate().addOnCompleteListener { task ->
-                        if (cont.isActive) cont.resume(task.isSuccessful && task.result == true)
+                        if (cont.isActive) cont.resume(task.isSuccessful)
                     }
                 }
             }
-            if (activated != true) return@runCatching null
             BorrowCredential(
                 config.getString(RC_CLIENT_ID).trim(),
                 config.getString(RC_CLIENT_SECRET).trim(),
