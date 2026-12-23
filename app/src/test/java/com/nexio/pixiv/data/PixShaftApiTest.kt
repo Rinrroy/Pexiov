@@ -141,6 +141,9 @@ class PixShaftApiTest {
         assertEquals("Rella", artist.name)
         assertEquals(3, artist.samples.size)
         assertEquals(122018635L, artist.samples[0].toIllust(1).id)
+        // 接口不带头像：默认空串走首字兜底；补头像用 copy(avatarUrl = …)
+        assertEquals("", artist.avatar)
+        assertEquals("https://example.com/a.jpg", artist.copy(avatarUrl = "https://example.com/a.jpg").avatar)
     }
 
     @Test

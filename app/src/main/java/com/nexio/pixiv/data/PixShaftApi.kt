@@ -73,10 +73,13 @@ internal data class PixShaftArtist(
     @SerializedName("artist_id") val artistId: Long? = null,
     @SerializedName("artist_name") val artistName: String? = null,
     val works: List<PixShaftWork>? = null,
+    /** 接口不给头像：进搜索结果前由 PixivRepository.userAvatar 补齐（补不到就留空走首字兜底）。 */
+    val avatarUrl: String? = null,
 ) {
     val id: Long get() = artistId ?: 0L
     val name: String get() = artistName.orEmpty()
     val samples: List<PixShaftWork> get() = works.orEmpty()
+    val avatar: String get() = avatarUrl.orEmpty()
 }
 
 /** 题材代表画师接口的结果。 */

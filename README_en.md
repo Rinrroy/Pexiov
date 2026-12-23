@@ -41,6 +41,17 @@ Web sign-in uses the system WebView. If the page won’t load, choose **Sign in 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td><img src="docs/screenshots/ranking-special.webp" width="200" alt="Special rankings"></td>
+    <td><img src="docs/screenshots/search-topic-artists.webp" width="200" alt="Topic artists"></td>
+  </tr>
+  <tr>
+    <td align="center">Special rankings · Consistent artists</td>
+    <td align="center">Search · Topic artists</td>
+  </tr>
+</table>
+
 ## Features
 
 ### Getting started
@@ -75,8 +86,8 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 
 ### Browse, search and mute
 
-- Sign in for personalized recommendations. Browse daily, weekly, monthly and original rankings by date. Choose 1–5 columns and adjust spacing while preserving image proportions.
-- Search for works, artists and novels, or open a work by PID. Works are searched by keyword by default; prefix a term with `#` to search a tag, and combine multiple tags like `#cat #girl`. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline. Search remembers your last sort order and date range. Single-column, waterfall and novel results load more as you approach the bottom, with a retry option on failure. When sorting by popularity, signed-in users refresh their membership status on the first page: members follow the response cursor to load the full popularity results; non-members borrow a shared session from pixshaft.com to keep paging, and fall back to the first 30 popular preview works if the borrow fails.
+- Sign in for personalized recommendations. Browse daily, weekly, monthly and original rankings by date. Choose 1–5 columns and adjust spacing while preserving image proportions. The Ranking tab also has a Special rankings segment with PixShaft’s Love at First Sight, Consistent Artists, Wallpapers, Single Works and Gallery Works boards, each with its own filters (hidden gems, hit rate, phone / desktop and more) and paging.
+- Search for works, artists and novels, or open a work by PID. Works are searched by keyword by default; prefix a term with `#` to search a tag, and combine multiple tags like `#cat #girl`. Filter artwork by date, views and bookmarks. Signed-in users get live tag suggestions, with local suggestions available when signed out or offline. Search remembers your last sort order and date range. Single-column, waterfall and novel results load more as you approach the bottom, with a retry option on failure. When sorting by popularity, signed-in users refresh their membership status on the first page: members follow the response cursor to load the full popularity results; non-members borrow a shared session from pixshaft.com to keep paging, and fall back to the first 30 popular preview works if the borrow fails. Searching in the Users tab also lists PixShaft’s representative artists for the topic tag, each with up to three sample works and a link to their artist page.
 - Hold a trending tag to save it. Tap saved tags to combine search terms. Hold a search history entry to remove it.
 - Mute artists, tags or individual works from a work or artist page. Undo mutes under **Profile → Manage mutes**. All accounts on the device share these rules. Separate filters cover R-18, R-18G and AI-generated content. Adult rankings require sign-in and opt-in.
 - Read pixivision features in the app. The feature top bar can share the original link. Manga-related tags under **Article tags** are highlighted and marked **Manga feature**; tap one to search it. Collections support tag filters, pull to refresh and pagination. Illustrations in collections open in Pexiov and novels open in a browser.

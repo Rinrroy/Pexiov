@@ -112,6 +112,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -467,12 +470,23 @@ fun SearchScreen(
                     ?.trim()
                     ?.take(PixShaftApi.MAX_TAG_LENGTH)
                     .orEmpty()
-                SearchSession.topicArtists = if (topicTag.isEmpty()) {
+                val artists = if (topicTag.isEmpty()) {
                     emptyList()
                 } else {
                     runCatching { PixShaftApi.topicAuthors(topicTag).artists }
                         .getOrDefault(emptyList())
                         .filter { it.id > 0L }
+                }
+                SearchSession.topicArtists = artists
+                // PixShaft 不带头像：拿画师 ID 去 pixiv 网页补头像（并发、失败留空走首字兜底）
+                if (artists.isNotEmpty()) {
+                    val withAvatars = coroutineScope {
+                        artists.map { artist ->
+                            async { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
+                        }.awaitAll()
+                    }
+                    ensureActive()
+                    SearchSession.topicArtists = withAvatars
                 }
             } else {
                 // 只有用户主动发起的插画热度搜索才借号；本人是会员或非热门排序都不借
@@ -989,7 +1003,7 @@ fun SearchScreen(
                                         UserPreviewCard(
                                             name = artist.name,
                                             userId = artist.id,
-                                            avatarUrl = "",
+                                            avatarUrl = artist.avatar,
                                             previews = artist.samples.mapNotNull { work ->
                                                 val url = work.url?.takeIf { it.isNotBlank() }
                                                     ?: work.originalUrl?.takeIf { it.isNotBlank() }
