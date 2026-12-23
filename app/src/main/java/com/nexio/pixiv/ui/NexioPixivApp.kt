@@ -117,7 +117,6 @@ import com.nexio.pixiv.ui.screens.NotifyScreen
 import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
-import com.nexio.pixiv.ui.screens.PixShaftScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
@@ -355,11 +354,6 @@ sealed interface Page {
 
     data object Search : Page {
         override val key get() = "search"
-    }
-
-    /** PixShaft 发现：一眼沦陷 / 题材画师 / 混搭推荐。 */
-    data object PixShaft : Page {
-        override val key get() = "pixshaft"
     }
 }
 
@@ -920,11 +914,6 @@ fun NexioPixivApp(
                                     )
                                 }
                                 Page.AiSettingsPage -> AiScreen(onBack = { pop() })
-                                Page.PixShaft -> PixShaftScreen(
-                                    onBack = { pop() },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenUser = { push(Page.User(it)) },
-                                )
                                 Page.Collections -> CollectionsScreen(
                                     onBack = { pop() },
                                     onOpenCollection = { item ->

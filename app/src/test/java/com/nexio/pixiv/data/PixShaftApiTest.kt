@@ -1,6 +1,5 @@
 package com.nexio.pixiv.data
 
-import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -181,14 +180,75 @@ class PixShaftApiTest {
     }
 
     @Test
-    fun topicUpdatesBodySendsTagsArrayAndLimit() {
-        val body = PixShaftApi.topicUpdatesBody(listOf("初音ミク", "雪ミク"))
-        val obj = JsonParser.parseString(body).asJsonObject
-        val tags = obj.getAsJsonArray("tags").map { it.asString }
-        assertEquals(listOf("初音ミク", "雪ミク"), tags)
-        assertEquals(PixShaftApi.PAGE_SIZE, obj.get("limit").asInt)
-        val many = PixShaftApi.topicUpdatesBody((1..15).map { "t$it" })
-        val capped = JsonParser.parseString(many).asJsonObject.getAsJsonArray("tags")
-        assertEquals(12, capped.size())
+    fun parsesConsistentArtistRankFeed() {
+        val json = """
+            {
+              "ranking": "consistent-artists",
+              "items": [
+                {
+                  "rank": 1,
+                  "artist_id": 67836452,
+                  "artist_name": "溺　英恵",
+                  "work_count": 26,
+                  "p50_bookmarks": 64340,
+                  "p25_bookmarks": 53979,
+                  "hit_rate": 1,
+                  "consistency_score": 0.775813
+                }
+              ],
+              "next_cursor": "1",
+              "has_more": true
+            }
+        """.trimIndent()
+        val feed = PixShaftParsers.parseArtistRanks(json)
+        val artist = feed.artists.single()
+        assertEquals(1, artist.rank)
+        assertEquals(67836452L, artist.artistId)
+        assertEquals("溺　英恵", artist.artistName)
+        assertEquals(26, artist.workCount)
+        assertEquals(64340, artist.p50Bookmarks)
+        assertEquals(53979, artist.p25Bookmarks)
+        assertEquals(1.0, artist.hitRate!!, 0.0001)
+        assertEquals("1", feed.nextCursor)
+        assertTrue(feed.more)
+    }
+
+    @Test
+    fun malformedArtistRankJsonDoesNotCrash() {
+        val feed = PixShaftParsers.parseArtistRanks("oops")
+        assertTrue(feed.artists.isEmpty())
+        assertFalse(feed.more)
+    }
+
+    @Test
+    fun wallpapersUrlCarriesScreenAndCursor() {
+        val url = PixShaftApi.wallpapersUrl(screen = "phone")
+        assertTrue(url.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/wallpapers?"))
+        assertTrue(url.contains("screen=phone"))
+        assertTrue(url.contains("limit=20"))
+        assertFalse(url.contains("cursor="))
+        assertTrue(PixShaftApi.wallpapersUrl(screen = "desktop", cursor = "2").contains("screen=desktop"))
+    }
+
+    @Test
+    fun consistentArtistsUrlCarriesSortTypeAndMinWorks() {
+        val url = PixShaftApi.consistentArtistsUrl(sort = "hit_rate", type = "novel", minWorks = "30")
+        assertTrue(url.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/consistent-artists?"))
+        assertTrue(url.contains("sort=hit_rate"))
+        assertTrue(url.contains("type=novel"))
+        assertTrue(url.contains("min_works=30"))
+        assertTrue(PixShaftApi.consistentArtistsUrl(cursor = "4").contains("cursor=4"))
+    }
+
+    @Test
+    fun singleAndGalleryUrlsCarryScopeAndTier() {
+        val single = PixShaftApi.singleWorksUrl(scope = "recent", cursor = "1")
+        assertTrue(single.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/single-works?"))
+        assertTrue(single.contains("scope=recent"))
+        assertTrue(single.contains("cursor=1"))
+
+        val gallery = PixShaftApi.galleryWorksUrl(tier = "story")
+        assertTrue(gallery.startsWith("https://103.236.70.241:23533/api/pixshaft/v1/rankings/gallery-works?"))
+        assertTrue(gallery.contains("tier=story"))
     }
 }

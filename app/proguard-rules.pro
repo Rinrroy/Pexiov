@@ -28,3 +28,5 @@
 -keep class com.nexio.pixiv.data.PixShaftFeed { *; }
 -keep class com.nexio.pixiv.data.PixShaftArtist { *; }
 -keep class com.nexio.pixiv.data.PixShaftArtists { *; }
+-keep class com.nexio.pixiv.data.PixShaftArtistRank { *; }
+-keep class com.nexio.pixiv.data.PixShaftArtistRankFeed { *; }

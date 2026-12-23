@@ -1,16 +1,32 @@
 package com.nexio.pixiv.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.PixShaftApi
+import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/**
+ * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自带一排筛选选项。
+ * [options] 的顺序就是筛选下标（见 [RankingViewModel.selectFeatureFilter]）。
+ */
+internal enum class FeaturedRanking(val label: String, val options: List<String>) {
+    CONVERSION("一眼沦陷", listOf("全部", "小众佳作")),
+    CONSISTENT("无废片", listOf("中位数", "达标率", "下四分位")),
+    WALLPAPER("壁纸", listOf("手机", "桌面")),
+    SINGLE("单图", listOf("全部", "原创", "近180天")),
+    GALLERY("多图", listOf("至少8页", "至少15页", "故事")),
+}
 
 class RankingViewModel(
     private val repository: PixivRepository = PixivRepository(),
@@ -18,15 +34,56 @@ class RankingViewModel(
 
     var mode by mutableStateOf(RankingMode.DAILY)
         private set
+
     /** null = 最新一期；否则 YYYYMMDD。 */
     var date by mutableStateOf<String?>(null)
         private set
+
     var items by mutableStateOf<List<Illust>>(emptyList())
         private set
     var isLoading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
+
+    // ── 特色榜（PixShaft）────────────────────────────────────
+
+    /** 非 null 时列表显示 PixShaft 的特色榜，而不是 pixiv 排行。 */
+    internal var featured by mutableStateOf<FeaturedRanking?>(null)
+        private set
+    var featuredFilter by mutableIntStateOf(0)
+        private set
+    var featuredItems by mutableStateOf<List<Illust>>(emptyList())
+        private set
+    internal var featuredArtists by mutableStateOf<List<PixShaftArtistRank>>(emptyList())
+        private set
+    var featuredLoading by mutableStateOf(false)
+        private set
+    var featuredLoadingMore by mutableStateOf(false)
+        private set
+    var featuredError by mutableStateOf<String?>(null)
+        private set
+    var featuredEndReached by mutableStateOf(false)
+        private set
+    private var featuredCursor: String? = null
+    private var featuredJob: Job? = null
+
+    /** 当前显示的作品（pixiv 排行 or 特色榜作品）。 */
+    val shownItems: List<Illust>
+        get() = if (featured == null) items else featuredItems
+
+    /** 当前显示的无废片画师（只有特色榜「无废片」有）。 */
+    internal val shownArtists: List<PixShaftArtistRank>
+        get() = if (featured == FeaturedRanking.CONSISTENT) featuredArtists else emptyList()
+
+    val shownLoading: Boolean
+        get() = if (featured == null) isLoading else featuredLoading
+
+    val shownError: String?
+        get() = if (featured == null) error else featuredError
+
+    val shownLoadingMore: Boolean
+        get() = featured != null && featuredLoadingMore
 
     private var job: Job? = null
 
@@ -46,30 +103,146 @@ class RankingViewModel(
     }
 
     fun selectMode(mode: RankingMode) {
-        if (mode == this.mode) return
+        if (featured == null && mode == this.mode) return
+        featured = null
         this.mode = mode
         pendingScrollReset = true
         refresh()
     }
 
     fun selectDate(date: String?) {
-        if (date == this.date) return
+        if (featured == null && date == this.date) return
         this.date = date
         pendingScrollReset = true
         refresh()
     }
 
+    /** 选特色榜；重复点同一个且已有数据时不动。 */
+    internal fun selectFeatured(ranking: FeaturedRanking) {
+        if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
+        val changed = featured != ranking
+        featured = ranking
+        if (changed) featuredFilter = 0
+        pendingScrollReset = true
+        loadFeatured(reset = true)
+    }
+
+    /** 切当前特色榜的筛选（全部 / 小众佳作这类）。 */
+    fun selectFeatureFilter(index: Int) {
+        val ranking = featured ?: return
+        if (index == featuredFilter || index !in ranking.options.indices) return
+        featuredFilter = index
+        pendingScrollReset = true
+        loadFeatured(reset = true)
+    }
+
     fun refresh() {
+        val ranking = featured
+        if (ranking != null) {
+            loadFeatured(reset = true)
+            return
+        }
         job?.cancel()
         job = viewModelScope.launch {
             isLoading = true
             error = null
-            runCatching {
+            val result = runCatching {
                 if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
             }
-                .onSuccess { items = it }
-                .onFailure { error = ErrorText.of(it) }
+            if (!isActive) return@launch
+            result.onSuccess { items = it }.onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
     }
+
+    /** 特色榜触底续页。 */
+    fun loadMoreFeatured() {
+        if (featured == null || featuredLoading || featuredLoadingMore || featuredEndReached) return
+        loadFeatured(reset = false)
+    }
+
+    private fun loadFeatured(reset: Boolean) {
+        val ranking = featured ?: return
+        if (reset) {
+            featuredJob?.cancel()
+            featuredLoading = true
+            featuredLoadingMore = false
+            featuredError = null
+            featuredEndReached = false
+            featuredCursor = null
+            featuredItems = emptyList()
+            featuredArtists = emptyList()
+        } else {
+            featuredLoadingMore = true
+        }
+        val filter = featuredFilter
+        val cursor = if (reset) null else featuredCursor
+        val base = if (ranking == FeaturedRanking.CONSISTENT) featuredArtists.size else featuredItems.size
+        featuredJob = viewModelScope.launch {
+            val result = runCatching { fetchFeatured(ranking, filter, cursor, base) }
+            if (!isActive) return@launch
+            result.onSuccess { page ->
+                if (reset) {
+                    featuredItems = page.works
+                    featuredArtists = page.artists
+                } else {
+                    val seenWorks = featuredItems.mapTo(HashSet()) { it.id }
+                    featuredItems = featuredItems + page.works.filter { it.id == 0L || seenWorks.add(it.id) }
+                    val seenArtists = featuredArtists.mapTo(HashSet()) { it.artistId ?: 0L }
+                    featuredArtists = featuredArtists + page.artists.filter { seenArtists.add(it.artistId ?: 0L) }
+                }
+                featuredCursor = page.cursor
+                featuredEndReached = !page.more
+                featuredError = null
+            }.onFailure { e ->
+                // 刚进页面 / 换筛选失败：清空过的列表配上错误态；续页失败只影响底部重试
+                featuredError = ErrorText.of(e)
+            }
+            featuredLoading = false
+            featuredLoadingMore = false
+        }
+    }
+
+    private data class FeaturedPage(
+        val works: List<Illust> = emptyList(),
+        val artists: List<PixShaftArtistRank> = emptyList(),
+        val cursor: String? = null,
+        val more: Boolean = false,
+    )
+
+    private suspend fun fetchFeatured(
+        ranking: FeaturedRanking,
+        filter: Int,
+        cursor: String?,
+        base: Int,
+    ): FeaturedPage = when (ranking) {
+        FeaturedRanking.CONVERSION -> {
+            val scope = if (filter == 1) "gem" else "all"
+            val feed = PixShaftApi.conversionWorks(scope = scope, cursor = cursor)
+            FeaturedPage(works = feed.works.toIllusts(base), cursor = feed.nextCursor, more = feed.more)
+        }
+        FeaturedRanking.CONSISTENT -> {
+            val sort = listOf("p50", "hit_rate", "p25").getOrElse(filter) { "p50" }
+            val feed = PixShaftApi.consistentArtists(sort = sort, cursor = cursor)
+            FeaturedPage(artists = feed.artists, cursor = feed.nextCursor, more = feed.more)
+        }
+        FeaturedRanking.WALLPAPER -> {
+            val screen = if (filter == 1) "desktop" else "phone"
+            val feed = PixShaftApi.wallpapers(screen = screen, cursor = cursor)
+            FeaturedPage(works = feed.works.toIllusts(base), cursor = feed.nextCursor, more = feed.more)
+        }
+        FeaturedRanking.SINGLE -> {
+            val scope = listOf("all", "original", "recent").getOrElse(filter) { "all" }
+            val feed = PixShaftApi.singleWorks(scope = scope, cursor = cursor)
+            FeaturedPage(works = feed.works.toIllusts(base), cursor = feed.nextCursor, more = feed.more)
+        }
+        FeaturedRanking.GALLERY -> {
+            val tier = listOf("8p", "15p", "story").getOrElse(filter) { "8p" }
+            val feed = PixShaftApi.galleryWorks(tier = tier, cursor = cursor)
+            FeaturedPage(works = feed.works.toIllusts(base), cursor = feed.nextCursor, more = feed.more)
+        }
+    }
+
+    private fun List<com.nexio.pixiv.data.PixShaftWork>.toIllusts(base: Int): List<Illust> =
+        mapIndexed { index, work -> work.toIllust(work.rank ?: (base + index + 1)) }
 }

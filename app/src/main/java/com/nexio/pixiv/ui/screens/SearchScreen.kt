@@ -90,7 +90,10 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixShaftApi
+import com.nexio.pixiv.data.PixShaftArtist
 import com.nexio.pixiv.data.PixivUser
+import com.nexio.pixiv.data.UserPreviewThumb
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
@@ -156,6 +159,8 @@ internal object SearchSession {
     var searched by mutableStateOf(false)
     var results by mutableStateOf<List<Illust>>(emptyList())
     var users by mutableStateOf<List<PixivUser>>(emptyList())
+    /** 「画师」分类里按题材找的 PixShaft 代表画师。 */
+    var topicArtists by mutableStateOf<List<PixShaftArtist>>(emptyList())
     /** 小说搜索结果（searchType == 2）。 */
     var novels by mutableStateOf<List<Novel>>(emptyList())
     var page by mutableIntStateOf(1)
@@ -177,6 +182,7 @@ internal object SearchSession {
         lastQuery = ""
         results = emptyList()
         users = emptyList()
+        topicArtists = emptyList()
         novels = emptyList()
         error = null
         page = 1
@@ -417,6 +423,7 @@ fun SearchScreen(
         SearchSession.nextUrl = null
         SearchSession.endReached = false
         SearchSession.users = emptyList()
+        SearchSession.topicArtists = emptyList()
         SearchSession.results = emptyList()
         SearchSession.novels = emptyList()
         jobs.search = scope.launch {
@@ -454,6 +461,18 @@ fun SearchScreen(
                     val filled = repository.fillUserAvatars(found)
                     ensureActive()
                     SearchSession.users = filled
+                }
+                // 画师页顺手按题材找：PixShaft 的题材代表画师（标签名或关键词）
+                val topicTag = (parsed.tags.firstOrNull() ?: parsed.keywords.firstOrNull())
+                    ?.trim()
+                    ?.take(PixShaftApi.MAX_TAG_LENGTH)
+                    .orEmpty()
+                SearchSession.topicArtists = if (topicTag.isEmpty()) {
+                    emptyList()
+                } else {
+                    runCatching { PixShaftApi.topicAuthors(topicTag).artists }
+                        .getOrDefault(emptyList())
+                        .filter { it.id > 0L }
                 }
             } else {
                 // 只有用户主动发起的插画热度搜索才借号；本人是会员或非热门排序都不借
@@ -929,7 +948,10 @@ fun SearchScreen(
                     )
 
                     SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
-                        if (users.isEmpty()) {
+                        val topicArtists = remember(SearchSession.topicArtists, muteVersion) {
+                            SearchSession.topicArtists.filterNot { MuteStore.hiddenUser(it.id) }
+                        }
+                        if (users.isEmpty() && topicArtists.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp)) {
                                 StateCard(text = "没有找到相关画师")
                             }
@@ -948,6 +970,45 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (topicArtists.isNotEmpty()) {
+                                    item(key = "topic-artists-head") {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            NexioText(
+                                                text = "题材画师",
+                                                style = NexioTheme.textStyles.headline2,
+                                                color = NexioTheme.colorScheme.onSurface,
+                                            )
+                                            NexioText(
+                                                text = "按题材标签从 PixShaft 挑的代表画师，点进去逛逛喵",
+                                                style = NexioTheme.textStyles.footnote1,
+                                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    items(topicArtists, key = { "ta-${it.id}" }) { artist ->
+                                        UserPreviewCard(
+                                            name = artist.name,
+                                            userId = artist.id,
+                                            avatarUrl = "",
+                                            previews = artist.samples.mapNotNull { work ->
+                                                val url = work.url?.takeIf { it.isNotBlank() }
+                                                    ?: work.originalUrl?.takeIf { it.isNotBlank() }
+                                                url?.let { UserPreviewThumb(url = it) }
+                                            },
+                                            isFollowed = null,
+                                            onClick = { onOpenUser(artist.id) },
+                                        )
+                                    }
+                                }
+                                if (users.isNotEmpty() && topicArtists.isNotEmpty()) {
+                                    item(key = "users-head") {
+                                        NexioText(
+                                            text = "画师",
+                                            style = NexioTheme.textStyles.headline2,
+                                            color = NexioTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
                                 items(users, key = { "u-${it.userId}" }) { user ->
                                     // 照「关注的作者」页：头像 + 名字 + UID + 最多 3 张作品预览，整卡进画师主页
                                     UserPreviewCard(

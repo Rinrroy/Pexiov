@@ -1,18 +1,14 @@
 package com.nexio.pixiv.data
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import com.google.gson.annotations.SerializedName
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * PixShaft 返回的一条作品（一眼沦陷榜、题材画师代表作、多标签推荐共用）。
+ * PixShaft 返回的一条作品（一眼沦陷榜、壁纸榜、单图 / 多图榜共用）。
  *
  * 字段全部可空：Gson 走反射赋值，缺字段时不会走 Kotlin 默认值。
  */
@@ -57,7 +53,7 @@ internal data class PixShaftWork(
     )
 }
 
-/** 榜单 / 多标签推荐的一页结果。 */
+/** PixShaft 作品榜单的一页结果。 */
 internal data class PixShaftFeed(
     val items: List<PixShaftWork>? = null,
     @SerializedName("next_cursor") val nextCursor: String? = null,
@@ -93,7 +89,29 @@ internal data class PixShaftArtists(
     val generating: Boolean get() = pending == true || incomplete == true
 }
 
-/** 把用户输入的标签串拆成 API 要的数组：空格 / 逗号分隔，去掉开头的 #，去重，最多 12 个。 */
+/** 无废片实力画师榜的一条：画师 + 收藏统计。 */
+internal data class PixShaftArtistRank(
+    val rank: Int? = null,
+    @SerializedName("artist_id") val artistId: Long? = null,
+    @SerializedName("artist_name") val artistName: String? = null,
+    @SerializedName("work_count") val workCount: Int? = null,
+    @SerializedName("p50_bookmarks") val p50Bookmarks: Int? = null,
+    @SerializedName("p25_bookmarks") val p25Bookmarks: Int? = null,
+    @SerializedName("hit_rate") val hitRate: Double? = null,
+    @SerializedName("consistency_score") val consistencyScore: Double? = null,
+)
+
+/** 无废片实力画师榜的一页结果。 */
+internal data class PixShaftArtistRankFeed(
+    val items: List<PixShaftArtistRank>? = null,
+    @SerializedName("next_cursor") val nextCursor: String? = null,
+    @SerializedName("has_more") val hasMore: Boolean? = null,
+) {
+    val artists: List<PixShaftArtistRank> get() = items.orEmpty()
+    val more: Boolean get() = hasMore == true
+}
+
+/** 把用户输入的标签串拆成一个个标签：空格 / 逗号分隔，去掉开头的 #，去重，最多 12 个。 */
 internal object PixShaftTags {
     private val SEPARATORS = Regex("[\\s,，、]+")
 
@@ -113,7 +131,7 @@ internal object PixShaftTags {
  * 客户端不带任何认证头；一次只读 1 次月额度，中转侧另有 10 次/分钟与 60 秒缓存。
  */
 internal object PixShaftApi {
-    /** 榜单 / 多标签推荐每页最多 20 条。 */
+    /** 榜单每页最多 20 条。 */
     const val PAGE_SIZE = 20
 
     /** 题材画师一次最多 15 位，取 12 位刚好一屏多一点。 */
@@ -121,8 +139,6 @@ internal object PixShaftApi {
 
     const val MAX_TAGS = 12
     const val MAX_TAG_LENGTH = 64
-
-    private val JSON = "application/json; charset=utf-8".toMediaType()
 
     /** 一眼沦陷榜地址；[scope] 为 all（全部）或 gem（小众佳作）。 */
     fun conversionUrl(scope: String = "all", cursor: String? = null, limit: Int = PAGE_SIZE): String =
@@ -133,19 +149,52 @@ internal object PixShaftApi {
             "cursor" to cursor,
         )
 
+    /** 无废片实力画师榜地址；[sort] 为 p50（中位数）/ hit_rate（达标率）/ p25（下四分位数）。 */
+    fun consistentArtistsUrl(
+        sort: String = "p50",
+        type: String = "illust",
+        minWorks: String = "20",
+        cursor: String? = null,
+    ): String =
+        url(
+            "v1/rankings/consistent-artists",
+            "type" to type,
+            "sort" to sort,
+            "min_works" to minWorks,
+            "limit" to PAGE_SIZE.toString(),
+            "cursor" to cursor,
+        )
+
+    /** 壁纸榜地址；[screen] 为 phone（手机）或 desktop（桌面）。 */
+    fun wallpapersUrl(screen: String = "phone", cursor: String? = null): String =
+        url(
+            "v1/rankings/wallpapers",
+            "screen" to screen,
+            "limit" to PAGE_SIZE.toString(),
+            "cursor" to cursor,
+        )
+
+    /** 单图作品榜地址；[scope] 为 all / original / recent（近 180 天）。 */
+    fun singleWorksUrl(scope: String = "all", cursor: String? = null): String =
+        url(
+            "v1/rankings/single-works",
+            "scope" to scope,
+            "limit" to PAGE_SIZE.toString(),
+            "cursor" to cursor,
+        )
+
+    /** 多图作品榜地址；[tier] 为 8p / 15p / story。 */
+    fun galleryWorksUrl(tier: String = "8p", cursor: String? = null): String =
+        url(
+            "v1/rankings/gallery-works",
+            "tier" to tier,
+            "limit" to PAGE_SIZE.toString(),
+            "cursor" to cursor,
+        )
+
     /** 题材代表画师地址。 */
     fun topicAuthorsUrl(tag: String, limit: Int = ARTIST_LIMIT): String =
         url("v1/corpus/topic-authors", "tag" to tag, "limit" to limit.toString())
-
-    /** 多标签推荐的 JSON 请求体。 */
-    fun topicUpdatesBody(tags: List<String>, limit: Int = PAGE_SIZE): String {
-        val payload = JsonObject()
-        val array = JsonArray()
-        tags.take(MAX_TAGS).forEach { array.add(it) }
-        payload.add("tags", array)
-        payload.addProperty("limit", limit)
-        return AppJson.gson.toJson(payload)
-    }
 
     private fun url(path: String, vararg params: Pair<String, String?>): String {
         val builder = PixShaftRelay.dataUrl(path).toHttpUrl().newBuilder()
@@ -156,18 +205,29 @@ internal object PixShaftApi {
     suspend fun conversionWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
         PixShaftParsers.parseFeed(request(conversionUrl(scope, cursor)))
 
-    suspend fun topicUpdates(tags: List<String>): PixShaftFeed =
-        PixShaftParsers.parseFeed(
-            request(PixShaftRelay.dataUrl("v1/corpus/topic-updates"), body = topicUpdatesBody(tags)),
-        )
+    suspend fun consistentArtists(
+        sort: String = "p50",
+        type: String = "illust",
+        minWorks: String = "20",
+        cursor: String? = null,
+    ): PixShaftArtistRankFeed =
+        PixShaftParsers.parseArtistRanks(request(consistentArtistsUrl(sort, type, minWorks, cursor)))
+
+    suspend fun wallpapers(screen: String = "phone", cursor: String? = null): PixShaftFeed =
+        PixShaftParsers.parseFeed(request(wallpapersUrl(screen, cursor)))
+
+    suspend fun singleWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
+        PixShaftParsers.parseFeed(request(singleWorksUrl(scope, cursor)))
+
+    suspend fun galleryWorks(tier: String = "8p", cursor: String? = null): PixShaftFeed =
+        PixShaftParsers.parseFeed(request(galleryWorksUrl(tier, cursor)))
 
     suspend fun topicAuthors(tag: String): PixShaftArtists =
         PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag)))
 
-    private suspend fun request(url: String, body: String? = null): String = withContext(Dispatchers.IO) {
-        val builder = Request.Builder().url(url).header("Accept", "application/json")
-        if (body != null) builder.post(body.toRequestBody(JSON))
-        AppHttp.base.newCall(builder.build()).execute().use { response ->
+    private suspend fun request(url: String): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Accept", "application/json").build()
+        AppHttp.base.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             text
@@ -184,4 +244,8 @@ internal object PixShaftParsers {
     fun parseArtists(json: String): PixShaftArtists = runCatching {
         AppJson.gson.fromJson(json, PixShaftArtists::class.java)
     }.getOrNull() ?: PixShaftArtists()
+
+    fun parseArtistRanks(json: String): PixShaftArtistRankFeed = runCatching {
+        AppJson.gson.fromJson(json, PixShaftArtistRankFeed::class.java)
+    }.getOrNull() ?: PixShaftArtistRankFeed()
 }
