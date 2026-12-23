@@ -17,7 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 画师主页数据：资料 + 插画列表 + 小说列表（同一页面混排），页面出栈时由 [PageViewModelScope] 一起清掉。
+ * 画师主页数据：资料 + 插画列表 + 小说列表（页内「插画 / 小说」分页切换），页面出栈时由 [PageViewModelScope] 一起清掉。
  *
  * - 插画按 app-api 的 `next_url` 游标续页（一次 30 条），上滑触底接着拉；
  * - 小说先取作者全部小说 id（网页 profile/all，未登录也能用），再按 30 条一批水合，
@@ -53,11 +53,24 @@ internal class UserViewModel(
     var novelsLoaded by mutableStateOf(false)
         private set
 
+    /** 作者的全部小说 id（按新→旧）；为空表示这位作者没发过小说，页面就不显示「插画 / 小说」切换。 */
+    var novelIds by mutableStateOf<List<Long>>(emptyList())
+        private set
+
+    /** 当前显示的分页：0 = 插画，1 = 小说。 */
+    var tab by mutableStateOf(0)
+        private set
+
     private var nextUrl: String? = null
     private var moreJob: Job? = null
-    private var novelIds: List<Long> = emptyList()
     private var novelCursor = 0
     private var novelsJob: Job? = null
+
+    fun selectTab(index: Int) {
+        if (index == tab || index !in 0..1) return
+        tab = index
+        if (index == 1) ensureNovelsLoaded()
+    }
 
     init {
         load()
@@ -88,7 +101,7 @@ internal class UserViewModel(
             endReached = batch.nextUrl == null
             if (loaded == null && works.isEmpty()) error = ErrorText.of("加载失败")
             loading = false
-            // 作品和小说同一个页面展示：首屏一起拉，不用等切 tab
+            // 首屏就拉小说 id：作者发过小说才显示「插画 / 小说」分页
             ensureNovelsLoaded()
         }
     }
@@ -111,20 +124,23 @@ internal class UserViewModel(
         }
     }
 
-    /** 第一次切到「小说」页时调用：拿全部小说 id，再水合第一批。 */
+    /** 首屏就调用（用来判断作者有没有小说）：拿全部小说 id，再水合第一批。 */
     fun ensureNovelsLoaded() {
         if (novelsLoaded || novelsLoading) return
         novelsLoading = true
         novelsJob = viewModelScope.launch {
-            novelIds = runCatching { repository.userNovelIds(userId) }.getOrDefault(emptyList())
+            val ids = runCatching { repository.userNovelIds(userId) }.getOrDefault(emptyList())
+            novelIds = ids
             novelCursor = 0
-            val first = novelIds.take(PAGE)
+            val first = ids.take(PAGE)
             val loaded = runCatching { repository.userNovels(userId, first) }.getOrDefault(emptyList())
             novels = loaded.distinctBy { it.id }
             novelCursor = first.size
-            novelsEndReached = novelCursor >= novelIds.size
+            novelsEndReached = novelCursor >= ids.size
             novelsLoaded = true
             novelsLoading = false
+            // 只写小说的作者：默认停在「小说」分页，不然一进来只看到空空的插画页
+            if (works.isEmpty() && ids.isNotEmpty()) tab = 1
         }
     }
 

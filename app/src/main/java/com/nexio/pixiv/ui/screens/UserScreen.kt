@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +42,7 @@ import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -65,30 +68,15 @@ import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
-import java.time.OffsetDateTime
+import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
-
-/** 画师主页里的一项作品：插画/漫画或小说，同一页面按发布时间混排。 */
-private sealed interface UserWorkItem {
-    val key: String
-    val time: Long
-
-    data class Art(val illust: Illust, override val time: Long) : UserWorkItem {
-        override val key: String get() = "i-${illust.id}"
-    }
-
-    data class Book(val novel: Novel, override val time: Long) : UserWorkItem {
-        override val key: String get() = "n-${novel.id}"
-    }
-}
-
-private fun isoMillis(date: String): Long =
-    runCatching { OffsetDateTime.parse(date).toInstant().toEpochMilli() }.getOrDefault(0L)
 
 /**
  * 画师主页：头像 / 名字 / UID / 简介 / 关注数 + 关注按钮，下面是 TA 的全部作品（一个页面）。
  * 结构与小说、详情页同构：DetailPageBackdrop + 固定高度顶栏（不显示折叠大标题）。
- * 插画/漫画走两列瀑布流，小说用 NovelCard 占满整行，按发布时间倒序混排；两边上滑触底都会续页。
+ * 作者发过小说（novelIds 非空）时，资料卡下面出现「插画 / 小说」分段：插画走两列瀑布流，小说用 NovelCard 单列；两边上滑触底都会续页。
  */
 @Composable
 fun UserScreen(
@@ -112,6 +100,9 @@ fun UserScreen(
     val novelsLoadingMore = viewModel.novelsLoadingMore
     val novelsEndReached = viewModel.novelsEndReached
     val novelsLoaded = viewModel.novelsLoaded
+    // 作者发过小说才显示「插画 / 小说」分段
+    val hasNovels = viewModel.novelIds.isNotEmpty()
+    val tab = if (hasNovels) viewModel.tab else 0
 
     var headerHeight by remember { mutableIntStateOf(0) }
     val gridState = rememberLazyStaggeredGridState()
@@ -121,6 +112,7 @@ fun UserScreen(
         { gridState.isScrollInProgress },
         { works.size },
         { novels.size },
+        { tab },
         { MuteStore.version },
     )
 
@@ -131,36 +123,59 @@ fun UserScreen(
     } else {
         novels.filterNot { MuteStore.hidden(it.id, userId, it.tags, novel = true) }
     }
-    // 混排：插画/漫画 + 小说按发布时间倒序
-    val items = remember(shownWorks, shownNovels) {
-        val merged = ArrayList<UserWorkItem>(shownWorks.size + shownNovels.size)
-        shownWorks.forEach { merged += UserWorkItem.Art(it, isoMillis(it.createDate)) }
-        shownNovels.forEach { merged += UserWorkItem.Book(it, isoMillis(it.createDate)) }
-        merged.sortedByDescending { it.time }
+    val anyLoading = if (tab == 1) novelsLoading else loading
+    val anyMore = if (tab == 1) novelsLoadingMore else loadingMore
+    val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
+    val itemCount = if (tab == 1) shownNovels.size else shownWorks.size
+
+    // 切分页回到顶部
+    LaunchedEffect(tab) {
+        gridState.scrollToItem(0)
     }
 
-    // 触底续页：插画与小说各自按游标接着拉
-    LaunchedEffect(gridState, viewModel) {
+    // 触底续页：当前分页自己按游标接着拉
+    LaunchedEffect(gridState, viewModel, tab) {
         snapshotFlow {
             val info = gridState.layoutInfo
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             if (total > 0 && last >= total - 5) {
-                viewModel.loadMore()
-                viewModel.loadMoreNovels()
+                if (tab == 1) viewModel.loadMoreNovels() else viewModel.loadMore()
             }
         }
     }
 
-    val anyLoading = loading || novelsLoading
-    val anyMore = loadingMore || novelsLoadingMore
-    val allEnd = endReached && novelsEndReached && novelsLoaded
-
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = listOf(items.size, loadingMore, novelsLoading, novelsLoadingMore, headerHeight),
+        recordKey = listOf(tab, shownWorks.size, shownNovels.size, loadingMore, novelsLoadingMore, headerHeight),
+        // 「插画 / 小说」分段挂在头部槽（内容采样层之外，同 FollowingScreen）：玻璃用页面的采样层
+        headerOverlay = { _, backdrop ->
+            if (hasNovels) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .onSizeChanged { headerHeight = it.height },
+                ) {
+                    GlassMeltGroup(
+                        modifier = Modifier.fillMaxWidth(),
+                        config = GlassMeltConfig(enabled = false),
+                    ) {
+                        SegmentedControl(
+                            options = listOf("插画", "小说"),
+                            selectedIndex = tab.coerceIn(0, 1),
+                            onSelect = { viewModel.selectTab(it) },
+                            backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                            selectOnPress = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        },
         content = { scrollBehavior, _ ->
-            val topPadding = topBarContentTopPadding(scrollBehavior)
+            val topPadding = topBarContentTopPadding(scrollBehavior) + with(LocalDensity.current) { headerHeight.toDp() }
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             val columns = if (rememberIsPhoneLandscape()) 4 else 2
             LazyVerticalStaggeredGrid(
@@ -189,7 +204,7 @@ fun UserScreen(
                     )
                 }
 
-                if (anyLoading && items.isEmpty()) {
+                if (anyLoading && itemCount == 0) {
                     item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
@@ -208,14 +223,14 @@ fun UserScreen(
                     }
                 }
 
-                if (!anyLoading && items.isEmpty() && error == null) {
+                if (!anyLoading && itemCount == 0 && error == null) {
                     item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             NexioText(
                                 text = when {
                                     muted -> "已在本机屏蔽这位画师"
-                                    works.isNotEmpty() || novels.isNotEmpty() -> "作品已被当前设置过滤"
-                                    AuthManager.isLoggedIn -> "这位画师还没有公开作品"
+                                    (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> "作品已被当前设置过滤"
+                                    AuthManager.isLoggedIn -> if (tab == 1) "这位画师还没有公开的小说" else "这位画师还没有公开的插画作品"
                                     else -> "登录后才能拉取画师的作品列表"
                                 },
                                 style = NexioTheme.textStyles.footnote1,
@@ -232,38 +247,38 @@ fun UserScreen(
                     }
                 }
 
-                // 混排列表：插画/漫画各占一列，小说卡片占满整行
-                items(
-                    count = items.size,
-                    key = { index -> items[index].key },
-                    span = { index ->
-                        if (items[index] is UserWorkItem.Book) {
-                            StaggeredGridItemSpan.FullLine
-                        } else {
-                            StaggeredGridItemSpan.SingleLane
-                        }
-                    },
-                ) { index ->
-                    when (val item = items[index]) {
-                        is UserWorkItem.Art -> IllustTile(
-                            illust = item.illust,
-                            onClick = { onOpenDetail(item.illust) },
+                if (tab == 1) {
+                    // 小说：NovelCard 占满整行
+                    items(
+                        count = shownNovels.size,
+                        key = { index -> "n-${shownNovels[index].id}" },
+                        span = { StaggeredGridItemSpan.FullLine },
+                    ) { index ->
+                        val novel = shownNovels[index]
+                        NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                    }
+                } else {
+                    // 插画 / 漫画：两列瀑布流
+                    items(
+                        count = shownWorks.size,
+                        key = { index -> "i-${shownWorks[index].id}" },
+                    ) { index ->
+                        val illust = shownWorks[index]
+                        IllustTile(
+                            illust = illust,
+                            onClick = { onOpenDetail(illust) },
                             modifier = Modifier.fillMaxWidth(),
-                        )
-                        is UserWorkItem.Book -> NovelCard(
-                            novel = item.novel,
-                            onClick = { onOpenNovel(item.novel) },
                         )
                     }
                 }
 
-                if (items.isNotEmpty()) {
-                    item(key = "works-tail", span = StaggeredGridItemSpan.FullLine) {
+                if (itemCount > 0) {
+                    item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
                         UserListTail(
                             loadingMore = anyMore,
                             endReached = allEnd,
-                            endText = "作品都在这儿了喵",
-                            moreText = "继续上滑看更早的作品喵",
+                            endText = if (tab == 1) "小说都在这儿了喵" else "作品都在这儿了喵",
+                            moreText = if (tab == 1) "继续上滑看更早的小说喵" else "继续上滑看更早的作品喵",
                         )
                     }
                 }
