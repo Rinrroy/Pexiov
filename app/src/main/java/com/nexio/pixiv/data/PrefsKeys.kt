@@ -166,6 +166,11 @@ object PrefsKeys {
     const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"
     const val TABLET_TOP_BAR_MODE = "tablet_nav_top_bar_mode"
 
+    // ── 借号凭据缓存（服务端下发，加密存放）────────────────────
+    const val BORROW_CLIENT_ID = "borrow_client_id"
+    const val BORROW_CLIENT_SECRET = "borrow_client_secret"
+    const val BORROW_FETCH_AT = "borrow_fetch_at"
+
     // ── pixiv_auth ────────────────────────────────────────────
     const val ACCESS_TOKEN = "access_token"
     const val REFRESH_TOKEN = "refresh_token"

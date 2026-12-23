@@ -98,24 +98,37 @@ internal object PremiumBorrowManager {
     @Volatile
     private var clientInstance: PixShaftBorrowClient? = null
 
-    /** 本地是否配置了 PixShaft 开发者平台凭据；没配置时热度搜索照旧只走 popular-preview。 */
+    /** 当前客户端是用哪份凭据建的：服务端轮换凭据后据此重建。 */
+    @Volatile
+    private var clientCredential: BorrowCredential? = null
+
+    /** 是否已拿到可用的 PixShaft 凭据（服务端下发或本机缓存）；没有时热度搜索照旧只走 popular-preview。 */
     val isConfigured: Boolean
-        get() = BuildConfig.PIXSHAFT_CLIENT_ID.isNotBlank() &&
-            BuildConfig.PIXSHAFT_CLIENT_SECRET.isNotBlank()
+        get() = BorrowCredentials.peek()?.isUsable == true
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        BorrowCredentials.init(context)
+        BorrowCredentials.warmUp()
     }
 
+    /** 同一份凭据复用客户端；凭据变了（服务端轮换）就关掉旧的再建。 */
     @Synchronized
-    fun clientOrNull(): PixShaftBorrowClient? {
-        if (!isConfigured) return null
-        clientInstance?.let { if (!it.isClosed) return it }
+    private fun clientFor(credential: BorrowCredential): PixShaftBorrowClient? {
+        if (!credential.isUsable) return null
         val ctx = appContext ?: return null
+        clientInstance?.let { current ->
+            if (!current.isClosed && clientCredential == credential) return current
+            try {
+                current.close()
+            } catch (_: Exception) {
+                // 旧客户端关不掉也不影响换用新凭据
+            }
+        }
         val variant = if (BuildConfig.DEBUG) "debug" else "release"
         return PixShaftBorrowClient.create {
-            clientId = BuildConfig.PIXSHAFT_CLIENT_ID
-            clientSecret = BuildConfig.PIXSHAFT_CLIENT_SECRET
+            clientId = credential.clientId
+            clientSecret = credential.clientSecret
             borrowSource = BorrowSource.variant("pexiov", variant)
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
             // 访问 pixshaft.com 用普通客户端；刷新 Pixiv OAuth 跟随 ECH 直连开关
@@ -125,14 +138,23 @@ internal object PremiumBorrowManager {
                 httpStatus = { (it as? PixivAppHttpException)?.statusCode },
                 errorBody = { (it as? PixivAppHttpException)?.errorBody },
             )
-        }.also { clientInstance = it }
+        }.also {
+            clientInstance = it
+            clientCredential = credential
+        }
     }
 
     /** 每次新搜索创建一份隔离的会话：翻页复用同一份，取消 / 重置时随搜索一起丢弃。 */
-    fun newSession(): BorrowedSession<PixShaftAccountPayload>? = clientOrNull()?.newSession()
+    suspend fun newSession(): BorrowedSession<PixShaftAccountPayload>? {
+        val credential = BorrowCredentials.resolve() ?: return null
+        return clientFor(credential)?.newSession()
+    }
 
-    suspend fun queryQuota(uid: Long): PixShaftQuotaResult? =
-        if (uid > 0L) clientOrNull()?.queryQuota(uid) else null
+    suspend fun queryQuota(uid: Long): PixShaftQuotaResult? {
+        if (uid <= 0L) return null
+        val credential = BorrowCredentials.resolve() ?: return null
+        return clientFor(credential)?.queryQuota(uid)
+    }
 
     /** Pixiv 退出登录时清理受限借号会话（后台 best-effort）。 */
     fun logoutAsync() {

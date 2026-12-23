@@ -115,6 +115,8 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
+发布包不内嵌借号凭据：把 Firebase 的 `google-services.json` 放到 `app/`（已 gitignore），并在 Remote Config 里添加 `pixshaft_client_id` 与 `pixshaft_client_secret` 两个参数，应用运行时会自动拉取并加密缓存；没有该文件也能构建，只是非会员热度搜索会退回热门预览前 30 条。
+
 ## 检查与测试
 
 ```bash

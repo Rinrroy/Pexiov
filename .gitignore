@@ -20,6 +20,9 @@ keystore.properties
 *.jks
 *.keystore
 
+# Firebase 配置文件（本地放，不入库）
+/app/google-services.json
+
 # 参考仓库（旧目录名）与缓存
 ref/
 __pycache__/

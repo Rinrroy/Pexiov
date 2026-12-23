@@ -115,6 +115,8 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
+リリースビルドには借用用の認証情報を埋め込みません。Firebase の `google-services.json` を `app/` に置き（gitignore 済み）、Remote Config に `pixshaft_client_id` と `pixshaft_client_secret` の 2 つのパラメータを追加すると、アプリが実行時に取得して暗号化してキャッシュします。ファイルがなくてもビルドは可能で、その場合の非会員の人気順検索は人気プレビュー先頭 30 件に戻ります。
+
 ## チェックとテスト
 
 ```bash
