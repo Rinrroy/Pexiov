@@ -260,7 +260,7 @@ internal object PixShaftApi {
                 val text = response.body?.string().orEmpty()
                 when {
                     response.code == 401 && !retried -> null
-                    !response.isSuccessful -> throw IOException("HTTP ${response.code}")
+                    !response.isSuccessful -> throw IOException("PixShaft HTTP ${response.code}")
                     else -> text
                 }
             }

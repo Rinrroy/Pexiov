@@ -13,12 +13,27 @@ object ErrorText {
     const val HINT = "连不上喵，检查下代理？"
 
     private val httpPattern = Regex("HTTP\\s*(\\d{3})")
+    private val pixshaftPattern = Regex("PixShaft\\s*HTTP\\s*(\\d{3})")
 
     private fun httpCode(message: String?): Int? =
         httpPattern.find(message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()
 
+    private fun pixshaftCode(message: String?): Int? =
+        pixshaftPattern.find(message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()
+
     fun of(error: Throwable?): String {
         val message = error?.message
+
+        // PixShaft 数据接口（open.pixshaft.com）的错误单独说，不套 pixiv 的提示
+        pixshaftCode(message)?.let { code ->
+            return when (code) {
+                401 -> "PixShaft 接口认证没过喵（HTTP 401），等会儿再试或看看有没有新版本"
+                403 -> "PixShaft 接口被 Cloudflare 拦了喵（HTTP 403），当前网络的出口可能被限，换个网络（比如切到流量）试试？"
+                429 -> "PixShaft 接口请求太快了喵（HTTP 429），歇一会儿再来"
+                in 500..599 -> "PixShaft 那边打喷嚏了喵（HTTP $code），等会儿再试"
+                else -> "PixShaft 接口没成功喵（HTTP $code），等会儿再试"
+            }
+        }
 
         httpCode(message)?.let { code ->
             return when {
