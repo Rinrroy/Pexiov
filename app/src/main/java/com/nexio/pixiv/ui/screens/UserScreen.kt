@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -46,6 +49,7 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
@@ -148,32 +152,6 @@ fun UserScreen(
     DetailPageBackdrop(
         modifier = modifier,
         recordKey = listOf(tab, shownWorks.size, shownNovels.size, loadingMore, novelsLoadingMore, headerHeight),
-        // 「插画 / 小说」分段挂在头部槽（内容采样层之外，同 FollowingScreen）：玻璃用页面的采样层
-        headerOverlay = { _, backdrop ->
-            if (hasNovels) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .onSizeChanged { headerHeight = it.height },
-                ) {
-                    GlassMeltGroup(
-                        modifier = Modifier.fillMaxWidth(),
-                        config = GlassMeltConfig(enabled = false),
-                    ) {
-                        SegmentedControl(
-                            options = listOf("插画", "小说"),
-                            selectedIndex = tab.coerceIn(0, 1),
-                            onSelect = { viewModel.selectTab(it) },
-                            backdrop = backdrop,
-                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                            selectOnPress = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        },
         content = { scrollBehavior, _ ->
             val topPadding = topBarContentTopPadding(scrollBehavior) + with(LocalDensity.current) { headerHeight.toDp() }
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
@@ -336,6 +314,34 @@ fun UserScreen(
                         )
                     },
                 )
+            }
+
+            // 「插画 / 小说」分段钉在顶栏下方（同排行页顶栏那样不随页面滚动）：挂在 overlay 里、不进内容采样层
+            if (hasNovels) {
+                val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 6.dp)
+                        .padding(horizontal = 16.dp)
+                        .onSizeChanged { headerHeight = it.height },
+                ) {
+                    GlassMeltGroup(
+                        modifier = Modifier.fillMaxWidth(),
+                        config = GlassMeltConfig(enabled = false),
+                    ) {
+                        SegmentedControl(
+                            options = listOf("插画", "小说"),
+                            selectedIndex = tab.coerceIn(0, 1),
+                            onSelect = { viewModel.selectTab(it) },
+                            backdrop = backdrop,
+                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                            selectOnPress = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         },
     )
