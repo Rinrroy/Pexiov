@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun PreferenceBody(
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -59,7 +60,7 @@ internal fun PreferenceBody(
             .scrollEdge(scroll, scrollBehavior)
             .collapsibleTopInset(scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .verticalScroll(scroll).navigationBarsPadding()
+            .verticalScroll(scroll, enabled = scrollable).navigationBarsPadding()
             .padding(homePadding(scrollBehavior, horizontal = 16.dp, bottom = 24.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,

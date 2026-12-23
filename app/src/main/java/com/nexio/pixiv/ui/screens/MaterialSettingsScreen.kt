@@ -37,8 +37,8 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 
 /**
- * 材质设置页：顶部放一份主页底栏的副本（可拖动滑块、可点页签，背景纯白 / 纯黑），
- * 切换材质后能直接看到底栏效果；下面才是各档材质的选择行。
+ * 材质设置页：顶部放一份主页底栏的副本（可拖动滑块、可点页签，背景纯蓝），
+ * 切换材质后能直接看到底栏效果；下面才是各档材质的选择行。整页固定不滚动。
  */
 @Composable
 internal fun MaterialSettingsScreen(onBack: () -> Unit) {
@@ -49,6 +49,7 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
         title = t("材质"),
         onBack = onBack,
         recordKey = listOf(level, softTierAvailable, materialLocked),
+        scrollable = false,
     ) {
         MaterialPreviewCard()
         NexioText(
@@ -102,7 +103,7 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
 }
 
 /**
- * 底栏预览卡：直接抄主页的 [PexiovBottomBar]（滑块能拖、页签能点），背景是纯白 / 纯黑，
+ * 底栏预览卡：直接抄主页的 [PexiovBottomBar]（滑块能拖、页签能点），背景是一块饱和纯蓝，
  * 玻璃采的就是这块纯色底，切换材质时长相和主页底栏一致。
  */
 @Composable
@@ -110,7 +111,6 @@ private fun MaterialPreviewCard() {
     val previewBackdrop = rememberLayerBackdrop()
     val items = remember { HomeTab.entries.map { it.navigationItem() } }
     var selected by remember { mutableIntStateOf(0) }
-    val dark = NexioTheme.isDark
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
@@ -121,7 +121,7 @@ private fun MaterialPreviewCard() {
                 .height(160.dp)
                 .clip(RoundedCornerShape(20.dp)),
         ) {
-            // 采样层：普通 Box 里铺一层纯白 / 纯黑底，底栏的玻璃就采它
+            // 采样层：铺一层饱和的纯蓝色底，底栏的折射 / 柔光在这上面最显眼
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -130,7 +130,7 @@ private fun MaterialPreviewCard() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (dark) Color.Black else Color.White),
+                        .background(PreviewBackdropColor),
                 )
             }
             Box(
@@ -150,6 +150,9 @@ private fun MaterialPreviewCard() {
         }
     }
 }
+
+/** 预览底栏采样的纯色底：饱和度高的中蓝色，玻璃的折射边和柔光最容易被看出来。 */
+private val PreviewBackdropColor = Color(0xFF3D7BFF)
 
 /** 材质档的说明小字。 */
 private fun materialSummary(level: String): String = when (level) {

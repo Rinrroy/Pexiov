@@ -53,6 +53,7 @@ internal fun SettingsSubScaffold(
     title: String,
     onBack: () -> Unit,
     recordKey: Any? = null,
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.(backdrop: GlassBackdrop) -> Unit,
 ) {
     // DetailPageBackdrop 已铺好底色。弹出菜单时直接绘制同一颜色，省去全屏录制层。
@@ -66,7 +67,7 @@ internal fun SettingsSubScaffold(
         popupHost = { NexioPopupHost() },
     ) { _ ->
         NexioSubPage(title = title, onBack = onBack, recordKey = Pair(recordKey, dark)) { behavior, _ ->
-            PreferenceBody(behavior) { content(menuBand) }
+            PreferenceBody(behavior, scrollable = scrollable) { content(menuBand) }
         }
     }
 }
