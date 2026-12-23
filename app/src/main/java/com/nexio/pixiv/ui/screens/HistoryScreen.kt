@@ -129,18 +129,15 @@ fun HistoryScreen(
                     }
                 }
                 items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
-                    val morphBounds = rememberMorphSourceBounds(12f)
+                    // 一镜到底从左侧缩略图起形（整行卡片只当点击区）：矩形和隐藏都挂在图上。
+                    val morphBounds = rememberMorphSourceBounds(8f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .hiddenWhileMorphSource(
-                                if (entry.kind == HistoryKind.Artwork) entry.id.toLongOrNull() ?: 0L else 0L,
-                            )
-                            .morphSourceBounds(morphBounds)
                             .continuousClip(12.dp)
                             .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                             .clickable {
-                                // 作品记录进入图片详情：登记整行矩形；画师 / 小说记录不参与形变
+                                // 作品记录进入图片详情：登记缩略图矩形；画师 / 小说记录不参与形变
                                 if (entry.kind == HistoryKind.Artwork) {
                                     entry.id.toLongOrNull()?.let { morphBounds.register(it) }
                                 }
@@ -156,6 +153,10 @@ fun HistoryScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(64.dp)
+                                .hiddenWhileMorphSource(
+                                    if (entry.kind == HistoryKind.Artwork) entry.id.toLongOrNull() ?: 0L else 0L,
+                                )
+                                .morphSourceBounds(morphBounds)
                                 .continuousClip(8.dp),
                         )
                         Column(modifier = Modifier.weight(1f)) {
