@@ -49,9 +49,6 @@ import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
-import com.nexio.pixiv.ui.morph.morphSourceBounds
-import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -129,20 +126,12 @@ fun HistoryScreen(
                     }
                 }
                 items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
-                    // 一镜到底从左侧缩略图起形（整行卡片只当点击区）：矩形和隐藏都挂在图上。
-                    val morphBounds = rememberMorphSourceBounds(8f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .continuousClip(12.dp)
                             .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .clickable {
-                                // 作品记录进入图片详情：登记缩略图矩形；画师 / 小说记录不参与形变
-                                if (entry.kind == HistoryKind.Artwork) {
-                                    entry.id.toLongOrNull()?.let { morphBounds.register(it) }
-                                }
-                                onOpen(entry)
-                            }
+                            .clickable { onOpen(entry) }
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -153,10 +142,6 @@ fun HistoryScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(64.dp)
-                                .hiddenWhileMorphSource(
-                                    if (entry.kind == HistoryKind.Artwork) entry.id.toLongOrNull() ?: 0L else 0L,
-                                )
-                                .morphSourceBounds(morphBounds)
                                 .continuousClip(8.dp),
                         )
                         Column(modifier = Modifier.weight(1f)) {
