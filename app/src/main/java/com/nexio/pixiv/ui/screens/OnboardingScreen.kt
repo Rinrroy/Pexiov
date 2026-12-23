@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.card.Card
@@ -109,6 +113,7 @@ import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 import com.nexio.pixiv.ui.screens.OnboardingText as Words
+import com.nexio.pixiv.ui.theme.NexioPixivTheme
 
 private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
@@ -123,6 +128,28 @@ private val paper: Color
 
 @Composable
 internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean = false) {
+    // 引导页固定浅色，不跟随应用/系统深色模式（同 NexioSchedule 的引导）：
+    // 系统栏图标跟着换成深色，退出时按应用当前主题还原。
+    val activity = LocalActivity.current
+    val night = isSystemInDarkTheme()
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.isAppearanceLightStatusBars = true
+        controller?.isAppearanceLightNavigationBars = true
+        onDispose {
+            val dark = AppSettings.themeMode.isDark(night)
+            controller?.isAppearanceLightStatusBars = !dark
+            controller?.isAppearanceLightNavigationBars = !dark
+        }
+    }
+    NexioPixivTheme(isDark = false) {
+        OnboardingContent(onFinish, onExit, startAtPrivacy)
+    }
+}
+
+@Composable
+private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean) {
     var opened by rememberSaveable { mutableStateOf(startAtPrivacy) }
     var step by rememberSaveable { mutableStateOf(if (startAtPrivacy) Step.Privacy else Step.Language) }
     var agreed by rememberSaveable { mutableStateOf(startAtPrivacy) }
