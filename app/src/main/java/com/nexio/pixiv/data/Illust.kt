@@ -43,6 +43,10 @@ data class Illust(
     val seriesNextId: Long = 0L,
     /** 标签译文（标签原名 -> 译文），来自网页详情的 `tags.tags[].translation`。 */
     val tagTranslations: Map<String, String> = emptyMap(),
+    /** 官方标题译文（网页详情 `titleCaptionTranslation.workTitle`，没有为空）。 */
+    val titleTranslation: String = "",
+    /** 官方简介译文（网页详情 `titleCaptionTranslation.workCaption`，没有为空）。 */
+    val captionTranslation: String = "",
 ) {
     val isManga: Boolean get() = type == 1
     val isUgoira: Boolean get() = type == 2

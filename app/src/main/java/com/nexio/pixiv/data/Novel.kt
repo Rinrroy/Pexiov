@@ -32,6 +32,10 @@ data class Novel(
     val characterCount: Int = 0,
     val readingTime: Int = 0,
     val viewCount: Int = 0,
+    /** 官方标题译文（详情 `titleCaptionTranslation.workTitle`，没有为空）。 */
+    val titleTranslation: String = "",
+    /** 官方简介译文（详情 `titleCaptionTranslation.workCaption`，没有为空）。 */
+    val descriptionTranslation: String = "",
 ) {
     internal val seriesRef: SeriesRef?
         get() = seriesId?.takeIf { it > 0 }?.let { SeriesRef(it, seriesTitle.orEmpty(), novel = true) }
@@ -47,6 +51,8 @@ data class Novel(
             userName = userName.ifBlank { preview.userName },
             tags = tags.ifEmpty { preview.tags },
             tagTranslations = tagTranslations.ifEmpty { preview.tagTranslations },
+            titleTranslation = titleTranslation.ifEmpty { preview.titleTranslation },
+            descriptionTranslation = descriptionTranslation.ifEmpty { preview.descriptionTranslation },
             seriesId = seriesId ?: preview.seriesId,
             seriesTitle = seriesTitle?.takeIf { it.isNotBlank() } ?: preview.seriesTitle?.takeIf { sameSeries },
             seriesOrder = seriesOrder ?: preview.seriesOrder?.takeIf { sameSeries },
@@ -147,8 +153,11 @@ internal object NovelParsers {
         val obj = root.getAsJsonObject("body") ?: return null
         val base = parseItem(obj, rank = 0) ?: return null
         val series = obj.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
+        val official = obj.get("titleCaptionTranslation")?.takeIf { it.isJsonObject }?.asJsonObject
         return base.copy(
             tagTranslations = readTagTranslations(obj),
+            titleTranslation = official?.string("workTitle").orEmpty(),
+            descriptionTranslation = official?.string("workCaption").orEmpty(),
             description = cleanText(obj.string("description")),
             content = obj.string("content"),
             characterCount = obj.int("characterCount"),

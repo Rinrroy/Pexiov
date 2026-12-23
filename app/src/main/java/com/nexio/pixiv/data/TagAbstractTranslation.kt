@@ -5,10 +5,11 @@ import android.content.SharedPreferences
 import java.security.MessageDigest
 
 /**
- * 标签词条简介的译文缓存。
+ * 简介 / 标签词条摘要这类短文本的译文缓存。
  *
- * 原文是日文，配了 AI 翻译时翻成界面语言并按「语言 + 原文」摘要存下来；
- * 原文变了摘要跟着变，旧译文自然失效。翻译失败不缓存，下次再试。
+ * 原文多为日文，翻成目标语言后按「语言 + 原文」摘要存下来；原文变了摘要跟着变，
+ * 旧译文自然失效。翻译失败不缓存，下次再试。
+ * 翻译来源走 [TextTranslate]：官方译文优先，其次谷歌翻译，最后才是已配置的 AI 引擎。
  */
 internal object TagAbstractTranslation {
     private const val MAX_ENTRIES = 300
@@ -33,15 +34,17 @@ internal object TagAbstractTranslation {
         return stored?.takeIf { it.isNotBlank() }
     }
 
-    suspend fun translate(context: Context, text: String, language: String): String? {
+    /** [official] 是 pixiv 官方译文（没有传 null / 空串）；有就直接用，不请求网络。 */
+    suspend fun translate(
+        context: Context,
+        text: String,
+        language: String,
+        official: String? = null,
+    ): String? {
         if (text.isBlank()) return null
+        official?.trim()?.takeIf { it.isNotEmpty() && it != text }?.let { return it }
         cached(context, text, language)?.let { return it }
-        if (!AiSettings.isReady()) return null
-        val engine = AiSettings.snapshot()
-        val result = runCatching { AiTranslator.translateText(text, engine, language) }.getOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && it != text }
-            ?: return null
+        val result = TextTranslate.translate(text, language) ?: return null
         val key = key(text, language)
         memory[key] = result
         runCatching {

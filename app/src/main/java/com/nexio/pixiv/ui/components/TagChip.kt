@@ -198,7 +198,7 @@ private fun PillButton(
 
 /**
  * 标签信息卡：搜某个标签时压在结果上方，仿 pixiv 标签页：封面淡底、标签名 + 译名、
- * 作品数量与光晕白胶囊「收藏标签 / 分享标签」，下面是词条摘要（配了 AI 翻译会自动译成界面语言）。
+ * 作品数量与光晕白胶囊「收藏标签 / 分享标签」，下面是词条摘要（自动翻成目标语言：官方译文或谷歌翻译）。
  * 展开后给出完整 pixpedia 详述与相关标签，相关标签点一下直接去搜。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -220,14 +220,13 @@ fun TagInfoCard(
     val related = (info.children + info.siblings).distinct().filter { it != info.tag }
     val shownTranslation = info.translation.trim().takeIf { it.isNotEmpty() && it != info.tag }.orEmpty()
 
-    // 词条摘要是日文原文，配了 AI 翻译就翻成界面语言并缓存；没配或失败就原样显示。
-    val aiReady = AiSettings.isReady()
+    // 词条摘要是日文原文：谷歌翻译（无需配置）自动翻成目标语言并缓存；失败就原样显示。
     val language = AiSettings.targetLang
     var translated by remember(info.tag, info.abstract, language) {
         mutableStateOf(TagAbstractTranslation.cached(context, info.abstract, language))
     }
-    LaunchedEffect(info.tag, info.abstract, language, aiReady) {
-        if (translated != null || !aiReady || info.abstract.isBlank()) return@LaunchedEffect
+    LaunchedEffect(info.tag, info.abstract, language) {
+        if (translated != null || info.abstract.isBlank()) return@LaunchedEffect
         val result = TagAbstractTranslation.translate(context, info.abstract, language)
         if (!result.isNullOrBlank()) translated = result
     }

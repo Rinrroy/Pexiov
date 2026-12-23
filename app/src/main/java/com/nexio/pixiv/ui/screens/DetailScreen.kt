@@ -501,7 +501,11 @@ private fun DetailContent(
                                 }
                                 val intro = remember(detail.comment) { stripHtml(detail.comment) }
                                 if (intro.isNotEmpty()) {
-                                    val introText = rememberTranslatedText(intro)
+                                    // pixiv 官方简介译文（有就优先用，没有走谷歌）
+                                    val officialCaption = remember(detail.captionTranslation) {
+                                        stripHtml(detail.captionTranslation)
+                                    }
+                                    val introText = rememberTranslatedText(intro, officialCaption)
                                     NexioText(
                                         text = introText.text,
                                         style = NexioTheme.textStyles.footnote1,

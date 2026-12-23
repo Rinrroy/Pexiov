@@ -202,6 +202,31 @@ class PixivParsersTest {
     }
 
     @Test
+    fun parseWebIllust_reads_official_title_and_caption_translation() {
+        val body = """
+            {"body":{"id":"888","title":"テスト","userName":"作者","userId":"99",
+             "illustComment":"<p>説明</p>","seriesNavData":null,
+             "titleCaptionTranslation":{"workTitle":"测试标题","workCaption":"测试简介"},
+             "tags":{"tags":[]},"urls":{"thumb":"https://i.pximg.net/t.jpg"}}}
+        """.trimIndent()
+        val illust = PixivParsers.parseWebIllust(body)
+        assertEquals("测试标题", illust?.titleTranslation)
+        assertEquals("测试简介", illust?.captionTranslation)
+    }
+
+    @Test
+    fun parseWebIllust_official_translation_may_be_null() {
+        val body = """
+            {"body":{"id":"889","title":"テスト","userId":"99","userName":"作者",
+             "titleCaptionTranslation":{"workTitle":null,"workCaption":null},
+             "seriesNavData":null,"tags":{"tags":[]},"urls":{"thumb":"https://i.pximg.net/t.jpg"}}}
+        """.trimIndent()
+        val illust = PixivParsers.parseWebIllust(body)
+        assertEquals("", illust?.titleTranslation)
+        assertEquals("", illust?.captionTranslation)
+    }
+
+    @Test
     fun parseWebIllust_missing_body_or_zero_id_returns_null() {
         assertNull(PixivParsers.parseWebIllust("{}"))
         assertNull(PixivParsers.parseWebIllust("""{"error":true}"""))

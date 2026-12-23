@@ -650,6 +650,7 @@ object I18n {
         "保存" to "儲存",
         "缓存" to "快取",
         "外部链接" to "外部連結",
+        "翻译失败，稍后再试喵" to "翻譯失敗，稍後再試喵",
     )
 
     private val en = mapOf(
@@ -1278,6 +1279,7 @@ object I18n {
         "保存" to "Saving",
         "缓存" to "Cache",
         "外部链接" to "External links",
+        "翻译失败，稍后再试喵" to "Translation failed. Try again later.",
     )
 
     private val ja = mapOf(
@@ -1899,5 +1901,6 @@ object I18n {
         "保存" to "保存",
         "缓存" to "キャッシュ",
         "外部链接" to "外部リンク",
+        "翻译失败，稍后再试喵" to "翻訳に失敗しました。あとで試してにゃ",
     )
 }

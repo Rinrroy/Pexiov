@@ -125,7 +125,7 @@ fun NovelScreen(
     var hint by remember(novel.id) { mutableStateOf<String?>(null) }
     var showMore by remember(novel.id) { mutableStateOf(false) }
     var descExpanded by remember(novel.id) { mutableStateOf(false) }
-    val descText = rememberTranslatedText(shown.description)
+    val descText = rememberTranslatedText(shown.description, shown.descriptionTranslation)
 
     if (MuteStore.hidden(shown.id, shown.userId, shown.tags, novel = true)) {
         Column(

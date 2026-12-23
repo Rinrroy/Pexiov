@@ -28,15 +28,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * 简介类短文本的 AI 翻译状态（插画简介、小说简介、画师留言共用）。
+ * 简介类短文本的翻译状态（插画简介、小说简介、画师留言共用）。
  *
- * 译文缓存复用 [TagAbstractTranslation]（按「语言 + 原文」摘要存），
- * 原文变了自然失效，失败不缓存、下次还能再点。
+ * 译文来源：[official] 官方译文优先，其次谷歌翻译（见 TextTranslate）；缓存复用
+ * [TagAbstractTranslation]（按「语言 + 原文」摘要存），原文变了自然失效，失败不缓存。
  */
 @Stable
 class TranslatedText internal constructor(
     internal val original: String,
     initial: String?,
+    internal val official: String = "",
 ) {
     var translated by mutableStateOf(initial)
         private set
@@ -64,19 +65,23 @@ class TranslatedText internal constructor(
     }
 }
 
-/** 给一段简介建一个翻译状态：已缓存的直接可用，不自动发起请求。 */
+/**
+ * 给一段简介建一个翻译状态：已缓存的直接可用，有官方译文（[official]）也直接备好，
+ * 不自动发起网络请求。
+ */
 @Composable
-fun rememberTranslatedText(text: String): TranslatedText {
+fun rememberTranslatedText(text: String, official: String = ""): TranslatedText {
     val context = LocalContext.current
     val language = AiSettings.targetLang
-    return remember(text, language) {
-        TranslatedText(text, TagAbstractTranslation.cached(context, text, language))
+    val ready = official.trim().takeIf { it.isNotEmpty() && it != text }.orEmpty()
+    return remember(text, official, language) {
+        TranslatedText(text, TagAbstractTranslation.cached(context, text, language) ?: ready.takeIf { it.isNotEmpty() }, ready)
     }
 }
 
 /**
  * 翻译小胶囊：未翻显示「翻译」，翻好显示「看译文 / 看原文」，翻译中显示「翻译中…」。
- * 没配置 AI 引擎时点了只提示，不跳页。
+ * 点了先看官方译文，没有就谷歌翻译；不需要先配置 AI 引擎。
  */
 @Composable
 fun TranslatePill(
@@ -100,19 +105,19 @@ fun TranslatePill(
                 when {
                     state.loading -> Unit
                     state.hasTranslation -> state.toggle()
-                    !AiSettings.isReady() -> Toast.makeText(
-                        context,
-                        t("先启用翻译并配置当前引擎喵"),
-                        Toast.LENGTH_SHORT,
-                    ).show()
                     else -> scope.launch {
                         state.setLoading(true)
                         try {
-                            val result = TagAbstractTranslation.translate(context, state.original, language)
+                            val result = TagAbstractTranslation.translate(
+                                context,
+                                state.original,
+                                language,
+                                state.official,
+                            )
                             if (result.isNullOrBlank()) {
                                 Toast.makeText(
                                     context,
-                                    t("翻译中断，请检查当前服务配置"),
+                                    t("翻译失败，稍后再试喵"),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             } else {
@@ -123,7 +128,7 @@ fun TranslatePill(
                         } catch (_: Exception) {
                             Toast.makeText(
                                 context,
-                                t("翻译中断，请检查当前服务配置"),
+                                t("翻译失败，稍后再试喵"),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } finally {

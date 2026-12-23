@@ -250,7 +250,18 @@ internal object BookmarkLibrary {
                 val json = item.asJsonObject
                 val id = json.get("id")?.asString?.toLongOrNull() ?: return@mapNotNull null
                 if (id <= 0) return@mapNotNull null
-                for (field in listOf("title", "userName", "thumbUrl", "createDate", "comment", "seriesTitle")) {
+                // 新增的字符串字段也要补：Gson 反射建对象不走 Kotlin 默认值，缺字段会是 null，
+                // 之后 copy() 的非空检查会抛错，整条旧收藏就被丢掉了。
+                for (field in listOf(
+                    "title",
+                    "userName",
+                    "thumbUrl",
+                    "createDate",
+                    "comment",
+                    "seriesTitle",
+                    "titleTranslation",
+                    "captionTranslation",
+                )) {
                     if (json.get(field)?.isJsonPrimitive != true) json.addProperty(field, "")
                 }
                 if (json.get("tagTranslations")?.isJsonObject != true) json.add("tagTranslations", JsonObject())

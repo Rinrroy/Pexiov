@@ -157,6 +157,8 @@ internal object PixivParsers {
         // seriesNavData 无系列时是 JSON null：直接 getAsJsonObject 会 ClassCastException，
         // 被上层 runCatching 吞掉后整条详情都解析失败（页码 / 日期 / 点赞全丢）。
         val series = b.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
+        // 官方译文：登录后且作品语言与界面语言不同时才有值，可能是 null
+        val official = b.get("titleCaptionTranslation")?.takeIf { it.isJsonObject }?.asJsonObject
         return Illust(
             rank = 1,
             id = id,
@@ -167,6 +169,8 @@ internal object PixivParsers {
                 it.asJsonObject?.stringOrEmpty("tag")?.takeIf { tag -> tag.isNotEmpty() }
             } ?: emptyList(),
             tagTranslations = parseTagTranslations(b.obj("tags")?.getAsJsonArray("tags")),
+            titleTranslation = official?.stringOrEmpty("workTitle").orEmpty(),
+            captionTranslation = official?.stringOrEmpty("workCaption").orEmpty(),
             width = b.intOrZero("width"),
             height = b.intOrZero("height"),
             viewCount = b.intOrZero("viewCount"),
