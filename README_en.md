@@ -115,7 +115,7 @@ This project uses a locally patched NexioUI 0.1.11 (`0.1.11-pexiov3`) that keeps
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11, SoftGlass 0.1.9 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
 
-Release builds no longer embed the borrow credentials: drop Firebase’s `google-services.json` into `app/` (gitignored) and add the Remote Config parameters `pixshaft_client_id` and `pixshaft_client_secret`. The app fetches them at runtime and caches them encrypted. Without the file the build still works; non-member popularity search simply falls back to the first 30 popular preview works.
+The borrow and PixShaft data APIs go through a self-hosted VPS relay (`pixshaft-relay/`, endpoint in `data/PixShaftRelay.kt`); no developer credentials are embedded in or cached by the app. If the relay is unreachable, non-member popularity search falls back to the first 30 popular preview works.
 
 ## Checks
 

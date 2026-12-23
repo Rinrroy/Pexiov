@@ -115,7 +115,7 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
-發布包不內嵌借號憑證：把 Firebase 的 `google-services.json` 放到 `app/`（已 gitignore），並在 Remote Config 裡加入 `pixshaft_client_id` 與 `pixshaft_client_secret` 兩個參數，應用程式執行時會自動拉取並加密快取；沒有該檔案也能建置，只是非會員熱度搜尋會退回熱門預覽前 30 筆。
+借號與 PixShaft 資料介面都走自建 VPS 中轉（`pixshaft-relay/`，位址見 `data/PixShaftRelay.kt`），用戶端不內嵌也不快取任何開發者憑證；中轉連不上時，非會員熱度搜尋退回熱門預覽前 30 筆。
 
 ## 檢查與測試
 

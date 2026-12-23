@@ -98,62 +98,55 @@ internal object PremiumBorrowManager {
     @Volatile
     private var clientInstance: PixShaftBorrowClient? = null
 
-    /** 当前客户端是用哪份凭据建的：服务端轮换凭据后据此重建。 */
-    @Volatile
-    private var clientCredential: BorrowCredential? = null
-
-    /** 是否已拿到可用的 PixShaft 凭据（服务端下发或本机缓存）；没有时热度搜索照旧只走 popular-preview。 */
-    val isConfigured: Boolean
-        get() = BorrowCredentials.peek()?.isUsable == true
-
     fun init(context: Context) {
-        appContext = context.applicationContext
-        BorrowCredentials.init(context)
-        BorrowCredentials.warmUp()
+        val app = context.applicationContext
+        appContext = app
+        clearLegacyCredentials(app)
     }
 
-    /** 同一份凭据复用客户端；凭据变了（服务端轮换）就关掉旧的再建。 */
+    /** 旧版把服务端下发的凭据加密缓存在本机；改走中转后清掉，客户端不再留凭据。 */
+    private fun clearLegacyCredentials(context: Context) {
+        runCatching {
+            context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(PrefsKeys.BORROW_CLIENT_ID)
+                .remove(PrefsKeys.BORROW_CLIENT_SECRET)
+                .remove(PrefsKeys.BORROW_FETCH_AT)
+                .apply()
+        }
+    }
+
+    /** 凭据由 VPS 中转注入，客户端复用同一个客户端。 */
     @Synchronized
-    private fun clientFor(credential: BorrowCredential): PixShaftBorrowClient? {
-        if (!credential.isUsable) return null
+    private fun borrowClient(): PixShaftBorrowClient? {
         val ctx = appContext ?: return null
         clientInstance?.let { current ->
-            if (!current.isClosed && clientCredential == credential) return current
-            try {
-                current.close()
-            } catch (_: Exception) {
-                // 旧客户端关不掉也不影响换用新凭据
-            }
+            if (!current.isClosed) return current
         }
         val variant = if (BuildConfig.DEBUG) "debug" else "release"
         return PixShaftBorrowClient.create {
-            clientId = credential.clientId
-            clientSecret = credential.clientSecret
+            clientId = PixShaftRelay.PLACEHOLDER_CLIENT_ID
+            clientSecret = PixShaftRelay.PLACEHOLDER_CLIENT_SECRET
             borrowSource = BorrowSource.variant("pexiov", variant)
+            baseUrl = PixShaftRelay.BASE_URL
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
-            // 访问 pixshaft.com 用普通客户端；刷新 Pixiv OAuth 跟随 ECH 直连开关
+            // 借号接口走 VPS 中转（同一张自签 CA，network_security_config 已信任）；
+            // 刷新 Pixiv OAuth 跟随 ECH 直连开关
             httpTransport = OkHttpBorrowTransport { AppHttp.base }
             pixivHttpTransport = OkHttpBorrowTransport { AppHttp.client }
             authFailureClassifier = PixivOAuthFailureMatcher.classifier(
                 httpStatus = { (it as? PixivAppHttpException)?.statusCode },
                 errorBody = { (it as? PixivAppHttpException)?.errorBody },
             )
-        }.also {
-            clientInstance = it
-            clientCredential = credential
-        }
+        }.also { clientInstance = it }
     }
 
     /** 每次新搜索创建一份隔离的会话：翻页复用同一份，取消 / 重置时随搜索一起丢弃。 */
-    suspend fun newSession(): BorrowedSession<PixShaftAccountPayload>? {
-        val credential = BorrowCredentials.resolve() ?: return null
-        return clientFor(credential)?.newSession()
-    }
+    suspend fun newSession(): BorrowedSession<PixShaftAccountPayload>? = borrowClient()?.newSession()
 
     suspend fun queryQuota(uid: Long): PixShaftQuotaResult? {
         if (uid <= 0L) return null
-        val credential = BorrowCredentials.resolve() ?: return null
-        return clientFor(credential)?.queryQuota(uid)
+        return borrowClient()?.queryQuota(uid)
     }
 
     /** Pixiv 退出登录时清理受限借号会话（后台 best-effort）。 */

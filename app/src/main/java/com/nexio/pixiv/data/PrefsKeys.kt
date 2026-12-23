@@ -166,7 +166,7 @@ object PrefsKeys {
     const val TABLET_SIDEBAR_EXPANDED = "tablet_nav_sidebar_expanded"
     const val TABLET_TOP_BAR_MODE = "tablet_nav_top_bar_mode"
 
-    // ── 借号凭据缓存（服务端下发，加密存放）────────────────────
+    // ── 旧版借号凭据缓存键（改走 VPS 中转后仅用于升级清理）─────
     const val BORROW_CLIENT_ID = "borrow_client_id"
     const val BORROW_CLIENT_SECRET = "borrow_client_secret"
     const val BORROW_FETCH_AT = "borrow_fetch_at"

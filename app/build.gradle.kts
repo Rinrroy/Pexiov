@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -7,8 +5,9 @@ plugins {
     alias(libs.plugins.google.services) apply false
 }
 
-// Firebase 配置只在本地放（app/google-services.json 已 gitignore）：有它才启用插件，没有也能正常构建，
-// 只是拿不到 Remote Config 下发的借号凭据，热度搜索照旧退回热门预览。
+// Firebase 配置只在本地放（app/google-services.json 已 gitignore）：有它才启用插件，没有也能正常构建。
+// 借号与数据接口凭据已改走 VPS 中转（pixshaft-relay/，见 data/PixShaftRelay.kt），客户端不再内嵌凭据；
+// Firebase 仍保留给后续的开关 / 文案下发。
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
@@ -16,19 +15,6 @@ if (file("google-services.json").isFile) {
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
 //   PEXIOV_STOREPASS  store 与 key 密码
-// PixShaft 开发者平台凭据改为服务端下发（Firebase Remote Config，见 data/BorrowCredentials.kt），
-// release 包里不再内嵌任何凭据；只有 debug 构建读 local.properties / 环境变量，方便本机调试。
-val localProps = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) file.inputStream().use { load(it) }
-}
-
-fun buildSecret(name: String): String =
-    (System.getenv(name) ?: localProps.getProperty(name) ?: "").trim()
-
-fun String.asBuildConfigString(): String =
-    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
 val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
 val sharedPass = System.getenv("PEXIOV_STOREPASS")
 val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
@@ -49,9 +35,6 @@ android {
         targetSdk = 37
         versionCode = 293
         versionName = "1.6.123"
-        // 正式包不内嵌凭据，运行时从 Firebase Remote Config 取；debug 在 buildTypes 里覆盖成本地值。
-        buildConfigField("String", "PIXSHAFT_CLIENT_ID", "\"\"")
-        buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", "\"\"")
     }
 
     signingConfigs {
@@ -68,8 +51,6 @@ android {
     buildTypes {
         debug {
             if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
-            buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
-            buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
         }
         release {
             if (hasSharedKey) signingConfig = signingConfigs.getByName("shared")
