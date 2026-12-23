@@ -28,7 +28,6 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 - 限流：每台设备 10 分钟最多 30 批、一天最多 300 批、一天最多 4000 条事件；原始事件保留 90 天自动清理。
 - 不记搜索词、账号、作品 / 作者 id；`device_id` 与反馈共用（`feedback_device_id` 随机 UUID）。
 - 表：`analytics_events`（原始事件）、`analytics_devices`（首次 / 最近上报与版本信息）。
-- 三端（iOS / HarmonyOS / Windows）移植版接入说明：`docs/analytics-ingest-api.md`。
 
 ## 部署（VPS /opt/pexiov-feedback）
 
