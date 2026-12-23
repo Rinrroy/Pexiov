@@ -1,11 +1,8 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,11 +11,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.basiccomponent.BasicComponent
@@ -38,8 +37,8 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 
 /**
- * 材质设置页：顶部先放一张「主页底栏预览」（复刻主页底栏、无功能），切换材质立刻看到底栏效果；
- * 下面才是各档材质的选择行。旧的材质下拉（带缩略图）已撤回，这里单独成页。
+ * 材质设置页：顶部放一份主页底栏的副本（可拖动滑块、可点页签，背景纯白 / 纯黑），
+ * 切换材质后能直接看到底栏效果；下面才是各档材质的选择行。
  */
 @Composable
 internal fun MaterialSettingsScreen(onBack: () -> Unit) {
@@ -102,11 +101,16 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 底栏预览卡：模拟一页作品网格当背景，底栏是主页同款（不可点），玻璃采这份模拟背景。 */
+/**
+ * 底栏预览卡：直接抄主页的 [PexiovBottomBar]（滑块能拖、页签能点），背景是纯白 / 纯黑，
+ * 玻璃采的就是这块纯色底，切换材质时长相和主页底栏一致。
+ */
 @Composable
 private fun MaterialPreviewCard() {
     val previewBackdrop = rememberLayerBackdrop()
     val items = remember { HomeTab.entries.map { it.navigationItem() } }
+    var selected by remember { mutableIntStateOf(0) }
+    val dark = NexioTheme.isDark
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
@@ -114,80 +118,34 @@ private fun MaterialPreviewCard() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(232.dp)
+                .height(160.dp)
                 .clip(RoundedCornerShape(20.dp)),
         ) {
-            MockGalleryBackdrop(
+            // 采样层：普通 Box 里铺一层纯白 / 纯黑底，底栏的玻璃就采它
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(previewBackdrop),
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (dark) Color.Black else Color.White),
+                )
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(bottom = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 PexiovBottomBar(
                     items = items,
-                    selectedIndex = 0,
-                    onSelect = {},
+                    selectedIndex = selected,
+                    onSelect = { selected = it },
                     backdrop = previewBackdrop,
                 )
-            }
-        }
-    }
-}
-
-/** 模拟主页内容：几行圆角色块（作品缩略图），让底栏玻璃的模糊 / 折射有东西可采。 */
-@Composable
-private fun MockGalleryBackdrop(modifier: Modifier = Modifier) {
-    val palettes = listOf(
-        listOf(Color(0xFFFFB4A2), Color(0xFFFF6B8B)),
-        listOf(Color(0xFF9AD0FF), Color(0xFF5F7FFF)),
-        listOf(Color(0xFFBFE9C2), Color(0xFF4FC08D)),
-        listOf(Color(0xFFFFE08A), Color(0xFFFF9E52)),
-        listOf(Color(0xFFD3B6FF), Color(0xFF9370FF)),
-        listOf(Color(0xFFA8E6F0), Color(0xFF47A9CE)),
-        listOf(Color(0xFFFFC7E0), Color(0xFFE86FA8)),
-        listOf(Color(0xFFC7E59B), Color(0xFF7FA93B)),
-        listOf(Color(0xFFFFD5B8), Color(0xFFE28242)),
-    )
-    Column(
-        modifier = modifier
-            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 顶栏占位
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(3) { index ->
-                Box(
-                    modifier = Modifier
-                        .weight(if (index == 0) 2f else 1f)
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(NexioTheme.colorScheme.surfaceContainerHigh),
-                )
-            }
-        }
-        // 三行作品色块（最后一行被底栏压住，正好给玻璃采）
-        val rows = palettes.chunked(3)
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { colors ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(if (row === rows.first()) 96.dp else 84.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(colors)),
-                    )
-                }
             }
         }
     }
