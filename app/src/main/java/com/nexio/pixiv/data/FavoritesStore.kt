@@ -96,10 +96,12 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         }
         if (contains(illust.id)) {
             removeLocal(owner, illust.id)
+            Analytics.log("bookmark_remove")
             if (owner > 0) notify("已移除本地星标，pixiv 收藏不变")
             return
         }
         saveDevice(listOf(illust) + device)
+        Analytics.log("bookmark_add")
         if (owner > 0) syncOne(owner, illust.id)
     }
 

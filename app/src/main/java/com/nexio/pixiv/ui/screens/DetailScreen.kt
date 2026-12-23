@@ -83,6 +83,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
@@ -264,6 +265,19 @@ private fun DetailContent(
             FlatTextButton(text = t("返回"), onClick = onBack)
         }
         return
+    }
+    // 只记作品类型，不记作品 id、标题与作者
+    LaunchedEffect(detail.id) {
+        Analytics.log(
+            "detail_view",
+            mapOf(
+                "kind" to when (detail.type) {
+                    1 -> "manga"
+                    2 -> "ugoira"
+                    else -> "illust"
+                },
+            ),
+        )
     }
     LaunchedEffect(detail, recordHistory) {
         if (recordHistory && detail.title.isNotBlank()) {

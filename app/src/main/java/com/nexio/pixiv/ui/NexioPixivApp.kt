@@ -118,6 +118,7 @@ import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
+import com.nexio.pixiv.ui.screens.PrivacySettingsScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
@@ -269,6 +270,11 @@ sealed interface Page {
         override val key get() = "settings-links"
     }
 
+    /** 设置 · 隐私与统计：匿名使用统计开关。 */
+    data object PrivacySettings : Page {
+        override val key get() = "settings-privacy"
+    }
+
     /** 画师主页。 */
     data class User(val userId: Long) : Page {
         override val key get() = "user-$userId"
@@ -402,6 +408,7 @@ fun NexioPixivApp(
             SeriesStore.init(context.applicationContext)
             // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程
             loadedFavorites = FavoritesStore(context.applicationContext, scope)
+            com.nexio.pixiv.data.Analytics.log("app_open", immediate = true)
         }
         initialized = true
     }
@@ -1016,6 +1023,7 @@ fun NexioPixivApp(
                                     onOpenUpdateSettings = { push(Page.UpdateSettings) },
                                     onBack = { pop() },
                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                                    onOpenPrivacy = { push(Page.PrivacySettings) },
                                 )
                                 Page.AppearanceSettings -> AppearanceSettingsScreen(
                                     onBack = { pop() },
@@ -1028,6 +1036,7 @@ fun NexioPixivApp(
                                     onOpenCache = { push(Page.Cache) },
                                 )
                                 Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
+                                Page.PrivacySettings -> PrivacySettingsScreen(onBack = { pop() })
                                 is Page.User -> Scaffold(
                                     modifier = Modifier.fillMaxSize(),
                                     containerColor = Color.Transparent,

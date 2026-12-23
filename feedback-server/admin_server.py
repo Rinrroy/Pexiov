@@ -12,7 +12,7 @@ import os
 import sqlite3
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -86,6 +86,17 @@ textarea { width:100%; min-height:60px; resize: vertical; }
 @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
 .title { font-weight: 600; margin: 6px 0; }
 pre.body { white-space: pre-wrap; margin: 6px 0; }
+.grid4 { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-bottom:12px; }
+@media (max-width: 640px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+.kpi { background: var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; }
+.kpi .n { font-size: 24px; font-weight: 700; margin-top: 2px; }
+.chart { display:flex; align-items:flex-end; gap:3px; height:132px; margin:8px 0 4px; }
+.chart .col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
+.chart .bar { width:100%; max-width:26px; background: var(--accent); border-radius:4px 4px 0 0; min-height:2px; }
+.chart .lbl { font-size:10px; color: var(--muted); white-space: nowrap; }
+.rowline { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.rowline:last-child { border-bottom:0; }
+.tabs button.on { background: var(--accent); color:#fff; border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -94,6 +105,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; }
   <div class="tabs row">
     <button id="tabFeedback" class="on" onclick="switchTab('feedback')">反馈</button>
     <button id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+    <button id="tabAnalytics" onclick="switchTab('analytics')">统计</button>
   </div>
   <button class="ghost" onclick="reload()">刷新</button>
   <button class="ghost" onclick="logout()">退出</button>
@@ -130,6 +142,24 @@ pre.body { white-space: pre-wrap; margin: 6px 0; }
       <div class="row" style="margin-top:8px"><button onclick="addRoadmap()">添加</button></div>
     </div>
     <div id="roadmapList"></div>
+  </section>
+
+  <section id="analyticsView" class="hidden">
+    <div class="row" style="margin-bottom:10px">
+      <button id="an7" class="ghost" onclick="setAnalyticsDays(7)">7 天</button>
+      <button id="an14" class="ghost" onclick="setAnalyticsDays(14)">14 天</button>
+      <button id="an30" class="ghost" onclick="setAnalyticsDays(30)">30 天</button>
+      <span id="anUpdated" class="muted"></span>
+    </div>
+    <div class="grid4" id="anCards"></div>
+    <div class="card">
+      <div class="title">每日事件数</div>
+      <div id="anChart" class="chart"></div>
+      <div class="muted" id="anChartHint">柱高 = 当日事件数，悬停看活跃设备与新增设备</div>
+    </div>
+    <div class="card"><div class="title">事件排行</div><div id="anEvents"></div></div>
+    <div class="card"><div class="title">版本分布</div><div id="anVersions"></div></div>
+    <div class="card"><div class="title">属性分布</div><div id="anProps"></div></div>
   </section>
 </main>
 <script>
@@ -177,6 +207,7 @@ function showLogin(msg) {
   document.getElementById('login').classList.remove('hidden');
   document.getElementById('feedbackView').classList.add('hidden');
   document.getElementById('roadmapView').classList.add('hidden');
+  document.getElementById('analyticsView').classList.add('hidden');
   document.getElementById('loginErr').textContent = msg || '';
 }
 
@@ -194,14 +225,81 @@ function switchTab(t) {
   tab = t;
   document.getElementById('tabFeedback').className = t === 'feedback' ? 'on' : '';
   document.getElementById('tabRoadmap').className = t === 'roadmap' ? 'on' : '';
+  document.getElementById('tabAnalytics').className = t === 'analytics' ? 'on' : '';
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
+  document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   reload();
 }
 
 function reload() {
   if (!token) { showLogin(''); return; }
-  if (tab === 'feedback') loadFeedback(); else loadRoadmap();
+  if (tab === 'feedback') loadFeedback();
+  else if (tab === 'analytics') loadAnalytics();
+  else loadRoadmap();
+}
+
+let analyticsDays = 7;
+
+function setAnalyticsDays(d) {
+  analyticsDays = d;
+  loadAnalytics();
+}
+
+async function loadAnalytics() {
+  try {
+    const data = await api('/api/analytics/overview?days=' + analyticsDays);
+    [7, 14, 30].forEach((d) => {
+      const b = document.getElementById('an' + d);
+      b.className = d === analyticsDays ? '' : 'ghost';
+    });
+    document.getElementById('anUpdated').textContent =
+      data.last_event_at ? '最近上报 ' + data.last_event_at.replace('T', ' ').replace('Z', '') + ' UTC' : '还没有收到任何事件';
+
+    const cards = document.getElementById('anCards');
+    cards.innerHTML = '';
+    const t = data.today;
+    [['今日活跃设备', t.dau], ['今日事件', t.events], ['今日新增设备', t.new_devices], ['区间事件', data.totals.events]].forEach(([label, value]) => {
+      cards.append(el('div', { class: 'kpi' }, el('div', { class: 'muted', text: label }), el('div', { class: 'n', text: String(value) })));
+    });
+
+    const chart = document.getElementById('anChart');
+    chart.innerHTML = '';
+    const max = Math.max(1, ...data.series.map((s) => s.events));
+    data.series.forEach((s) => {
+      const col = el('div', { class: 'col', title: s.day + ' · 事件 ' + s.events + ' · 活跃 ' + s.dau + ' · 新增 ' + s.new_devices });
+      col.append(el('div', { class: 'bar', style: 'height:' + Math.round((s.events / max) * 96) + 'px' }));
+      if (data.series.length <= 14) col.append(el('div', { class: 'lbl', text: s.day.slice(5) }));
+      chart.append(col);
+    });
+    document.getElementById('anChartHint').textContent = data.series.length > 14
+      ? '柱高 = 当日事件数（30 天视图省略横轴日期），悬停看活跃设备与新增设备'
+      : '柱高 = 当日事件数，悬停看活跃设备与新增设备';
+
+    const ev = document.getElementById('anEvents');
+    ev.innerHTML = '';
+    if (!data.top_events.length) ev.append(el('div', { class: 'muted', text: '暂无数据' }));
+    data.top_events.forEach((r) => ev.append(el('div', { class: 'rowline' },
+      el('span', { text: r.name }),
+      el('span', { class: 'muted', text: r.count + ' 次 · ' + r.devices + ' 台设备' }))));
+
+    const ver = document.getElementById('anVersions');
+    ver.innerHTML = '';
+    if (!data.versions.length) ver.append(el('div', { class: 'muted', text: '暂无数据' }));
+    data.versions.forEach((r) => ver.append(el('div', { class: 'rowline' },
+      el('span', { text: r.version ? 'v' + r.version : '未知' }),
+      el('span', { class: 'muted', text: r.devices + ' 台设备 · ' + r.events + ' 次事件' }))));
+
+    const props = document.getElementById('anProps');
+    props.innerHTML = '';
+    if (!data.props.length) props.append(el('div', { class: 'muted', text: '暂无带属性的事件' }));
+    data.props.forEach((g) => {
+      props.append(el('div', { class: 'title', text: g.name }));
+      g.values.forEach((v) => props.append(el('div', { class: 'rowline' },
+        el('span', { text: v.key + ' = ' + v.value }),
+        el('span', { class: 'muted', text: v.count + ' 次' }))));
+    });
+  } catch (e) {}
 }
 
 function statusSelect(value) {
@@ -393,6 +491,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_roadmap_list()
             return
+        if path == "/api/analytics/overview":
+            if not self.authorized():
+                self.error(401, "令牌不对")
+                return
+            self.handle_analytics_overview(parsed.query)
+            return
         self.error(404, "not found")
 
     def do_POST(self) -> None:  # noqa: N802
@@ -534,6 +638,103 @@ class Handler(BaseHTTPRequestHandler):
             self.error(404, "找不到这条开发进度")
             return
         self.send_json(200, {"ok": True})
+
+    def handle_analytics_overview(self, query: str) -> None:
+        q = urllib.parse.parse_qs(query)
+        try:
+            days = int((q.get("days") or ["7"])[-1])
+        except ValueError:
+            days = 7
+        days = max(1, min(days, 90))
+        today = datetime.now(timezone.utc).date()
+        today_str = today.strftime("%Y-%m-%d")
+        start_str = (today - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+        with connect() as conn:
+            event_rows = conn.execute(
+                """SELECT day, COUNT(*) AS events, COUNT(DISTINCT device_id) AS dau
+                   FROM analytics_events WHERE day >= ? AND day <= ? GROUP BY day""",
+                (start_str, today_str),
+            ).fetchall()
+            new_rows = conn.execute(
+                """SELECT substr(first_seen, 1, 10) AS day, COUNT(*) AS n
+                   FROM analytics_devices WHERE substr(first_seen, 1, 10) >= ? GROUP BY day""",
+                (start_str,),
+            ).fetchall()
+            top_rows = conn.execute(
+                """SELECT name, COUNT(*) AS n, COUNT(DISTINCT device_id) AS devices
+                   FROM analytics_events WHERE day >= ? AND day <= ?
+                   GROUP BY name ORDER BY n DESC LIMIT 15""",
+                (start_str, today_str),
+            ).fetchall()
+            version_rows = conn.execute(
+                """SELECT app_version, COUNT(DISTINCT device_id) AS devices, COUNT(*) AS events
+                   FROM analytics_events WHERE day >= ? AND day <= ?
+                   GROUP BY app_version ORDER BY devices DESC, events DESC LIMIT 12""",
+                (start_str, today_str),
+            ).fetchall()
+            prop_rows = conn.execute(
+                """SELECT e.name AS name, je.key AS key, CAST(je.value AS TEXT) AS value, COUNT(*) AS n
+                   FROM analytics_events e, json_each(e.props) je
+                   WHERE e.day >= ? AND e.day <= ?
+                   GROUP BY e.name, je.key, je.value
+                   ORDER BY n DESC LIMIT 400""",
+                (start_str, today_str),
+            ).fetchall()
+            totals = conn.execute(
+                """SELECT COUNT(*) AS events, COUNT(DISTINCT device_id) AS devices
+                   FROM analytics_events WHERE day >= ? AND day <= ?""",
+                (start_str, today_str),
+            ).fetchone()
+            last = conn.execute("SELECT MAX(created_at) AS t FROM analytics_events").fetchone()
+        by_day = {r["day"]: r for r in event_rows}
+        new_by_day = {r["day"]: r["n"] for r in new_rows}
+        series = []
+        for i in range(days):
+            d = (today - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+            row = by_day.get(d)
+            series.append(
+                {
+                    "day": d,
+                    "dau": int(row["dau"]) if row else 0,
+                    "events": int(row["events"]) if row else 0,
+                    "new_devices": int(new_by_day.get(d, 0)),
+                }
+            )
+        grouped: dict[str, list[dict]] = {}
+        for r in prop_rows:
+            grouped.setdefault(r["name"], []).append(
+                {"key": r["key"], "value": r["value"], "count": int(r["n"])}
+            )
+        props = []
+        for name, values in grouped.items():
+            values.sort(key=lambda v: -v["count"])
+            props.append({"name": name, "values": values[:12]})
+        props.sort(key=lambda g: -sum(v["count"] for v in g["values"]))
+        today_row = series[-1]
+        self.send_json(
+            200,
+            {
+                "range_days": days,
+                "today": {
+                    "day": today_str,
+                    "dau": today_row["dau"],
+                    "events": today_row["events"],
+                    "new_devices": today_row["new_devices"],
+                },
+                "totals": {"events": int(totals["events"]), "devices": int(totals["devices"])},
+                "series": series,
+                "top_events": [
+                    {"name": r["name"], "count": int(r["n"]), "devices": int(r["devices"])}
+                    for r in top_rows
+                ],
+                "versions": [
+                    {"version": r["app_version"], "devices": int(r["devices"]), "events": int(r["events"])}
+                    for r in version_rows
+                ],
+                "props": props,
+                "last_event_at": last["t"] if last else None,
+            },
+        )
 
 
 _lock = __import__("threading").Lock()

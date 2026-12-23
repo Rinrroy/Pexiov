@@ -78,6 +78,12 @@ object PrefsKeys {
     /** 划词菜单里显示「用 Pexiov 打开」。 */
     const val LINK_PROCESS_TEXT = "link_process_text"
 
+    /** 匿名使用统计开关（默认开；关掉后停止记录并清空待发送队列）。 */
+    const val ANALYTICS_ENABLED = "analytics_enabled"
+
+    /** 还没发出去的匿名统计事件（JSON 数组，落盘防丢）。 */
+    const val ANALYTICS_PENDING = "analytics_pending"
+
     /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
     const val R18G_ENABLED = "r18g_enabled"

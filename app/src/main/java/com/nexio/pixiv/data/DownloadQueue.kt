@@ -63,14 +63,18 @@ object DownloadQueue {
     }
 
     /** 返回实际新增的页数，已在队列内的页（含已完成、失败）不重复加入。 */
-    fun enqueue(illust: Illust, indices: List<Int>): Int = enqueue(
-        illust.id,
-        illust.title,
-        illust.userName,
-        illust.type,
-        illust.pageUrls,
-        indices,
-    )
+    fun enqueue(illust: Illust, indices: List<Int>): Int {
+        val added = enqueue(
+            illust.id,
+            illust.title,
+            illust.userName,
+            illust.type,
+            illust.pageUrls,
+            indices,
+        )
+        if (added > 0) Analytics.log("download", mapOf("count" to added))
+        return added
+    }
 
     internal fun enqueue(id: Long, title: String, userName: String, type: Int, urls: List<String>, indices: List<Int>): Int {
         val dir = SaveFileName.imageSubDir(type, AppSettings.saveByType)

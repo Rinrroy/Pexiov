@@ -31,6 +31,7 @@ fun SettingsPage(
     onOpenNotify: () -> Unit = {},
     onOpenUpdateSettings: () -> Unit = {},
     onOpenAiTranslate: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     NexioSubPage(title = t("设置"), onBack = onBack, modifier = modifier) { behavior, _ ->
@@ -100,6 +101,12 @@ fun SettingsPage(
                         else -> "${AiSettings.engineLabel} · ${AiSettings.model}"
                     },
                     onClick = onOpenAiTranslate,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+                ArrowPreference(
+                    title = t("隐私与统计"),
+                    summary = t(if (AppSettings.analyticsEnabled) "匿名使用统计已开启" else "匿名使用统计已关闭"),
+                    onClick = onOpenPrivacy,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }

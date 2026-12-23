@@ -79,6 +79,7 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -420,6 +421,24 @@ fun SearchScreen(
         }
         history.add(w)
         SearchSession.lastQuery = w
+        // 只记分类属性：搜索类型 / 排序 / 时间范围，不记搜索词本身
+        Analytics.log(
+            "search",
+            mapOf(
+                "kind" to when {
+                    wantNovel -> "novel"
+                    wantUser -> "user"
+                    else -> "illust"
+                },
+                "type" to when {
+                    parsed.isTagOnly -> "tag"
+                    parsed.isMixed -> "mixed"
+                    else -> "keyword"
+                },
+                "sort" to AppSettings.searchSort,
+                "range" to AppSettings.searchPeriod,
+            ),
+        )
         loading = true
         SearchSession.searched = true
         SearchSession.page = 1

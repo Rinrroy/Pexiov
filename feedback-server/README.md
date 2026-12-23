@@ -1,7 +1,8 @@
-# Pexiov 应用内反馈后端
+# Pexiov 应用内反馈 + 匿名使用统计后端
 
-`server.py` 是只用 Python 标准库写的反馈 / 开发进度接口，部署在 VPS 上，
-app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`。
+`server.py` 是只用 Python 标准库写的反馈 / 开发进度 / 匿名使用统计接口，部署在 VPS 上，
+app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`，
+`Analytics.kt` 直连 `https://103.236.70.241:23533/api/analytics/events`。
 
 ## 接口
 
@@ -12,9 +13,21 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 | POST | `/api/feedback/delete` | 删除自己还没被处理的反馈（只认 `device_id`） |
 | GET | `/api/feedback/roadmap?limit=&offset=&type=` | 公开的开发进度（分页，`type=bug\|feature`） |
 | GET | `/api/feedback/ping` | 健康检查 |
+| POST | `/api/analytics/events` | 批量上报匿名统计事件，返回 `{"ok":true,"accepted":n,"dropped":m}` |
+| GET | `/api/analytics/ping` | 统计接口健康检查 |
 
 `type` 取值 `bug` / `feature`；状态：`pending` `received` `reviewing` `planned`
 `in_progress` `done` `pending_release` `released` `rejected` `duplicate`。
+
+## 匿名使用统计
+
+- 请求体：`{device_id, app_version, platform, os_version, device_model, locale, events:[{id, name, t, p}]}`，
+  单批最多 50 条；`id` 由客户端生成（16 位十六进制），服务端 `INSERT OR IGNORE` 幂等去重。
+- 事件名 `^[a-z][a-z0-9_]{0,31}$`，属性最多 8 个、键 `^[a-z][a-z0-9_]{0,19}$`、值只收 ≤48 字字符串 / 整数 / 布尔；
+  时间戳只收整数，回看 30 天、容忍 1 天时钟偏差。不合规的事件直接丢掉，不整批拒收。
+- 限流：每台设备 10 分钟最多 30 批、一天最多 300 批、一天最多 4000 条事件；原始事件保留 90 天自动清理。
+- 不记搜索词、账号、作品 / 作者 id；`device_id` 与反馈共用（`feedback_device_id` 随机 UUID）。
+- 表：`analytics_events`（原始事件）、`analytics_devices`（首次 / 最近上报与版本信息）。
 
 ## 部署（VPS /opt/pexiov-feedback）
 
@@ -34,7 +47,8 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
   `pexiov-feedback-admin` 在 `23541 ssl` 用同一张自签证书反代出去。
 - 地址：`https://103.236.70.241:23541/`，令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`
   （请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
-- 能做：按状态筛选反馈、改状态 / 回复 / 版本并保存、删除反馈；新增 / 编辑 / 删除开发进度条目。
+- 能做：按状态筛选反馈、改状态 / 回复 / 版本并保存、删除反馈；新增 / 编辑 / 删除开发进度条目；
+  「统计」页看匿名使用统计（今日活跃设备 / 事件 / 新增设备、每日事件柱状图、事件排行、版本分布、属性分布，可切 7 / 14 / 30 天）。
 - 证书是自签 CA 签的，浏览器第一次打开会提示不安全，点「高级 → 继续访问」即可。
 
 ## 命令行管理（SSH 上跑）

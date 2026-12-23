@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.FeedbackClient
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.FeedbackRecord
@@ -42,7 +43,10 @@ internal class FeedbackFormViewModel : ViewModel() {
         submitting = true
         val result = FeedbackClient.submit(kind = kind, title = title, content = content, email = email)
         submitting = false
-        result.onSuccess { id -> submittedId = id.ifBlank { "—" } }
+        result.onSuccess { id ->
+            submittedId = id.ifBlank { "—" }
+            Analytics.log("feedback_submit", mapOf("kind" to kind.wire))
+        }
         return result
     }
 

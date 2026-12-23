@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Pexiov 应用内反馈 + 开发进度后端（只用标准库）。
+"""Pexiov 应用内反馈 + 开发进度 + 匿名使用统计后端（只用标准库）。
 
-接口与 app 端 `FeedbackClient` 一一对应：
+接口与 app 端 `FeedbackClient` / `Analytics` 一一对应：
   POST /api/feedback             提交一条反馈 → {"id": "PX-XXXXXXXX"}
   GET  /api/feedback/mine        我这台设备（以及同邮箱）提交过的反馈
   POST /api/feedback/delete      删除自己还没被处理的反馈（只认 device_id）
   GET  /api/feedback/roadmap     公开的开发进度（分页，可按 type 过滤）
   GET  /api/feedback/ping        健康检查
+  POST /api/analytics/events     匿名使用统计批量上报（去重、限流、自动清理）
+  GET  /api/analytics/ping       统计接口健康检查
 
 只监听 127.0.0.1，由 nginx 把 https://pexiov.cc.cd/api/feedback 反代到这里。
 管理用同目录的 admin.py（走 SSH，不暴露到公网）。
@@ -21,7 +23,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -59,6 +61,26 @@ RATE_DAY_LIMIT = 40
 
 _lock = threading.Lock()
 _rate: dict[str, list[float]] = {}
+
+# ── 匿名使用统计 ──────────────────────────────────────────────
+# 单批最多 50 条事件、单条事件最多 8 个属性；每台设备每天最多记 4000 条。
+# 事件名 / 属性键只收小写字母、数字、下划线，属性值只收短字符串、整数、布尔。
+MAX_ANALYTICS_EVENTS = 50
+MAX_ANALYTICS_PROPS = 8
+MAX_ANALYTICS_DAY_EVENTS = 4000
+ANALYTICS_PAST_WINDOW = 30 * 86400  # 事件时间最多回看 30 天
+ANALYTICS_FUTURE_WINDOW = 86400  # 时钟偏差最多容忍 1 天
+ANALYTICS_RETENTION_DAYS = 90  # 原始事件保留天数，过期自动清理
+ANALYTICS_RATE_SHORT_WINDOW = 600
+ANALYTICS_RATE_SHORT_LIMIT = 30  # 10 分钟内最多 30 批
+ANALYTICS_RATE_DAY_LIMIT = 300  # 一天最多 300 批
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+EVENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+EVENT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+PROP_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
+
+_arate: dict[str, list[float]] = {}
+_last_prune = 0.0
 
 
 def now_iso() -> str:
@@ -109,6 +131,28 @@ def init_db() -> None:
                 version TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS analytics_events (
+                id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                day TEXT NOT NULL,
+                ts INTEGER NOT NULL,
+                app_version TEXT NOT NULL DEFAULT '',
+                props TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_analytics_day ON analytics_events(day, name);
+            CREATE INDEX IF NOT EXISTS idx_analytics_device_day ON analytics_events(device_id, day);
+            CREATE TABLE IF NOT EXISTS analytics_devices (
+                device_id TEXT PRIMARY KEY,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                app_version TEXT NOT NULL DEFAULT '',
+                platform TEXT NOT NULL DEFAULT '',
+                os_version TEXT NOT NULL DEFAULT '',
+                device_model TEXT NOT NULL DEFAULT '',
+                locale TEXT NOT NULL DEFAULT ''
             );
             """
         )
@@ -176,6 +220,56 @@ def check_rate(device_id: str) -> str | None:
     return None
 
 
+def check_analytics_rate(device_id: str) -> str | None:
+    """统计上报节奏：10 分钟最多 30 批，一天最多 300 批。超限返回提示文案。"""
+    now = time.time()
+    with _lock:
+        stamps = [t for t in _arate.get(device_id, []) if now - t < 86400]
+        short = [t for t in stamps if now - t < ANALYTICS_RATE_SHORT_WINDOW]
+        if len(short) >= ANALYTICS_RATE_SHORT_LIMIT:
+            _arate[device_id] = stamps
+            return "上报太频繁了喵"
+        if len(stamps) >= ANALYTICS_RATE_DAY_LIMIT:
+            _arate[device_id] = stamps
+            return "今天上报够多啦喵"
+        stamps.append(now)
+        _arate[device_id] = stamps
+    return None
+
+
+def sanitize_props(raw: object) -> dict:
+    """属性只留短字符串 / 整数 / 布尔，最多 MAX_ANALYTICS_PROPS 个；其余丢掉。"""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, object] = {}
+    for key, value in raw.items():
+        if len(out) >= MAX_ANALYTICS_PROPS:
+            break
+        k = str(key)
+        if not PROP_KEY_RE.match(k):
+            continue
+        if isinstance(value, bool):
+            out[k] = value
+        elif isinstance(value, int) and abs(value) < 10**9:
+            out[k] = value
+        elif isinstance(value, str):
+            v = value.strip()[:48]
+            if v:
+                out[k] = v
+    return out
+
+
+def prune_analytics(conn: sqlite3.Connection) -> None:
+    """清理超过保留期的原始事件；每小时最多执行一次。"""
+    global _last_prune
+    now = time.time()
+    if now - _last_prune < 3600:
+        return
+    _last_prune = now
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=ANALYTICS_RETENTION_DAYS)).strftime("%Y-%m-%d")
+    conn.execute("DELETE FROM analytics_events WHERE day < ?", (cutoff,))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PexiovFeedback/1.0"
 
@@ -231,6 +325,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/feedback/ping":
             self.send_json(200, {"ok": True, "time": now_iso()})
             return
+        if path == "/api/analytics/ping":
+            self.send_json(200, {"ok": True, "time": now_iso()})
+            return
         if path == "/api/feedback/mine":
             self.handle_mine()
             return
@@ -246,6 +343,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/feedback/delete":
             self.handle_delete()
+            return
+        if path == "/api/analytics/events":
+            self.handle_analytics_events()
             return
         self.error(404, "没有这个接口喵")
 
@@ -373,6 +473,96 @@ class Handler(BaseHTTPRequestHandler):
             200,
             {"records": [roadmap_public(r) for r in rows[:limit]], "has_more": has_more},
         )
+
+
+    # ---- 匿名使用统计 ----
+
+    def handle_analytics_events(self) -> None:
+        data = self.read_json()
+        if data is None:
+            self.error(400, "请求格式不对喵")
+            return
+        device_id = str(data.get("device_id") or "").strip()
+        if not DEVICE_ID_RE.match(device_id):
+            self.error(400, "缺少设备标识喵")
+            return
+        events = data.get("events")
+        if not isinstance(events, list) or not events:
+            self.error(400, "没有可记录的事件喵")
+            return
+        if len(events) > MAX_ANALYTICS_EVENTS:
+            self.error(400, "一次最多 50 条事件喵")
+            return
+        limited = check_analytics_rate(device_id)
+        if limited:
+            self.error(429, limited)
+            return
+        now = int(time.time())
+        stamp = now_iso()
+        app_version = str(data.get("app_version") or "").strip()[:40]
+        platform = str(data.get("platform") or "").strip()[:40]
+        os_version = str(data.get("os_version") or "").strip()[:40]
+        device_model = str(data.get("device_model") or "").strip()[:80]
+        locale = str(data.get("locale") or "").strip()[:24]
+        today = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+        rows: list[tuple] = []
+        seen: set[str] = set()
+        for item in events:
+            if not isinstance(item, dict):
+                continue
+            event_id = str(item.get("id") or "")
+            name = str(item.get("name") or "")
+            ts = item.get("t")
+            if event_id in seen or not EVENT_ID_RE.match(event_id) or not EVENT_NAME_RE.match(name):
+                continue
+            # 时间戳只收整数；回看 30 天、容忍 1 天时钟偏差，其余丢弃
+            if isinstance(ts, bool) or not isinstance(ts, int):
+                continue
+            if ts < now - ANALYTICS_PAST_WINDOW or ts > now + ANALYTICS_FUTURE_WINDOW:
+                continue
+            seen.add(event_id)
+            day = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+            props = sanitize_props(item.get("p"))
+            rows.append(
+                (
+                    event_id, device_id, name, day, ts, app_version,
+                    json.dumps(props, ensure_ascii=False, separators=(",", ":")), stamp,
+                )
+            )
+        if not rows:
+            self.error(400, "事件格式不对喵")
+            return
+        with connect() as conn:
+            used_today = conn.execute(
+                "SELECT COUNT(*) FROM analytics_events WHERE device_id = ? AND day = ?",
+                (device_id, today),
+            ).fetchone()[0]
+            room = max(0, MAX_ANALYTICS_DAY_EVENTS - used_today)
+            accepted = 0
+            for row in rows[:room]:
+                # 事件 id 由客户端生成：重试或重复上报时 INSERT OR IGNORE 幂等去重
+                cur = conn.execute(
+                    """INSERT OR IGNORE INTO analytics_events
+                       (id, device_id, name, day, ts, app_version, props, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    row,
+                )
+                accepted += cur.rowcount
+            conn.execute(
+                """INSERT INTO analytics_devices
+                   (device_id, first_seen, last_seen, app_version, platform, os_version, device_model, locale)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(device_id) DO UPDATE SET
+                     last_seen = excluded.last_seen,
+                     app_version = excluded.app_version,
+                     platform = excluded.platform,
+                     os_version = excluded.os_version,
+                     device_model = excluded.device_model,
+                     locale = excluded.locale""",
+                (device_id, stamp, stamp, app_version, platform, os_version, device_model, locale),
+            )
+            prune_analytics(conn)
+        self.send_json(200, {"ok": True, "accepted": accepted, "dropped": len(rows) - accepted})
 
 
 def main() -> None:
