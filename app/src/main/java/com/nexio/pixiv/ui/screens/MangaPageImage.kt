@@ -37,10 +37,13 @@ internal fun MangaPageImage(
     scale: ContentScale,
     modifier: Modifier,
     onMissed: (MangaPlan?) -> Unit,
+    /** 图片就绪后报告原始宽高：多页比例不一致时，阅读器按每页自己的比例占位，不裁切。 */
+    onPageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var rendered by remember(url, lettering) { mutableStateOf<Bitmap?>(null) }
     val report by rememberUpdatedState(onMissed)
+    val reportSize by rememberUpdatedState(onPageSize)
     LaunchedEffect(url, lettering) {
         if (lettering == null) return@LaunchedEffect
         try {
@@ -59,8 +62,22 @@ internal fun MangaPageImage(
     }
     val bitmap = rendered
     if (bitmap == null) {
-        AsyncImage(model = url, contentDescription = description, contentScale = scale, modifier = modifier)
+        AsyncImage(
+            model = url,
+            contentDescription = description,
+            contentScale = scale,
+            modifier = modifier,
+            onSuccess = { state ->
+                val drawable = state.result.drawable
+                val w = drawable.intrinsicWidth
+                val h = drawable.intrinsicHeight
+                if (w > 0 && h > 0) reportSize?.invoke(w, h)
+            },
+        )
     } else {
+        LaunchedEffect(bitmap) {
+            if (bitmap.width > 0 && bitmap.height > 0) reportSize?.invoke(bitmap.width, bitmap.height)
+        }
         Image(bitmap.asImageBitmap(), contentDescription = description, contentScale = scale, modifier = modifier)
     }
 }

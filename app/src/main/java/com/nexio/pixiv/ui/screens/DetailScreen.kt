@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -300,6 +301,8 @@ private fun DetailContent(
     }
 
     val pagerState = rememberPagerState(pageCount = { detail.pageCount.coerceAtLeast(1) })
+    // 多页作品每页比例可能不同：图片加载成功后按该页真实比例占位，避免被裁或留大白边
+    val pageRatios = remember(detail.id) { mutableStateMapOf<Int, Float>() }
     LaunchedEffect(detail.pageCount) {
         if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
@@ -325,13 +328,14 @@ private fun DetailContent(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth(),
                         ) { page ->
-                            val ratio = remember(detail.width, detail.height) {
+                            val fallbackRatio = remember(detail.width, detail.height) {
                                 if (detail.width > 0 && detail.height > 0) {
                                     detail.width.toFloat() / detail.height.toFloat()
                                 } else {
                                     0.7f
                                 }
                             }
+                            val ratio = pageRatios[page] ?: fallbackRatio
                             val artwork = Modifier.fillMaxWidth().aspectRatio(ratio).continuousClip(20.dp)
                             if (detail.isUgoira) {
                                 UgoiraPlayer(illust = detail, modifier = artwork)
@@ -351,6 +355,15 @@ private fun DetailContent(
                                     contentScale = ContentScale.Fit,
                                     modifier = artwork.pointerInput(detail, page) {
                                         detectTapGestures { onOpenViewer(detail, page) }
+                                    },
+                                    onSuccess = { state ->
+                                        val drawable = state.result.drawable
+                                        val w = drawable.intrinsicWidth
+                                        val h = drawable.intrinsicHeight
+                                        if (w > 0 && h > 0) {
+                                            val loaded = w.toFloat() / h
+                                            if (loaded != fallbackRatio) pageRatios[page] = loaded
+                                        }
                                     },
                                 )
                             }

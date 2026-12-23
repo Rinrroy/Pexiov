@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -59,6 +62,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,14 +71,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -145,6 +152,12 @@ fun ImageViewerScreen(
     val vertical = pages.size > 1 && AppSettings.readMode == 1
     // 竖读时按作品比例先占位，避免图片逐张加载把滚动位置顶得乱跳
     val pageRatio = if (aspectRatio > 0.05f) aspectRatio else 0.7f
+    // 多页作品每页比例可能不同：图片加载后记下真实比例，按页占位，避免高页被裁掉一截
+    val pageRatios = remember(illustId, urls) { mutableStateMapOf<Int, Float>() }
+    val onPageRatio: (Int, Float) -> Unit = { index, ratio -> pageRatios[index] = ratio }
+    // 竖读里放大某页：弹一层全屏放大视图（列表里的页框只有半屏高，放大后会闷在页框里）
+    var zoomOverlay by remember(illustId, urls) { mutableStateOf<Int?>(null) }
+    var zoomOverlayScale by remember(illustId, urls) { mutableFloatStateOf(2.5f) }
     var chromeVisible by remember { mutableStateOf(true) }
     var showThumbs by remember { mutableStateOf(false) }
     var saveMenuOpen by remember { mutableStateOf(false) }
@@ -326,36 +339,50 @@ fun ImageViewerScreen(
             .background(Color.Black),
     ) {
         if (vertical) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = { chromeVisible = !chromeVisible })
-                    },
-            ) {
-                itemsIndexed(pages) { index, url ->
-                    // 竖读：宽度铺满，高度按每页真实比例自适应
-                    MangaPageImage(
-                        url = url,
-                        description = "${index + 1} / ${pages.size}",
-                        lettering = letters.getOrNull(index),
-                        onMissed = { missed[index] = it },
-                        scale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(pageRatio),
-                    )
-                }
-            }
+            VerticalReader(
+                pages = pages,
+                listState = listState,
+                letters = letters,
+                ratios = pageRatios,
+                pageRatio = pageRatio,
+                onRatio = onPageRatio,
+                onMissed = { index, plan -> missed[index] = plan },
+                onToggleChrome = { chromeVisible = !chromeVisible },
+                onOpenZoom = { index, scale ->
+                    zoomOverlayScale = scale
+                    zoomOverlay = index
+                },
+            )
         } else {
             PagerReader(
                 pages = pages,
                 pagerState = pagerState,
                 letters = letters,
+                ratios = pageRatios,
+                pageRatio = pageRatio,
+                onRatio = onPageRatio,
                 onMissed = { page, count -> missed[page] = count },
                 onToggleChrome = { chromeVisible = !chromeVisible },
             )
+        }
+
+        // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
+        zoomOverlay?.let { pageIndex ->
+            val overlayUrl = pages.getOrNull(pageIndex)
+            if (overlayUrl != null) {
+                ZoomOverlay(
+                    url = overlayUrl,
+                    description = "${pageIndex + 1} / ${pages.size}",
+                    lettering = letters.getOrNull(pageIndex),
+                    ratio = pageRatios[pageIndex] ?: pageRatio,
+                    initialScale = zoomOverlayScale,
+                    onMissed = { missed[pageIndex] = it },
+                    onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
+                    onDismiss = { zoomOverlay = null },
+                    onTap = { chromeVisible = !chromeVisible },
+                )
+                BackHandler { zoomOverlay = null }
+            }
         }
 
         // 顶栏
@@ -659,88 +686,280 @@ private fun Column2(content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.Column { content() }
 }
 
+/** 竖读：纵向连续滚动，每页按自己的真实比例占位；双击 / 双指捏合弹出全屏放大层。 */
+@Composable
+private fun VerticalReader(
+    pages: List<String>,
+    listState: LazyListState,
+    letters: List<String?>,
+    ratios: Map<Int, Float>,
+    pageRatio: Float,
+    onRatio: (Int, Float) -> Unit,
+    onMissed: (Int, MangaPlan?) -> Unit,
+    onToggleChrome: () -> Unit,
+    onOpenZoom: (index: Int, scale: Float) -> Unit,
+) {
+    val openZoom by rememberUpdatedState(onOpenZoom)
+    val toggleChrome by rememberUpdatedState(onToggleChrome)
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        itemsIndexed(pages) { index, url ->
+            val ratio = ratios[index] ?: pageRatio
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(ratio)
+                    .pointerInput(index) {
+                        awaitEachGesture {
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.count { it.pressed }
+                                if (pressed > 1 && event.calculateZoom() > 1.02f) {
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    openZoom(index, 2.2f)
+                                    break
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                    .pointerInput(index) {
+                        detectTapGestures(
+                            onTap = { toggleChrome() },
+                            onDoubleTap = { openZoom(index, 2.5f) },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                MangaPageImage(
+                    url = url,
+                    description = "${index + 1} / ${pages.size}",
+                    lettering = letters.getOrNull(index),
+                    onMissed = { onMissed(index, it) },
+                    onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
+                    scale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+/** 竖读放大层：全屏、Fit、初始已放大；缩回 1x（双击或捏合）或按返回键收起。 */
+@Composable
+private fun ZoomOverlay(
+    url: String,
+    description: String,
+    lettering: String?,
+    ratio: Float,
+    initialScale: Float,
+    onMissed: (MangaPlan?) -> Unit,
+    onPageSize: (width: Int, height: Int) -> Unit,
+    onDismiss: () -> Unit,
+    onTap: () -> Unit,
+) {
+    val zoom = remember(url) {
+        PageZoom().apply {
+            this.ratio = ratio
+            zoomTo(initialScale)
+        }
+    }
+    zoom.ratio = ratio
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        ZoomablePage(
+            zoom = zoom,
+            onTap = onTap,
+            onZoomedChange = { zoomed -> if (!zoomed) onDismiss() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MangaPageImage(
+                url = url,
+                description = description,
+                lettering = lettering,
+                onMissed = onMissed,
+                onPageSize = onPageSize,
+                scale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = zoom.scale
+                        scaleY = zoom.scale
+                        translationX = zoom.offset.x
+                        translationY = zoom.offset.y
+                    },
+            )
+        }
+    }
+}
+
+/** 侧翻：HorizontalPager 左右翻页，每页各自一份缩放状态，放大时只有当前页缩放且不拖出页外。 */
 @Composable
 private fun PagerReader(
     pages: List<String>,
     pagerState: PagerState,
     letters: List<String?>,
+    ratios: Map<Int, Float>,
+    pageRatio: Float,
+    onRatio: (Int, Float) -> Unit,
     onMissed: (Int, MangaPlan?) -> Unit,
     onToggleChrome: () -> Unit,
 ) {
-    val scale = remember { mutableFloatStateOf(1f) }
-    val offset = remember { mutableStateOf(Offset.Zero) }
+    var zoomed by remember { mutableStateOf(false) }
 
-    // 换页把缩放与位移收回，避免带着上一页的放大状态看下一页
+    // 换页把缩放收回，避免带着上一页的放大状态看下一页
     LaunchedEffect(pagerState.currentPage) {
-        scale.floatValue = 1f
-        offset.value = Offset.Zero
+        zoomed = false
     }
 
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
-        userScrollEnabled = scale.floatValue <= 1.01f,
+        userScrollEnabled = !zoomed,
         beyondViewportPageCount = 1,
     ) { index ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        do {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.count { it.pressed }
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            val zoomed = scale.floatValue > 1.01f
-                            if (pressed > 1 || zoomed) {
-                                if (zoom != 1f) {
-                                    scale.floatValue = (scale.floatValue * zoom).coerceIn(1f, 6f)
-                                }
-                                offset.value = if (scale.floatValue > 1f) {
-                                    offset.value + pan
-                                } else {
-                                    Offset.Zero
-                                }
-                                event.changes.forEach { change ->
-                                    if (change.positionChanged()) change.consume()
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onToggleChrome() },
-                        onDoubleTap = {
-                            if (scale.floatValue > 1.01f) {
-                                scale.floatValue = 1f
-                                offset.value = Offset.Zero
-                            } else {
-                                scale.floatValue = 2.5f
-                            }
-                        },
-                    )
-                },
-            contentAlignment = Alignment.Center,
+        // 每页独立状态：相邻预组合页不会跟着当前页一起放大（以前共用一个 scale，放大后能看到旁边页）
+        val zoom = remember(pagerState.currentPage, index) { PageZoom() }
+        val ratio = ratios[index] ?: pageRatio
+        zoom.ratio = ratio
+        ZoomablePage(
+            zoom = zoom,
+            onTap = onToggleChrome,
+            onZoomedChange = { if (index == pagerState.currentPage) zoomed = it },
+            modifier = Modifier.fillMaxSize(),
         ) {
             MangaPageImage(
                 url = pages[index],
                 description = "${index + 1} / ${pages.size}",
                 lettering = letters.getOrNull(index),
                 onMissed = { onMissed(index, it) },
+                onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
                 scale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = scale.floatValue
-                        scaleY = scale.floatValue
-                        translationX = offset.value.x
-                        translationY = offset.value.y
+                        scaleX = zoom.scale
+                        scaleY = zoom.scale
+                        translationX = zoom.offset.x
+                        translationY = zoom.offset.y
                     },
             )
         }
     }
+}
+
+/**
+ * 单页缩放：scale 1–6，位移按当前页里图片实际占的区域夹住（Fit / FillWidth 都算），
+ * 放大后拖到头也只会停在图边，不会露出邻页或黑边。
+ */
+internal class PageZoom {
+    var scale by mutableFloatStateOf(1f)
+    var offset by mutableStateOf(Offset.Zero)
+    /** 图片宽高比（宽 / 高），由页面比例或加载结果更新；不参与重组，只给夹取用。 */
+    var ratio: Float = 0.7f
+    private var viewport = IntSize.Zero
+
+    val zoomed: Boolean get() = scale > 1.01f
+
+    fun reset() {
+        scale = 1f
+        offset = Offset.Zero
+    }
+
+    fun setViewport(size: IntSize) {
+        viewport = size
+        clamp()
+    }
+
+    fun zoomBy(factor: Float) {
+        scale = (scale * factor).coerceIn(1f, 6f)
+        if (scale <= 1.01f) {
+            scale = 1f
+            offset = Offset.Zero
+        } else {
+            clamp()
+        }
+    }
+
+    fun zoomTo(target: Float) {
+        scale = target.coerceIn(1f, 6f)
+        if (scale <= 1.01f) {
+            scale = 1f
+            offset = Offset.Zero
+        } else {
+            clamp()
+        }
+    }
+
+    fun toggleZoom() {
+        if (zoomed) reset() else zoomTo(2.5f)
+    }
+
+    fun panBy(delta: Offset) {
+        if (!zoomed) return
+        offset += delta
+        clamp()
+    }
+
+    private fun clamp() {
+        if (viewport.width <= 0 || viewport.height <= 0) return
+        val safeRatio = ratio.coerceIn(0.1f, 10f)
+        val shownWidth = minOf(viewport.width.toFloat(), viewport.height * safeRatio)
+        val shownHeight = shownWidth / safeRatio
+        val maxX = shownWidth * (scale - 1f) / 2f
+        val maxY = shownHeight * (scale - 1f) / 2f
+        offset = Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+    }
+}
+
+/**
+ * 一页的缩放容器：捏合缩放、放大后单指平移、双击 1x ↔ 2.5x、单击切换顶栏。
+ * 未放大时的单指横滑 / 竖滑不消费，交给外面的 Pager 或列表。
+ */
+@Composable
+private fun ZoomablePage(
+    zoom: PageZoom,
+    onTap: () -> Unit,
+    onZoomedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val reportZoom by rememberUpdatedState(onZoomedChange)
+    val reportTap by rememberUpdatedState(onTap)
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .onSizeChanged { zoom.setViewport(it) }
+            .pointerInput(zoom) {
+                awaitEachGesture {
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        val factor = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        if (pressed > 1 || zoom.zoomed) {
+                            if (factor != 1f) zoom.zoomBy(factor)
+                            zoom.panBy(pan)
+                            event.changes.forEach { change ->
+                                if (change.positionChanged()) change.consume()
+                            }
+                            reportZoom(zoom.zoomed)
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(zoom) {
+                detectTapGestures(
+                    onTap = { reportTap() },
+                    onDoubleTap = {
+                        zoom.toggleZoom()
+                        reportZoom(zoom.zoomed)
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }
 
 @Composable
