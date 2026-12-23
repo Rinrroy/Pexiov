@@ -553,12 +553,16 @@ fun NexioPixivApp(
                 // 浏览器登录回调：pixiv://account/login?code=… 换令牌，成功后关掉登录页
                 val loginCode = com.nexio.pixiv.data.AuthManager.loginCodeFromCallback(raw)
                 if (loginCode != null) {
-                    val result = com.nexio.pixiv.data.AuthManager.exchangeCode(loginCode)
-                    if (result.isSuccess) {
-                        Toast.makeText(context, t("登录成功喵"), Toast.LENGTH_SHORT).show()
-                        if (stack.lastOrNull() == Page.Login) pop()
-                    } else {
-                        Toast.makeText(context, t("登录失败，请重试"), Toast.LENGTH_SHORT).show()
+                    // 换令牌是挂起操作，必须放到页面级 scope：上面 onPendingLinkHandled() 清空 pendingLink
+                    // 会让这个 LaunchedEffect 被取消，之前放在这里导致回调后一直卡在「已跳到浏览器」。
+                    scope.launch {
+                        val result = com.nexio.pixiv.data.AuthManager.exchangeCode(loginCode)
+                        if (result.isSuccess) {
+                            Toast.makeText(context, t("登录成功喵"), Toast.LENGTH_SHORT).show()
+                            if (stack.lastOrNull() == Page.Login) pop()
+                        } else {
+                            Toast.makeText(context, t("登录失败，请重试"), Toast.LENGTH_SHORT).show()
+                        }
                     }
                     return@LaunchedEffect
                 }
