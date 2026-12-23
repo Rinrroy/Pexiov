@@ -6,15 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -54,7 +51,6 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
-import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
@@ -78,7 +74,6 @@ import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -117,12 +112,10 @@ fun UserScreen(
     val hasNovels = viewModel.novelIds.isNotEmpty()
     val tab = if (hasNovels) viewModel.tab else 0
 
-    // 「插画 / 小说」分段的位置：静置在资料卡下方，上滑后停在顶栏下面（同排行顶栏固定）
+    // 「插画 / 小说」分段永远钉在资料卡下方的原位（同排行页顶栏那样不跟内容滚动）：位置只量一次
     var tabsAnchorTopPx by remember { mutableIntStateOf(0) }
     var tabsAnchorReady by remember { mutableStateOf(false) }
     val gridState = rememberLazyStaggeredGridState()
-    // 分段的空采样层（同排行页顶栏的 chromeBackdrop）：实色观感，不会把滚过去的列表文字透在胶囊里
-    val tabsBackdrop = rememberLayerBackdrop()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     ResampleOnChange(
         resampleEpoch,
@@ -203,9 +196,11 @@ fun UserScreen(
                                 .fillMaxWidth()
                                 .height(TabsAnchorHeight)
                                 .onGloballyPositioned { coords ->
-                                    val top = coords.boundsInWindow().top.toInt()
-                                    if (top != tabsAnchorTopPx) tabsAnchorTopPx = top
-                                    if (!tabsAnchorReady) tabsAnchorReady = true
+                                    // 只记静止时的位置：之后列表滚动时不再更新，分段就固定在这个高度
+                                    if (!tabsAnchorReady) {
+                                        tabsAnchorTopPx = coords.boundsInWindow().top.toInt()
+                                        tabsAnchorReady = true
+                                    }
                                 },
                         )
                     }
@@ -349,32 +344,41 @@ fun UserScreen(
             // 画在 overlay 里、不进内容采样层，玻璃才采得到列表内容。
             if (hasNovels && tabsAnchorReady) {
                 val density = LocalDensity.current
-                val statusBarPx = with(density) {
-                    WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx()
-                }
-                val minTopPx = statusBarPx +
-                    with(density) { (CollapsibleTopAppBarDefaults.CollapsedHeight + 6.dp).toPx() }
-                val anchorTopPx = tabsAnchorTopPx + with(density) { 6.dp.toPx() }
+                val anchorTopPx = tabsAnchorTopPx
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .offset { IntOffset(0, maxOf(minTopPx, anchorTopPx).toInt()) }
-                        .padding(horizontal = 16.dp),
+                        .offset { IntOffset(0, anchorTopPx.toInt()) },
                 ) {
-                    GlassMeltGroup(
+                    // 分段背后一条渐进模糊带（同顶栏的糊带）：滚过去的内容从下面穿过不会糊成一片字
+                    ProgressiveBlurTopBar(
+                        backdrop = backdrop,
+                        height = 60.dp,
+                        tintIntensity = 0.12f,
+                        blurAlpha = 1f,
+                        resampleKey = resampleEpoch.intValue,
+                        sampleTrack = {
+                            scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
+                                scrollBehavior.edge.overScrollPx
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        config = GlassMeltConfig(enabled = false),
-                    ) {
-                        SegmentedControl(
-                            options = listOf("插画", "小说"),
-                            selectedIndex = tab.coerceIn(0, 1),
-                            onSelect = { viewModel.selectTab(it) },
-                            backdrop = tabsBackdrop,
-                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                            selectOnPress = true,
+                    ) {}
+                    Box(modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp)) {
+                        GlassMeltGroup(
                             modifier = Modifier.fillMaxWidth(),
-                        )
+                            config = GlassMeltConfig(enabled = false),
+                        ) {
+                            SegmentedControl(
+                                options = listOf("插画", "小说"),
+                                selectedIndex = tab.coerceIn(0, 1),
+                                onSelect = { viewModel.selectTab(it) },
+                                backdrop = backdrop,
+                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                selectOnPress = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
