@@ -207,6 +207,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
     <button class="nav on" id="tabAnalytics" onclick="switchTab('analytics')">Analytics 概览</button>
     <button class="nav" id="tabFeedback" onclick="switchTab('feedback')">反馈</button>
     <button class="nav" id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+    <button class="nav" id="tabDonations" onclick="switchTab('donations')">捐赠名单</button>
     <button class="nav" id="tabPixshaft" onclick="switchTab('pixshaft')">PixShaft 监控</button>
     <div class="side-foot">本地自建统计 · 无第三方 SDK</div>
   </aside>
@@ -291,6 +292,30 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
         <div id="roadmapList"></div>
       </section>
 
+      <section id="donationsView" class="hidden">
+        <div class="page-head">
+          <div><h2>捐赠名单</h2><div class="muted">公开在应用「捐赠支持」页的支持名单 · 匿名不进累计前三</div></div>
+        </div>
+        <div class="card">
+          <div class="title">新增一条</div>
+          <div class="grid2">
+            <input id="dnNickname" placeholder="昵称（公开显示）">
+            <input id="dnAmount" type="number" step="0.01" min="0" placeholder="金额，如 25">
+            <input id="dnTime" placeholder="日期，如 2026-12-24（可空=今天）">
+            <input id="dnRemark" placeholder="备注（可空，公开显示）">
+          </div>
+          <label class="row" style="margin-top:8px"><input type="checkbox" id="dnAnonymous" style="width:auto"> 匿名（榜单只显示「匿名」，不进累计前三）</label>
+          <div class="row" style="margin-top:8px"><button onclick="addDonation()">添加</button></div>
+        </div>
+        <div class="card">
+          <div class="title">批量上传</div>
+          <div class="muted" style="margin-bottom:6px">每行一条，逗号 / Tab 分隔：<code>昵称,金额,日期,备注</code>；昵称写「匿名」即匿名，日期可空。</div>
+          <textarea id="dnBulk" placeholder="Tiny,25,2026-12-24,加油&#10;阿黠,28.88,2026-12-23,"></textarea>
+          <div class="row" style="margin-top:8px"><button onclick="importDonations()">上传</button><span class="muted" id="dnBulkMsg"></span></div>
+        </div>
+        <div id="donationsList"></div>
+      </section>
+
       <section id="pixshaftView" class="hidden">
         <div class="page-head">
           <div><h2>PixShaft 监控</h2><div class="muted">上游额度 · 中转计数 · 凭据直连异常检测</div></div>
@@ -305,6 +330,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
   <button class="on" id="bnAnalytics" onclick="switchTab('analytics')">概览</button>
   <button id="bnFeedback" onclick="switchTab('feedback')">反馈</button>
   <button id="bnRoadmap" onclick="switchTab('roadmap')">开发进度</button>
+  <button id="bnDonations" onclick="switchTab('donations')">捐赠</button>
   <button id="bnPixshaft" onclick="switchTab('pixshaft')">API</button>
 </nav>
 
@@ -436,21 +462,24 @@ function logout() {
   token = ''; localStorage.removeItem('pexiov_admin_token'); showLogin('');
 }
 
-const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度', pixshaft: 'PixShaft 监控' };
+const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度', donations: '捐赠名单', pixshaft: 'PixShaft 监控' };
 
 function switchTab(t) {
   tab = t;
   document.getElementById('tabAnalytics').className = 'nav' + (t === 'analytics' ? ' on' : '');
   document.getElementById('tabFeedback').className = 'nav' + (t === 'feedback' ? ' on' : '');
   document.getElementById('tabRoadmap').className = 'nav' + (t === 'roadmap' ? ' on' : '');
+  document.getElementById('tabDonations').className = 'nav' + (t === 'donations' ? ' on' : '');
   document.getElementById('tabPixshaft').className = 'nav' + (t === 'pixshaft' ? ' on' : '');
   document.getElementById('bnAnalytics').className = t === 'analytics' ? 'on' : '';
   document.getElementById('bnFeedback').className = t === 'feedback' ? 'on' : '';
   document.getElementById('bnRoadmap').className = t === 'roadmap' ? 'on' : '';
+  document.getElementById('bnDonations').className = t === 'donations' ? 'on' : '';
   document.getElementById('bnPixshaft').className = t === 'pixshaft' ? 'on' : '';
   document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
+  document.getElementById('donationsView').classList.toggle('hidden', t !== 'donations');
   document.getElementById('pixshaftView').classList.toggle('hidden', t !== 'pixshaft');
   document.getElementById('crumbName').textContent = TAB_NAMES[t] || '';
   reload();
@@ -461,6 +490,7 @@ function reload() {
   if (tab === 'feedback') loadFeedback();
   else if (tab === 'analytics') loadAnalytics();
   else if (tab === 'pixshaft') loadPixshaft();
+  else if (tab === 'donations') loadDonations();
   else loadRoadmap();
 }
 
@@ -781,6 +811,78 @@ async function addRoadmap() {
   } catch (e) { alert(e.message); }
 }
 
+// ── 捐赠名单 ────────────────────────────────────────────────────────
+
+async function loadDonations() {
+  try {
+    const data = await api('/api/donations');
+    const list = document.getElementById('donationsList');
+    list.innerHTML = '';
+    if (!data.records.length) { list.append(el('div', { class: 'card muted', text: '还没有捐赠记录，能公开的名单是空的' })); return; }
+    data.records.forEach((r) => {
+      const nick = el('input', { value: r.nickname || '', placeholder: '昵称', style: 'flex:1;min-width:120px' });
+      const amount = el('input', { value: String(r.amount), type: 'number', step: '0.01', min: '0', placeholder: '金额', style: 'width:100px' });
+      const time = el('input', { value: r.time || '', placeholder: '日期', style: 'width:120px' });
+      const remark = el('input', { value: r.remark || '', placeholder: '备注', style: 'flex:1;min-width:140px' });
+      const anon = el('input', { type: 'checkbox', style: 'width:auto' });
+      anon.checked = !!r.anonymous;
+      const save = el('button', { text: '保存', onclick: async () => {
+        try {
+          await api('/api/donations/save', { method: 'POST', body: { id: r.id, nickname: nick.value, amount: parseFloat(amount.value) || 0, time: time.value, remark: remark.value, anonymous: anon.checked } });
+          save.textContent = '已保存'; setTimeout(() => save.textContent = '保存', 1200); loadDonations();
+        } catch (e) { alert(e.message); }
+      }});
+      const del = el('button', { class: 'danger', text: '删除', onclick: async () => {
+        if (!confirm('删除 #' + r.id + '（' + (r.nickname || '匿名') + ' ' + r.amount + '）？')) return;
+        try { await api('/api/donations/delete', { method: 'POST', body: { id: r.id } }); loadDonations(); } catch (e) { alert(e.message); }
+      }});
+      list.append(el('div', { class: 'card' },
+        el('div', { class: 'row' }, el('strong', { text: '#' + r.id }), el('span', { class: 'muted', text: r.created_at.replace('T', ' ').replace('Z', '') })),
+        el('div', { class: 'row', style: 'margin-top:8px' }, nick, amount, time),
+        el('div', { class: 'row', style: 'margin-top:8px' }, remark),
+        el('label', { class: 'row', style: 'margin-top:8px' }, anon, el('span', { class: 'muted', text: '匿名（不进累计前三）' })),
+        el('div', { class: 'row', style: 'margin-top:8px' }, save, del)
+      ));
+    });
+  } catch (e) { }
+}
+
+async function addDonation() {
+  const amount = parseFloat(document.getElementById('dnAmount').value);
+  if (!(amount > 0)) { alert('金额要大于 0'); return; }
+  try {
+    await api('/api/donations/save', { method: 'POST', body: {
+      nickname: document.getElementById('dnNickname').value.trim(),
+      amount,
+      time: document.getElementById('dnTime').value.trim(),
+      remark: document.getElementById('dnRemark').value.trim(),
+      anonymous: document.getElementById('dnAnonymous').checked,
+    } });
+    ['dnNickname','dnAmount','dnTime','dnRemark'].forEach((id) => { document.getElementById(id).value = ''; });
+    document.getElementById('dnAnonymous').checked = false;
+    loadDonations();
+  } catch (e) { alert(e.message); }
+}
+
+async function importDonations() {
+  const raw = document.getElementById('dnBulk').value.trim();
+  const msg = document.getElementById('dnBulkMsg');
+  if (!raw) { msg.textContent = '先粘贴几行'; return; }
+  const rows = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const parts = (line.indexOf('\t') >= 0 ? line.split('\t') : line.split(/[,，]/)).map((x) => x.trim());
+    const amount = parseFloat(parts[1]);
+    const nickname = parts[0] || '';
+    return { nickname, amount, time: parts[2] || '', remark: parts[3] || '', anonymous: nickname === '匿名' || nickname.toLowerCase() === 'anonymous' };
+  }).filter((r) => r.amount > 0);
+  if (!rows.length) { msg.textContent = '没有能识别的行（每行：昵称,金额,日期,备注）'; return; }
+  try {
+    const res = await api('/api/donations/import', { method: 'POST', body: { rows } });
+    msg.textContent = '已上传 ' + res.added + ' 条';
+    document.getElementById('dnBulk').value = '';
+    loadDonations();
+  } catch (e) { alert(e.message); }
+}
+
 fillSelects();
 if (token) {
   api('/api/ping').then(() => {
@@ -890,6 +992,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_roadmap_list()
             return
+        if path == "/api/donations":
+            if not self.authorized():
+                self.error(401, "令牌不对")
+                return
+            self.handle_donations_list()
+            return
         if path == "/api/analytics/overview":
             if not self.authorized():
                 self.error(401, "令牌不对")
@@ -927,6 +1035,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/roadmap/delete":
             self.handle_roadmap_delete(data)
+            return
+        if path == "/api/donations/save":
+            self.handle_donations_save(data)
+            return
+        if path == "/api/donations/delete":
+            self.handle_donations_delete(data)
+            return
+        if path == "/api/donations/import":
+            self.handle_donations_import(data)
             return
         self.error(404, "not found")
 
@@ -1043,6 +1160,95 @@ class Handler(BaseHTTPRequestHandler):
             self.error(404, "找不到这条开发进度")
             return
         self.send_json(200, {"ok": True})
+
+    def handle_donations_list(self) -> None:
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM donations ORDER BY COALESCE(NULLIF(time, ''), created_at) DESC, id DESC"
+            ).fetchall()
+        self.send_json(200, {"records": [dict(r) for r in rows]})
+
+    def handle_donations_save(self, data: dict) -> None:
+        row_id = data.get("id")
+        nickname = str(data.get("nickname") or "").strip()[:60]
+        try:
+            amount = float(data.get("amount") or 0)
+        except (TypeError, ValueError):
+            amount = 0.0
+        if not (amount > 0):
+            self.error(400, "金额要大于 0")
+            return
+        time_text = str(data.get("time") or "").strip()[:20] or datetime.now().strftime("%Y-%m-%d")
+        remark = str(data.get("remark") or "").strip()[:200]
+        anonymous = 1 if data.get("anonymous") or nickname == "匿名" else 0
+        stamp = now_iso()
+        with connect() as conn:
+            if row_id:
+                cur = conn.execute(
+                    """UPDATE donations SET nickname = ?, amount = ?, time = ?, remark = ?, anonymous = ?, updated_at = ?
+                       WHERE id = ?""",
+                    (nickname, amount, time_text, remark, anonymous, stamp, int(row_id)),
+                )
+                if cur.rowcount == 0:
+                    self.error(404, "找不到这条捐赠")
+                    return
+                self.send_json(200, {"ok": True, "id": int(row_id)})
+            else:
+                cur = conn.execute(
+                    """INSERT INTO donations (nickname, amount, time, remark, anonymous, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (nickname, amount, time_text, remark, anonymous, stamp, stamp),
+                )
+                self.send_json(200, {"ok": True, "id": cur.lastrowid})
+
+    def handle_donations_delete(self, data: dict) -> None:
+        try:
+            row_id = int(data.get("id"))
+        except (TypeError, ValueError):
+            self.error(400, "缺少 id")
+            return
+        with connect() as conn:
+            cur = conn.execute("DELETE FROM donations WHERE id = ?", (row_id,))
+        if cur.rowcount == 0:
+            self.error(404, "找不到这条捐赠")
+            return
+        self.send_json(200, {"ok": True})
+
+    def handle_donations_import(self, data: dict) -> None:
+        rows = data.get("rows")
+        if not isinstance(rows, list):
+            self.error(400, "请求格式不对")
+            return
+        stamp = now_iso()
+        today = datetime.now().strftime("%Y-%m-%d")
+        inserted = 0
+        with connect() as conn:
+            for row in rows[:500]:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    amount = float(row.get("amount") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if not (amount > 0):
+                    continue
+                nickname = str(row.get("nickname") or "").strip()[:60]
+                anonymous = 1 if row.get("anonymous") or nickname == "匿名" else 0
+                conn.execute(
+                    """INSERT INTO donations (nickname, amount, time, remark, anonymous, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        nickname,
+                        amount,
+                        str(row.get("time") or "").strip()[:20] or today,
+                        str(row.get("remark") or "").strip()[:200],
+                        anonymous,
+                        stamp,
+                        stamp,
+                    ),
+                )
+                inserted += 1
+        self.send_json(200, {"ok": True, "added": inserted})
 
     def handle_pixshaft_overview(self) -> None:
         try:
