@@ -12,6 +12,14 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.124",
+        date = "2026-12-23",
+        changes = listOf(
+            "会员热度搜索与 PixShaft 数据接口改走自建服务器中转，安装包里不再内嵌、也不在本机缓存任何开发者凭据；旧版本缓存的凭据会在升级后自动清除。",
+            "中转连不上时，非会员热度搜索照旧退回热门预览前 30 条。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.123",
         date = "2026-12-23",
         changes = listOf(
