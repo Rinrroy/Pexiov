@@ -73,6 +73,18 @@ class PageZoomTest {
     }
 
     @Test
+    fun fillWidthAnchorMatchesListPageWidthWithFitOverlay() {
+        // 竖读长图（比例 0.5，屏 1000x2000）：列表里满宽 1000，Fit 里宽 1000… 同宽 → 锚 1
+        assertEquals(1f, fillWidthAnchor(0.5f, IntSize(1000, 2000)), 0.001f)
+        // 很长的图（0.3）：Fit 宽度 = 2000*0.3=600，列表满宽 1000 → 锚 1000/600
+        assertEquals(1000f / 600f, fillWidthAnchor(0.3f, IntSize(1000, 2000)), 0.001f)
+        // 横图（2.0）：Fit 宽度 = 1000（宽受限）→ 锚 1
+        assertEquals(1f, fillWidthAnchor(2.0f, IntSize(1000, 2000)), 0.001f)
+        // 视口无效时不放大
+        assertEquals(1f, fillWidthAnchor(0.3f, IntSize(0, 0)), 0.001f)
+    }
+
+    @Test
     fun resetClearsScaleAndOffset() {
         val zoom = zoomed()
         zoom.panBy(Offset(100f, 100f))

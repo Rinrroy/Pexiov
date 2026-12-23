@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -155,9 +156,15 @@ fun ImageViewerScreen(
     // 多页作品每页比例可能不同：图片加载后记下真实比例，按页占位，避免高页被裁掉一截
     val pageRatios = remember(illustId, urls) { mutableStateMapOf<Int, Float>() }
     val onPageRatio: (Int, Float) -> Unit = { index, ratio -> pageRatios[index] = ratio }
-    // 竖读里放大某页：弹一层全屏放大视图（列表里的页框只有半屏高，放大后会闷在页框里）
+    // 竖读里放大某页：弹一层全屏放大视图（列表里的页框只有半屏高，放大后会闷在页框里）。
+    // 放大层和列表页共用同一份 PageZoom，捏合手势从列表页无缝接续，和侧翻一样无极缩放。
     var zoomOverlay by remember(illustId, urls) { mutableStateOf<Int?>(null) }
-    var zoomOverlayScale by remember(illustId, urls) { mutableFloatStateOf(2.5f) }
+    var overlayZoom by remember(illustId, urls) { mutableStateOf<PageZoom?>(null) }
+    val closeZoom: () -> Unit = {
+        overlayZoom?.reset()
+        overlayZoom = null
+        zoomOverlay = null
+    }
     var chromeVisible by remember { mutableStateOf(true) }
     var showThumbs by remember { mutableStateOf(false) }
     var saveMenuOpen by remember { mutableStateOf(false) }
@@ -348,10 +355,11 @@ fun ImageViewerScreen(
                 onRatio = onPageRatio,
                 onMissed = { index, plan -> missed[index] = plan },
                 onToggleChrome = { chromeVisible = !chromeVisible },
-                onOpenZoom = { index, scale ->
-                    zoomOverlayScale = scale
+                onOpenZoom = { index, zoom ->
+                    overlayZoom = zoom
                     zoomOverlay = index
                 },
+                onDismissZoom = closeZoom,
             )
         } else {
             PagerReader(
@@ -369,19 +377,20 @@ fun ImageViewerScreen(
         // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
         zoomOverlay?.let { pageIndex ->
             val overlayUrl = pages.getOrNull(pageIndex)
-            if (overlayUrl != null) {
+            val zoom = overlayZoom
+            if (overlayUrl != null && zoom != null) {
                 ZoomOverlay(
                     url = overlayUrl,
                     description = "${pageIndex + 1} / ${pages.size}",
                     lettering = letters.getOrNull(pageIndex),
                     ratio = pageRatios[pageIndex] ?: pageRatio,
-                    initialScale = zoomOverlayScale,
+                    zoom = zoom,
                     onMissed = { missed[pageIndex] = it },
                     onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
-                    onDismiss = { zoomOverlay = null },
+                    onDismiss = closeZoom,
                     onTap = { chromeVisible = !chromeVisible },
                 )
-                BackHandler { zoomOverlay = null }
+                BackHandler(onBack = closeZoom)
             }
         }
 
@@ -686,7 +695,11 @@ private fun Column2(content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.Column { content() }
 }
 
-/** 竖读：纵向连续滚动，每页按自己的真实比例占位；双击 / 双指捏合弹出全屏放大层。 */
+/**
+ * 竖读：纵向连续滚动，每页按自己的真实比例占位。
+ * 双指捏合 / 双击在列表页上直接接管成一份 [PageZoom]，同时弹出全屏放大层；
+ * 捏合手势不松手就继续缩放到放大层里，跟侧翻一样无极缩放。
+ */
 @Composable
 private fun VerticalReader(
     pages: List<String>,
@@ -697,37 +710,62 @@ private fun VerticalReader(
     onRatio: (Int, Float) -> Unit,
     onMissed: (Int, MangaPlan?) -> Unit,
     onToggleChrome: () -> Unit,
-    onOpenZoom: (index: Int, scale: Float) -> Unit,
+    onOpenZoom: (index: Int, zoom: PageZoom) -> Unit,
+    onDismissZoom: () -> Unit,
 ) {
     val openZoom by rememberUpdatedState(onOpenZoom)
+    val dismissZoom by rememberUpdatedState(onDismissZoom)
     val toggleChrome by rememberUpdatedState(onToggleChrome)
+    val window = LocalWindowInfo.current.containerSize
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(pages) { index, url ->
             val ratio = ratios[index] ?: pageRatio
+            // 每页一份缩放：放大层和列表页共享，收起后 reset，下次再开还是 1x
+            val zoom = remember(index, url) { PageZoom() }
+            zoom.ratio = ratio
+            // 列表里是 FillWidth（宽度铺满），放大层是 Fit；捏合开始时先垫到两者的比例，画面不跳
+            val anchor = remember(ratio, window) { fillWidthAnchor(ratio, window) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio)
-                    .pointerInput(index) {
+                    .pointerInput(index, zoom, anchor) {
                         awaitEachGesture {
+                            var opened = false
                             do {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.count { it.pressed }
-                                if (pressed > 1 && event.calculateZoom() > 1.02f) {
-                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    openZoom(index, 2.2f)
-                                    break
+                                if (pressed > 1) {
+                                    val factor = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    if (!opened) {
+                                        zoom.zoomTo(anchor)
+                                        openZoom(index, zoom)
+                                        opened = true
+                                    }
+                                    if (factor != 1f) zoom.zoomBy(factor)
+                                    zoom.panBy(pan)
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) change.consume()
+                                    }
                                 }
                             } while (event.changes.any { it.pressed })
+                            if (opened && !zoom.zoomed) {
+                                zoom.reset()
+                                dismissZoom()
+                            }
                         }
                     }
-                    .pointerInput(index) {
+                    .pointerInput(index, zoom) {
                         detectTapGestures(
                             onTap = { toggleChrome() },
-                            onDoubleTap = { openZoom(index, 2.5f) },
+                            onDoubleTap = {
+                                zoom.zoomTo(2.5f)
+                                openZoom(index, zoom)
+                            },
                         )
                     },
                 contentAlignment = Alignment.Center,
@@ -746,25 +784,33 @@ private fun VerticalReader(
     }
 }
 
-/** 竖读放大层：全屏、Fit、初始已放大；缩回 1x（双击或捏合）或按返回键收起。 */
+/**
+ * 竖读页（FillWidth）和放大层（Fit）之间的初始缩放：高图在 Fit 下会缩到视口高度，
+ * FillWidth 下是满宽；两者宽度比就是放大层该垫的倍数，宽图不垫（1）。
+ */
+internal fun fillWidthAnchor(ratio: Float, viewport: IntSize): Float {
+    if (viewport.width <= 0 || viewport.height <= 0) return 1f
+    val w = viewport.width.toFloat()
+    val h = viewport.height.toFloat()
+    val safe = ratio.coerceIn(0.1f, 10f)
+    val fitWidth = minOf(w, h * safe)
+    if (fitWidth <= 0f) return 1f
+    return (w / fitWidth).coerceAtLeast(1f)
+}
+
+/** 竖读放大层：全屏、Fit，跟列表页共用同一份 [PageZoom]；缩回 1x（双击或捏合）或按返回键收起。 */
 @Composable
 private fun ZoomOverlay(
     url: String,
     description: String,
     lettering: String?,
     ratio: Float,
-    initialScale: Float,
+    zoom: PageZoom,
     onMissed: (MangaPlan?) -> Unit,
     onPageSize: (width: Int, height: Int) -> Unit,
     onDismiss: () -> Unit,
     onTap: () -> Unit,
 ) {
-    val zoom = remember(url) {
-        PageZoom().apply {
-            this.ratio = ratio
-            zoomTo(initialScale)
-        }
-    }
     zoom.ratio = ratio
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         ZoomablePage(
