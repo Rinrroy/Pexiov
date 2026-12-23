@@ -51,3 +51,9 @@ ssh -p 23529 root@103.236.70.241 'python3 /opt/pexiov-pixshaft/setup_nginx.py &&
 
 - 借号库：`PixShaftBorrowConfig.baseUrl = https://103.236.70.241:23533/api/pixshaft/`，`clientId/clientSecret` 填任意非空占位（真实凭据由中转注入）。
 - 数据接口：`GET https://103.236.70.241:23533/api/pixshaft/v1/rankings/bookmarks?limit=20` 等，无需任何认证头。
+
+## 监控
+
+- `GET /stats`（仅本机直连可看，经 nginx 带 `X-Real-IP` 的一律 404）：返回按 UTC 日累计的 `data / cache / borrow / borrow_retry / errors` 计数，落盘在 `/var/lib/pexiov-pixshaft/stats.json`（systemd `StateDirectory=pexiov-pixshaft`）。
+- 管理后台「PixShaft 监控」tab（`/api/pixshaft/overview`）会定时拉 `/stats` 与 `/v1/usage`，比较「上游 used 增量」和「中转 data 计数」的差值——对不上就可能有人在直接使用凭据。
+- 新版客户端借号接口已直连 `pixshaft.com`（凭据随包内嵌），中转的借号路由只留给旧版本。
