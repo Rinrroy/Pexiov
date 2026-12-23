@@ -88,6 +88,7 @@ import com.haooz.nexioui.icon.extended.Notes
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.smalltitle.SmallTitle
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -131,6 +132,10 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     var material by rememberSaveable { mutableStateOf(AppMaterialSettings.level) }
     var themeId by rememberSaveable { mutableStateOf(AppSettings.themeMode.id) }
     var ech by rememberSaveable { mutableStateOf(AppHttp.directEnabled) }
+    var feedColumns by rememberSaveable { mutableIntStateOf(AppSettings.feedColumns) }
+    var feedShelf by rememberSaveable { mutableStateOf(AppSettings.feedShowShelf) }
+    var feedUsers by rememberSaveable { mutableStateOf(AppSettings.feedShowUsers) }
+    var feedNew by rememberSaveable { mutableStateOf(AppSettings.feedShowNew) }
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
     val context = LocalContext.current
@@ -167,6 +172,10 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
             AppMaterialSettings.persistAndApply(material)
         }
         if (AppHttp.supported && ech != AppHttp.directEnabled) AppHttp.setDirect(ech)
+        if (feedColumns != AppSettings.feedColumns) AppSettings.updateFeedColumns(feedColumns)
+        if (feedShelf != AppSettings.feedShowShelf) AppSettings.updateFeedShowShelf(feedShelf)
+        if (feedUsers != AppSettings.feedShowUsers) AppSettings.updateFeedShowUsers(feedUsers)
+        if (feedNew != AppSettings.feedShowNew) AppSettings.updateFeedShowNew(feedNew)
         onFinish()
     }
 
@@ -225,13 +234,31 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
                                     material,
                                     ech,
                                     ThemeMode.fromId(themeId),
+                                    feedColumns,
+                                    feedShelf,
+                                    feedUsers,
+                                    feedNew,
                                     backdrop = menuBand,
                                     onColumns = { columns = it },
                                     onMaterial = { material = it },
                                     onEch = { ech = it },
                                     onTheme = { themeId = it.id },
+                                    onFeedColumns = { feedColumns = it },
+                                    onFeedShelf = { feedShelf = it },
+                                    onFeedUsers = { feedUsers = it },
+                                    onFeedNew = { feedNew = it },
                                 )
-                                Step.Finish -> Summary(tab, columns, material, ech, ThemeMode.fromId(themeId))
+                                Step.Finish -> Summary(
+                                    tab,
+                                    columns,
+                                    material,
+                                    ech,
+                                    ThemeMode.fromId(themeId),
+                                    feedColumns,
+                                    feedShelf,
+                                    feedUsers,
+                                    feedNew,
+                                )
                             }
                         }
                     }
@@ -620,11 +647,19 @@ private fun Setup(
     material: String,
     ech: Boolean,
     theme: ThemeMode,
+    feedColumns: Int,
+    feedShelf: Boolean,
+    feedUsers: Boolean,
+    feedNew: Boolean,
     backdrop: GlassBackdrop,
     onColumns: (Int) -> Unit,
     onMaterial: (String) -> Unit,
     onEch: (Boolean) -> Unit,
     onTheme: (ThemeMode) -> Unit,
+    onFeedColumns: (Int) -> Unit,
+    onFeedShelf: (Boolean) -> Unit,
+    onFeedUsers: (Boolean) -> Unit,
+    onFeedNew: (Boolean) -> Unit,
 ) {
     val materials = remember {
         if (AppMaterialSettings.isMaterialSelectable()) {
@@ -640,6 +675,16 @@ private fun Setup(
             SetupMenu(Words.columns, (1..5).toList(), columns, Words::columnLabel, backdrop, onColumns)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SetupMenu(Words.material, materials, material, Words::materialLabel, backdrop, onMaterial)
+        }
+        SmallTitle(Words.feed, textColor = ink.copy(alpha = 0.72f))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
+            SetupMenu(Words.feedColumns, (1..4).toList(), feedColumns, Words::feedColumnLabel, backdrop, onFeedColumns)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(title = Words.feedShelf, checked = feedShelf, onCheckedChange = onFeedShelf)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(title = Words.feedUsers, checked = feedUsers, onCheckedChange = onFeedUsers)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(title = Words.feedNew, checked = feedNew, onCheckedChange = onFeedNew)
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
             SwitchPreference(
@@ -676,7 +721,17 @@ private fun <T> SetupMenu(
 }
 
 @Composable
-private fun Summary(tab: HomeTab, columns: Int, material: String, ech: Boolean, theme: ThemeMode) {
+private fun Summary(
+    tab: HomeTab,
+    columns: Int,
+    material: String,
+    ech: Boolean,
+    theme: ThemeMode,
+    feedColumns: Int,
+    feedShelf: Boolean,
+    feedUsers: Boolean,
+    feedNew: Boolean,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(color = paper),
@@ -686,6 +741,8 @@ private fun Summary(tab: HomeTab, columns: Int, material: String, ech: Boolean, 
         SummaryRow(Words.theme, Words.themeLabel(theme))
         SummaryRow(Words.columns, Words.columnLabel(columns))
         SummaryRow(Words.material, Words.materialLabel(material))
+        SummaryRow(Words.feedColumns, Words.feedColumnLabel(feedColumns))
+        SummaryRow(Words.feedTabs, Words.feedTabsSummary(feedShelf, feedUsers, feedNew))
         if (AppHttp.supported) SummaryRow(Words.ech, if (ech) Words.enabled else Words.disabled)
     }
 }

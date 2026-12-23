@@ -256,6 +256,38 @@ internal object OnboardingText {
         ThemeMode.LIGHT -> text("浅色", "淺色", "Light", "ライト")
         ThemeMode.DARK -> text("深色", "深色", "Dark", "ダーク")
     }
+    val feed get() = text("动态", "動態", "Feed", "フィード")
+    val feedColumns get() = text("动态页列数", "動態頁列數", "Feed columns", "フィードの列数")
+    fun feedColumnLabel(count: Int) = text(
+        when (count) {
+            1 -> "单列"
+            2 -> "两列"
+            3 -> "三列"
+            else -> "四列"
+        },
+        when (count) {
+            1 -> "單欄"
+            2 -> "兩欄"
+            3 -> "三欄"
+            else -> "四欄"
+        },
+        if (count == 1) "1 column" else "$count columns",
+        "${count}列",
+    )
+    val feedTabs get() = text("动态页标签", "動態頁標籤", "Feed tabs", "フィードのタブ")
+    val feedShelf get() = text("追更列表", "追更列表", "Followed series", "追っている連載")
+    val feedUsers get() = text("好P友", "好P友", "My pixiv", "マイピク")
+    val feedNew get() = text("最新", "最新", "New", "新着")
+    val feedTabsNone get() = text("全部隐藏", "全部隱藏", "All hidden", "すべて非表示")
+    fun feedTabsSummary(shelf: Boolean, users: Boolean, fresh: Boolean): String {
+        val on = buildList {
+            if (shelf) add(feedShelf)
+            if (users) add(feedUsers)
+            if (fresh) add(feedNew)
+        }
+        return on.joinToString(" · ").ifEmpty { feedTabsNone }
+    }
+
     val material get() = text("应用材质", "應用程式材質", "Surface style", "質感")
     fun materialLabel(level: String) = when (level) {
         AppMaterialSettings.BEST -> text("柔光玻璃", "柔光玻璃", "Soft glass", "ソフトガラス")
