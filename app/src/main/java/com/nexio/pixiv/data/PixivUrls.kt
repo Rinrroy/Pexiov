@@ -112,6 +112,21 @@ internal object PixivUrls {
         }
     }
 
+    /**
+     * 插画搜索的 `word` 与 `search_target`：
+     * - `#标签` 走 `exact_match_for_tags`；
+     * - 普通关键词返回 `null`（不传 `search_target`，配合 merge_plain_keyword_results=true，
+     *   与跨客户端共享搜索缓存的默认 Key 对齐）。
+     */
+    internal fun illustSearchParams(query: String): Pair<String, String?> {
+        val parsed = SearchQuery.parse(query)
+        return if (parsed.isTagOnly) {
+            parsed.tagWord to "exact_match_for_tags"
+        } else {
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to null
+        }
+    }
+
     /** 网页接口没有独立的关键词模式：关键词走标题/简介（s_tc），`#标签` 走标签完全一致。 */
     private fun webSearchWord(query: String): Pair<String, String> {
         val parsed = SearchQuery.parse(query)
@@ -179,9 +194,11 @@ internal object PixivUrls {
             else -> "date_asc"
         }
         val offset = (page - 1) * 30
-        val (word, target) = appSearchWord(query)
+        val (word, target) = illustSearchParams(query)
+        val targetPart = if (target != null) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/illust?word=${encode(word)}&sort=$order" +
-            "&search_target=$target&filter=for_android&offset=$offset" +
+            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "&merge_plain_keyword_results=true&offset=$offset" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 

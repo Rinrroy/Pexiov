@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import ceui.pixiv.nana7mi.session.BorrowSource
+import ceui.pixiv.nana7mi.session.BorrowedPageCache
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import ceui.pixiv.nana7mi.session.PixShaftBorrowClient
@@ -10,6 +11,7 @@ import ceui.pixiv.nana7mi.session.PixShaftHttpResponse
 import ceui.pixiv.nana7mi.session.PixShaftHttpTransport
 import ceui.pixiv.nana7mi.session.PixShaftQuotaResult
 import ceui.pixiv.nana7mi.session.PixivOAuthFailureMatcher
+import ceui.pixiv.nana7mi.session.SearchCacheKind
 import com.nexio.pixiv.BuildConfig
 import java.io.File
 import java.io.IOException
@@ -148,6 +150,19 @@ internal object PremiumBorrowManager {
         if (uid <= 0L) return null
         return borrowClient()?.queryQuota(uid)
     }
+
+    /** 跨客户端共享搜索缓存：透传给 SDK 的只读缓存适配器，客户端未初始化时返回 null（视为未命中）。 */
+    fun <T : Any> searchCache(
+        kind: SearchCacheKind,
+        key: String,
+        maxAgeMs: Long,
+        parsePage: (pageJson: String) -> T?,
+    ): BorrowedPageCache<T>? = borrowClient()?.searchCache(
+        kind = kind,
+        key = key,
+        maxAgeMs = maxAgeMs,
+        parsePage = parsePage,
+    )
 
     /** Pixiv 退出登录时清理受限借号会话（后台 best-effort）。 */
     fun logoutAsync() {

@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -48,6 +49,22 @@ internal object PixivParsers {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
         return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
     }
+
+    /**
+     * 解析共享搜索缓存返回的单页原始 JSON。
+     * 结构缺失（无 `illusts` 数组）、JSON 异常或 `next_url` 不安全时返回 `null`，
+     * 由 SDK 自动视为未命中并继续发起实时请求。
+     */
+    fun parseCachedAppSearchBatch(body: String): RecommendBatch? = runCatching {
+        val root = parseObject(body) ?: return null
+        val illusts = root.get("illusts")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        val nextUrl = nextUrlOf(root)
+        if (!SearchCacheProtocol.isSafePixivNextUrl(nextUrl)) return null
+        val items = illusts.mapIndexedNotNull { index, element ->
+            element.takeIf { it.isJsonObject }?.asJsonObject?.let { parseAppIllust(it, index + 1) }
+        }
+        RecommendBatch(items = items, nextUrl = nextUrl)
+    }.getOrNull()
 
     private fun nextUrlOf(root: JsonObject): String? = root.get("next_url")
         ?.takeIf { !it.isJsonNull }

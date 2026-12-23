@@ -360,7 +360,7 @@ fun SearchScreen(
         if (filled.any { it.thumbUrl.isNotEmpty() }) novelTags = filled
     }
 
-    fun doSearch(word: String) {
+    fun doSearch(word: String, bypassCache: Boolean = false) {
         val w = word.trim()
         if (w.isEmpty()) return
         val parsed = SearchQuery.parse(w)
@@ -510,6 +510,7 @@ fun SearchScreen(
                             val notice = borrowFallbackText(reason)
                             scope.launch { SearchSession.borrowFallbackNotice = notice }
                         },
+                        bypassCache = bypassCache,
                     )
                 }.onSuccess { batch ->
                     ensureActive()
@@ -581,7 +582,8 @@ fun SearchScreen(
     /** 菜单里的「刷新当前结果」：搜过就重搜，没搜过就重拉一遍标签墙。 */
     fun refreshResults() {
         if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-            doSearch(SearchSession.lastQuery)
+            // 用户主动点击「刷新当前结果」时跳过共享搜索缓存，拉取最新一页
+            doSearch(SearchSession.lastQuery, bypassCache = true)
         } else {
             scope.launch {
                 if (novelCategory) {

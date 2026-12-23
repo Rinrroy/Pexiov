@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,7 +59,9 @@ class PixivUrlsTest {
         )
         val premium = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true)
         assertTrue(premium!!.contains("sort=popular_desc"))
-        assertTrue(premium.contains("search_target=keyword"))
+        // 普通关键词不传 search_target，配合 merge_plain_keyword_results 与共享搜索缓存 Key 对齐
+        assertFalse(premium.contains("search_target="))
+        assertTrue(premium.contains("merge_plain_keyword_results=true"))
         assertTrue(premium.contains("offset=0"))
     }
 
@@ -66,7 +69,7 @@ class PixivUrlsTest {
     fun appSearch_defaults_to_keyword_and_hashtags_use_exact_tags() {
         val keyword = PixivUrls.appSearch("blue sky", 1, sort = 1, isPremium = false)!!
         assertTrue(keyword.contains("word=blue+sky"))
-        assertTrue(keyword.contains("search_target=keyword"))
+        assertFalse(keyword.contains("search_target="))
 
         val tags = PixivUrls.appSearch("#猫 #女の子", 1, sort = 1, isPremium = false)!!
         assertTrue(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
@@ -75,7 +78,14 @@ class PixivUrlsTest {
 
         val mixed = PixivUrls.appSearch("猫 #女の子", 1, sort = 1, isPremium = false)!!
         assertTrue(mixed.contains("word=%E7%8C%AB&"))
-        assertTrue(mixed.contains("search_target=keyword"))
+        assertFalse(mixed.contains("search_target="))
+    }
+
+    @Test
+    fun illustSearchParams_matches_shared_cache_normalization() {
+        assertEquals("猫 女の子" to "exact_match_for_tags", PixivUrls.illustSearchParams("#猫 #女の子"))
+        assertEquals("blue sky" to null, PixivUrls.illustSearchParams("blue sky"))
+        assertEquals("猫" to null, PixivUrls.illustSearchParams("猫 #女の子"))
     }
 
     @Test

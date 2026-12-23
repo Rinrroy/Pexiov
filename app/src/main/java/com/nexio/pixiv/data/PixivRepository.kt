@@ -4,10 +4,13 @@ import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.BorrowedSessionState
 import ceui.pixiv.nana7mi.session.FallbackReason
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
+import ceui.pixiv.nana7mi.session.PixivSearchSorts
+import ceui.pixiv.nana7mi.session.SearchCacheKind
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import ceui.pixiv.nana7mi.session.executeFirstPage
 import ceui.pixiv.nana7mi.session.executeNextPage
 import com.google.gson.JsonObject
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -453,7 +456,17 @@ class PixivRepository(
         borrowSession: BorrowedSession<PixShaftAccountPayload>? = null,
         /** 借号失败降级时回调（额度用完等），UI 用于给一句轻提示；不影响搜索结果。 */
         onBorrowFallback: ((FallbackReason) -> Unit)? = null,
+        /** 主动刷新当前结果时跳过共享搜索缓存，直接发起实时请求。 */
+        bypassCache: Boolean = false,
     ): SearchBatch = withContext(Dispatchers.IO) {
+        // 同一轮搜索（含筛选自动翻页）复用同一份缓存有效期分档：
+        // 全部时间 / 较早日期区间最长 7 天；近一周 / 近期区间自动收紧到 2 小时 / 30 分钟
+        val cacheMaxAgeMs = SearchCacheProtocol.maxAgeMsFor(
+            sortType = PixivSearchSorts.POPULAR_DESC,
+            startDate = startDate,
+            endDate = endDate,
+            today = LocalDate.now(),
+        )
         // 首页 search() 会强制刷新会员状态。后续页复用这一份已确认结果，避免每页重复请求账号详情。
         val out = mutableListOf<Illust>()
         val seen = HashSet<Long>()
@@ -481,7 +494,15 @@ class PixivRepository(
                     if (ownPremium) {
                         searchBatch(query, page, sort, startDate, endDate, cursor)
                     } else {
-                        borrowFirstPage(borrowSession!!, query, startDate, endDate, onBorrowFallback)
+                        borrowFirstPage(
+                            session = borrowSession!!,
+                            query = query,
+                            startDate = startDate,
+                            endDate = endDate,
+                            cacheMaxAgeMs = cacheMaxAgeMs,
+                            bypassCache = bypassCache,
+                            onBorrowFallback = onBorrowFallback,
+                        )
                     }
                 }
                 canBorrow && cursor != null && !AuthManager.isPremium -> {
@@ -490,7 +511,7 @@ class PixivRepository(
                         end = true
                         break
                     }
-                    borrowNextPage(borrowSession!!, cursor)
+                    borrowNextPage(borrowSession!!, cursor, cacheMaxAgeMs)
                 }
                 else -> searchBatch(query, page, sort, startDate, endDate, cursor)
             }
@@ -530,13 +551,38 @@ class PixivRepository(
         query: String,
         startDate: String?,
         endDate: String?,
+        cacheMaxAgeMs: Long,
+        bypassCache: Boolean,
         onBorrowFallback: ((FallbackReason) -> Unit)?,
     ): RecommendBatch {
         val url = PixivUrls.appSearch(query, 1, sort = 0, isPremium = true, startDate, endDate)
             ?: return borrowFallbackBatch(query)
+        val (word, searchTarget) = PixivUrls.illustSearchParams(query)
+        val cacheKey = SearchCacheProtocol.firstPageKey(
+            kind = SearchCacheKind.ILLUST,
+            params = listOf(
+                "word" to word,
+                "sort" to PixivSearchSorts.POPULAR_DESC,
+                "start_date" to startDate,
+                "end_date" to endDate,
+                "search_target" to searchTarget,
+                // Pexiov 在客户端本地过滤 AI，上游请求为全量结果（等价 search_ai_type=0），
+                // 显式带上 0 可直接命中共享缓存里的全量热度结果。
+                "search_ai_type" to 0,
+            ),
+        )
         return try {
             session.executeFirstPage<PixShaftAccountPayload, RecommendBatch> {
                 requesterUid(AuthManager.userId)
+                bypassCache(bypassCache)
+                cache(
+                    PremiumBorrowManager.searchCache(
+                        kind = SearchCacheKind.ILLUST,
+                        key = cacheKey,
+                        maxAgeMs = cacheMaxAgeMs,
+                        parsePage = PixivParsers::parseCachedAppSearchBatch,
+                    ),
+                )
                 request { access ->
                     fetchAppSearchBatch(url, access.authorizationHeader())
                 }
@@ -557,11 +603,21 @@ class PixivRepository(
     private suspend fun borrowNextPage(
         session: BorrowedSession<PixShaftAccountPayload>,
         cursor: String,
+        cacheMaxAgeMs: Long,
     ): RecommendBatch {
         val empty = RecommendBatch(emptyList(), null)
+        val cacheKey = SearchCacheProtocol.nextPageKey(SearchCacheKind.ILLUST, cursor)
         return try {
             session.executeNextPage<PixShaftAccountPayload, RecommendBatch> {
                 requesterUid(AuthManager.userId)
+                cache(
+                    PremiumBorrowManager.searchCache(
+                        kind = SearchCacheKind.ILLUST,
+                        key = cacheKey,
+                        maxAgeMs = cacheMaxAgeMs,
+                        parsePage = PixivParsers::parseCachedAppSearchBatch,
+                    ),
+                )
                 directRequest { empty }
                 endPagination { empty }
                 request { access -> fetchAppSearchBatch(cursor, access.authorizationHeader()) }
