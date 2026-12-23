@@ -70,6 +70,84 @@ internal object OnboardingText {
         "上記の利用条件とプライバシーに関する説明を読み、同意します。",
     )
 
+    val privacy get() = text("隐私政策", "隱私權政策", "Privacy policy", "プライバシーポリシー")
+    val privacyIntro get() = text(
+        "Pexiov 没有账号系统，也没有广告和第三方统计 SDK。下面说明应用会处理哪些数据，以及怎么关掉它。",
+        "Pexiov 沒有帳號系統，也沒有廣告和第三方統計 SDK。下面說明應用程式會處理哪些資料，以及怎麼關掉它。",
+        "Pexiov has no account system, no ads and no third-party analytics SDK. " +
+            "Here is what data the app handles and how to turn it off.",
+        "Pexiov にはアカウントの仕組みも広告もサードパーティ製の統計 SDK もありません。" +
+            "アプリが扱うデータと、オフにする方法を説明します。",
+    )
+    val privacyStatsTitle get() = text(
+        "匿名使用统计（默认开启）",
+        "匿名使用統計（預設開啟）",
+        "Anonymous usage analytics (on by default)",
+        "匿名利用統計（既定でオン）",
+    )
+    val privacyStats get() = text(
+        "记录随机的设备标识、应用版本、系统版本、机型和界面语言，以及打开应用、搜索、看详情、星标、下载、提交反馈" +
+            "这些事件和分类属性（搜索类型、排序、时间范围、作品类型）。不记录搜索词、账号、具体作品和作者。" +
+            "数据发到自建服务器，原始事件保留 90 天；在「设置 → 其他 → 隐私与统计」关掉后会立刻停止并清空待发送队列。",
+        "記錄隨機的裝置識別碼、應用程式版本、系統版本、機型和介面語言，以及開啟應用程式、搜尋、看詳情、星標、下載、" +
+            "提交回饋這些事件和分類屬性（搜尋類型、排序、時間範圍、作品類型）。不記錄搜尋詞、帳號、具體作品和作者。" +
+            "資料送到自建伺服器，原始事件保留 90 天；在「設定 → 其他 → 隱私與統計」關掉後會立刻停止並清空待傳送佇列。",
+        "Records a random device ID, app version, OS version, device model and UI language, plus events such as app open, " +
+            "search, detail views, bookmarks, downloads and feedback, with category properties (search type, sort, date range, " +
+            "work type). Search terms, accounts, specific works and artists are never recorded. Data goes to our own server " +
+            "and raw events are kept for 90 days. Turning it off in Settings → Other → Privacy & analytics stops collection " +
+            "and clears the pending queue.",
+        "ランダムな端末識別子、アプリのバージョン、OS バージョン、機種名、表示言語と、アプリ起動・検索・詳細閲覧・" +
+            "ブックマーク・ダウンロード・フィードバック送信などのイベントおよび分類属性（検索の種類・並び順・期間・" +
+            "作品の種類）を記録します。検索語、アカウント、個別の作品や作者は記録しません。データは自前のサーバーに送られ、" +
+            "生のイベントは 90 日で削除されます。「設定 → その他 → プライバシーと統計」でオフにすると即停止し、未送信分も破棄します。",
+    )
+    val privacyLocalTitle get() = text(
+        "本机数据与联网请求",
+        "本機資料與連網請求",
+        "On-device data and network requests",
+        "端末内のデータと通信",
+    )
+    val privacyLocal get() = text(
+        "登录令牌、浏览和搜索记录、收藏、下载、屏蔽和追更只保存在本机，翻译密钥用系统 Keystore 加密。" +
+            "浏览、搜索、收藏会请求 pixiv；非会员按热度搜索会向 pixshaft.com 借用共享会话；" +
+            "翻译会把原文发给你配置的服务；开启 ECH 直连会向阿里 DNS 查询配置；更新检查默认访问 GitHub，可在设置里关闭。",
+        "登入權杖、瀏覽和搜尋紀錄、收藏、下載、封鎖和追更只保存在本機，翻譯金鑰用系統 Keystore 加密。" +
+            "瀏覽、搜尋、收藏會請求 pixiv；非會員按熱度搜尋會向 pixshaft.com 借用共享工作階段；" +
+            "翻譯會把原文傳給你設定的服務；開啟 ECH 直連會向阿里 DNS 查詢設定；更新檢查預設存取 GitHub，可在設定裡關閉。",
+        "Sign-in tokens, browsing and search history, bookmarks, downloads, mutes and update tracking stay on this device; " +
+            "the translation key is encrypted with the system Keystore. Browsing, searching and bookmarking talk to pixiv; " +
+            "popularity search without a membership borrows a shared session from pixshaft.com; translation sends the source " +
+            "text to the provider you configured; ECH looks up settings via AliDNS; update checks reach GitHub by default " +
+            "and can be turned off in Settings.",
+        "ログイン用トークン、閲覧・検索履歴、ブックマーク、ダウンロード、ミュート、新着チェックは端末内のみに保存し、" +
+            "翻訳キーはシステムの Keystore で暗号化します。閲覧・検索・ブックマークは pixiv に問い合わせます。" +
+            "非会員の人気順検索は pixshaft.com から共有セッションを借ります。翻訳は設定したサービスに原文を送ります。" +
+            "ECH 直結では AliDNS に設定を問い合わせます。更新チェックは既定で GitHub に接続し、設定でオフにできます。",
+    )
+    val privacyFeedbackTitle get() = text(
+        "应用内反馈",
+        "應用程式內回饋",
+        "In-app feedback",
+        "アプリ内フィードバック",
+    )
+    val privacyFeedback get() = text(
+        "提交反馈时会附上你填的标题、内容和可选邮箱，以及应用版本、系统版本和机型，保存在自建服务器上用于跟进。" +
+            "除此之外不会把数据发给其他第三方，也不会出售。",
+        "提交回饋時會附上你填的標題、內容和選填郵箱，以及應用程式版本、系統版本和機型，保存在自建伺服器上用於跟進。" +
+            "除此之外不會把資料傳給其他第三方，也不會出售。",
+        "Feedback includes the title, content and optional email you enter, plus app version, OS version and device model, " +
+            "stored on our own server for follow-up. Nothing else is sent to third parties, and nothing is sold.",
+        "フィードバックには入力したタイトル・内容・任意のメールアドレスと、アプリのバージョン・OS バージョン・機種名が添えられ、" +
+            "対応のために自前のサーバーに保存されます。それ以外の第三者に送信したり販売したりしません。",
+    )
+    val privacyConsent get() = text(
+        "我已阅读并同意《Pexiov 隐私政策》",
+        "我已閱讀並同意《Pexiov 隱私權政策》",
+        "I have read and agree to the Pexiov Privacy Policy",
+        "Pexiov プライバシーポリシーを読み、同意します",
+    )
+
     val homeHint get() = text(
         "想先看哪一页？选好后，完成引导就会记住啦",
         "想先看哪一頁？選好後，完成引導就會記住啦",

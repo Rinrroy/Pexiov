@@ -84,6 +84,7 @@ import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Lock
+import com.haooz.nexioui.icon.extended.Notes
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
@@ -108,7 +109,7 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 import com.nexio.pixiv.ui.screens.OnboardingText as Words
 
-private enum class Step { Language, Notice, Home, Setup, Gestures, Finish }
+private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
 private val accent: Color
     @Composable get() = if (NexioTheme.isDark) Color(0xFF82E4E2) else Color(0xFF006D77)
@@ -124,6 +125,7 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     var opened by rememberSaveable { mutableStateOf(false) }
     var step by rememberSaveable { mutableStateOf(Step.Language) }
     var agreed by rememberSaveable { mutableStateOf(false) }
+    var privacyAgreed by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(AppSettings.startTab) }
     var columns by rememberSaveable { mutableIntStateOf(AppSettings.gridColumns) }
     var material by rememberSaveable { mutableStateOf(AppMaterialSettings.level) }
@@ -147,6 +149,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
     fun advance() {
         if (!opened || finished || pages.currentState != step) return
         if (step != Step.Language && !agreed) return
+        // 离开隐私政策页之前必须先勾选同意
+        if (step >= Step.Privacy && !privacyAgreed) return
         if (step != Step.Finish) {
             step = Step.entries[step.ordinal + 1]
             return
@@ -206,10 +210,12 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                                 Step.Language -> LanguageChoices(motion, interactive) { language ->
                                     if (opened && page == step && language != LangSettings.current) {
                                         agreed = false
+                                        privacyAgreed = false
                                         LangSettings.select(context.applicationContext, language)
                                     }
                                 }
                                 Step.Notice -> Notice(agreed) { if (page == step) agreed = it }
+                                Step.Privacy -> PrivacyPolicy(privacyAgreed) { if (page == step) privacyAgreed = it }
                                 Step.Home -> StartPageChoices(tab) { if (step == page) tab = it }
                                 Step.Gestures -> GestureLesson()
                                 Step.Setup -> Setup(
@@ -227,7 +233,10 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit) {
                             }
                         }
                     }
-                    val enabled = !finished && (step == Step.Language || agreed)
+                    val enabled = !finished && (
+                        step == Step.Language ||
+                            (agreed && (step < Step.Privacy || privacyAgreed))
+                        )
                     Button(
                         onClick = { if (interactive) advance() },
                         enabled = enabled,
@@ -353,6 +362,7 @@ private fun PageHeader(step: Step, modifier: Modifier) {
                 when (step) {
                     Step.Language -> NexioIcons.Translate
                     Step.Notice -> NexioIcons.Lock
+                    Step.Privacy -> NexioIcons.Notes
                     Step.Home -> NexioIcons.Promotions
                     Step.Gestures -> NexioIcons.FavoritesFill
                     else -> NexioIcons.Tune
@@ -371,6 +381,7 @@ private fun PageHeader(step: Step, modifier: Modifier) {
                 Step.Language -> Words.language
                 Step.Finish -> "Pexiov"
                 Step.Notice -> Words.notice
+                Step.Privacy -> Words.privacy
                 Step.Home -> Words.home
                 Step.Gestures -> Words.gestures
                 Step.Setup -> Words.setup
@@ -383,7 +394,7 @@ private fun PageHeader(step: Step, modifier: Modifier) {
             textAlign = TextAlign.Center,
         )
         val hint = when (step) {
-            Step.Language, Step.Notice -> null
+            Step.Language, Step.Notice, Step.Privacy -> null
             Step.Home -> Words.homeHint
             Step.Gestures -> Words.practiceHint
             Step.Setup -> Words.setupHint
@@ -464,24 +475,48 @@ private fun Notice(agreed: Boolean, onAgree: (Boolean) -> Unit) {
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).continuousClip(18.dp)
-                .toggleable(value = agreed, role = Role.Checkbox, onValueChange = onAgree)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        ConsentRow(agreed, Words.consent, onAgree)
+    }
+}
+
+/** 隐私政策：说明匿名统计、本机数据与联网请求，勾选同意后才能继续。 */
+@Composable
+private fun PrivacyPolicy(agreed: Boolean, onAgree: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = paper),
+            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         ) {
-            Checkbox(
-                state = if (agreed) ToggleableState.On else ToggleableState.Off,
-                onClick = null,
-                colors = CheckboxDefaults.colors(
-                    checkedBackgroundColor = accent,
-                    checkedForegroundColor = if (NexioTheme.isDark) Color(0xFF092C34) else Color.White,
-                    uncheckedBackgroundColor = ink.copy(alpha = 0.24f),
-                ),
-            )
-            Spacer(Modifier.width(10.dp))
-            NexioText(Words.consent, color = ink, fontSize = 15.sp, lineHeight = 22.sp)
+            NoticeParagraph(null, Words.privacyIntro)
+            NoticeParagraph(Words.privacyStatsTitle, Words.privacyStats)
+            NoticeParagraph(Words.privacyLocalTitle, Words.privacyLocal)
+            NoticeParagraph(Words.privacyFeedbackTitle, Words.privacyFeedback)
         }
+        ConsentRow(agreed, Words.privacyConsent, onAgree)
+    }
+}
+
+/** 同意勾选行：声明页与隐私政策页共用。 */
+@Composable
+private fun ConsentRow(agreed: Boolean, label: String, onAgree: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).continuousClip(18.dp)
+            .toggleable(value = agreed, role = Role.Checkbox, onValueChange = onAgree)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            state = if (agreed) ToggleableState.On else ToggleableState.Off,
+            onClick = null,
+            colors = CheckboxDefaults.colors(
+                checkedBackgroundColor = accent,
+                checkedForegroundColor = if (NexioTheme.isDark) Color(0xFF092C34) else Color.White,
+                uncheckedBackgroundColor = ink.copy(alpha = 0.24f),
+            ),
+        )
+        Spacer(Modifier.width(10.dp))
+        NexioText(label, color = ink, fontSize = 15.sp, lineHeight = 22.sp)
     }
 }
 
