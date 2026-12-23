@@ -59,6 +59,9 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -150,10 +153,15 @@ fun IllustTile(
     val waiting = artwork == null && preview == null
     // Card 自身只给静态占位色，动画底色由下方独立绘制节点盖在上面（同色不透明，观感一致）
     val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
+    // 一镜到底源卡片：记住自身窗口矩形，点击时登记给详情页形变
+    val morphBounds = rememberMorphSourceBounds()
 
     Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        onClick = {
+            morphBounds.register(illust.id)
+            onClick()
+        },
+        modifier = modifier.fillMaxWidth().hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds),
         insideMargin = PaddingValues(0.dp),
         colors = cardColors,
     ) {

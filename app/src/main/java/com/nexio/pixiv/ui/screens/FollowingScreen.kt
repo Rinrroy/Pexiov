@@ -66,6 +66,9 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -242,18 +245,31 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
             if (works.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     works.forEach { work ->
-                        AsyncImage(
-                            model = work.thumbUrl,
-                            contentDescription = work.title.ifBlank { "PID ${work.id}" },
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.weight(1f).aspectRatio(1f).continuousClip(10.dp)
-                                .background(NexioTheme.colorScheme.surfaceVariant)
-                                .clickable { onOpenDetail(work) },
-                        )
+                        FollowingThumb(work = work, onOpenDetail = onOpenDetail, modifier = Modifier.weight(1f))
                     }
                     repeat(3 - works.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FollowingThumb(work: Illust, onOpenDetail: (Illust) -> Unit, modifier: Modifier = Modifier) {
+    val morphBounds = rememberMorphSourceBounds(10f)
+    AsyncImage(
+        model = work.thumbUrl,
+        contentDescription = work.title.ifBlank { "PID ${work.id}" },
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .aspectRatio(1f)
+            .hiddenWhileMorphSource(work.id)
+            .morphSourceBounds(morphBounds)
+            .continuousClip(10.dp)
+            .background(NexioTheme.colorScheme.surfaceVariant)
+            .clickable {
+                morphBounds.register(work.id)
+                onOpenDetail(work)
+            },
+    )
 }

@@ -16,6 +16,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 
 /**
@@ -36,8 +37,12 @@ internal fun MainTopBar(
     sampleTrack: () -> Float,
     onSearch: () -> Unit,
     showActions: Boolean,
+    /** 手机横屏：右上角不再放搜索按钮（搜索改由底栏右下角圆钮承担，参考 MGAide 口径）。 */
+    hideSearchAction: Boolean = false,
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
+    val windowForm = rememberPexiovWindowForm()
     // 糊带只盖顶栏折叠后的高度（52dp）再加 8dp 淡出段：分段切换在列表第一项里，
     // 顶栏收起后它就贴在栏下 8dp；带子再高会把刚滚到栏下的内容也糊进去。
     val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp
@@ -58,7 +63,7 @@ internal fun MainTopBar(
             title = title,
             largeTitle = title,
             // 大屏横屏：标题区避让左侧栏，中轴线跟随右侧内容区（展开/收缩/折叠上顶自动过渡）
-            modifier = if (isTablet) {
+            modifier = if (isTablet && windowForm.isWideUi) {
                 Modifier.fillMaxWidth().then(tabletNavRailStartPadding())
             } else {
                 Modifier
@@ -67,7 +72,7 @@ internal fun MainTopBar(
             materialState = topBarMaterial,
             endAction = { backdropAlpha, shadowAlpha ->
                 // 刷新改走推荐页下拉刷新，顶栏不再放刷新按钮
-                if (showActions) {
+                if (showActions && !hideSearchAction) {
                     IconButton(
                         onClick = onSearch,
                         backdrop = contentBackdrop,

@@ -49,6 +49,9 @@ import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,12 +129,23 @@ fun HistoryScreen(
                     }
                 }
                 items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
+                    val morphBounds = rememberMorphSourceBounds(12f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .hiddenWhileMorphSource(
+                                if (entry.kind == HistoryKind.Artwork) entry.id.toLongOrNull() ?: 0L else 0L,
+                            )
+                            .morphSourceBounds(morphBounds)
                             .continuousClip(12.dp)
                             .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .clickable { onOpen(entry) }
+                            .clickable {
+                                // 作品记录进入图片详情：登记整行矩形；画师 / 小说记录不参与形变
+                                if (entry.kind == HistoryKind.Artwork) {
+                                    entry.id.toLongOrNull()?.let { morphBounds.register(it) }
+                                }
+                                onOpen(entry)
+                            }
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

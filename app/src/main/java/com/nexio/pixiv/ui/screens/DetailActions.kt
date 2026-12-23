@@ -37,6 +37,9 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 
 /** 上下话必须先取到完整标签和分级，再决定能否打开。离开详情时取消跳转。 */
 @Composable
@@ -49,6 +52,8 @@ internal fun DetailSeriesCard(
 ) {
     var requested by remember(detail.id) { mutableLongStateOf(0L) }
     var error by remember(detail.id) { mutableStateOf<String?>(null) }
+    // 上一话 / 下一话没有独立卡片：用整张系列卡片的矩形当形变起点
+    val morphBounds = rememberMorphSourceBounds()
     val visible = LocalPageVisible.current && !LocalContentFrozen.current
     LaunchedEffect(requested, visible) {
         val id = requested
@@ -63,10 +68,19 @@ internal fun DetailSeriesCard(
         when {
             work == null || work.id != id -> error = t("加载失败，请重试")
             !ContentFilter.visible(work) -> error = t("此章节已被过滤或屏蔽")
-            else -> onOpenDetail(work)
+            else -> {
+                morphBounds.register(work.id)
+                onOpenDetail(work)
+            }
         }
     }
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hiddenWhileMorphSource(detail.seriesPrevId, detail.seriesNextId)
+            .morphSourceBounds(morphBounds),
+        insideMargin = PaddingValues(16.dp),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NexioText(
                 text = detail.seriesLabel ?: series.title,

@@ -102,6 +102,7 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.NovelViewModel
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberLoadingNote
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.util.UUID
@@ -116,6 +117,10 @@ import kotlinx.coroutines.withContext
 /** 顶栏与底栏给正文留出的高度（正文不会钻到玻璃控件下面）。 */
 private val ReaderTopChromeHeight = 54.dp
 private val ReaderBottomChromeHeight = 148.dp
+
+/** 手机横屏：顶/底 chrome 压缩后给正文留出的高度（底部工具排改为单行，不再叠两行）。 */
+private val ReaderLandscapeTopChromeHeight = 48.dp
+private val ReaderLandscapeBottomChromeHeight = 64.dp
 
 /**
  * 沉浸式小说阅读器（界面照 Hikari-Pixiv 的阅读页）。
@@ -312,8 +317,11 @@ internal fun NovelReaderScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val horizontalPad = style.horizontalMargin.dp
         val verticalPad = style.verticalMargin.dp
-        val topInset = statusTop + ReaderTopChromeHeight
-        val bottomInset = navBottom + ReaderBottomChromeHeight
+        // 手机横屏（参考 MGAide）：高度只有 360~430dp，上下 chrome 若照竖屏留 54+148dp，
+        // 正文只剩两百来 dp。横屏改为顶栏 48dp + 底栏单行 64dp，正文区域显著变大。
+        val isPhoneLandscape = rememberIsPhoneLandscape()
+        val topInset = statusTop + if (isPhoneLandscape) ReaderLandscapeTopChromeHeight else ReaderTopChromeHeight
+        val bottomInset = navBottom + if (isPhoneLandscape) ReaderLandscapeBottomChromeHeight else ReaderBottomChromeHeight
         val contentWidth = with(density) { (maxWidth - horizontalPad * 2).roundToPx().coerceAtLeast(0) }
         val contentHeight = with(density) {
             (maxHeight - verticalPad * 2 - topInset - bottomInset).roundToPx().coerceAtLeast(0)
@@ -694,8 +702,8 @@ internal fun NovelReaderScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(start = 12.dp, end = 12.dp, bottom = if (isPhoneLandscape) 2.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isPhoneLandscape) 2.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (translating) {
@@ -709,20 +717,35 @@ internal fun NovelReaderScreen(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
-                NexioText(
-                    text = (shownFraction * 100).roundToInt().coerceIn(0, 100).toString() + "%",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = palette.ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(palette.chrome.copy(alpha = 0.86f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+                val percentLabel = (shownFraction * 100).roundToInt().coerceIn(0, 100).toString() + "%"
+                if (!isPhoneLandscape) {
+                    NexioText(
+                        text = percentLabel,
+                        style = NexioTheme.textStyles.footnote2,
+                        color = palette.ink,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.chrome.copy(alpha = 0.86f))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (isPhoneLandscape) {
+                        // 横屏：百分比与滑条同一行，省掉一整行高度
+                        NexioText(
+                            text = percentLabel,
+                            style = NexioTheme.textStyles.footnote2,
+                            color = palette.ink,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(palette.chrome.copy(alpha = 0.86f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                     IconButton(
                         onClick = {
                             dragFraction = -1f
@@ -793,13 +816,16 @@ internal fun NovelReaderScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ReaderToolGlass(NexioIcons.ListView, t("目录"), false, contentBackdrop) { showToc = true }
-                    ReaderToolGlass(NexioIcons.Favorites, t("书签"), false, contentBackdrop) { showBookmarks = true }
+                    // 横屏：工具排改为只留图标（高度 42dp 而不是 42+文字 ≈ 60dp），文案进无障碍描述
+                    val compact = isPhoneLandscape
+                    ReaderToolGlass(NexioIcons.ListView, t("目录"), false, contentBackdrop, compact = compact) { showToc = true }
+                    ReaderToolGlass(NexioIcons.Favorites, t("书签"), false, contentBackdrop, compact = compact) { showBookmarks = true }
                     ReaderToolGlass(
                         icon = NexioIcons.Translate,
                         label = t("翻译"),
                         active = showingTranslation || translating,
                         backdrop = contentBackdrop,
+                        compact = compact,
                     ) {
                         when {
                             translating -> {
@@ -817,12 +843,13 @@ internal fun NovelReaderScreen(
                         label = t("日夜"),
                         active = style.paper == ReaderPaper.DARK,
                         backdrop = contentBackdrop,
+                        compact = compact,
                     ) {
                         NovelReaderSettings.update {
                             it.copy(paper = if (it.paper == ReaderPaper.DARK) ReaderPaper.SYSTEM else ReaderPaper.DARK)
                         }
                     }
-                    ReaderToolGlass(NexioIcons.Settings, t("设定"), false, contentBackdrop) { showSettings = true }
+                    ReaderToolGlass(NexioIcons.Settings, t("设定"), false, contentBackdrop, compact = compact) { showSettings = true }
                 }
             }
         }
@@ -988,6 +1015,7 @@ private fun ReaderToolGlass(
     label: String,
     active: Boolean,
     backdrop: GlassBackdrop,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tint = if (active) NexioTheme.colorScheme.primary else Color.Unspecified
@@ -1003,14 +1031,17 @@ private fun ReaderToolGlass(
             performHapticFeedback = false,
             iconSize = 20.dp,
             iconTint = tint,
-            buttonHeight = 42.dp,
+            buttonHeight = if (compact) 40.dp else 42.dp,
         )
-        NexioText(
-            text = label,
-            fontSize = 10.sp,
-            color = if (active) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
+        // 横屏（compact）：只留图标，省掉 10sp 文字那一行高度（底部 chrome 要压到 64dp 内）
+        if (!compact) {
+            NexioText(
+                text = label,
+                fontSize = 10.sp,
+                color = if (active) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 

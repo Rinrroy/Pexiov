@@ -52,6 +52,9 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaTags
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 
 /**
  * 特辑正文：抓原文 HTML，转成原生节点渲染（标题 / 段落 / 引用 / 图片 / 链接）。
@@ -290,13 +293,18 @@ fun PixivisionDetailScreen(
 
                     is ArticleNode.Link -> {
                         val isIllust = com.nexio.pixiv.data.PixivLink.parse(node.url)
+                        val morphBounds = rememberMorphSourceBounds(12f)
+                        val morphIllustId = (isIllust as? com.nexio.pixiv.data.PixivLink.Artwork)?.id ?: 0L
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .hiddenWhileMorphSource(morphIllustId)
+                                .morphSourceBounds(morphBounds)
                                 .continuousClip(12.dp)
                                 .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                                 .clickable {
                                     if (isIllust is com.nexio.pixiv.data.PixivLink.Artwork) {
+                                        morphBounds.register(isIllust.id)
                                         onOpenIllust(isIllust.id)
                                     } else {
                                         onOpenLink(node.url)

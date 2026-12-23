@@ -63,6 +63,7 @@ import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import java.time.OffsetDateTime
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -160,8 +161,10 @@ fun UserScreen(
         recordKey = listOf(items.size, loadingMore, novelsLoading, novelsLoadingMore, headerHeight),
         content = { scrollBehavior, _ ->
             val topPadding = topBarContentTopPadding(scrollBehavior)
+            // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
+            val columns = if (rememberIsPhoneLandscape()) 4 else 2
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(columns),
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()

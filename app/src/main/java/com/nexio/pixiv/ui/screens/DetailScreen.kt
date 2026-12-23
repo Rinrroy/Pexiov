@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,7 +54,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -111,6 +115,9 @@ import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -309,6 +316,18 @@ private fun DetailContent(
     }
 
     val listState = rememberLazyListState()
+    // 横屏（含手机横屏与平板横屏）：主图按宽度铺满会被 aspectRatio 拉得很高（一张 3:4 的图
+    // 在 800dp 宽的横屏里高达 1066dp，首屏只看得到图、看不到任何信息），这里把主图高度限制在
+    // 可视高度以内，保持原比例缩放（居中留边），信息卡与主图同屏可见 —— MGAide 横屏适配的同一思路。
+    val windowForm = com.nexio.pixiv.ui.components.rememberPexiovWindowForm()
+    val windowDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val maxArtworkHeight = if (windowForm.isPhoneLandscape || windowForm.isWideUi) {
+        (windowDp * 0.62f).coerceAtLeast(200.dp)
+    } else {
+        Dp.Unspecified
+    }
     // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
@@ -338,48 +357,58 @@ private fun DetailContent(
                 // ── 主图：多 P 可左右滑，点击进全屏 ─────────────────────────
                 item {
                     Box {
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { page ->
-                            val fallbackRatio = remember(detail.width, detail.height) {
-                                if (detail.width > 0 && detail.height > 0) {
-                                    detail.width.toFloat() / detail.height.toFloat()
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { page ->
+                                val fallbackRatio = remember(detail.width, detail.height) {
+                                    if (detail.width > 0 && detail.height > 0) {
+                                        detail.width.toFloat() / detail.height.toFloat()
+                                    } else {
+                                        0.7f
+                                    }
+                                }
+                                val ratio = pageRatios[page] ?: fallbackRatio
+                                // 横屏：限高后按原比例缩放（主图宽度 = 限高 × 原比例，居中），竖屏保持铺满宽度
+                                val artwork = if (maxArtworkHeight != Dp.Unspecified) {
+                                    Modifier
+                                        .heightIn(max = maxArtworkHeight)
+                                        .aspectRatio(ratio)
+                                        .continuousClip(20.dp)
                                 } else {
-                                    0.7f
+                                    Modifier.fillMaxWidth().aspectRatio(ratio).continuousClip(20.dp)
                                 }
-                            }
-                            val ratio = pageRatios[page] ?: fallbackRatio
-                            val artwork = Modifier.fillMaxWidth().aspectRatio(ratio).continuousClip(20.dp)
-                            if (detail.isUgoira) {
-                                UgoiraPlayer(illust = detail, modifier = artwork)
-                            } else {
-                                // 首图用刚点过的封面填充，原尺寸请求照常进行。翻到其他页不复用首页图。
-                                val cover = remember(detail.thumbUrl, page) {
-                                    if (page == 0 && detail.thumbUrl.isNotBlank()) {
-                                        val cached = CardCache.peek(detail.masterUrl) ?: CardCache.peek(detail.coverUrl)
-                                        cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
-                                    } else null
+                                if (detail.isUgoira) {
+                                    UgoiraPlayer(illust = detail, modifier = artwork)
+                                } else {
+                                    // 首图用刚点过的封面填充，原尺寸请求照常进行。翻到其他页不复用首页图。
+                                    val cover = remember(detail.thumbUrl, page) {
+                                        if (page == 0 && detail.thumbUrl.isNotBlank()) {
+                                            val cached = CardCache.peek(detail.masterUrl) ?: CardCache.peek(detail.coverUrl)
+                                            cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
+                                        } else null
+                                    }
+                                    AsyncImage(
+                                        model = remember(detail.thumbUrl, page) { detail.pageUrl(page) },
+                                        placeholder = cover,
+                                        error = cover,
+                                        contentDescription = detail.title,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = artwork.pointerInput(detail, page) {
+                                            detectTapGestures { onOpenViewer(detail, page) }
+                                        },
+                                        onSuccess = { state ->
+                                            val drawable = state.result.drawable
+                                            val w = drawable.intrinsicWidth
+                                            val h = drawable.intrinsicHeight
+                                            if (w > 0 && h > 0) {
+                                                val loaded = w.toFloat() / h
+                                                if (loaded != fallbackRatio) pageRatios[page] = loaded
+                                            }
+                                        },
+                                    )
                                 }
-                                AsyncImage(
-                                    model = remember(detail.thumbUrl, page) { detail.pageUrl(page) },
-                                    placeholder = cover,
-                                    error = cover,
-                                    contentDescription = detail.title,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = artwork.pointerInput(detail, page) {
-                                        detectTapGestures { onOpenViewer(detail, page) }
-                                    },
-                                    onSuccess = { state ->
-                                        val drawable = state.result.drawable
-                                        val w = drawable.intrinsicWidth
-                                        val h = drawable.intrinsicHeight
-                                        if (w > 0 && h > 0) {
-                                            val loaded = w.toFloat() / h
-                                            if (loaded != fallbackRatio) pageRatios[page] = loaded
-                                        }
-                                    },
-                                )
                             }
                         }
                         if (detail.pageCount > 1) {
@@ -575,6 +604,7 @@ private fun DetailContent(
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(authorWorks, key = { it.id }) { work ->
+                                val morphBounds = rememberMorphSourceBounds(14f)
                                 AsyncImage(
                                     model = work.coverUrl,
                                     contentDescription = work.title,
@@ -582,9 +612,14 @@ private fun DetailContent(
                                     modifier = Modifier
                                         .width(96.dp)
                                         .aspectRatio(0.72f)
+                                        .hiddenWhileMorphSource(work.id)
+                                        .morphSourceBounds(morphBounds)
                                         .continuousClip(14.dp)
                                         .pointerInput(work.id) {
-                                            detectTapGestures { onOpenDetail(work) }
+                                            detectTapGestures {
+                                                morphBounds.register(work.id)
+                                                onOpenDetail(work)
+                                            }
                                         },
                                 )
                             }

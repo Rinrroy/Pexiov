@@ -31,6 +31,9 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 
 /** 卡片缩略图宽度（dp）。 */
 private const val THUMB_WIDTH = 76f
@@ -54,9 +57,14 @@ fun IllustCard(
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onClick: () -> Unit = {},
 ) {
+    // 一镜到底源卡片：记住自身窗口矩形，点击时登记给详情页形变
+    val morphBounds = rememberMorphSourceBounds()
     Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        onClick = {
+            morphBounds.register(illust.id)
+            onClick()
+        },
+        modifier = modifier.fillMaxWidth().hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),

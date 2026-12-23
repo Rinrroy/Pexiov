@@ -107,6 +107,9 @@ object PrefsKeys {
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
 
+    /** 关闭预测性返回：全局不再跟手预览（页面转场、弹层、形变详情页都直接返回）。 */
+    const val DISABLE_PREDICTIVE_BACK = "disable_predictive_back"
+
     // ── 小说阅读器排版（app_settings）──────────────────────────
     const val READER_FONT_SIZE = "reader_font_size"
     const val READER_LINE_SPACING = "reader_line_spacing"

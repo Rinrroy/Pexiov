@@ -121,10 +121,10 @@ unset PEXIOV_STOREPASS
 
 签名发布包使用自己的密钥库，别名为 `pexiov`，密钥与密钥库密码相同。自签名包无法直接覆盖使用其他签名的安装包。
 
-项目使用带本地补丁的 NexioUI 0.1.11（版本号 `0.1.11-pexiov3`，保留 NexioUI 原有展开/收起动画，只修正二级菜单锚点坐标，不改其他控件）：修正无拖选状态时按窗口绝对坐标取行位置导致的偏移。补丁见 `docs/nexioui-0.1.11-submenu-align.patch`，先运行 `bash tools/build-nexioui-patch.sh` 发布到 mavenLocal 再构建；`settings.gradle.kts` 里的 `mavenLocal` 会优先解析该版本，缺少时构建会直接失败而不会回落到未打补丁的官方包。
+项目使用带本地补丁的 NexioUI 0.1.14（版本号 `0.1.14-pexiov4`，保留 NexioUI 原有动画与控件行为）：二级菜单无拖选状态时的锚点改用一级内容层相对坐标；底栏 `BottomBar` 新增横排页签 `horizontalItems`（手机横屏图标在左、文字在右）；`NexioNavStack` / `MainLayerTransition` 新增 `instantRoute` 与 `morphBackdropProgress`（自绘形变转场不播库滑动、下层作为缩放模糊背景）；`NavigationBack` 读取 `LocalNexioPredictiveBackEnabled`，关闭预测性返回时退回普通 `BackHandler`。补丁见 `docs/nexioui-0.1.14-pexiov4.patch`，先运行 `bash tools/build-nexioui-patch.sh` 发布到 mavenLocal 再构建；`settings.gradle.kts` 里的 `mavenLocal` 会优先解析该版本，缺少时构建会直接失败而不会回落到未打补丁的官方包。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
+- NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
 PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 open.pixshaft.com）；开发者凭据构建时从 `local.properties` / 环境变量注入、随包内嵌，已与作者确认；未注入凭据的构建退回自建 VPS 中转（`pixshaft-relay/`）。借号不可用时非会员热度搜索退回热门预览前 30 条（上游按设备 5 小时 5 次借号限流）。
 

@@ -107,6 +107,8 @@ import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
 import com.nexio.pixiv.ui.components.TagTile
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.UserPreviewCard
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.io.IOException
@@ -268,6 +270,10 @@ fun SearchScreen(
     var recUsersEnd by remember { mutableStateOf(false) }
     var recUsersLoaded by remember { mutableStateOf(false) }
     val recUsersState = rememberLazyListState()
+    // 手机横屏（参考 MGAide）：宽度变大后沿用竖屏列数会显得稀疏，至少 3 列
+    val isPhoneLandscape = rememberIsPhoneLandscape()
+    fun searchGridColumns(user: Int, landscape: Boolean): Int =
+        if (landscape) landscapeColumns(user, 3) else user
     val listState = rememberLazyListState()
     val tagListState = rememberLazyListState()
     val userListState = rememberLazyListState()
@@ -278,6 +284,7 @@ fun SearchScreen(
         SearchSession.searchType,
         AppSettings.searchSort,
         AppSettings.gridColumns,
+        isPhoneLandscape,
         AppSettings.minBookmarks,
         AppSettings.minViews,
         AppSettings.searchPeriod,
@@ -739,12 +746,12 @@ fun SearchScreen(
         }
     }
     // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
-    LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns) {
+    LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns, isPhoneLandscape) {
         snapshotFlow {
             val info = gridState.layoutInfo
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            val columns = AppSettings.gridColumns.coerceIn(1, 5)
+            val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape).coerceIn(1, 5)
             if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
         }
     }
@@ -1130,7 +1137,7 @@ fun SearchScreen(
                     }
 
                     else -> {
-                        val columns = AppSettings.gridColumns
+                        val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
                         val endText = when {
                             !AuthManager.isLoggedIn -> "到底啦"
                             sortMode == 1 -> "已按最新排序加载到底"
@@ -1273,7 +1280,7 @@ fun SearchScreen(
                         }
                         shown.isEmpty() ->
                             return@rememberTopBarMaterialState false
-                        AppSettings.gridColumns <= 1 -> listState
+                        searchGridColumns(AppSettings.gridColumns, isPhoneLandscape) <= 1 -> listState
                         else ->
                             return@rememberTopBarMaterialState gridState.firstVisibleItemIndex > 0 ||
                                 gridState.firstVisibleItemScrollOffset > threshold
