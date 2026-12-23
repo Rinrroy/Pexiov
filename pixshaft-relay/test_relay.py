@@ -32,6 +32,26 @@ class BorrowUpstream(BaseHTTPRequestHandler):
             seen["borrow"].append(
                 {"path": self.path, "auth": self.headers.get("Authorization"), "body": body}
             )
+        if self.path == "/v1/account/nana7mi" and len(seen["borrow"]) and seen.get("nana7mi_hits", 0) == 0:
+            seen["nana7mi_hits"] = 1
+            payload = json.dumps({"error": "rate_limited"}).encode()
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Retry-After", "1")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if self.path == "/v1/account/nana7mi/quota" and seen.get("quota_hits", 0) == 0:
+            seen["quota_hits"] = 1
+            payload = json.dumps({"error": "rate_limited"}).encode()
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Retry-After", "60")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         payload = json.dumps({"ok": "borrow", "path": self.path}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -159,6 +179,18 @@ def main():
             "POST", "/v1/borrow/session", {"Authorization": "Bearer partner-abc"}, b"{}"
         )
         check("borrow bearer passthrough", status == 200 and seen["borrow"][-1]["auth"] == "Bearer partner-abc")
+
+        # 借号 429 短重试一次（Retry-After: 1）→ 第二次成功
+        before = len(seen["borrow"])
+        status, _, _ = call("POST", "/v1/account/nana7mi", {"Authorization": "Bearer partner-abc"}, b"{}")
+        check("borrow 429 retried once", status == 200 and len(seen["borrow"]) == before + 2,
+              f"status={status} hits={len(seen['borrow']) - before}")
+        # Retry-After 太长（60s）不重试，原样透传 429
+        before = len(seen["borrow"])
+        status, headers, _ = call("POST", "/v1/account/nana7mi/quota", {"Authorization": "Bearer partner-abc"}, b"{}")
+        check("borrow 429 long wait passthrough",
+              status == 429 and len(seen["borrow"]) == before + 1 and headers.get("Retry-After") == "60",
+              f"status={status} hits={len(seen['borrow']) - before} ra={headers.get('Retry-After')}")
 
         # 数据接口：服务端换令牌
         status, headers, body = call("GET", "/v1/rankings/bookmarks?limit=2")

@@ -142,6 +142,27 @@ class UpstreamPool:
 
 UPSTREAM_POOL = UpstreamPool()
 
+BORROW_RETRY_MAX = float(os.environ.get("PIXSHAFT_BORROW_RETRY_MAX", "4"))
+BORROW_RETRY_DEFAULT = float(os.environ.get("PIXSHAFT_BORROW_RETRY_DEFAULT", "1.2"))
+
+
+def borrow_retry_wait(resp_headers: dict) -> float | None:
+    """借号 429 的短重试等待秒数；上游要求等太久（额度真用完）就不重试，直接透传。"""
+    raw = ""
+    for name, value in resp_headers.items():
+        if name.lower() == "retry-after":
+            raw = str(value).strip()
+            break
+    wait = BORROW_RETRY_DEFAULT
+    if raw:
+        try:
+            wait = float(raw)
+        except ValueError:
+            wait = BORROW_RETRY_DEFAULT
+    if wait > BORROW_RETRY_MAX:
+        return None
+    return max(0.6, min(wait, BORROW_RETRY_MAX))
+
 
 def upstream_call(base: str, method: str, path_query: str, headers: dict, body: bytes | None):
     """向 PixShaft 上游发一次请求，返回 (status, 过滤后的响应头, body)。"""
@@ -482,6 +503,15 @@ class Handler(BaseHTTPRequestHandler):
         status, resp_headers, resp_body = upstream_call(
             BORROW_BASE, method, path + ("?" + query if query else ""), headers, body or None
         )
+        # 借号池偶发 429（上游共享号池限流）：短等一次再试，仍 429 就原样透传。
+        if status == 429 and method == "POST":
+            wait = borrow_retry_wait(resp_headers)
+            if wait is not None:
+                time.sleep(wait)
+                self._log_upstream = "borrow-retry"
+                status, resp_headers, resp_body = upstream_call(
+                    BORROW_BASE, method, path + ("?" + query if query else ""), headers, body or None
+                )
         self._forward_upstream(status, resp_headers, resp_body)
 
     # ---- 数据上游（open.pixshaft.com） ----
