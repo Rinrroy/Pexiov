@@ -39,6 +39,8 @@ import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.data.cacheSizeLabel
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.BlurStylePreviewThumb
+import com.nexio.pixiv.ui.components.MaterialPreviewThumb
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -508,44 +510,22 @@ private fun MaterialEntriesPage(backdrop: GlassBackdrop) {
         AppMaterialSettings.persistAndApply(value)
     }
 
+    fun materialItem(value: String): DropdownItem = DropdownItem(
+        text = AppMaterialSettings.labelOf(value),
+        selected = effectiveLevel == value,
+        onClick = { selectAppMaterial(value) },
+        // 每个选项带一张小预览图，柔光 / 液态 / 清透磨砂 / 无材质长什么样一眼就能比出来
+        icon = { cell -> MaterialPreviewThumb(level = value, modifier = cell) },
+        summary = materialSummary(value),
+    )
     val items = if (materialLocked) {
-        listOf(
-            DropdownItem(
-                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
-                selected = effectiveLevel == AppMaterialSettings.NONE,
-                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
-            ),
-        )
+        listOf(materialItem(AppMaterialSettings.NONE))
     } else {
         listOfNotNull(
-            if (softTierAvailable) {
-                DropdownItem(
-                    text = AppMaterialSettings.labelOf(AppMaterialSettings.BEST),
-                    selected = effectiveLevel == AppMaterialSettings.BEST,
-                    onClick = { selectAppMaterial(AppMaterialSettings.BEST) },
-                )
-            } else {
-                null
-            },
-            if (softTierAvailable) {
-                DropdownItem(
-                    text = AppMaterialSettings.labelOf(AppMaterialSettings.LIQUID),
-                    selected = effectiveLevel == AppMaterialSettings.LIQUID,
-                    onClick = { selectAppMaterial(AppMaterialSettings.LIQUID) },
-                )
-            } else {
-                null
-            },
-            DropdownItem(
-                text = AppMaterialSettings.labelOf(AppMaterialSettings.BALANCED),
-                selected = effectiveLevel == AppMaterialSettings.BALANCED,
-                onClick = { selectAppMaterial(AppMaterialSettings.BALANCED) },
-            ),
-            DropdownItem(
-                text = AppMaterialSettings.labelOf(AppMaterialSettings.NONE),
-                selected = effectiveLevel == AppMaterialSettings.NONE,
-                onClick = { selectAppMaterial(AppMaterialSettings.NONE) },
-            ),
+            if (softTierAvailable) materialItem(AppMaterialSettings.BEST) else null,
+            if (softTierAvailable) materialItem(AppMaterialSettings.LIQUID) else null,
+            materialItem(AppMaterialSettings.BALANCED),
+            materialItem(AppMaterialSettings.NONE),
         )
     }
     OptionDropdownMenu(
@@ -575,11 +555,15 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
                         text = t("默认样式"),
                         selected = defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
+                        icon = { cell -> BlurStylePreviewThumb(defaultStyle = true, modifier = cell) },
+                        summary = t("逐像素渐变，过渡更顺滑"),
                     ),
                     DropdownItem(
                         text = t("COUI 样式"),
                         selected = !defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
+                        icon = { cell -> BlurStylePreviewThumb(defaultStyle = false, modifier = cell) },
+                        summary = t("两遍高斯，更接近 ColorOS 的观感"),
                     ),
                 ),
             ),
@@ -591,4 +575,12 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
         liquidGlassBackdrop = backdrop,
         modifier = Modifier.preferenceClip(RowPosition.Middle),
     )
+}
+
+/** 材质选项下的一行小字：说明这一档的手感差异。 */
+private fun materialSummary(level: String): String = when (level) {
+    AppMaterialSettings.BEST -> "最通透：柔光加折射边光"
+    AppMaterialSettings.LIQUID -> "流动液态：折射位移更明显"
+    AppMaterialSettings.BALANCED -> "清透磨砂：只做模糊，不折射"
+    else -> "关闭玻璃：纯实色，最省电"
 }

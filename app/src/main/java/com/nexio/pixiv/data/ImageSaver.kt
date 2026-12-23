@@ -4,6 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore.Images.Media
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
@@ -40,6 +43,91 @@ object ImageSaver {
         onPending,
         onProgress,
     )
+
+    /**
+     * 把 pixiv 动图（ugoira）按原帧延迟编码成动画 GIF，写进系统相册（image/gif）。
+     *
+     * 先在缓存目录里编码成临时文件（确认有字节再拷给相册），失败会删掉未发布的 MediaStore 行。
+     */
+    suspend fun saveUgoiraGif(
+        context: Context,
+        illustId: Long,
+        fileNameBase: String,
+        subDir: String = "",
+        onPending: suspend (String) -> Unit = {},
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        var inserted: Uri? = null
+        try {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(Media.DISPLAY_NAME, "$fileNameBase.gif")
+                put(Media.MIME_TYPE, "image/gif")
+                put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+                put(Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
+            inserted = uri
+            try {
+                onPending(uri.toString())
+                val temp = File(context.cacheDir, "ugoira-gif-$illustId-${System.nanoTime()}.tmp")
+                val total: Long
+                try {
+                    withUgoira(context, illustId) { decoder ->
+                        require(decoder.frames.isNotEmpty()) { "动图没有可用的帧" }
+                        val first = decoder.decode(0)
+                        val width = first.width
+                        val height = first.height
+                        val pixels = IntArray(width * height)
+                        FileOutputStream(temp).buffered().use { fileOut ->
+                            GifEncoder(width, height, fileOut).use { encoder ->
+                                for (index in decoder.frames.indices) {
+                                    currentCoroutineContext().ensureActive()
+                                    val frame = decoder.decode(index)
+                                    check(frame.width == width && frame.height == height) { "动图帧尺寸不一致" }
+                                    frame.getPixels(pixels, 0, width, 0, 0, width, height)
+                                    // GIF 没有透明度：Alpha 一律铺满
+                                    for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
+                                    encoder.addFrame(pixels, decoder.frames[index].delayMs)
+                                    onProgress(temp.length(), -1L)
+                                }
+                            }
+                        }
+                    }
+                    total = temp.length()
+                    check(total > 0L) { "动图编码结果为空" }
+                    val output = resolver.openOutputStream(uri) ?: error("无法写入相册")
+                    output.use { out ->
+                        FileInputStream(temp).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            var written = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                out.write(buffer, 0, count)
+                                written += count
+                                onProgress(written, total)
+                            }
+                            check(written == total) { "写入相册不完整" }
+                        }
+                    }
+                } finally {
+                    if (temp.exists()) temp.delete()
+                }
+                val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
+                check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
+            } catch (failure: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
+                throw failure
+            }
+            Result.success(Unit)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
 
     private suspend fun save(
         context: Context,

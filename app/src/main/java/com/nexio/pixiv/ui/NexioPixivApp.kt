@@ -129,6 +129,7 @@ import com.nexio.pixiv.ui.screens.CacheScreen
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
+import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
@@ -234,8 +235,11 @@ sealed interface Page {
         /** 保存分目录用：0 插画、1 漫画、2 动图。 */
         val illustType: Int = 0,
         val mangaTag: Boolean = false,
+        /** 打开就直接展开漫画翻译面板（详情页的「翻译」按钮走这里）。 */
+        val startTranslation: Boolean = false,
     ) : Page {
-        override val key = "viewer-$illustId-${urls.firstOrNull()?.hashCode()}-${urls.size}-$startIndex"
+        override val key =
+            "viewer-$illustId-${urls.firstOrNull()?.hashCode()}-${urls.size}-$startIndex-$startTranslation"
     }
 
     /** AI 翻译设置页。 */
@@ -373,6 +377,11 @@ sealed interface Page {
     /** 缓存管理：按分类查看并清理图片、译文等缓存。 */
     data object Cache : Page {
         override val key get() = "cache"
+    }
+
+    /** 捐赠支持：收款码 + 累计赞助 + 最近支持。 */
+    data object Donate : Page {
+        override val key get() = "donate"
     }
 
     /** 问题反馈入口：联系我们 / GitHub / 应用内反馈 / 开发进度。 */
@@ -716,7 +725,7 @@ private fun NexioPixivAppContent(
                         onOpenDownloads = { push(Page.Downloads) },
                         favorites = favorites,
                         onBack = detailBack,
-                        onOpenViewer = { art, index ->
+                        onOpenViewer = { art, index, translate ->
                             push(
                                 Page.Viewer(
                                     urls = art.pageUrls,
@@ -732,6 +741,7 @@ private fun NexioPixivAppContent(
                                     userName = art.userName,
                                     illustType = art.type,
                                     mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
+                                    startTranslation = translate && !art.isUgoira,
                                 ),
                             )
                         },
@@ -1180,6 +1190,7 @@ private fun NexioPixivAppContent(
                                     userName = page.userName,
                                     illustType = page.illustType,
                                     mangaTag = page.mangaTag,
+                                    startTranslation = page.startTranslation,
                                     onDismiss = { pop() },
                                     onOpenAi = { push(Page.AiSettingsPage) },
                                 )
@@ -1392,6 +1403,7 @@ private fun NexioPixivAppContent(
                                     onOpenSecret = { push(Page.Shiro) },
                                     onOpenUpdate = { push(Page.Update) },
                                 )
+                                Page.Donate -> DonateScreen(onBack = { pop() })
                                 Page.FeedbackHub -> FeedbackHubScreen(
                                     onBack = { pop() },
                                     onOpenFeedback = { push(Page.FeedbackForm) },

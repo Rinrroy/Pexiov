@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import android.annotation.SuppressLint
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -159,6 +160,10 @@ fun LoginScreen(
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.userAgentString = UserAgents.MOBILE
+                                // 登录页要靠 cookie 保持会话：不显式打开的话，部分 ROM 的 WebView 会拒绝第三方 cookie，
+                                // 点完登录又被弹回登录页，看起来就是一直循环。
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                 webViewClient = object : WebViewClient() {
                                     // 不用 onPageCommitVisible：它在空白文档提交时就会触发，
                                     // 此时 WebView 还是白底，提前显示它返回时会闪白一帧。
@@ -204,12 +209,17 @@ fun LoginScreen(
                                                     if (result.isSuccess) {
                                                         onDone()
                                                     } else {
+                                                        // 授权码一次性：失败后不再自动重载（那会变成登录页循环），
+                                                        // 停在错误页把原因说清楚，由用户点「重试」重建 PKCE 再来。
+                                                        val reason = result.exceptionOrNull()?.message
+                                                            ?.takeIf { it.isNotBlank() }
                                                         status = t("登录失败，请重试")
-                                                        // 授权码一次性：失败后重建 PKCE 重新加载登录页
                                                         web.loaded = false
-                                                        web.error = null
-                                                        attempt += 1
-                                                        view.loadUrl(AuthManager.buildLoginUrl())
+                                                        web.error = if (reason != null) {
+                                                            "${t("登录失败，请重试")}（$reason）"
+                                                        } else {
+                                                            t("登录失败，请重试")
+                                                        }
                                                     }
                                                 }
                                             }

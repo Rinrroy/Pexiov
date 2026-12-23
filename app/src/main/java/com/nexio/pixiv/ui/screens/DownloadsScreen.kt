@@ -149,7 +149,12 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
                 progress.total > 0L -> "${t("下载中")} ${progress.bytes * 100 / progress.total}%"
                 else -> "${t("下载中")} ${progress.bytes / 1024} KiB"
             }
-            DownloadCaption("#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label")
+            val caption = if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
+                "#${page.id} · ${t("动图 GIF")} · $label"
+            } else {
+                "#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label"
+            }
+            DownloadCaption(caption)
             if (!paused && progress != null && progress.total > 0) {
                 ProgressBar(progress = (progress.bytes.toFloat() / progress.total).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
             }

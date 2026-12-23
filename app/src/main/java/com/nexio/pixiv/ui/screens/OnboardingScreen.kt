@@ -662,6 +662,7 @@ private fun GestureLesson() {
             NoticeParagraph(null, Words.muteTip)
             NoticeParagraph(Words.tagGestures, Words.tagHint)
             NoticeParagraph(Words.readerGestures, Words.readerHint)
+            NoticeParagraph(Words.mangaTranslate, Words.mangaTranslateHint)
             NoticeParagraph(Words.moreTitle, Words.moreHint)
             Spacer(Modifier.height(6.dp))
         }

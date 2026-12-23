@@ -20,7 +20,11 @@ internal data class DownloadPage(
     val failure: String? = null,
     val pendingUri: String? = null,
 ) {
-    val key = if (id > 0) "${id}_p$index" else "${url}_p$index"
+    val key = when {
+        url.startsWith(UgoiraGifUrlPrefix) -> if (id > 0) "${id}_gif" else "${url}_gif"
+        id > 0 -> "${id}_p$index"
+        else -> "${url}_p$index"
+    }
     val waiting get() = !saved && failure == null
 }
 

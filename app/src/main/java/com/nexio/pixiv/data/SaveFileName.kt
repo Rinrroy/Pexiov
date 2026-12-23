@@ -28,6 +28,17 @@ object SaveFileName {
         return parts.joinToString(" - ")
     }
 
+    /** 动图 GIF 的文件名（不带扩展名）：没有页码，直接「画师 - 标题 - id」。 */
+    fun gifBase(title: String, userName: String, id: Long, renamed: Boolean = true): String {
+        if (!renamed) return if (id > 0) "pixiv_$id" else "pixiv_ugoira"
+        val parts = buildList {
+            clean(userName).takeIf { it.isNotEmpty() }?.let(::add)
+            clean(title).takeIf { it.isNotEmpty() }?.let(::add)
+            add(if (id > 0) id.toString() else "ugoira")
+        }
+        return parts.joinToString(" - ")
+    }
+
     /** 类型目录名：插画 / 漫画 / 动图。 */
     fun typeFolder(type: Int): String = when (type) {
         1 -> "漫画"

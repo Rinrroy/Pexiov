@@ -92,6 +92,27 @@ object DownloadQueue {
         }
     }
 
+    /** 动图（ugoira）整段编码成 GIF 存相册：一条队列任务，不计页数。 */
+    fun enqueueUgoiraGif(illust: Illust): Int {
+        val dir = SaveFileName.imageSubDir(2, AppSettings.saveByType)
+        val page = DownloadPage(
+            id = illust.id,
+            index = 0,
+            title = illust.title,
+            url = UgoiraGifUrlPrefix + illust.id,
+            base = SaveFileName.gifBase(illust.title, illust.userName, illust.id, AppSettings.renameOnSave),
+            dir = dir,
+        )
+        val added = synchronized(this) {
+            val before = state.value
+            val updated = before.enqueue(listOf(page))
+            update(updated)
+            updated.pages.size - before.pages.size
+        }
+        if (added > 0) Analytics.log("download", mapOf("count" to added))
+        return added
+    }
+
     @Synchronized
     internal fun setPaused(paused: Boolean) {
         update(state.value.copy(paused = paused))
@@ -140,6 +161,27 @@ object DownloadQueue {
             val result = try {
                 if (page.pendingUri != null && ImageSaver.recover(app, page.pendingUri)) {
                     Result.success(Unit)
+                } else if (page.url.startsWith(UgoiraGifUrlPrefix)) {
+                    ImageSaver.saveUgoiraGif(
+                        context = app,
+                        illustId = page.id,
+                        fileNameBase = page.base,
+                        subDir = page.dir,
+                        onPending = { uri ->
+                            active = page.copy(pendingUri = uri)
+                            synchronized(this@DownloadQueue) {
+                                stateFlow.value = state.value.replace(active)
+                            }
+                            checkpoint()
+                        },
+                        onProgress = { bytes, total ->
+                            val now = System.nanoTime()
+                            if (bytes == total || now - lastUpdate > 120_000_000L) {
+                                lastUpdate = now
+                                progressFlow.value = DownloadProgress(page.key, bytes, total)
+                            }
+                        },
+                    )
                 } else {
                     ImageSaver.saveOriginal(
                         context = app,

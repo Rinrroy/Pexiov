@@ -56,6 +56,7 @@ fun SettingsScreen(
     onSyncFavorites: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenFeedback: () -> Unit = {},
+    onOpenDonate: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenCollections: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
@@ -237,6 +238,12 @@ fun SettingsScreen(
                 title = t("问题反馈"),
                 summary = t("应用内反馈、开发进度和联系方式都在这喵"),
                 onClick = onOpenFeedback,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = t("捐赠支持"),
+                summary = t("请作者喝杯奶茶，金额随意喵"),
+                onClick = onOpenDonate,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(

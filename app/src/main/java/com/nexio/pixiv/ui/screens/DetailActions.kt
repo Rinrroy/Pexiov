@@ -158,7 +158,7 @@ internal fun DetailDownloadButton(
         title = t("下载"),
         summary = when {
             !canSave -> t("没有可用的原图地址")
-            detail.isUgoira -> t("动图能播放，下载只保存静态封面喵")
+            detail.isUgoira -> t("动图既能保存成会动的 GIF，也能只存静态封面喵")
             else -> detail.title.takeIf { it.isNotBlank() }?.take(64)
         },
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
@@ -169,6 +169,25 @@ internal fun DetailDownloadButton(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (detail.isUgoira) {
+                FlatTextButton(
+                    text = t("保存动图 GIF"),
+                    onClick = {
+                        show = false
+                        val added = DownloadQueue.enqueueUgoiraGif(detail)
+                        val message = when {
+                            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+                            added == 0 -> t("这个动图已在下载记录中")
+                            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · ${t("动图 GIF")} · ${t("已暂停")}"
+                            else -> "${t("已加入下载队列")} · ${t("动图 GIF")}"
+                        }
+                        onNotice(message)
+                    },
+                    enabled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
             FlatTextButton(
                 text = when {
                     detail.isUgoira -> t("保存封面")
@@ -178,7 +197,7 @@ internal fun DetailDownloadButton(
                 onClick = { enqueue(listOf(current)) },
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                colors = if (detail.isUgoira) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
             )
             if (count > 1) {
                 FlatTextButton(

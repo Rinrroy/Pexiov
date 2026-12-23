@@ -154,6 +154,16 @@ def init_db() -> None:
                 device_model TEXT NOT NULL DEFAULT '',
                 locale TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS donations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nickname TEXT NOT NULL DEFAULT '',
+                amount REAL NOT NULL DEFAULT 0,
+                time TEXT NOT NULL DEFAULT '',
+                remark TEXT NOT NULL DEFAULT '',
+                anonymous INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -200,6 +210,17 @@ def roadmap_public(row: sqlite3.Row) -> dict:
         "version": row["version"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+    }
+
+
+def donation_public(row: sqlite3.Row) -> dict:
+    anonymous = bool(row["anonymous"])
+    amount = float(row["amount"] or 0)
+    return {
+        "nickname": "匿名" if anonymous else (row["nickname"] or "匿名"),
+        "amount": f"¥{amount:.2f}",
+        "time": row["time"] or "",
+        "remark": row["remark"] or "",
     }
 
 
@@ -333,6 +354,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/feedback/roadmap":
             self.handle_roadmap()
+            return
+        if path == "/api/donations":
+            self.handle_donations()
+            return
+        if path == "/api/donations/top":
+            self.handle_donations_top()
             return
         self.error(404, "没有这个接口喵")
 
@@ -474,6 +501,44 @@ class Handler(BaseHTTPRequestHandler):
             {"records": [roadmap_public(r) for r in rows[:limit]], "has_more": has_more},
         )
 
+
+    # ---- 捐赠名单 ----
+
+    def handle_donations(self) -> None:
+        q = self.query()
+        try:
+            limit = int(q.get("limit") or 10)
+            offset = int(q.get("offset") or 0)
+        except ValueError:
+            limit, offset = 10, 0
+        limit = max(1, min(limit, 50))
+        offset = max(0, offset)
+        with connect() as conn:
+            rows = conn.execute(
+                """SELECT * FROM donations
+                   ORDER BY COALESCE(NULLIF(time, ''), created_at) DESC, id DESC
+                   LIMIT ? OFFSET ?""",
+                (limit + 1, offset),
+            ).fetchall()
+        self.send_json(
+            200,
+            {"records": [donation_public(r) for r in rows[:limit]], "has_more": len(rows) > limit},
+        )
+
+    def handle_donations_top(self) -> None:
+        q = self.query()
+        try:
+            limit = int(q.get("limit") or 3)
+        except ValueError:
+            limit = 3
+        limit = max(1, min(limit, 10))
+        with connect() as conn:
+            rows = conn.execute(
+                """SELECT * FROM donations WHERE anonymous = 0
+                   ORDER BY amount DESC, id ASC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        self.send_json(200, {"records": [donation_public(r) for r in rows]})
 
     # ---- 匿名使用统计 ----
 

@@ -13,6 +13,10 @@
   python3 admin.py roadmap set RM-XXXXXXXX --status released --version 1.6.121
   python3 admin.py roadmap delete RM-XXXXXXXX
   python3 admin.py promote PX-3F9A2C1B --summary "公开摘要"   # 把一条反馈转成开发进度条目
+  python3 admin.py donations list             捐赠名单
+  python3 admin.py donations add --nickname Tiny --amount 25 --time 2026-12-23 --remark "加油"
+  python3 admin.py donations set 1 --amount 30 --anonymous 1
+  python3 admin.py donations delete 1
 """
 
 from __future__ import annotations
@@ -220,6 +224,61 @@ def cmd_roadmap_delete(args: argparse.Namespace) -> None:
     print(f"已删除 {args.id}")
 
 
+def cmd_donations_list(args: argparse.Namespace) -> None:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM donations ORDER BY COALESCE(NULLIF(time, ''), created_at) DESC, id DESC LIMIT ?",
+            (args.limit,),
+        ).fetchall()
+    for r in rows:
+        anon = " [匿名]" if r["anonymous"] else ""
+        print(f"#{r['id']}  ¥{r['amount']:.2f}  {r['nickname']}{anon}  {r['time']}  {r['remark']}")
+    if not rows:
+        print("还没有捐赠记录")
+
+
+def cmd_donations_add(args: argparse.Namespace) -> None:
+    stamp = now_iso()
+    time_text = args.time or datetime.now().strftime("%Y-%m-%d")
+    with connect() as conn:
+        cur = conn.execute(
+            """INSERT INTO donations (nickname, amount, time, remark, anonymous, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (args.nickname or "", float(args.amount), time_text, args.remark or "", 1 if args.anonymous else 0, stamp, stamp),
+        )
+        row_id = cur.lastrowid
+    print(f"已添加捐赠 #{row_id}")
+
+
+def cmd_donations_set(args: argparse.Namespace) -> None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM donations WHERE id = ?", (args.id,)).fetchone()
+        if row is None:
+            die("找不到这条捐赠")
+        conn.execute(
+            """UPDATE donations SET nickname = ?, amount = ?, time = ?, remark = ?, anonymous = ?, updated_at = ?
+               WHERE id = ?""",
+            (
+                args.nickname if args.nickname is not None else row["nickname"],
+                float(args.amount) if args.amount is not None else row["amount"],
+                args.time if args.time is not None else row["time"],
+                args.remark if args.remark is not None else row["remark"],
+                (1 if args.anonymous else 0) if args.anonymous is not None else row["anonymous"],
+                now_iso(),
+                args.id,
+            ),
+        )
+    print(f"已更新捐赠 #{args.id}")
+
+
+def cmd_donations_delete(args: argparse.Namespace) -> None:
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM donations WHERE id = ?", (args.id,))
+    if cur.rowcount == 0:
+        die("找不到这条捐赠")
+    print(f"已删除捐赠 #{args.id}")
+
+
 def main() -> None:
     if not os.path.exists(DB_PATH):
         die(f"数据库不存在：{DB_PATH}（先启动 server.py 建库）")
@@ -280,6 +339,30 @@ def main() -> None:
     p = rsub.add_parser("delete")
     p.add_argument("id")
     p.set_defaults(func=cmd_roadmap_delete)
+
+    dn = sub.add_parser("donations", help="捐赠名单管理")
+    dsub = dn.add_subparsers(dest="dcmd", required=True)
+    p = dsub.add_parser("list")
+    p.add_argument("--limit", type=int, default=30)
+    p.set_defaults(func=cmd_donations_list)
+    p = dsub.add_parser("add")
+    p.add_argument("--nickname", default="")
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--time")
+    p.add_argument("--remark")
+    p.add_argument("--anonymous", action="store_true")
+    p.set_defaults(func=cmd_donations_add)
+    p = dsub.add_parser("set")
+    p.add_argument("id", type=int)
+    p.add_argument("--nickname")
+    p.add_argument("--amount", type=float)
+    p.add_argument("--time")
+    p.add_argument("--remark")
+    p.add_argument("--anonymous", action=argparse.BooleanOptionalAction)
+    p.set_defaults(func=cmd_donations_set)
+    p = dsub.add_parser("delete")
+    p.add_argument("id", type=int)
+    p.set_defaults(func=cmd_donations_delete)
 
     args = parser.parse_args()
     args.func(args)

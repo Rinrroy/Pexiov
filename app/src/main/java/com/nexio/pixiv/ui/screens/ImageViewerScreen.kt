@@ -142,6 +142,8 @@ fun ImageViewerScreen(
     /** 保存分目录用：0 插画、1 漫画、2 动图。 */
     illustType: Int = 0,
     mangaTag: Boolean = false,
+    /** 打开就直接展开漫画翻译面板（详情页的「翻译」按钮传 true）。 */
+    startTranslation: Boolean = false,
     /** 漫画翻译面板里「切换引擎」跳到 AI 设置。 */
     onOpenAi: () -> Unit = {},
 ) {
@@ -204,7 +206,7 @@ fun ImageViewerScreen(
     val manga = (illustType == 1 || mangaTag) && urls.isNotEmpty()
     val missed = remember(illustId, urls, AiSettings.targetLang, AiSettings.activeRules) { mutableStateMapOf<Int, MangaPlan?>() }
     var paused by remember(illustId, urls) { mutableStateOf(false) }
-    var showTranslation by remember(illustId, urls) { mutableStateOf(false) }
+    var showTranslation by remember(illustId, urls) { mutableStateOf(startTranslation) }
     val language = AiSettings.targetLang
     val rules = AiSettings.activeRules
     var store by remember(illustId, urls, language, rules) { mutableStateOf<TranslationStore?>(null) }

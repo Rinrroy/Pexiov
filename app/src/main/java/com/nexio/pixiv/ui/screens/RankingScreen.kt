@@ -48,6 +48,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
@@ -81,6 +82,7 @@ fun RankingScreen(
     onOpenTag: (String) -> Unit = {},
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onOpenUser: (Long) -> Unit = {},
+    onOpenBrowseSettings: () -> Unit = {},
 ) {
     // 页内的日期下拉 / 分段控件在主页采样层内，不能采 contentBackdrop
     // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
@@ -112,6 +114,21 @@ fun RankingScreen(
     }
     val loading = viewModel.shownLoading
     val gridState = rememberLazyStaggeredGridState()
+    // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
+    val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        when {
+            rawItems.isEmpty() -> null
+            !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
+                "本页作品含 R-18，需要在设置里打开「R-18 作品」才会显示"
+            !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->
+                "本页作品属于 R-18G，需要再打开「R-18G 作品」才会显示"
+            !AppSettings.showAi && rawItems.any { it.aiType == 2 } ->
+                "本页作品都是 AI 作品，打开「显示 AI 作品」才会显示"
+            rawItems.any { MuteStore.hidden(it.id, it.userId, it.tags) } ->
+                "本页作品被屏蔽规则隐藏了，可以去「屏蔽管理」里看看"
+            else -> null
+        }
+    }
 
     // 只在切模式 / 切日期 / 换特色榜筛选后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {
@@ -196,6 +213,8 @@ fun RankingScreen(
                 onOpenDetail = onOpenDetail,
                 onOpenUser = onOpenUser,
                 favorites = favorites,
+                filteredHint = filteredHint,
+                onOpenSettings = onOpenBrowseSettings,
             )
         }
 
@@ -223,6 +242,8 @@ fun RankingScreen(
                 onOpenDetail = onOpenDetail,
                 onOpenUser = onOpenUser,
                 favorites = favorites,
+                filteredHint = filteredHint,
+                onOpenSettings = onOpenBrowseSettings,
             )
         }
     }
@@ -244,6 +265,8 @@ private fun rankingItems(
     onOpenDetail: (Illust) -> Unit,
     onOpenUser: (Long) -> Unit,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
+    filteredHint: String? = null,
+    onOpenSettings: () -> Unit = {},
 ) {
     emit.item(key = "header", fullSpan = true) { header() }
     when {
@@ -279,6 +302,14 @@ private fun rankingItems(
         shown.isEmpty() -> {
             if (featured != null) {
                 emit.item(key = "featured-empty", fullSpan = true) { FeaturedStateCard(viewModel) }
+            } else if (filteredHint != null) {
+                emit.item(key = "filtered", fullSpan = true) {
+                    FeedbackPlaceholder(
+                        text = filteredHint,
+                        actionText = "去设置",
+                        onAction = onOpenSettings,
+                    )
+                }
             } else {
                 emit.item(key = "filtered", fullSpan = true) { StateCard(text = "本页作品已被当前设置过滤") }
             }

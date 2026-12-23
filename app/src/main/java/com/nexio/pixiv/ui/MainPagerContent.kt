@@ -63,6 +63,7 @@ internal fun MainPagerContent(
                 onOpenTag = onOpenTag,
                 favorites = favorites,
                 onOpenUser = { onPush(Page.User(it)) },
+                onOpenBrowseSettings = { onPush(Page.BrowseSettings) },
             )
             HomeTab.FEED -> FeedScreen(
                 viewModel = feedViewModel,
@@ -96,6 +97,7 @@ internal fun MainPagerContent(
                 onSyncFavorites = onSyncFavorites,
                 onOpenSettings = { onPush(Page.Settings) },
                 onOpenFeedback = { onPush(Page.FeedbackHub) },
+                onOpenDonate = { onPush(Page.Donate) },
                 onOpenAbout = { onPush(Page.About) },
                 onOpenCollections = { onPush(Page.Collections) },
                 onOpenHistory = { onPush(Page.History) },

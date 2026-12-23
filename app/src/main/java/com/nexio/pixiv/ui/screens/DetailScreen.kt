@@ -66,6 +66,7 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
@@ -194,7 +195,7 @@ fun DetailScreen(
     transition: NavTransitionState,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (Illust, Int) -> Unit,
+    onOpenViewer: (Illust, Int, Boolean) -> Unit,
     onOpenSeries: (SeriesRef) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
@@ -232,7 +233,7 @@ private fun DetailContent(
     transition: NavTransitionState,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (Illust, Int) -> Unit,
+    onOpenViewer: (Illust, Int, Boolean) -> Unit,
     onOpenSeries: (SeriesRef) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
@@ -396,7 +397,7 @@ private fun DetailContent(
                                         contentDescription = detail.title,
                                         contentScale = ContentScale.Fit,
                                         modifier = artwork.pointerInput(detail, page) {
-                                            detectTapGestures { onOpenViewer(detail, page) }
+                                            detectTapGestures { onOpenViewer(detail, page, false) }
                                         },
                                         onSuccess = { state ->
                                             val drawable = state.result.drawable
@@ -580,9 +581,20 @@ private fun DetailContent(
                     item {
                         FlatTextButton(
                             text = "开始阅读 · 共 ${detail.pageCount} 页",
-                            onClick = { onOpenViewer(detail, pagerState.currentPage) },
+                            onClick = { onOpenViewer(detail, pagerState.currentPage, false) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
+                    item(key = "manga-translate-hint") {
+                        NexioText(
+                            text = t("漫画翻译：点右下角「翻译」按钮，打开阅读页并自动翻译文字；阅读页右上角也能随时开关喵"),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }
@@ -765,6 +777,14 @@ private fun DetailContent(
                         icon = NexioIcons.Share,
                         contentDescription = "分享",
                     )
+                    if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
+                        IconButton(
+                            onClick = { onOpenViewer(detail, pagerState.currentPage, true) },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Translate,
+                            contentDescription = t("漫画翻译"),
+                        )
+                    }
                     Box(modifier = Modifier.weight(1f)) {
                         TextButton(
                             text = when {
@@ -778,7 +798,7 @@ private fun DetailContent(
                                 if (scrolled) {
                                     scope.launch { listState.animateScrollToItem(0) }
                                 } else {
-                                    onOpenViewer(detail, pagerState.currentPage)
+                                    onOpenViewer(detail, pagerState.currentPage, true)
                                 }
                             },
                         )

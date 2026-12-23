@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.basiccomponent.BasicComponent
-import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
+import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -584,7 +584,12 @@ private fun NovelStat(value: String, label: String, modifier: Modifier = Modifie
     }
 }
 
-/** 详情页「更多」菜单：导出 TXT / 复制链接 / 浏览器打开。 */
+/**
+ * 详情页「更多」菜单：导出 TXT / 复制链接 / 浏览器打开。
+ *
+ * 用页面自己的 OverlayDialog（不走底部弹层）：与插画详情页的下载弹窗同一套宿主，
+ * 二级页里更稳（有反馈在小说介绍页点三点直接闪退）。
+ */
 @Composable
 private fun NovelMoreSheet(
     show: Boolean,
@@ -593,24 +598,17 @@ private fun NovelMoreSheet(
     onCopyLink: () -> Unit,
     onOpenBrowser: () -> Unit,
 ) {
-    BlurBottomSheet(
+    OverlayDialog(
         show = show,
         title = t("更多"),
-        onDismissRequest = onDismiss,
         liquidGlassBackdrop = null,
-        dimBackground = true,
+        renderInRootScaffold = false,
+        onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 76.dp)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
-                ),
+                .padding(top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {

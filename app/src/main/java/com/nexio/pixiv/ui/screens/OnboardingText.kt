@@ -240,6 +240,19 @@ internal object OnboardingText {
         "大きな画像はタップでツールバーを隠せます。横読みではダブルタップで拡大。小説の続きはマイページの閲覧履歴から読めるにゃ",
     )
 
+    val mangaTranslate get() = text(
+        "漫画翻译",
+        "漫畫翻譯",
+        "Manga translation",
+        "漫画翻訳",
+    )
+    val mangaTranslateHint get() = text(
+        "打开漫画作品，点详情页右下角的「翻译」按钮，或在阅读页右上角点翻译图标，就能自动翻译漫画里的文字喵",
+        "打開漫畫作品，點詳情頁右下角的「翻譯」按鈕，或在閱讀頁右上角點翻譯圖示，就能自動翻譯漫畫裡的文字喵",
+        "Open a manga work and tap the Translate button at the bottom of its detail page, or the translate icon at the top right of the reader, to translate the manga text automatically.",
+        "漫画作品を開き、詳細ページ右下の翻訳ボタンか、リーダー右上の翻訳アイコンをタップすると、漫画の文字を自動翻訳できます。",
+    )
+
     val setup get() = text("基础设置", "基本設定", "Basic settings", "基本設定")
     val setupHint get() = text(
         "完成引导就会保存，之后也能在设置里改喵",
