@@ -1143,14 +1143,14 @@ private fun NexioPixivAppContent(
                                                 LaunchedEffect(detailMorph.started) {
                                                     // 快照就绪（session.started）前不动背景：否则裁快照时会录到已经模糊/缩小的画
                                                     if (!detailMorph.started || detailMorph.closing) return@LaunchedEffect
-                                                    if (state.gesture > 0.001f) {
+                                                    if (state.value.gesture > 0.001f) {
                                                         detailBackdrop.snapTo(1f)
                                                     } else if (detailBackdrop.value < 1f) {
                                                         // 完整播到 1f（不做中途 key 变更打断，避免停在 0.94 少一档模糊/缩放）
                                                         detailBackdrop.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
                                                     }
                                                     // 预测性返回手势一开始：背景立刻拉满（VibeMus 同款），随后由 onBackStart 回收
-                                                    snapshotFlow { state.gesture > 0.001f }.collect { started ->
+                                                    snapshotFlow { state.value.gesture > 0.001f }.collect { started ->
                                                         if (started && !detailMorph.closing && detailBackdrop.value < 1f) {
                                                             detailBackdrop.snapTo(1f)
                                                         }

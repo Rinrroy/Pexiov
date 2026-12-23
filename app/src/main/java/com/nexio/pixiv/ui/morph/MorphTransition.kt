@@ -8,12 +8,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -28,10 +25,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -48,7 +46,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -674,8 +671,11 @@ fun rememberMorphTransition(
             } else {
                 val ty = animTransY.value
                 val bgAlpha = (p * 0.5f).coerceIn(0f, 0.5f)
-                val snapAlpha = (1f - p * 3f).coerceIn(0f, 1f)
                 val contAlpha = ((p - 0.1f) / 0.5f).coerceIn(0f, 1f)
+                // 快照垫在详情内容下面：内容还没完全盖住之前一直保持不透明。
+                // 以前快照 1/3 进度就淡完、内容要到 0.6 才盖满，中间会透出页面底色（浅色主题
+                // 就是一大片灰），返回时最明显（用户反馈「返回时背景是灰色的」）。
+                val snapAlpha = if (contAlpha >= 1f) 0f else 1f
                 val cardRatio = cardWidth / vw
                 /**
                  * 纵向起始比：卡片高 / 视口高。
@@ -858,7 +858,7 @@ internal fun MorphPageShell(
      */
     onCloseSettled: () -> Unit = {},
     modifier: Modifier = Modifier,
-    content: @Composable (state: MorphAnimState, canvasSize: IntSize, onPageBack: () -> Unit) -> Unit,
+    content: @Composable (state: State<MorphAnimState>, canvasSize: IntSize, onPageBack: () -> Unit) -> Unit,
 ) {
     // 收尾淡出：形变回到源卡位置后，浮层整体 alpha 1 → 0，再真正移除
     val currentOnBack by rememberUpdatedState(onBack)
@@ -941,12 +941,14 @@ internal fun MorphPageShell(
         onBack = { closeFading = true },
     )
 
-    val s = morph.state.value
     // 卡片快照还没裁回来（打开后前 2~3 帧）时整层不画：这一帧中景只有 pageBackground 白底、
     // 没有卡片画面，画出来就是「放大前闪一下白」（MGAide 同款固有闪白，2026-12-22 用户要求消除）。
     // geometryReady 守卫只挡了首帧；这里把「有快照可画」也作为放行条件。
     // slideIn 降级 / 快照裁切失败（started 后仍为 null）时不挡，否则永远不画。
     val snapshotPending = useMorphAnimation && cardSnapshot == null && !morphStarted
+    val snapshotBitmap = remember(cardSnapshot) { cardSnapshot?.asImageBitmap() }
+    // 形变状态只在绘制 / 布局 lambda 里读：以前在组合期读 state.value，动画每一帧都会
+    // 重组整个 MorphPageShell（连带整页详情内容），一镜到底的卡顿主要来自这里。
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -958,13 +960,14 @@ internal fun MorphPageShell(
                 if (winOrigin != containerOrigin) containerOrigin = winOrigin
             }
             .graphicsLayer { alpha = if (snapshotPending) 0f else closeFadeAlpha.value }
-            .background(scrimColor.copy(alpha = s.bgAlpha))
+            .drawBehind { drawRect(scrimColor, alpha = morph.state.value.bgAlpha) }
             .pointerInput(Unit) { },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val s = morph.state.value
                     // 原点还没量到时先整层透明（见 geometryReady）：这一帧的卡片矩形是旧口径，
                     // 画出来就是"往左跳一下"
                     alpha = if (geometryReady) 1f else 0f
@@ -978,30 +981,35 @@ internal fun MorphPageShell(
                     translationY = s.translationY
                 }
                 .morphClip(morph)
-                .background(pageBackground),
+                .drawBehind { drawRect(pageBackground) },
         ) {
-            if (cardSnapshot != null && s.snapshotAlpha > 0f) {
-                Image(
-                    bitmap = cardSnapshot.asImageBitmap(),
-                    contentDescription = null,
-                    // 快照要正好铺满**可见裁切区**（不是整个盒子）：竖屏盒子比可见区高得多
-                    // （1080×2400 的窗格里 409×409 的卡片，盒子高 1066、可见只到 480），
-                    // 铺满盒子会把卡片图纵向拉长再切掉上半截。横向本来就是插值宽度，
-                    // 纵向按 clipBottom/vh 的占比取，正好落在裁切区上。
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .fillMaxHeight((s.clipBottom / vh).coerceIn(0.05f, 1f))
-                        .graphicsLayer { alpha = s.snapshotAlpha },
-                    contentScale = ContentScale.FillBounds,
+            if (snapshotBitmap != null) {
+                // 快照要正好铺满**可见裁切区**（不是整个盒子）：竖屏盒子比可见区高得多
+                // （1080×2400 的窗格里 409×409 的卡片，盒子高 1066、可见只到 480），
+                // 铺满盒子会把卡片图纵向拉长再切掉上半截。横向本来就是插值宽度，
+                // 纵向按 clipBottom/vh 的占比取，正好落在裁切区上。
+                // 直接在绘制阶段画位图：不再用 fillMaxHeight 每帧触发重新布局。
+                Spacer(
+                    modifier = Modifier.fillMaxSize().drawBehind {
+                        val s = morph.state.value
+                        if (s.snapshotAlpha <= 0f) return@drawBehind
+                        val height = ((s.clipBottom / vh).coerceIn(0.05f, 1f) * size.height)
+                            .toInt().coerceAtLeast(1)
+                        drawImage(
+                            image = snapshotBitmap,
+                            dstSize = IntSize(size.width.toInt().coerceAtLeast(1), height),
+                            alpha = s.snapshotAlpha,
+                            filterQuality = FilterQuality.Low,
+                        )
+                    },
                 )
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = s.contentAlpha },
+                    .graphicsLayer { alpha = morph.state.value.contentAlpha },
             ) {
-                content(s, realCanvasSize, { morph.close() })
+                content(morph.state, realCanvasSize, { morph.close() })
             }
         }
     }
