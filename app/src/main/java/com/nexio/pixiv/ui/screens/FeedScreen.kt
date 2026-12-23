@@ -81,7 +81,12 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -152,7 +157,8 @@ internal fun FeedScreen(
         // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
         val tabsBackdrop = rememberLayerBackdrop()
         val bottom = bottomBarContentPadding()
-        val columns = AppSettings.feedColumns
+        // 手机横屏（参考 MGAide）：至少 2 列
+        val columns = AppSettings.feedColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 2, 4) else it }
         val tab = viewModel.tab
         val listState = viewModel.scroll
         val gridState = rememberLazyStaggeredGridState()
@@ -705,6 +711,7 @@ private fun FeedRetry(onClick: () -> Unit) {
 @Composable
 private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: (Illust) -> Unit, onOpenUser: (Long) -> Unit) {
     val work = entry.work
+    val morphBounds = rememberMorphSourceBounds()
     val colors = NexioTheme.colorScheme
     val locale = I18n.locale
     val date = remember(work.createDate, locale) {
@@ -715,7 +722,14 @@ private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: 
     }
     val starred = favorites.contains(work.id)
     val ratio = if (work.width > 0 && work.height > 0) (work.width.toFloat() / work.height).coerceIn(0.6f, 3f) else 1f
-    Card(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+    Card(
+        modifier = Modifier
+            .widthIn(max = 600.dp)
+            .fillMaxWidth()
+            .hiddenWhileMorphSource(work.id)
+            .morphSourceBounds(morphBounds),
+        insideMargin = PaddingValues(0.dp),
+    ) {
         Column {
             Row(modifier = Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -747,7 +761,14 @@ private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: 
                     tint = if (starred) colors.primary else colors.onSurfaceVariant,
                 )
             }
-            Column(Modifier.fillMaxWidth().clickable { onOpenDetail(work) }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        morphBounds.register(work.id)
+                        onOpenDetail(work)
+                    },
+            ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(colors.onSurfaceVariant.copy(alpha = 0.06f))) {
                     AsyncImage(
                         model = if (AppSettings.masterImage) work.masterUrl else work.coverUrl,

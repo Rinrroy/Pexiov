@@ -120,6 +120,15 @@ object AppSettings {
     var detailDefaultExpanded by mutableStateOf(false)
         private set
 
+    /** 关闭预测性返回：返回手势不再实时跟手预览（页面转场 / 弹层 / 形变详情页统一降级为直接返回）。 */
+    var disablePredictiveBack by mutableStateOf(false)
+        private set
+
+    fun updateDisablePredictiveBack(value: Boolean) {
+        disablePredictiveBack = value
+        persistBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, value)
+    }
+
     /** 匿名使用统计：只记事件名和分类属性（搜索类型、作品类型等），不记搜索词与账号。 */
     var analyticsEnabled by mutableStateOf(true)
         private set
@@ -198,6 +207,7 @@ object AppSettings {
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
+        disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移

@@ -47,6 +47,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberLoadingNote
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -149,7 +150,8 @@ fun CollectionsScreen(
             ),
         ) {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
+                columns = StaggeredGridCells.Fixed(if (rememberIsPhoneLandscape()) 4 else 2),
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()

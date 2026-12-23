@@ -35,6 +35,10 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionWork
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 
 /**
  * 珍藏册详情：一册里的作品瓦片。
@@ -69,7 +73,8 @@ fun CollectionDetailScreen(
         recordKey = works.size,
     ) { scrollBehavior, _ ->
         LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
+            // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
+            columns = StaggeredGridCells.Fixed(if (rememberIsPhoneLandscape()) 4 else 2),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -107,13 +112,17 @@ fun CollectionDetailScreen(
                 }
             }
             items(works, key = { it.id }) { work ->
+                val morphBounds = rememberMorphSourceBounds(14f)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .hiddenWhileMorphSource(if (work.kind == "illust") work.id else 0L)
+                        .morphSourceBounds(morphBounds)
                         .continuousClip(14.dp)
                         .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                         .clickable {
                             if (work.kind == "illust") {
+                                morphBounds.register(work.id)
                                 onOpenIllust(work.id)
                             } else {
                                 uriHandler.openUri("https://www.pixiv.net/novel/show.php?id=${work.id}")

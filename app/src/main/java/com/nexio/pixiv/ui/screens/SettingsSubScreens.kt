@@ -98,6 +98,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Uni
             rowScale,
             AppMaterialSettings.level,
             AppMaterialSettings.trueProgressiveBlur,
+            AppSettings.disablePredictiveBack,
         ),
     ) { backdrop ->
         SettingsGroup(title = t("主题与语言")) {
@@ -223,6 +224,13 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Uni
                 title = t("触感反馈"),
                 summary = t("拖底栏、按卡片的时候轻轻震一下喵"),
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.disablePredictiveBack,
+                onCheckedChange = { AppSettings.updateDisablePredictiveBack(it) },
+                title = t("关闭预测性返回"),
+                summary = t("返回时不再跟手预览页面；返回键和侧滑照常可用"),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             OptionDropdownMenu(
                 entries = listOf(

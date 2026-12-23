@@ -64,6 +64,8 @@ import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.formatCount
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -95,7 +97,8 @@ fun RankingScreen(
     val directIndex = normalModes.indexOf(viewModel.mode)
     if (directIndex >= 0) lastNormalIndex = directIndex
     val selectedIndex = if (directIndex >= 0) directIndex else lastNormalIndex
-    val columns = AppSettings.gridColumns
+    // 手机横屏（参考 MGAide）：至少 3 列
+    val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val featured = viewModel.featured
     val rawItems = viewModel.shownItems
     val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {

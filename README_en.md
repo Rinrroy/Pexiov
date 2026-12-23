@@ -121,10 +121,10 @@ unset PEXIOV_STOREPASS
 
 For a signed release, use your own keystore with the alias `pexiov` and matching key and store passwords. APKs signed with a different certificate cannot update an existing installation in place.
 
-This project uses a locally patched NexioUI 0.1.11 (`0.1.11-pexiov3`) that keeps NexioUI’s original expand/collapse animation and only fixes the submenu anchor: without a drag-select state, row positions are now computed relative to the first-level content layer instead of absolute window coordinates. Apply `docs/nexioui-0.1.11-submenu-align.patch` by running `bash tools/build-nexioui-patch.sh` to publish to mavenLocal before building. `mavenLocal` in `settings.gradle.kts` takes priority for this version; the build fails instead of silently falling back to the unpatched upstream artifact.
+This project uses a locally patched NexioUI 0.1.14 (`0.1.14-pexiov4`) that keeps NexioUI’s original animations and widget behavior, adding: submenu anchors computed relative to the first-level content layer when no drag-select state is active; `horizontalItems` on `BottomBar` for landscape tabs (icon left, label right); `instantRoute` and `morphBackdropProgress` on `NexioNavStack` / `MainLayerTransition` so custom morph transitions skip the library slide and render the layer below as a scaled, blurred backdrop; and a `LocalNexioPredictiveBackEnabled` check in `NavigationBack` that falls back to a regular `BackHandler` when predictive back is disabled. Apply `docs/nexioui-0.1.14-pexiov4.patch` by running `bash tools/build-nexioui-patch.sh` to publish to mavenLocal before building. `mavenLocal` in `settings.gradle.kts` takes priority for this version; the build fails instead of silently falling back to the unpatched upstream artifact.
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.11, SoftGlass 0.1.9 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
+- NexioUI 0.1.14, SoftGlass 0.1.11 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
 
 The borrow and PixShaft data APIs go through a self-hosted VPS relay (`pixshaft-relay/`, endpoint in `data/PixShaftRelay.kt`); no developer credentials are embedded in or cached by the app. If the relay is unreachable, non-member popularity search falls back to the first 30 popular preview works.
 

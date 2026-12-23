@@ -55,6 +55,8 @@ import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -96,7 +98,8 @@ fun RecommendScreen(
         }
     }
 
-    val columns = AppSettings.gridColumns
+    // 手机横屏（参考 MGAide）：宽度变大后沿用竖屏列数会显得稀疏，至少 3 列
+    val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val tab = viewModel.tab
     val bottomPadding = bottomBarContentPadding()
 

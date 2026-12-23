@@ -121,10 +121,10 @@ unset PEXIOV_STOREPASS
 
 リリース署名には自分のキーストアを使用し、エイリアスを `pexiov` に、鍵とキーストアのパスワードを同じ値に設定してください。署名が異なる APK では上書き更新できません。
 
-本プロジェクトはローカルパッチを当てた NexioUI 0.1.11（`0.1.11-pexiov3`）を使います。NexioUI 本来の展開・収納アニメーションはそのまま残し、サブメニューのアンカー座標だけを修正しています（ドラッグ選択状態がないとき、行位置をウィンドウ絶対座標ではなく第 1 階層の内容レイヤーからの相対座標で取るように変更）。`docs/nexioui-0.1.11-submenu-align.patch` を適用するには先に `bash tools/build-nexioui-patch.sh` を実行して mavenLocal へ公開してください。`settings.gradle.kts` の `mavenLocal` がこのバージョンを優先し、無い場合は未パッチの公式成果物へ黙って戻らずビルドが失敗します。
+本プロジェクトはローカルパッチを当てた NexioUI 0.1.14（`0.1.14-pexiov4`）を使います。NexioUI 本来のアニメーションとウィジェットの挙動はそのまま残し、次を追加しています：ドラッグ選択状態がないときのサブメニューアンカーを第 1 階層の内容レイヤーからの相対座標で計算する修正、`BottomBar` の横並びタブ用 `horizontalItems`（横画面でアイコン左・ラベル右）、`NexioNavStack` / `MainLayerTransition` の `instantRoute` と `morphBackdropProgress`（自前モーフ遷移ではライブラリのスライドを再生せず、下のレイヤーを縮小・ぼかしの背景として描画）、そして `NavigationBack` が `LocalNexioPredictiveBackEnabled` を読み、予測戻るが無効なときは通常の `BackHandler` に切り替える対応です。`docs/nexioui-0.1.14-pexiov4.patch` を適用するには先に `bash tools/build-nexioui-patch.sh` を実行して mavenLocal へ公開してください。`settings.gradle.kts` の `mavenLocal` がこのバージョンを優先し、無い場合は未パッチの公式成果物へ黙って戻らずビルドが失敗します。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.11、SoftGlass 0.1.9（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
+- NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
 借用と PixShaft データ API はすべて自前 VPS の中継（`pixshaft-relay/`、接続先は `data/PixShaftRelay.kt`）経由で、開発者用の認証情報はアプリに埋め込まれず、キャッシュもされません。中継に接続できない場合、非会員の人気順検索は人気プレビュー先頭 30 件に戻ります。
 

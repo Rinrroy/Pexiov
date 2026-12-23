@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.Role
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.icon.extended.Refresh
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,7 +140,9 @@ fun FavoritesScreen(
                 ContentFilter.visible(raw)
             }
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(AppSettings.gridColumns.coerceIn(1, 5)),
+                columns = StaggeredGridCells.Fixed(
+                    AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
+                ),
                 state = grid,
                 modifier = modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding()),

@@ -54,6 +54,9 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.seriesError
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
+import com.nexio.pixiv.ui.morph.morphSourceBounds
+import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -224,8 +227,20 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
     val illust = chapter.illust
     val novel = chapter.novel
     val cover = novel?.coverUrl ?: illust?.coverUrl.orEmpty()
+    val morphBounds = rememberMorphSourceBounds(16f)
     Row(
-        modifier = Modifier.seriesTile(onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .hiddenWhileMorphSource(illust?.id ?: 0L)
+            .morphSourceBounds(morphBounds)
+            .continuousClip(16.dp)
+            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .clickable {
+                // 漫画章节进图片详情：登记整行矩形给形变；小说章节不需要
+                illust?.let { morphBounds.register(it.id) }
+                onClick()
+            }
+            .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

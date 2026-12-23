@@ -59,8 +59,20 @@ import com.nexio.pixiv.data.ReaderBookmark
 import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.ReaderStyle
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * 底部弹层内容的最大高度：竖屏取屏高 [portraitFraction]，手机横屏取 [landscapeFraction]。
+ * 横屏屏高只有 360~430dp，照竖屏比例算弹层会被压得只剩几十 dp，看不到内容（MGAide 弹层同坑）。
+ */
+@Composable
+private fun readerSheetMaxHeight(portraitFraction: Float, landscapeFraction: Float): Dp {
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val fraction = if (rememberIsPhoneLandscape()) landscapeFraction else portraitFraction
+    return (screenHeight * fraction).dp
+}
 
 /** BlurBottomSheet 的标题栏高度（76dp）：内容从它下面开始排。 */
 private val SheetTitleBar = 76.dp
@@ -121,7 +133,8 @@ internal fun ReaderSettingsSheet(
     onUpdate: (ReaderStyle) -> Unit,
     onReset: () -> Unit,
 ) {
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+    // 横屏（参考 MGAide）：高度只有 360~430dp，按竖屏 72% 算只剩两百来 dp；横屏放宽到 88%
+    val maxHeight = readerSheetMaxHeight(0.72f, 0.88f)
     BlurBottomSheet(
         show = show,
         title = t("阅读设置"),
@@ -430,7 +443,8 @@ internal fun ReaderTocSheet(
     onOpenSeries: (() -> Unit)?,
 ) {
     val scheme = NexioTheme.colorScheme
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.66f).dp
+    // 横屏（参考 MGAide）：目录 / 书签列表放宽到屏高 86%
+    val maxHeight = readerSheetMaxHeight(0.66f, 0.86f)
     val activeChapter = chapters.lastOrNull { it.blockIndex <= currentBlock }?.blockIndex
     BlurBottomSheet(
         show = show,
@@ -567,7 +581,7 @@ internal fun ReaderBookmarkSheet(
     onRemove: (ReaderBookmark) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    val maxHeight = readerSheetMaxHeight(0.6f, 0.86f)
     BlurBottomSheet(
         show = show,
         title = t("书签"),

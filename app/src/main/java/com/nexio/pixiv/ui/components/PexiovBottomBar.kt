@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.bottombar.BottomBar
@@ -43,11 +44,10 @@ val LocalHasBottomBar = staticCompositionLocalOf { true }
 fun bottomBarContentPadding(): Dp {
     val navBar = WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
-    return if (LocalHasBottomBar.current) {
-        BottomBarHeight + BottomBarBottomGap + navBar + 12.dp
-    } else {
-        navBar + 12.dp
-    }
+    if (!LocalHasBottomBar.current) return navBar + 12.dp
+    // 手机横屏底栏（左下导航胶囊 + 右下搜索圆钮）比竖屏底栏略高、且贴边更紧
+    if (rememberIsPhoneLandscape()) return landscapeContentBottomPadding()
+    return BottomBarHeight + BottomBarBottomGap + navBar + 12.dp
 }
 
 /**
@@ -64,13 +64,19 @@ fun PexiovBottomBar(
     backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
     height: Dp = BottomBarHeight,
+    /** 胶囊占可用宽度的比例；手机横屏底栏外层已限定宽度，传 1f 让胶囊铺满那一段。 */
+    pillWidthFraction: Float = PillWidthFraction,
+    /** 页签内容改为「图标在左、文字在右」横排（参考 MGAide 横屏导航胶囊）。 */
+    horizontal: Boolean = false,
+    iconSize: Dp = 24.dp,
+    labelFontSize: TextUnit = 11.sp,
 ) {
     if (items.isEmpty()) return
     val iconTint = NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
 
     if (AppMaterialSettings.isLiquidTier()) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val pillWidth = maxWidth * PillWidthFraction
+            val pillWidth = maxWidth * pillWidthFraction
             LiquidGlassBottomBar(
                 selectedTabIndex = { selectedIndex },
                 onTabSelected = onSelect,
@@ -81,14 +87,33 @@ fun PexiovBottomBar(
                 modifier = Modifier.width(pillWidth).height(height),
             ) {
                 items.forEachIndexed { index, item ->
-                    LiquidGlassBottomTab(onClick = { onSelect(index) }) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.contentDescription,
-                            modifier = Modifier.size(24.dp),
-                            tint = iconTint,
-                        )
-                        NexioText(text = item.label, fontSize = 11.sp, color = iconTint, maxLines = 1)
+                    if (horizontal) {
+                        // 横屏：图标在左、文字在右，省掉上下两行的竖向占位（MGAide 同款摆法）
+                        LiquidGlassBottomTabRow(onClick = { onSelect(index) }) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.contentDescription,
+                                modifier = Modifier.size(iconSize),
+                                tint = iconTint,
+                            )
+                            NexioText(
+                                text = item.label,
+                                fontSize = labelFontSize,
+                                color = iconTint,
+                                maxLines = 1,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            )
+                        }
+                    } else {
+                        LiquidGlassBottomTab(onClick = { onSelect(index) }) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.contentDescription,
+                                modifier = Modifier.size(iconSize),
+                                tint = iconTint,
+                            )
+                            NexioText(text = item.label, fontSize = labelFontSize, color = iconTint, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -101,7 +126,10 @@ fun PexiovBottomBar(
             backdrop = backdrop,
             modifier = modifier,
             height = height,
-            tabWidthFraction = PillWidthFraction / items.size,
+            tabWidthFraction = pillWidthFraction / items.size,
+            iconSize = iconSize,
+            labelFontSize = labelFontSize,
+            horizontalItems = horizontal,
         )
     }
 }

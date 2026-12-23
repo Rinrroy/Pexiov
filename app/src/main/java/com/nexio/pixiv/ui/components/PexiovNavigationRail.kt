@@ -191,9 +191,12 @@ fun rememberMainContentMustRecord(
  */
 @Composable
 fun tabletNavRailStartPadding(): Modifier {
+    // 手机横屏（短边 < 600dp 且宽 > 高）不走侧栏，内容不应左侧避让。
+    // 口径与 [rememberPexiovWindowForm] 一致：短边 ≥ 600dp 才算平板。
+    val windowForm = rememberPexiovWindowForm()
+    if (!windowForm.isWideUi) return Modifier
     val config = LocalConfiguration.current
     val widthDp = config.screenWidthDp
-    if (widthDp < 600) return Modifier
     val isPortrait = config.screenHeightDp > widthDp
     val density = LocalDensity.current
     val collapsedTotalPx = with(density) { (TabletNavSideInset + TabletNavIconRailWidth).toPx() }
