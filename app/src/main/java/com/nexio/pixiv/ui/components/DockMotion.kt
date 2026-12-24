@@ -16,7 +16,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
+/*
  * 底栏 / 编辑底栏收放动画（对齐 MGAide 的 `SearchModeEasing` + `dockFadeBlur` + 编辑底栏容器）。
  *
  * 同一组参数驱动两侧交替：

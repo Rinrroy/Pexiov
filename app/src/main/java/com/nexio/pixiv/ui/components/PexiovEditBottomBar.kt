@@ -63,7 +63,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.roundToInt
 
-/**
+/*
  * 多选编辑底栏（移植 MGAide 的 `MgEditBottomBarContainer` + `MgEditBottomBarAction`，
  * 外观入乡随俗改用本程序的 Nexio 底栏）。
  *
@@ -187,7 +187,7 @@ fun PexiovEditBottomBar(
         modifier = modifier
             .fillMaxWidth()
             // ⚠️ 位移用 layout 阶段 offset，不叠在离屏层里；模糊 / 缩放 / 淡出交给 dockFadeBlur
-            //（与主页底栏退场同一套实现，带光晕不裁边）
+            // （与主页底栏退场同一套实现，带光晕不裁边）
             .offset { IntOffset(0, (risePx * exit).roundToInt()) }
             .dockFadeBlur(
                 progress = { exit },
