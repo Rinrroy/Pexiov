@@ -8,6 +8,7 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FeedScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
@@ -36,6 +37,8 @@ internal fun MainPagerContent(
     /** 手指开始横向拖页时回调：用来打断仍在进行的点选切页动画（对齐 NexioSchedule 导入导出页手势接管）。 */
     onUserDragStart: () -> Unit = {},
     onUserDragEnd: (Int) -> Unit = {},
+    /** 收藏页编辑底栏宿主：收藏页上报显隐 / 动作，主界面底栏槽位负责绘制。 */
+    favoritesEditBar: EditBarHost? = null,
 ) {
     HorizontalPageSwitch(
         state = pageState,
@@ -84,6 +87,7 @@ internal fun MainPagerContent(
                 favorites = favorites,
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
                 onOpenDetail = { onPush(Page.Detail(it)) },
+                editBar = favoritesEditBar,
             )
             HomeTab.PROFILE -> SettingsScreen(
                 backdrop = contentBackdrop,

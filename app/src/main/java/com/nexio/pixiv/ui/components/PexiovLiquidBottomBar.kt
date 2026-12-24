@@ -92,6 +92,8 @@ fun LiquidGlassBottomBar(
     modifier: Modifier = Modifier,
     barHeight: Dp = 56.dp,
     sliderHeight: Dp = 48.dp,
+    /** 是否绘制选中滑块（编辑底栏是纯动作栏，没有选中态，传 false）。 */
+    showSlider: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isLightTheme = !NexioTheme.isDark
@@ -200,11 +202,12 @@ fun LiquidGlassBottomBar(
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, _ ->
+                    val index = dampedDragAnimation.value
                     Offset(
                         if (isLtr) {
-                            (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
+                            (index + 0.5f) * tabWidth + panelOffset
                         } else {
-                            size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
+                            size.width - (index + 0.5f) * tabWidth + panelOffset
                         },
                         size.height / 2f,
                     )
@@ -293,6 +296,7 @@ fun LiquidGlassBottomBar(
             content = content,
         )
 
+        if (!showSlider) return@BoxWithConstraints
         // 选中滑块：采样 combined(page, tabs)，按压进度做透镜 + 色散
         val sliderModifier = Modifier
             .padding(horizontal = 4.dp)

@@ -42,7 +42,7 @@ val LandscapeBarBottomGap: Dp = 6.dp
 private val LandscapeBarHorizontalPadding = 16.dp
 
 /** 横屏每个页签的设计宽度（缩放前）：横排「图标+文字」需要更宽，96dp × 0.78 ≈ 75dp 视觉。 */
-private val LandscapeTabWidth = 96.dp
+internal val LandscapeTabWidth = 96.dp
 
 /** 横屏页签图标（设计值，×0.78 ≈ 23dp 视觉，与 MGAide 横屏 25dp 图标同档）。 */
 private val LandscapeTabIconSize = 30.dp
@@ -68,6 +68,10 @@ fun PexiovLandscapeBar(
     onSearch: () -> Unit,
     backdrop: GlassBackdrop,
     modifier: Modifier = Modifier,
+    /** 退场联动驱动（与竖屏底栏 / 编辑底栏同一组参数，见 [dockFadeBlur]）。 */
+    dockProgress: () -> Float = { 0f },
+    dockBlurPx: () -> Float = { 0f },
+    dockScale: () -> Float = { 1f },
 ) {
     if (items.isEmpty()) return
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -82,30 +86,41 @@ fun PexiovLandscapeBar(
     ) {
         ScaledByDensity(scale = LandscapeContentScale) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                PexiovBottomBar(
-                    items = items,
-                    selectedIndex = selectedIndex,
-                    onSelect = onSelect,
-                    backdrop = backdrop,
-                    // 外层已限定宽度，胶囊铺满这段（不再按屏宽 84% 居中）
-                    pillWidthFraction = 1f,
-                    // 横屏页签摆法和竖屏不同：图标在左、文字在右（MGAide 横屏胶囊同款），
-                    // 不是把竖屏的「图标上、文字下」直接搬过来。
-                    horizontal = true,
-                    iconSize = LandscapeTabIconSize,
-                    labelFontSize = LandscapeTabLabelSize,
+                // 左右两块各自以自身底边中心为锚点缩小 + 模糊 + 淡出（MGAide MgLandscapeBottomBar 同款），
+                // 不是整条往一个锚点收；常态下 dockFadeBlur 直接 drawContent，玻璃材质照常实时采样。
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .width(LandscapeTabWidth * items.size),
-                )
-                IconButton(
-                    onClick = onSearch,
-                    backdrop = backdrop,
-                    icon = NexioIcons.Basic.Search,
-                    contentDescription = "搜索",
-                    buttonHeight = BottomBarHeight,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
+                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f),
+                ) {
+                    PexiovBottomBar(
+                        items = items,
+                        selectedIndex = selectedIndex,
+                        onSelect = onSelect,
+                        backdrop = backdrop,
+                        // 外层已限定宽度，胶囊铺满这段（不再按屏宽 84% 居中）
+                        pillWidthFraction = 1f,
+                        // 横屏页签摆法和竖屏不同：图标在左、文字在右（MGAide 横屏胶囊同款），
+                        // 不是把竖屏的「图标上、文字下」直接搬过来。
+                        horizontal = true,
+                        iconSize = LandscapeTabIconSize,
+                        labelFontSize = LandscapeTabLabelSize,
+                        modifier = Modifier.width(LandscapeTabWidth * items.size),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f),
+                ) {
+                    IconButton(
+                        onClick = onSearch,
+                        backdrop = backdrop,
+                        icon = NexioIcons.Basic.Search,
+                        contentDescription = "搜索",
+                        buttonHeight = BottomBarHeight,
+                    )
+                }
             }
         }
     }
@@ -120,7 +135,7 @@ fun PexiovLandscapeBar(
  * 布局 == 视觉，采样坐标天然对齐。
  */
 @Composable
-private fun ScaledByDensity(
+internal fun ScaledByDensity(
     scale: Float,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,

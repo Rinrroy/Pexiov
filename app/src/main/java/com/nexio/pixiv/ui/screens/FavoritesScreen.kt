@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +24,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.icon.extended.Refresh
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
@@ -58,10 +66,13 @@ import com.nexio.pixiv.data.BookmarkQuery
 import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.ui.components.EditBarAction
+import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
@@ -108,6 +119,11 @@ fun FavoritesScreen(
     onOpenPrivate: (Illust) -> Unit,
     modifier: Modifier = Modifier,
     onOpenLogin: (() -> Unit)? = null,
+    /**
+     * 编辑底栏宿主：编辑底栏画在主界面底栏槽位（与主页底栏同层、同采样 contentBackdrop），
+     * 本页只上报显隐与动作，不再在页内自绘。
+     */
+    editBar: EditBarHost? = null,
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
@@ -120,6 +136,18 @@ fun FavoritesScreen(
         val options = listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
         val scope = rememberCoroutineScope()
         val grid = rememberLazyStaggeredGridState()
+        val context = LocalContext.current
+        // 多选编辑态（移植 MGAide 编辑底栏）：长按作品进入，点按切换选中，底部浮出玻璃胶囊批量操作。
+        var editing by remember { mutableStateOf(false) }
+        var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+        var busy by remember { mutableStateOf(false) }
+        fun exitEdit() {
+            editing = false
+            selectedIds = emptySet()
+        }
+        DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
+        // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走
+        BackHandler(enabled = editing) { if (!busy) exitEdit() }
         // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
         // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
         val pages = remember(selected, tag, refresh, version) { BookmarkPages<Illust> { it.id } }
@@ -147,117 +175,247 @@ fun FavoritesScreen(
         val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             ContentFilter.visible(raw)
         }
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(
-                AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
-            ),
-            state = grid,
-            modifier = modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding()),
-            verticalItemSpacing = 10.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "visibility", span = StaggeredGridItemSpan.FullLine) {
-                // 关掉融球：顶栏右侧搜索玻璃按钮离分段控件很近，不关会跟分段粘成一块（排行 / 动态同款处理）
-                GlassMeltGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    config = GlassMeltConfig(enabled = false),
+        val selectedWorks = remember(selectedIds, visible) { visible.filter { it.id in selectedIds } }
+        fun toggle(id: Long) {
+            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        }
+        // 取消收藏：本地页签只移本机星标（pixiv 收藏不动）；公开 / 私密页签逐条从 pixiv 删除。
+        fun removeSelected() {
+            if (busy || selectedWorks.isEmpty()) return
+            val works = selectedWorks
+            if (visibility == null) {
+                works.forEach { favorites.removeLocal(owner, it.id) }
+                Toast.makeText(context, "${t("已取消收藏")} ${works.size}", Toast.LENGTH_SHORT).show()
+                exitEdit()
+                return
+            }
+            busy = true
+            scope.launch {
+                val failed = favorites.removeAccountBookmarks(works.map { it.id })
+                busy = false
+                val done = works.size - failed.size
+                val message = if (failed.isEmpty()) {
+                    "${t("已取消收藏")} $done"
+                } else {
+                    "${t("已取消收藏")} $done · ${t("失败")} ${failed.size}"
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                if (failed.isEmpty()) exitEdit() else selectedIds = failed.toSet()
+            }
+        }
+        // 下载：选中的作品整页入队（动图走 GIF 任务），已入队的页自动去重。
+        fun downloadSelected() {
+            if (busy || selectedWorks.isEmpty()) return
+            var added = 0
+            selectedWorks.forEach { work ->
+                added += if (work.isUgoira) {
+                    DownloadQueue.enqueueUgoiraGif(work)
+                } else {
+                    DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
+                }
+            }
+            val message = when {
+                DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+                added == 0 -> t("所选页已在下载记录中")
+                DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
+                else -> "${t("已加入下载队列")} · $added ${t("页")}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+        // 上报编辑底栏：显隐 + 纯展示动作；点击分发器每次重组实时覆盖为最新闭包，
+        // 避免动作回调被缓存成进入编辑态那一刻的旧选中集（点按静默失效）。
+        val actionsEnabled = selectedWorks.isNotEmpty() && !busy
+        val editActions = remember(actionsEnabled) {
+            listOf(
+                EditBarAction(t("取消收藏"), NexioIcons.Favorites, actionsEnabled),
+                EditBarAction(t("下载"), NexioIcons.Download, actionsEnabled),
+            )
+        }
+        SideEffect {
+            editBar?.visible = editing
+            editBar?.actions = editActions
+            editBar?.onAction = { index ->
+                when (index) {
+                    0 -> removeSelected()
+                    1 -> downloadSelected()
+                }
+            }
+        }
+        Box(modifier = modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(
+                        AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
+                    ),
+                    state = grid,
+                    modifier = Modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding()),
+                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    BookmarkOptions(options, selected) { selected = it }
-                }
-            }
-            if (visibility != null && owner <= 0) {
-                item(key = "login", span = StaggeredGridItemSpan.FullLine) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            BookmarkNote(
-                                bookmarkText(
-                                    "登录后就能给收藏分标签，找起来更快喵",
-                                    "登入後就能幫收藏分標籤，找起來更快喵",
-                                    "Sign in to manage your bookmarks by tag.",
-                                    "ログインするとタグ別に管理できます。",
-                                ),
-                            )
-                            if (onOpenLogin != null) FlatTextButton(text = t("登录"), onClick = onOpenLogin)
-                        }
-                    }
-                }
-                return@LazyVerticalStaggeredGrid
-            }
-            if (visibility != null) {
-                item(key = "filter", span = StaggeredGridItemSpan.FullLine) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f, fill = false).clip(CircleShape)
-                                .clickable(role = Role.Button) { picker = true }
-                                .heightIn(min = 40.dp).padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(NexioIcons.Filter, null, Modifier.size(18.dp), tint = NexioTheme.colorScheme.primary)
-                            NexioText(
-                                text = when (tag) {
-                                    null -> allTags
-                                    UNTAGGED -> untagged
-                                    else -> "#${tag.orEmpty()}"
+                    item(key = "visibility", span = StaggeredGridItemSpan.FullLine) {
+                        if (editing) {
+                            // 编辑态头部：取消 / 已选计数 / 全选，替换分段控件（避免编辑中途切页签）
+                            BookmarkEditHeader(
+                                count = selectedWorks.size,
+                                allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size,
+                                busy = busy,
+                                onCancel = ::exitEdit,
+                                onToggleAll = {
+                                    selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
+                                        emptySet()
+                                    } else {
+                                        visible.mapTo(HashSet()) { it.id }
+                                    }
                                 },
-                                style = NexioTheme.textStyles.footnote1,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = NexioTheme.colorScheme.primary,
                             )
+                        } else {
+                            // 关掉融球：顶栏右侧搜索玻璃按钮离分段控件很近，不关会跟分段粘成一块（排行 / 动态同款处理）
+                            GlassMeltGroup(
+                                modifier = Modifier.fillMaxWidth(),
+                                config = GlassMeltConfig(enabled = false),
+                            ) {
+                                BookmarkOptions(options, selected) { selected = it }
+                            }
                         }
-                        Icon(
-                            imageVector = NexioIcons.Refresh,
-                            contentDescription = bookmarkText("刷新", "重新整理", "Refresh", "更新"),
-                            tint = NexioTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(42.dp).clip(CircleShape)
-                                .clickable(enabled = !pages.loading, role = Role.Button) { refresh++ }.padding(11.dp),
-                        )
                     }
-                }
-            }
-            items(visible, key = { it.id }) { work ->
-                IllustTile(
-                    illust = work,
-                    favorites = favorites,
-                    showRank = false,
-                    onClick = {
-                        if (owner == BookmarkApi.owner) {
-                            if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
+                    if (visibility != null && owner <= 0) {
+                        item(key = "login", span = StaggeredGridItemSpan.FullLine) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    BookmarkNote(
+                                        bookmarkText(
+                                            "登录后就能给收藏分标签，找起来更快喵",
+                                            "登入後就能幫收藏分標籤，找起來更快喵",
+                                            "Sign in to manage your bookmarks by tag.",
+                                            "ログインするとタグ別に管理できます。",
+                                        ),
+                                    )
+                                    if (onOpenLogin != null) FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                                }
+                            }
                         }
-                    },
-                )
-            }
-            item(key = "tail-${pages.page?.next}", span = StaggeredGridItemSpan.FullLine) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        pages.failed -> BookmarkRetry(::load)
-                        visibility != null && (pages.page == null || pages.page?.next != null) -> {
-                            LaunchedEffect(pages, pages.page?.next) { load() }
-                            LoadingMoreNote()
+                        return@LazyVerticalStaggeredGrid
+                    }
+                    if (visibility != null && !editing) {
+                        item(key = "filter", span = StaggeredGridItemSpan.FullLine) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.weight(1f, fill = false).clip(CircleShape)
+                                        .clickable(role = Role.Button) { picker = true }
+                                        .heightIn(min = 40.dp).padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(NexioIcons.Filter, null, Modifier.size(18.dp), tint = NexioTheme.colorScheme.primary)
+                                    NexioText(
+                                        text = when (tag) {
+                                            null -> allTags
+                                            UNTAGGED -> untagged
+                                            else -> "#${tag.orEmpty()}"
+                                        },
+                                        style = NexioTheme.textStyles.footnote1,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = NexioTheme.colorScheme.primary,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = NexioIcons.Refresh,
+                                    contentDescription = bookmarkText("刷新", "重新整理", "Refresh", "更新"),
+                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(42.dp).clip(CircleShape)
+                                        .clickable(enabled = !pages.loading, role = Role.Button) { refresh++ }.padding(11.dp),
+                                )
+                            }
                         }
-                        visible.isEmpty() -> BookmarkNote(
-                            when {
-                                raw.isNotEmpty() -> bookmarkText(
-                                    "按你的偏好，这些作品先藏起来了喵",
-                                    "依照你的偏好，這些作品先藏起來了喵",
-                                    "Hidden by your content filters",
-                                    "表示設定により非表示です",
-                                )
-                                visibility == null -> bookmarkText(
-                                    "还没收藏作品喵，轻点封面左上角的爱心试试",
-                                    "還沒收藏作品喵，輕點封面左上角的愛心試試",
-                                    "No local favorites yet",
-                                    "端末のお気に入りはありません",
-                                )
-                                else -> bookmarkText("没找到匹配的收藏，换个标签试试喵", "沒找到符合的收藏，換個標籤試試喵", "No matching bookmarks", "該当するブックマークはありません")
+                    }
+                    items(visible, key = { it.id }) { work ->
+                        IllustTile(
+                            illust = work,
+                            favorites = favorites,
+                            showRank = false,
+                            selectionMode = editing,
+                            selected = work.id in selectedIds,
+                            onLongClick = {
+                                // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
+                                if (!editing) {
+                                    editing = true
+                                    selectedIds = setOf(work.id)
+                                } else {
+                                    toggle(work.id)
+                                }
+                            },
+                            onClick = {
+                                if (editing) {
+                                    toggle(work.id)
+                                } else if (owner == BookmarkApi.owner) {
+                                    if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
+                                }
                             },
                         )
+                    }
+                    item(key = "tail-${pages.page?.next}", span = StaggeredGridItemSpan.FullLine) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                pages.failed -> BookmarkRetry(::load)
+                                visibility != null && (pages.page == null || pages.page?.next != null) -> {
+                                    LaunchedEffect(pages, pages.page?.next) { load() }
+                                    LoadingMoreNote()
+                                }
+                                visible.isEmpty() -> BookmarkNote(
+                                    when {
+                                        raw.isNotEmpty() -> bookmarkText(
+                                            "按你的偏好，这些作品先藏起来了喵",
+                                            "依照你的偏好，這些作品先藏起來了喵",
+                                            "Hidden by your content filters",
+                                            "表示設定により非表示です",
+                                        )
+                                        visibility == null -> bookmarkText(
+                                            "还没收藏作品喵，轻点封面左上角的爱心试试",
+                                            "還沒收藏作品喵，輕點封面左上角的愛心試試",
+                                            "No local favorites yet",
+                                            "端末のお気に入りはありません",
+                                        )
+                                        else -> bookmarkText("没找到匹配的收藏，换个标签试试喵", "沒找到符合的收藏，換個標籤試試喵", "No matching bookmarks", "該当するブックマークはありません")
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */
+@Composable
+private fun BookmarkEditHeader(
+    count: Int,
+    allSelected: Boolean,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FlatTextButton(text = t("取消"), onClick = onCancel, enabled = !busy)
+        NexioText(
+            text = "${t("已选")} $count ${t("项")}",
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        FlatTextButton(
+            text = t(if (allSelected) "取消全选" else "全选"),
+            onClick = onToggleAll,
+            enabled = !busy,
+        )
     }
 }
 

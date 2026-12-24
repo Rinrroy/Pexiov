@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -53,8 +55,10 @@ import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
@@ -85,6 +89,12 @@ fun IllustTile(
     /** 传了才显示左上角收藏按钮（详情页已有星标，列表页要能就地收藏）。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     showRank: Boolean = true,
+    /** 多选编辑态：点击切换选中而不进入详情，左上角换成勾选圈，不显示收藏星标。 */
+    selectionMode: Boolean = false,
+    /** 多选编辑态下本卡是否已选中（画压暗 + 主色描边）。 */
+    selected: Boolean = false,
+    /** 长按回调（收藏页长按进入编辑态）。 */
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
 ) {
     // 封面比例：严格用作品原始宽高比。
@@ -155,12 +165,16 @@ fun IllustTile(
     val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
     // 一镜到底源卡片：记住自身窗口矩形，点击时登记给详情页形变
     val morphBounds = rememberMorphSourceBounds()
+    // 多选编辑态的强调色（勾选圈 / 选中描边）
+    val accent = NexioTheme.colorScheme.primary
 
     Card(
         onClick = {
-            morphBounds.register(illust.id)
+            // 编辑态点击只是切换选中，不进入详情，也不登记形变源
+            if (!selectionMode) morphBounds.register(illust.id)
             onClick()
         },
+        onLongPress = onLongClick,
         modifier = modifier.fillMaxWidth().hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds),
         insideMargin = PaddingValues(0.dp),
         colors = cardColors,
@@ -284,7 +298,8 @@ fun IllustTile(
             }
 
             // 左上角收藏：就地加星，不用进详情页。没有按压高亮，点一下只切状态。
-            favorites?.let { store ->
+            // 多选编辑态让位给勾选圈（否则点星标会误触收藏），不渲染收藏钮。
+            favorites?.takeIf { !selectionMode }?.let { store ->
                 val starred = store.contains(illust.id)
                 val retry = store.needsRetry(illust.id)
                 val syncing = store.syncing(illust.id)
@@ -336,6 +351,39 @@ fun IllustTile(
                         color = Color.White,
                         lineHeight = 13.sp,
                         maxLines = 1,
+                    )
+                }
+            }
+
+            // 多选编辑态：选中压暗 + 主色描边 + 左上角勾选圈（与收藏星标同位，进编辑态即替换）
+            if (selectionMode) {
+                if (selected) {
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(if (dense) 22.dp else 24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) accent else Color.Black.copy(alpha = 0.34f))
+                        .then(if (selected) Modifier else Modifier.border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = NexioIcons.Basic.Check,
+                            contentDescription = com.nexio.pixiv.data.I18n.t("已选"),
+                            tint = NexioTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(if (dense) 13.dp else 14.dp),
+                        )
+                    }
+                }
+                if (selected) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .border(2.5.dp, accent, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
                     )
                 }
             }
