@@ -73,6 +73,7 @@ import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.EngineSlot
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ResampleOnChange
@@ -88,8 +89,8 @@ import kotlinx.coroutines.withContext
 private val FadeSpring = folmeSpring<Float>(damping = 1.0f, response = 0.3f)
 private val SizeSpring = folmeSpring<IntSize>(damping = 1.0f, response = 0.3f)
 
-/** 目标语言候选：翻译大多从日文出发，给几个常用档。 */
-private val TargetLangs = listOf("简体中文", "繁體中文", "English", "日本語")
+/** 目标语言候选：翻译大多从日文出发，给几个常用档；首项「跟随系统」按应用语言解析。 */
+private val TargetLangs = AiSettings.TARGET_LANGS
 
 /** 连接测试的结果：卡片左侧的状态文字与按钮共用，切换服务商时回到 Idle。 */
 private sealed interface TestState {
@@ -289,11 +290,17 @@ fun AiScreen(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                // 长链接改用多行折行显示：单行 EditText 横向滚动时光标会和文字错位（还看不全地址）。
+                                // 换行符不进地址，回车/粘贴里的换行直接剔掉。
                                 TextField(
                                     value = draft.endpoint,
-                                    onValueChange = { drafts[slot] = drafts.getValue(slot).editEndpoint(it) },
+                                    onValueChange = { raw ->
+                                        val cleaned = raw.replace("\n", "").replace("\r", "")
+                                        drafts[slot] = drafts.getValue(slot).editEndpoint(cleaned)
+                                    },
                                     label = "Base URL",
-                                    singleLine = true,
+                                    singleLine = false,
+                                    maxLines = 4,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 NexioText(
@@ -313,7 +320,7 @@ fun AiScreen(
                                     onToggleVisible = { showKey = !showKey },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Hint("修改地址会清空草稿中的密钥。测试与获取模型使用当前输入，保存后才切换服务。")
+                                Hint("测试与获取模型使用当前输入，保存后才切换服务。")
                             }
                         }
                     }
@@ -439,7 +446,7 @@ fun AiScreen(
                                     DropdownEntry(
                                         items = TargetLangs.map { lang ->
                                             DropdownItem(
-                                                text = lang,
+                                                text = if (lang == AiSettings.TARGET_FOLLOW_SYSTEM) t(lang) else lang,
                                                 selected = lang == targetLang,
                                                 onClick = { targetLang = lang },
                                             )
@@ -447,6 +454,11 @@ fun AiScreen(
                                     ),
                                 ),
                                 title = "目标语言",
+                                summary = if (targetLang == AiSettings.TARGET_FOLLOW_SYSTEM) {
+                                    "${t("跟随系统")} · ${AiSettings.resolveTargetLang(targetLang)}"
+                                } else {
+                                    targetLang
+                                },
                                 renderInRootScaffold = false,
                                 liquidGlassBackdrop = menuBand,
                                 modifier = Modifier.preferenceClip(RowPosition.Last),

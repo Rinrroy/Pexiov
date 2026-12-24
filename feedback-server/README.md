@@ -15,6 +15,7 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 | GET | `/api/feedback/ping` | 健康检查 |
 | POST | `/api/analytics/events` | 批量上报匿名统计事件，返回 `{"ok":true,"accepted":n,"dropped":m}` |
 | GET | `/api/analytics/ping` | 统计接口健康检查 |
+| GET | `/api/announcements` | 已启用的应用公告（客户端启动时拉取，按更新时间倒序） |
 
 `type` 取值 `bug` / `feature`；状态：`pending` `received` `reviewing` `planned`
 `in_progress` `done` `pending_release` `released` `rejected` `duplicate`。

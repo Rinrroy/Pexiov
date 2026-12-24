@@ -47,10 +47,8 @@ internal data class EngineProfile(
     val apiKey: String = "",
     val model: String = slot.defaultModel,
 ) {
-    fun editEndpoint(value: String): EngineProfile = copy(
-        endpoint = value,
-        apiKey = if (endpoint.trim() == value.trim()) apiKey else "",
-    )
+    /** 改地址只改地址：密钥留在草稿里，不因手滑改一下链接就神秘消失。 */
+    fun editEndpoint(value: String): EngineProfile = copy(endpoint = value)
 
     fun engine(noThinking: Boolean) = TranslationEngine(
         endpoint.trim(),
@@ -66,6 +64,24 @@ internal data class EngineProfile(
 object AiSettings {
     const val DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
     const val DEFAULT_MODEL = "gpt-4o-mini"
+
+    /** 目标语言里表示「跟随系统语言」的占位值（存储用）；实际翻译前由 [resolvedTargetLang] 解析。 */
+    const val TARGET_FOLLOW_SYSTEM = "跟随系统"
+    val TARGET_LANGS: List<String> = listOf(TARGET_FOLLOW_SYSTEM, "简体中文", "繁體中文", "English", "日本語")
+
+    /** 当前生效的目标语言：选「跟随系统」时按应用当前语言（系统或用户设置）落到具体语言名。 */
+    val resolvedTargetLang: String get() = resolveTargetLang(targetLang)
+
+    /** 把存储的目标语言值解析成具体语言名；未知语言按系统语言回落。 */
+    fun resolveTargetLang(stored: String, locale: java.util.Locale = I18n.locale): String {
+        if (stored != TARGET_FOLLOW_SYSTEM) return stored.ifBlank { "简体中文" }
+        return when {
+            locale.language == "ja" -> "日本語"
+            locale.language == "zh" && locale.country in setOf("TW", "HK", "MO") -> "繁體中文"
+            locale.language == "zh" -> "简体中文"
+            else -> "English"
+        }
+    }
 
     private lateinit var prefs: SharedPreferences
     internal var profile by mutableStateOf(EngineProfile(EngineSlot.PRIMARY))

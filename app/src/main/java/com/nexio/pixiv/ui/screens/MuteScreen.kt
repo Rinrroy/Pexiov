@@ -1,7 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +70,20 @@ internal fun MuteScreen(onBack: () -> Unit) {
     val groups = remember(MuteStore.version, glossaryVersion) {
         MuteStore.entries.groupBy { it.kind }
     }
+    // 分类顺序：标签 → 作品 → 画师 → 小说（与「本地屏蔽」的主要对象一致）
+    val kindOrder = remember { listOf(MuteKind.TAG, MuteKind.WORK, MuteKind.USER, MuteKind.NOVEL) }
+    // 有小说屏蔽时才出现「小说」分段
+    val tabKinds = remember(groups) {
+        buildList {
+            add(MuteKind.TAG)
+            add(MuteKind.WORK)
+            add(MuteKind.USER)
+            if (groups[MuteKind.NOVEL].orEmpty().isNotEmpty()) add(MuteKind.NOVEL)
+        }
+    }
+    var filter by remember { mutableStateOf<MuteKind?>(null) }
+    val tabs = remember(tabKinds) { listOf<MuteKind?>(null) + tabKinds }
+    LaunchedEffect(filter) { list.scrollToItem(0) }
     NexioSubPage(
         title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
         onBack = onBack,
@@ -91,53 +108,142 @@ internal fun MuteScreen(onBack: () -> Unit) {
                     ),
                 )
             }
-            item(key = "manual-tag") {
-                ManualTagAdder()
+            item(key = "tabs") {
+                MuteFilterRow(tabs = tabs, selected = filter, onSelect = { filter = it })
             }
-            if (groups.isEmpty()) {
-                item { Hint(muteText("屏蔽清单还是空的喵", "封鎖清單還是空的喵", "No mutes yet", "ミュートはありません")) }
+            // 手动加标签只在「全部 / 标签」下出现
+            if (filter == null || filter == MuteKind.TAG) {
+                item(key = "manual-tag") {
+                    ManualTagAdder()
+                }
             }
-            MuteKind.entries.forEach { kind ->
-                val entries = groups[kind] ?: return@forEach
-                item(key = kind.code) {
-                    val name = when (kind) {
-                        MuteKind.USER -> muteText("画师", "繪師", "Artists", "作者")
-                        MuteKind.TAG -> muteText("标签", "標籤", "Tags", "タグ")
-                        MuteKind.NOVEL -> muteText("小说", "小說", "Novels", "小説")
-                        MuteKind.WORK -> muteText("作品", "作品", "Works", "作品")
+            val shownKinds: List<MuteKind> = filter?.let(::listOf) ?: kindOrder.filter { groups[it].orEmpty().isNotEmpty() }
+            if (shownKinds.isEmpty()) {
+                item(key = "empty-tab") {
+                    Hint(
+                        muteText(
+                            "这个分类下还没有屏蔽项喵",
+                            "這個分類下還沒有封鎖項喵",
+                            "Nothing muted in this category yet.",
+                            "この分類にはまだミュートがありません。",
+                        ),
+                    )
+                }
+            }
+            shownKinds.forEach { kind ->
+                val entries = groups[kind].orEmpty()
+                item(key = "header-${kind.code}") {
+                    MuteSectionHeader(kind, entries.size)
+                }
+                if (entries.isEmpty()) {
+                    item(key = "empty-${kind.code}") {
+                        Hint(
+                            muteText(
+                                "这个分类下还没有屏蔽项喵",
+                                "這個分類下還沒有封鎖項喵",
+                                "Nothing muted in this category yet.",
+                                "この分類にはまだミュートがありません。",
+                            ),
+                        )
                     }
-                    NexioText(text = "$name · ${entries.size}", style = NexioTheme.textStyles.headline2)
                 }
                 items(entries, key = { it.key }) { entry ->
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                NexioText(text = entry.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                when (kind) {
-                                    MuteKind.USER -> Hint("UID ${entry.value}")
-                                    MuteKind.NOVEL -> Hint("NID ${entry.value}")
-                                    MuteKind.WORK -> Hint("PID ${entry.value}")
-                                    MuteKind.TAG -> {
-                                        val translation = TagGlossary.translationOf(entry.label).orEmpty()
-                                        if (translation.isNotEmpty() && !translation.equals(entry.label, ignoreCase = true)) {
-                                            Hint(
-                                                muteText("译文", "譯文", "Translation", "訳") + " · " + translation,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Icon(
-                                imageVector = NexioIcons.Show,
-                                contentDescription = muteText("解除屏蔽", "解除封鎖", "Unmute", "解除") + " · " + entry.label,
-                                tint = NexioTheme.colorScheme.primary,
-                                modifier = Modifier.size(44.dp).clip(CircleShape)
-                                    .clickable(role = Role.Button) { MuteStore.setMuted(entry, false) }.padding(11.dp),
-                            )
+                    MuteEntryCard(kind, entry)
+                }
+            }
+        }
+    }
+}
+
+/** 分类筛选：NexioUI FlatTextButton 胶囊，选中主色、未选默认浅底；标签 / 作品 / 画师一眼区分。 */
+@Composable
+private fun MuteFilterRow(
+    tabs: List<MuteKind?>,
+    selected: MuteKind?,
+    onSelect: (MuteKind?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { kind ->
+            val active = kind == selected
+            FlatTextButton(
+                text = kind?.let(::muteKindLabel) ?: muteText("全部", "全部", "All", "すべて"),
+                onClick = { onSelect(kind) },
+                colors = if (active) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                minHeight = 40.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** 分类名（画师 / 标签 / 作品 / 小说），四语。 */
+private fun muteKindLabel(kind: MuteKind): String = when (kind) {
+    MuteKind.USER -> muteText("画师", "繪師", "Artists", "作者")
+    MuteKind.TAG -> muteText("标签", "標籤", "Tags", "タグ")
+    MuteKind.NOVEL -> muteText("小说", "小說", "Novels", "小説")
+    MuteKind.WORK -> muteText("作品", "作品", "Works", "作品")
+}
+
+/** 分类小标题：左侧主题色短竖条 + 分类名 + 条数，让标签 / 作品 / 画师一眼分开。 */
+@Composable
+private fun MuteSectionHeader(kind: MuteKind, count: Int) {
+    val accent = when (kind) {
+        MuteKind.TAG -> NexioTheme.colorScheme.primary
+        MuteKind.WORK -> NexioTheme.colorScheme.onTertiaryContainer
+        MuteKind.USER -> NexioTheme.colorScheme.onSurface
+        MuteKind.NOVEL -> NexioTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 18.dp)
+                .clip(CircleShape)
+                .background(accent),
+        )
+        NexioText(text = muteKindLabel(kind), style = NexioTheme.textStyles.headline2)
+        NexioText(
+            text = "· $count",
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 一条屏蔽记录：标签显示译文，作品 / 小说显示 PID / NID，画师显示 UID。 */
+@Composable
+private fun MuteEntryCard(kind: MuteKind, entry: MuteEntry) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                NexioText(text = entry.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                when (kind) {
+                    MuteKind.USER -> Hint("UID ${entry.value}")
+                    MuteKind.NOVEL -> Hint("NID ${entry.value}")
+                    MuteKind.WORK -> Hint("PID ${entry.value}")
+                    MuteKind.TAG -> {
+                        val translation = TagGlossary.translationOf(entry.label).orEmpty()
+                        if (translation.isNotEmpty() && !translation.equals(entry.label, ignoreCase = true)) {
+                            Hint(muteText("译文", "譯文", "Translation", "訳") + " · " + translation)
                         }
                     }
                 }
             }
+            Icon(
+                imageVector = NexioIcons.Show,
+                contentDescription = muteText("解除屏蔽", "解除封鎖", "Unmute", "解除") + " · " + entry.label,
+                tint = NexioTheme.colorScheme.primary,
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .clickable(role = Role.Button) { MuteStore.setMuted(entry, false) }.padding(11.dp),
+            )
         }
     }
 }

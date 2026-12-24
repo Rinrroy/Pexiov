@@ -31,14 +31,15 @@ class AiSettingsTest {
     }
 
     @Test
-    fun changingAnAddressClearsOnlyTheDraftKey() {
+    fun changingAnAddressKeepsTheDraftKey() {
         val saved = EngineProfile(EngineSlot.PRIMARY, "https://first.example/v1", "private-key", "original")
         val draft = saved.editEndpoint("https://second.example/v1")
-        assertEquals("", draft.engine(noThinking = false).key)
-        assertFalse(draft.engine(noThinking = false).ready)
+        assertEquals("private-key", draft.engine(noThinking = false).key)
+        assertEquals("https://second.example/v1", draft.endpoint)
+        assertTrue(draft.engine(noThinking = false).ready)
         assertEquals("private-key", saved.engine(noThinking = true).key)
-        assertEquals("", draft.editEndpoint(saved.endpoint).apiKey)
-        assertEquals(saved.apiKey, saved.editEndpoint(" ${saved.endpoint} ").apiKey)
+        assertEquals("private-key", draft.editEndpoint(saved.endpoint).apiKey)
+        assertEquals("private-key", saved.editEndpoint(" ${saved.endpoint} ").apiKey)
         assertFalse(saved.toString().contains(saved.apiKey))
     }
 
@@ -58,5 +59,19 @@ class AiSettingsTest {
         assertTrue(custom.ready)
         assertEquals("another-key", custom.key)
         assertEquals("other", custom.model)
+    }
+
+    @Test
+    fun followSystemTargetLanguageResolvesFromLocale() {
+        val follow = AiSettings.TARGET_FOLLOW_SYSTEM
+        assertEquals("简体中文", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("zh-CN")))
+        assertEquals("繁體中文", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("zh-TW")))
+        assertEquals("繁體中文", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("zh-HK")))
+        assertEquals("日本語", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("ja-JP")))
+        assertEquals("English", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("en-US")))
+        assertEquals("English", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("fr-FR")))
+        assertEquals("日本語", AiSettings.resolveTargetLang("日本語", java.util.Locale.forLanguageTag("en-US")))
+        assertEquals("简体中文", AiSettings.resolveTargetLang("", java.util.Locale.US))
+        assertTrue(AiSettings.TARGET_LANGS.first() == follow)
     }
 }

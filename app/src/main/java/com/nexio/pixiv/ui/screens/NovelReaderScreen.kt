@@ -208,7 +208,7 @@ internal fun NovelReaderScreen(
     val authorIndent = remember(blocks) { NovelBlocks.hasExplicitAuthorIndentation(blocks) }
 
     // ── 翻译（阅读器内直接跑） ─────────────────────────────
-    val language = AiSettings.targetLang
+    val language = AiSettings.resolvedTargetLang
     val rules = AiSettings.activeRules
     var store by remember(novel.id, language, rules, lines) { mutableStateOf<TranslationStore?>(null) }
     var progress by remember(novel.id, language, rules, lines) {

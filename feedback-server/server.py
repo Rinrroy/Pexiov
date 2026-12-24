@@ -9,6 +9,7 @@
   GET  /api/feedback/ping        健康检查
   POST /api/analytics/events     匿名使用统计批量上报（去重、限流、自动清理）
   GET  /api/analytics/ping       统计接口健康检查
+  GET  /api/announcements        已启用的公告（应用启动时拉取，按更新时间倒序）
 
 只监听 127.0.0.1，由 nginx 把 https://pexiov.cc.cd/api/feedback 反代到这里。
 管理用同目录的 admin.py（走 SSH，不暴露到公网）。
@@ -164,6 +165,14 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS announcements (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -221,6 +230,15 @@ def donation_public(row: sqlite3.Row) -> dict:
         "amount": f"¥{amount:.2f}",
         "time": row["time"] or "",
         "remark": row["remark"] or "",
+    }
+
+
+def announcement_public(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "content": row["content"],
+        "updated_at": row["updated_at"],
     }
 
 
@@ -360,6 +378,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/donations/top":
             self.handle_donations_top()
+            return
+        if path == "/api/announcements":
+            self.handle_announcements()
             return
         self.error(404, "没有这个接口喵")
 
@@ -539,6 +560,16 @@ class Handler(BaseHTTPRequestHandler):
                 (limit,),
             ).fetchall()
         self.send_json(200, {"records": [donation_public(r) for r in rows]})
+
+    # ---- 公告 ----
+
+    def handle_announcements(self) -> None:
+        with connect() as conn:
+            rows = conn.execute(
+                """SELECT * FROM announcements WHERE enabled = 1
+                   ORDER BY updated_at DESC, created_at DESC LIMIT 20"""
+            ).fetchall()
+        self.send_json(200, {"records": [announcement_public(r) for r in rows]})
 
     # ---- 匿名使用统计 ----
 

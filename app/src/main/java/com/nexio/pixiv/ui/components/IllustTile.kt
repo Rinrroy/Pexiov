@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -142,11 +144,17 @@ fun IllustTile(
         label = "tileFade",
     )
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
+    val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
+    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡。
+    // 不做 by 解包：颜色只在 drawBehind 阶段读 .value，渐变期间不触发卡片重组。
+    val cardColor = if (cachedArtwork != null) null else animateColorAsState(
+        targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
+        animationSpec = tween(durationMillis = 360),
+        label = "tileCardColor",
+    )
     val waiting = artwork == null && preview == null
-    // 信息栏与卡片底色统一走 NexioUI 主题色（surfaceContainer / onSurface），不再从图片取深色块。
-    val cardColors = CardDefaults.defaultColors()
-    val titleColor = NexioTheme.colorScheme.onSurface
-    val subColor = NexioTheme.colorScheme.onSurfaceVariantSummary
+    // Card 自身只给静态占位色，动画底色由下方独立绘制节点盖在上面（同色不透明，观感一致）
+    val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
     // 一镜到底源：默认整张卡片；morphFromImage 时源挂在封面图片上（只从图片起手）
     val morphBounds = rememberMorphSourceBounds(if (morphFromImage) 14f else 20f)
     val imageMorphModifier = if (morphFromImage) {
@@ -196,6 +204,12 @@ fun IllustTile(
         colors = cardColors,
     ) {
         Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
+            // 动画底色：独立节点 + 绘制期读值，颜色渐变只失效这一层的绘制，不牵连内容重绘
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind { drawRect(color = cardColor?.value ?: cachedArtwork?.infoColor ?: placeholderColor) },
+            )
             // 尺寸占位：封面按作品比例 + 底部信息栏
             Column {
                 Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
@@ -222,7 +236,7 @@ fun IllustTile(
                         .graphicsLayer { alpha = previewFade?.value ?: 1f },
                 )
             }
-            // 3) 完整卡片：清晰完整封面 + NexioUI 主题色信息栏。
+            // 3) 完整卡片：清晰完整封面 + 封面主色信息栏（降饱和）。
             artwork?.let { card ->
                 Column(
                     modifier = Modifier
@@ -239,6 +253,7 @@ fun IllustTile(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(bandHeight)
+                            .background(card.infoColor)
                             .padding(
                                 start = if (dense) 8.dp else 12.dp,
                                 end = if (dense) 8.dp else 12.dp,
@@ -251,7 +266,7 @@ fun IllustTile(
                             text = illust.title,
                             style = if (dense) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
                             fontWeight = FontWeight.Bold,
-                            color = titleColor,
+                            color = Color.White,
                             lineHeight = if (dense) 15.sp else TextUnit.Unspecified,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -264,7 +279,7 @@ fun IllustTile(
                                 NexioText(
                                     text = "#${illust.rank}",
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = subColor,
+                                    color = Color.White.copy(alpha = 0.72f),
                                     lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                     maxLines = 1,
                                 )
@@ -273,7 +288,7 @@ fun IllustTile(
                                 NexioText(
                                     text = illust.userName,
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = subColor,
+                                    color = Color.White.copy(alpha = 0.72f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -287,13 +302,13 @@ fun IllustTile(
                                     Icon(
                                         imageVector = NexioIcons.Favorites,
                                         contentDescription = null,
-                                        tint = subColor,
+                                        tint = Color.White.copy(alpha = 0.72f),
                                         modifier = Modifier.size(if (dense) 10.dp else 12.dp),
                                     )
                                     NexioText(
                                         text = formatCount(illust.bookmarkCount),
                                         style = NexioTheme.textStyles.footnote2,
-                                        color = subColor,
+                                        color = Color.White.copy(alpha = 0.72f),
                                         lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                         maxLines = 1,
                                     )

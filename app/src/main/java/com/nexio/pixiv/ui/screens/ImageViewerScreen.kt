@@ -204,10 +204,10 @@ fun ImageViewerScreen(
 
     // ── 漫画逐页 AI 翻译：视觉模型识图译文，与小说共用引擎 / 规则 / 缓存断点 ──
     val manga = (illustType == 1 || mangaTag) && urls.isNotEmpty()
-    val missed = remember(illustId, urls, AiSettings.targetLang, AiSettings.activeRules) { mutableStateMapOf<Int, MangaPlan?>() }
+    val missed = remember(illustId, urls, AiSettings.resolvedTargetLang, AiSettings.activeRules) { mutableStateMapOf<Int, MangaPlan?>() }
     var paused by remember(illustId, urls) { mutableStateOf(false) }
     var showTranslation by remember(illustId, urls) { mutableStateOf(startTranslation) }
-    val language = AiSettings.targetLang
+    val language = AiSettings.resolvedTargetLang
     val rules = AiSettings.activeRules
     var store by remember(illustId, urls, language, rules) { mutableStateOf<TranslationStore?>(null) }
     var progress by remember(illustId, urls, language, rules) {

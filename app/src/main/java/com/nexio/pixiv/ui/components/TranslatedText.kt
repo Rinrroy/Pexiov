@@ -72,7 +72,7 @@ class TranslatedText internal constructor(
 @Composable
 fun rememberTranslatedText(text: String, official: String = ""): TranslatedText {
     val context = LocalContext.current
-    val language = AiSettings.targetLang
+    val language = AiSettings.resolvedTargetLang
     val ready = official.trim().takeIf { it.isNotEmpty() && it != text }.orEmpty()
     return remember(text, official, language) {
         TranslatedText(text, TagAbstractTranslation.cached(context, text, language) ?: ready.takeIf { it.isNotEmpty() }, ready)
@@ -91,7 +91,7 @@ fun TranslatePill(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scheme = NexioTheme.colorScheme
-    val language = AiSettings.targetLang
+    val language = AiSettings.resolvedTargetLang
     val label = when {
         state.loading -> t("翻译中") + "…"
         state.hasTranslation -> if (state.showingTranslation) t("看原文") else t("看译文")

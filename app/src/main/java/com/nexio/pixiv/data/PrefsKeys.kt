@@ -42,6 +42,8 @@ object PrefsKeys {
     const val APP_LANGUAGE = "app_language"
     /** 应用内反馈用的匿名设备标识（随机 UUID，只用来认「我提交过的反馈」）。 */
     const val FEEDBACK_DEVICE_ID = "feedback_device_id"
+    /** 已确认过的公告 id 集合（每条公告只弹一次）。 */
+    const val ANNOUNCEMENT_SEEN = "announcement_seen_ids"
     const val AUTO_UPDATE_CHECK = "auto_update_check"
     const val UPDATE_REMINDER = "update_reminder"
     const val START_TAB = "home_start_tab"

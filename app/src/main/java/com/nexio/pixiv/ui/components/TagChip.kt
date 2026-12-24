@@ -221,7 +221,7 @@ fun TagInfoCard(
     val shownTranslation = info.translation.trim().takeIf { it.isNotEmpty() && it != info.tag }.orEmpty()
 
     // 词条摘要是日文原文：谷歌翻译（无需配置）自动翻成目标语言并缓存；失败就原样显示。
-    val language = AiSettings.targetLang
+    val language = AiSettings.resolvedTargetLang
     var translated by remember(info.tag, info.abstract, language) {
         mutableStateOf(TagAbstractTranslation.cached(context, info.abstract, language))
     }

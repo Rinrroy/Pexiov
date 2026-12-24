@@ -19,9 +19,12 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.palette.graphics.Palette
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -48,6 +51,9 @@ private const val PreviewRequestPx = 64
 
 /** 完整卡片封面的目标长边。 */
 internal const val TileArtworkSizePx = 512
+
+/** 仅用于取主色的采样位图边长。 */
+private const val PaletteSampleSizePx = 96
 
 /** 占位格（骨架 / 卡片等待首张预览）的脉冲透明度：0.35 ↔ 1 循环。 */
 @Composable
@@ -97,16 +103,18 @@ internal fun TilePulseOverlay(
     )
 }
 
-/** 预览阶段素材：清晰小图（信息栏用 NexioUI 主题色，不再从图片取深色）。 */
+/** 预览阶段素材：清晰小图 + 由它取出的信息区主色。 */
 internal class CardPreview(
     val bitmap: Bitmap,
+    val infoColor: Color,
 ) {
     val byteSize: Int get() = bitmap.byteCount
 }
 
-/** 完整素材：清晰封面位图。 */
+/** 完整素材：清晰封面位图 + 信息区主色。 */
 internal class CardArtwork(
     val bitmap: Bitmap,
+    val infoColor: Color,
 ) {
     val byteSize: Int get() = bitmap.byteCount
 }
@@ -213,8 +221,8 @@ internal object CardCache {
             .build()
         val raw = (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
             ?: return null
-        // 预览也保持清晰；不再铺整张模糊色块，完整图回来前仅用小图等比预览。
-        CardPreview(raw)
+        // 预览也保持清晰；完整图回来前仅用小图等比预览，信息栏主色同步从预览取。
+        CardPreview(raw, dominantCardColor(raw))
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
@@ -233,11 +241,53 @@ internal object CardCache {
             .build()
         val bitmap = (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
             ?: return null
+        // 中心采样只用来取信息栏主色，不额外保留小图。
+        val sample = bitmap.centerCropAndScale(PaletteSampleSizePx)
+        val color = dominantCardColor(sample)
         bitmap.prepareToDraw()
-        CardArtwork(bitmap)
+        CardArtwork(bitmap, color)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
         null
     }
+}
+
+/**
+ * 信息区底色 = 封面主色压暗 48%（白字可读），再把饱和度收一半：
+ * 保留原图的气质，又不像纯高饱和色块那样刺眼。取不到时回落中性深灰。必须后台调用。
+ */
+internal fun dominantCardColor(bitmap: Bitmap): Color = runCatching {
+    val dominant = Palette.from(bitmap)
+        .maximumColorCount(8)
+        .generate()
+        .getDominantColor(Color.Black.toArgb())
+    val shaded = lerp(Color(dominant), Color.Black, 0.48f)
+    desaturate(shaded, keep = 0.5f)
+}.getOrDefault(Color(0xFF3F3F46))
+
+/** 向同亮度灰靠拢以降低饱和度：keep = 1 原色，0 纯灰。 */
+internal fun desaturate(color: Color, keep: Float): Color {
+    val gray = color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f
+    return Color(
+        red = (gray + (color.red - gray) * keep).coerceIn(0f, 1f),
+        green = (gray + (color.green - gray) * keep).coerceIn(0f, 1f),
+        blue = (gray + (color.blue - gray) * keep).coerceIn(0f, 1f),
+        alpha = color.alpha,
+    )
+}
+
+/** 取中心方形并缩到指定边长，仅用于取色。 */
+private fun Bitmap.centerCropAndScale(sizePx: Int): Bitmap {
+    val cropSize = minOf(width, height).coerceAtLeast(1)
+    val cropped = Bitmap.createBitmap(
+        this,
+        (width - cropSize) / 2,
+        (height - cropSize) / 2,
+        cropSize,
+        cropSize,
+    )
+    val scaled = Bitmap.createScaledBitmap(cropped, sizePx, sizePx, true)
+    if (cropped !== this && cropped !== scaled) cropped.recycle()
+    return scaled
 }

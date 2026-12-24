@@ -491,7 +491,7 @@ object AiTranslator {
 
     internal suspend fun testConnection(engine: TranslationEngine): Result<List<String>> = probe {
         check(engine.ready) { "请检查地址、密钥和模型 ID" }
-        translateBatch(listOf("こんにちは、世界。"), engine, AiSettings.targetLang, "")
+        translateBatch(listOf("こんにちは、世界。"), engine, AiSettings.resolvedTargetLang, "")
     }
 
     internal suspend fun fetchModels(engine: TranslationEngine = AiSettings.snapshot()): Result<List<String>> = probe {

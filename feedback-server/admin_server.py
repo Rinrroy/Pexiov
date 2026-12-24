@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -52,6 +53,19 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
     return conn
+
+
+def ensure_announcements_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS announcements (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )"""
+    )
 
 
 def read_token() -> str:
@@ -171,7 +185,8 @@ main { flex:1; min-width:0; }
 .tag-bug { background: var(--bug-bg); color: var(--bug-fg); }
 .title { font-weight:600; margin: 6px 0; }
 pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
-#feedbackView .card, #roadmapView .card, #donationsView .card { margin-bottom:12px; }
+#feedbackView .card, #roadmapView .card, #donationsView .card, #announcementsView .card { margin-bottom:12px; }
+#announcementsView .grid2 input, #announcementsView textarea { min-width:0; }
 #donationsView .grid2 input { min-width:0; }
 #pixshaftView .card { margin-bottom:12px; }
 #pixshaftView .grid { margin-bottom:12px; }
@@ -209,6 +224,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
     <button class="nav" id="tabFeedback" onclick="switchTab('feedback')">反馈</button>
     <button class="nav" id="tabRoadmap" onclick="switchTab('roadmap')">开发进度</button>
     <button class="nav" id="tabDonations" onclick="switchTab('donations')">捐赠名单</button>
+    <button class="nav" id="tabAnnouncements" onclick="switchTab('announcements')">公告</button>
     <button class="nav" id="tabPixshaft" onclick="switchTab('pixshaft')">PixShaft 监控</button>
     <div class="side-foot">本地自建统计 · 无第三方 SDK</div>
   </aside>
@@ -317,6 +333,22 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
         <div id="donationsList"></div>
       </section>
 
+      <section id="announcementsView" class="hidden">
+        <div class="page-head">
+          <div><h2>公告</h2><div class="muted">弹窗发给所有用户 · 同一条公告确认后不再弹出；要再次提醒请新建一条</div></div>
+        </div>
+        <div class="card">
+          <div class="title">新建公告</div>
+          <div class="grid2">
+            <input id="anTitle" placeholder="公告标题（必填）">
+          </div>
+          <textarea id="anContent" placeholder="公告正文（可换行）" style="margin-top:8px;min-height:120px"></textarea>
+          <label class="row" style="margin-top:8px"><input type="checkbox" id="anEnabled" style="width:auto" checked> 启用（关闭后客户端不再下发这条）</label>
+          <div class="row" style="margin-top:8px"><button onclick="addAnnouncement()">发布公告</button><span class="muted" id="anMsg"></span></div>
+        </div>
+        <div id="announcementsList"></div>
+      </section>
+
       <section id="pixshaftView" class="hidden">
         <div class="page-head">
           <div><h2>PixShaft 监控</h2><div class="muted">上游额度 · 中转计数 · 凭据直连异常检测</div></div>
@@ -332,6 +364,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
   <button id="bnFeedback" onclick="switchTab('feedback')">反馈</button>
   <button id="bnRoadmap" onclick="switchTab('roadmap')">开发进度</button>
   <button id="bnDonations" onclick="switchTab('donations')">捐赠</button>
+  <button id="bnAnnouncements" onclick="switchTab('announcements')">公告</button>
   <button id="bnPixshaft" onclick="switchTab('pixshaft')">API</button>
 </nav>
 
@@ -463,7 +496,7 @@ function logout() {
   token = ''; localStorage.removeItem('pexiov_admin_token'); showLogin('');
 }
 
-const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度', donations: '捐赠名单', pixshaft: 'PixShaft 监控' };
+const TAB_NAMES = { analytics: 'Analytics 概览', feedback: '反馈', roadmap: '开发进度', donations: '捐赠名单', announcements: '公告', pixshaft: 'PixShaft 监控' };
 
 function switchTab(t) {
   tab = t;
@@ -471,16 +504,19 @@ function switchTab(t) {
   document.getElementById('tabFeedback').className = 'nav' + (t === 'feedback' ? ' on' : '');
   document.getElementById('tabRoadmap').className = 'nav' + (t === 'roadmap' ? ' on' : '');
   document.getElementById('tabDonations').className = 'nav' + (t === 'donations' ? ' on' : '');
+  document.getElementById('tabAnnouncements').className = 'nav' + (t === 'announcements' ? ' on' : '');
   document.getElementById('tabPixshaft').className = 'nav' + (t === 'pixshaft' ? ' on' : '');
   document.getElementById('bnAnalytics').className = t === 'analytics' ? 'on' : '';
   document.getElementById('bnFeedback').className = t === 'feedback' ? 'on' : '';
   document.getElementById('bnRoadmap').className = t === 'roadmap' ? 'on' : '';
   document.getElementById('bnDonations').className = t === 'donations' ? 'on' : '';
+  document.getElementById('bnAnnouncements').className = t === 'announcements' ? 'on' : '';
   document.getElementById('bnPixshaft').className = t === 'pixshaft' ? 'on' : '';
   document.getElementById('analyticsView').classList.toggle('hidden', t !== 'analytics');
   document.getElementById('feedbackView').classList.toggle('hidden', t !== 'feedback');
   document.getElementById('roadmapView').classList.toggle('hidden', t !== 'roadmap');
   document.getElementById('donationsView').classList.toggle('hidden', t !== 'donations');
+  document.getElementById('announcementsView').classList.toggle('hidden', t !== 'announcements');
   document.getElementById('pixshaftView').classList.toggle('hidden', t !== 'pixshaft');
   document.getElementById('crumbName').textContent = TAB_NAMES[t] || '';
   reload();
@@ -492,6 +528,7 @@ function reload() {
   else if (tab === 'analytics') loadAnalytics();
   else if (tab === 'pixshaft') loadPixshaft();
   else if (tab === 'donations') loadDonations();
+  else if (tab === 'announcements') loadAnnouncements();
   else loadRoadmap();
 }
 
@@ -884,6 +921,59 @@ async function importDonations() {
   } catch (e) { alert(e.message); }
 }
 
+// ── 公告 ────────────────────────────────────────────────────────────
+
+async function loadAnnouncements() {
+  try {
+    const data = await api('/api/announcements');
+    const list = document.getElementById('announcementsList');
+    list.innerHTML = '';
+    if (!data.records.length) { list.append(el('div', { class: 'card muted', text: '还没有公告' })); return; }
+    data.records.forEach((r) => {
+      const title = el('input', { value: r.title || '', placeholder: '公告标题', style: 'flex:1;min-width:120px' });
+      const content = el('textarea', { placeholder: '公告正文（可换行）', style: 'margin-top:8px;min-height:110px' });
+      content.value = r.content || '';
+      const enabled = el('input', { type: 'checkbox', style: 'width:auto' });
+      enabled.checked = !!r.enabled;
+      const meta = el('span', { class: 'muted', text: (r.enabled ? '启用中' : '已停用') + ' · 更新于 ' + String(r.updated_at || '').replace('T', ' ').replace('Z', '') });
+      const save = el('button', { text: '保存', onclick: async () => {
+        try {
+          await api('/api/announcements/save', { method: 'POST', body: { id: r.id, title: title.value, content: content.value, enabled: enabled.checked } });
+          save.textContent = '已保存'; setTimeout(() => save.textContent = '保存', 1200); loadAnnouncements();
+        } catch (e) { alert(e.message); }
+      }});
+      const del = el('button', { class: 'danger', text: '删除', onclick: async () => {
+        if (!confirm('删除公告 ' + r.id + '（' + (r.title || '无标题') + '）？')) return;
+        try { await api('/api/announcements/delete', { method: 'POST', body: { id: r.id } }); loadAnnouncements(); } catch (e) { alert(e.message); }
+      }});
+      list.append(el('div', { class: 'card' },
+        el('div', { class: 'row' }, el('strong', { text: r.id }), meta),
+        el('div', { class: 'row', style: 'margin-top:8px' }, title),
+        el('div', { style: 'margin-top:8px' }, content),
+        el('label', { class: 'row', style: 'margin-top:8px' }, enabled, el('span', { class: 'muted', text: '启用（开启后客户端下次启动会弹窗）' })),
+        el('div', { class: 'row', style: 'margin-top:8px' }, save, del)
+      ));
+    });
+  } catch (e) { }
+}
+
+async function addAnnouncement() {
+  const msg = document.getElementById('anMsg');
+  const title = document.getElementById('anTitle').value.trim();
+  const content = document.getElementById('anContent').value.trim();
+  if (!title) { msg.textContent = '标题不能为空'; return; }
+  if (!content) { msg.textContent = '正文不能为空'; return; }
+  msg.textContent = '';
+  try {
+    const res = await api('/api/announcements/save', { method: 'POST', body: { title, content, enabled: document.getElementById('anEnabled').checked } });
+    document.getElementById('anTitle').value = '';
+    document.getElementById('anContent').value = '';
+    document.getElementById('anEnabled').checked = true;
+    msg.textContent = '已发布 ' + res.id;
+    loadAnnouncements();
+  } catch (e) { msg.textContent = e.message; }
+}
+
 fillSelects();
 if (token) {
   api('/api/ping').then(() => {
@@ -999,6 +1089,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_donations_list()
             return
+        if path == "/api/announcements":
+            if not self.authorized():
+                self.error(401, "令牌不对")
+                return
+            self.handle_announcements_list()
+            return
         if path == "/api/analytics/overview":
             if not self.authorized():
                 self.error(401, "令牌不对")
@@ -1045,6 +1141,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/donations/import":
             self.handle_donations_import(data)
+            return
+        if path == "/api/announcements/save":
+            self.handle_announcements_save(data)
+            return
+        if path == "/api/announcements/delete":
+            self.handle_announcements_delete(data)
             return
         self.error(404, "not found")
 
@@ -1250,6 +1352,58 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 inserted += 1
         self.send_json(200, {"ok": True, "added": inserted})
+
+    def handle_announcements_list(self) -> None:
+        with connect() as conn:
+            ensure_announcements_table(conn)
+            rows = conn.execute(
+                "SELECT * FROM announcements ORDER BY updated_at DESC, created_at DESC"
+            ).fetchall()
+        self.send_json(200, {"records": [dict(r) for r in rows]})
+
+    def handle_announcements_save(self, data: dict) -> None:
+        row_id = str(data.get("id") or "").strip()[:32]
+        title = str(data.get("title") or "").strip()[:80]
+        content = str(data.get("content") or "").strip()[:2000]
+        enabled = 1 if data.get("enabled") else 0
+        if not title:
+            self.error(400, "标题不能为空")
+            return
+        if not content:
+            self.error(400, "正文不能为空")
+            return
+        stamp = now_iso()
+        with connect() as conn:
+            ensure_announcements_table(conn)
+            if row_id:
+                cur = conn.execute(
+                    "UPDATE announcements SET title = ?, content = ?, enabled = ?, updated_at = ? WHERE id = ?",
+                    (title, content, enabled, stamp, row_id),
+                )
+                if cur.rowcount == 0:
+                    self.error(404, "找不到这条公告")
+                    return
+                self.send_json(200, {"ok": True, "id": row_id})
+            else:
+                new_id = "AN-" + uuid.uuid4().hex[:8].upper()
+                conn.execute(
+                    "INSERT INTO announcements (id, title, content, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (new_id, title, content, enabled, stamp, stamp),
+                )
+                self.send_json(200, {"ok": True, "id": new_id})
+
+    def handle_announcements_delete(self, data: dict) -> None:
+        row_id = str(data.get("id") or "").strip()
+        if not row_id:
+            self.error(400, "缺少 id")
+            return
+        with connect() as conn:
+            ensure_announcements_table(conn)
+            cur = conn.execute("DELETE FROM announcements WHERE id = ?", (row_id,))
+        if cur.rowcount == 0:
+            self.error(404, "找不到这条公告")
+            return
+        self.send_json(200, {"ok": True})
 
     def handle_pixshaft_overview(self) -> None:
         try:

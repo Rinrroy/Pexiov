@@ -88,8 +88,8 @@ object AppSettings {
     /** 动态页是否显示「追更列表」标签。 */
     var feedShowShelf by mutableStateOf(true)
         private set
-    /** 瀑布流卡片长按进入批量选择模式（默认关，在设置里开启）。 */
-    var bulkLongPress by mutableStateOf(false)
+    /** 瀑布流卡片长按进入批量选择模式（默认开，可在设置里关掉）。 */
+    var bulkLongPress by mutableStateOf(true)
         private set
     /** 长按批量操作可选的动作。 */
     var bulkActionFavorite by mutableStateOf(true)
@@ -205,7 +205,7 @@ object AppSettings {
         feedShowUsers = prefs.getBoolean(PrefsKeys.FEED_SHOW_USERS, true)
         feedShowNew = prefs.getBoolean(PrefsKeys.FEED_SHOW_NEW, true)
         feedShowShelf = prefs.getBoolean(PrefsKeys.FEED_SHOW_SHELF, true)
-        bulkLongPress = prefs.getBoolean(PrefsKeys.BULK_LONG_PRESS, false)
+        bulkLongPress = prefs.getBoolean(PrefsKeys.BULK_LONG_PRESS, true)
         bulkActionFavorite = prefs.getBoolean(PrefsKeys.BULK_ACTION_FAVORITE, true)
         bulkActionPrivate = prefs.getBoolean(PrefsKeys.BULK_ACTION_PRIVATE, true)
         bulkActionDownload = prefs.getBoolean(PrefsKeys.BULK_ACTION_DOWNLOAD, true)

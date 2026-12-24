@@ -714,6 +714,8 @@ private fun NexioPixivAppContent(
                     resetStack()
                     when {
                         raw == "pexiov://downloads" -> push(Page.Downloads)
+                        raw == "pexiov://ai" -> push(Page.AiSettingsPage)
+                        raw == "pexiov://mutes" -> push(Page.Mutes)
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
                     }
                     return@LaunchedEffect
@@ -1286,11 +1288,10 @@ private fun NexioPixivAppContent(
                     }
                 }
                 BookmarkEditorHost(favorites)
-                UpdateHost(
-                    updates,
-                    allowPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
-                        listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update, Page.FeedbackForm),
-                )
+                val allowGlobalPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
+                    listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update, Page.FeedbackForm)
+                UpdateHost(updates, allowPrompt = allowGlobalPrompt)
+                AnnouncementHost(allowPrompt = allowGlobalPrompt && !updates.visible)
                 }
             }
         }

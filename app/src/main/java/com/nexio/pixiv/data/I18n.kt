@@ -693,6 +693,8 @@ object I18n {
         "换一批" to "換一批",
         "已处理" to "已處理",
         "查找中…" to "查找中…",
+        "知道了" to "知道了",
+        "公告" to "公告",
     )
 
     private val en = mapOf(
@@ -1416,6 +1418,8 @@ object I18n {
         "换一批" to "Shuffle",
         "已处理" to "Done",
         "查找中…" to "Searching…",
+        "知道了" to "Got it",
+        "公告" to "Announcement",
     )
 
     private val ja = mapOf(
@@ -2132,5 +2136,7 @@ object I18n {
         "换一批" to "入れ替え",
         "已处理" to "完了",
         "查找中…" to "検索中…",
+        "知道了" to "わかりました",
+        "公告" to "お知らせ",
     )
 }
