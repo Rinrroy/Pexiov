@@ -521,7 +521,9 @@ private fun NexioPixivAppContent(
             val isPhoneLandscape = windowForm.isPhoneLandscape
             val initialTab = remember { AppSettings.startTab.ordinal }
             val pagerState = rememberPageSwitchState(initialPage = initialTab)
-            var tab by remember { mutableIntStateOf(pagerState.currentPage) }
+            // 直接用启动页初始化底栏 / 标题：pagerState 的页数还没写入时 currentPage 会被夹成 0，
+            // 拿它当初值会先亮「推荐」再跳到启动页（底栏还会播一遍切换动画）。
+            var tab by remember { mutableIntStateOf(initialTab.coerceIn(HomeTab.entries.indices)) }
             val activeTab = HomeTab.entries[tab.coerceIn(0, HomeTab.entries.lastIndex)]
             val activeBehavior = homeBehaviors.getValue(activeTab)
             val activeListState = when (activeTab) {

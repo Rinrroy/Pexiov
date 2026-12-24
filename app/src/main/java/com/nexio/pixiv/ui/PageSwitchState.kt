@@ -43,8 +43,13 @@ class PageSwitchState(initialPage: Int) {
     /** 落页协程作用域。 */
     internal var scope: CoroutineScope? = null
 
-    /** 页数，只用于夹限。 */
-    var pageCount: Int = 1
+    /**
+     * 页数，只用于夹限。
+     * 必须是快照状态：首帧装配时页数还没写入（初始 1），[currentPage] / [last] 会被夹成 0；
+     * 页数写入后要能让已缓存的 derivedStateOf 失效，否则窗口锚点一直停在 0 页，
+     * 默认启动页是动态 / 排行时那页根本不会被组合（白屏、不加载）。
+     */
+    var pageCount by mutableIntStateOf(1)
 
     /** 上一次落定的页号。 */
     private var settledBacking by mutableIntStateOf(initialPage)
