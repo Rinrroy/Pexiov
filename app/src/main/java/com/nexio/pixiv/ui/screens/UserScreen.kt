@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -37,9 +35,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.SelectAll
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -60,11 +56,6 @@ import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.UserProfile
 import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.BioText
-import com.nexio.pixiv.ui.components.BulkActionBar
-import com.nexio.pixiv.ui.components.BulkSelectable
-import com.nexio.pixiv.ui.components.LocalBulkSelection
-import com.nexio.pixiv.ui.components.bulkContentBottomPadding
-import com.nexio.pixiv.ui.components.bulkSelectionTitle
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustTile
@@ -133,10 +124,6 @@ fun UserScreen(
     val anyMore = if (tab == 1) novelsLoadingMore else loadingMore
     val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
     val itemCount = if (tab == 1) shownNovels.size else shownWorks.size
-    val bulk = LocalBulkSelection.current
-    val selecting = bulk?.hasSelection == true
-    BulkSelectable(if (tab == 0) shownWorks else emptyList())
-    BackHandler(enabled = selecting) { bulk?.exitSelection() }
 
     // 切分页回到顶部
     LaunchedEffect(tab) {
@@ -174,7 +161,7 @@ fun UserScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = topPadding,
-                    bottom = bulkContentBottomPadding(),
+                    bottom = 24.dp,
                 ),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -302,79 +289,43 @@ fun UserScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
-                    title = if (selecting && bulk != null) bulkSelectionTitle(bulk) else profile?.name ?: "画师",
+                    title = profile?.name ?: "画师",
                     largeTitle = profile?.name ?: "画师",
                     showLargeTitle = false,
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->
-                        if (selecting && bulk != null) {
-                            IconButton(
-                                onClick = { bulk.exitSelection() },
-                                backdrop = backdrop,
-                                icon = NexioIcons.Close,
-                                contentDescription = "退出选择",
-                                performHapticFeedback = false,
-                                iconSize = 23.dp,
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                        } else {
-                            IconButton(
-                                onClick = onBack,
-                                backdrop = backdrop,
-                                icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
-                                performHapticFeedback = false,
-                                iconSize = 25.dp,
-                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                        }
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            performHapticFeedback = false,
+                            iconSize = 25.dp,
+                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
-                        if (selecting && bulk != null) {
-                            IconButton(
-                                onClick = { bulk.toggleSelectAll() },
-                                backdrop = backdrop,
-                                icon = NexioIcons.SelectAll,
-                                contentDescription = "全选",
-                                performHapticFeedback = false,
-                                iconSize = 23.dp,
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                                enabled = !bulk.running,
-                            )
-                        } else {
-                            IconButton(
-                                onClick = {
-                                    com.nexio.pixiv.data.ExternalOpen.open(
-                                        context,
-                                        "https://www.pixiv.net/users/$userId",
-                                    )
-                                },
-                                backdrop = backdrop,
-                                icon = NexioIcons.Link,
-                                contentDescription = "在浏览器打开",
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                        }
+                        IconButton(
+                            onClick = {
+                                com.nexio.pixiv.data.ExternalOpen.open(
+                                    context,
+                                    "https://www.pixiv.net/users/$userId",
+                                )
+                            },
+                            backdrop = backdrop,
+                            icon = NexioIcons.Link,
+                            contentDescription = "在浏览器打开",
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
                     },
                 )
             }
-            if (selecting && bulk != null) {
-                BulkActionBar(
-                    controller = bulk,
-                    backdrop = backdrop,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 8.dp),
-                )
-            }
+
         },
     )
 }

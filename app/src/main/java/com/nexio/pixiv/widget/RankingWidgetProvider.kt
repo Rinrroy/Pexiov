@@ -110,7 +110,9 @@ internal object RankingWidget {
     private const val LARGE_MIN_WIDTH_DP = 240
     private const val LARGE_MIN_HEIGHT_DP = 190
     private const val STORE_MAX_PX = 1440
-    private const val RENDER_MAX_PX = 1280
+    /** RemoteViews 的单张 Bitmap 走 Binder 有事务大小上限（约 1MB）；超了桌面会报「载入窗口小部件时出现问题」。
+     *  这里把最终位图控制在约 660KB（ARGB_8888）以内，同时尽量保留清晰度。 */
+    private const val RENDER_MAX_PIXELS = 165_000
     private const val IMAGE_FILE = "ranking_top.png"
     private const val NET_TIMEOUT_SECONDS = 8L
     private const val WIDE_IMAGE_FRACTION = 0.42f
@@ -281,6 +283,12 @@ internal object RankingWidget {
         return scaled
     }
 
+    /** 按面积预算算缩放比：保证最终位图不超过 RENDER_MAX_PIXELS，避免 RemoteViews 超限。 */
+    internal fun renderDownscale(rawW: Float, rawH: Float): Float {
+        val area = rawW.coerceAtLeast(1f) * rawH.coerceAtLeast(1f)
+        return min(1f, kotlin.math.sqrt(RENDER_MAX_PIXELS.toFloat() / area))
+    }
+
     /**
      * 把封面按目标比例 center-crop 后画进带圆角的位图。
      * 圆角半径按 20dp 换算到目标像素；分辨率上限 1280px（不再压到 512 糊图）。
@@ -293,7 +301,7 @@ internal object RankingWidget {
     ): Bitmap? {
         val rawW = (widthDp * density).coerceAtLeast(1f)
         val rawH = (heightDp * density).coerceAtLeast(1f)
-        val downscale = min(1f, RENDER_MAX_PX / max(rawW, rawH))
+        val downscale = renderDownscale(rawW, rawH)
         val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
         val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
         val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
@@ -332,7 +340,7 @@ internal object RankingWidget {
     ): Bitmap {
         val rawW = (widthDp * density).coerceAtLeast(1f)
         val rawH = (heightDp * density).coerceAtLeast(1f)
-        val downscale = min(1f, RENDER_MAX_PX / max(rawW, rawH))
+        val downscale = renderDownscale(rawW, rawH)
         val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
         val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
         val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)

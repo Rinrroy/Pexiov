@@ -80,12 +80,6 @@ object PrefsKeys {
     const val FEED_SHOW_NEW = "feed_show_new"
     /** 动态页是否显示「追更列表」标签。 */
     const val FEED_SHOW_SHELF = "feed_show_shelf"
-
-    // ── 瀑布流长按批量操作（app_settings）────────────────────────
-    const val BULK_LONG_PRESS = "bulk_long_press"
-    const val BULK_ACTION_FAVORITE = "bulk_action_favorite"
-    const val BULK_ACTION_PRIVATE = "bulk_action_private"
-    const val BULK_ACTION_DOWNLOAD = "bulk_action_download"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"

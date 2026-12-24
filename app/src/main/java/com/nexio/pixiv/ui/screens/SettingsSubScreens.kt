@@ -101,10 +101,6 @@ internal fun AppearanceSettingsScreen(
             AppMaterialSettings.level,
             AppMaterialSettings.trueProgressiveBlur,
             AppSettings.disablePredictiveBack,
-            AppSettings.bulkLongPress,
-            AppSettings.bulkActionFavorite,
-            AppSettings.bulkActionPrivate,
-            AppSettings.bulkActionDownload,
         ),
     ) { backdrop ->
         SettingsGroup(title = t("主题与语言")) {
@@ -265,39 +261,6 @@ internal fun AppearanceSettingsScreen(
                 onClick = onOpenGuide,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
-        }
-        SettingsGroup(title = t("长按批量操作")) {
-            val on = AppSettings.bulkLongPress
-            SwitchPreference(
-                checked = on,
-                onCheckedChange = { AppSettings.updateBulkLongPress(it) },
-                title = t("瀑布流长按进入批量选择"),
-                summary = t("长按任意卡片勾选，再批量收藏、私密收藏或下载；每条之间会随机停一下避风头喵"),
-                modifier = Modifier.preferenceClip(if (on) RowPosition.First else RowPosition.Single),
-            )
-            if (on) {
-                SwitchPreference(
-                    checked = AppSettings.bulkActionFavorite,
-                    onCheckedChange = { AppSettings.updateBulkActionFavorite(it) },
-                    title = t("批量收藏（红心）"),
-                    summary = t("批量条里显示红心收藏按钮喵"),
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                SwitchPreference(
-                    checked = AppSettings.bulkActionPrivate,
-                    onCheckedChange = { AppSettings.updateBulkActionPrivate(it) },
-                    title = t("批量私密收藏"),
-                    summary = t("已收藏的作品保持原样不动喵"),
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                SwitchPreference(
-                    checked = AppSettings.bulkActionDownload,
-                    onCheckedChange = { AppSettings.updateBulkActionDownload(it) },
-                    title = t("批量下载"),
-                    summary = t("把选中的作品全部塞进下载队列喵"),
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
-                )
-            }
         }
     }
 }

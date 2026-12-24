@@ -14,8 +14,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
-import com.haooz.nexioui.icon.extended.Close
-import com.haooz.nexioui.icon.extended.SelectAll
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -24,7 +22,6 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 
@@ -55,22 +52,13 @@ internal fun MainTopBar(
     headerContent: (@Composable (backdrop: GlassBackdrop) -> Unit)? = null,
     /** 标题栏下方内容区总高（含上下间距）；[headerContent] 为 null 时传 0。 */
     headerHeight: Dp = 0.dp,
-    /** 多选模式：右上角搜索换成全选、左上角加退出选择，标题显示已选数量 / 处理进度。 */
-    bulkSelecting: Boolean = false,
-    bulkTitle: String? = null,
-    bulkBusy: Boolean = false,
-    onBulkExit: () -> Unit = {},
-    onBulkSelectAll: () -> Unit = {},
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
     val windowForm = rememberPexiovWindowForm()
-    // 多选态隐藏标题栏下方的分段区（与小米相册一致：只留已选数量 / 退出 / 全选）
-    val showHeader = headerContent != null && !bulkSelecting
-    val effectiveHeaderHeight = if (showHeader) headerHeight else 0.dp
     // 糊带盖住「折叠标题栏 + 标题栏下方分段控件区」再加 8dp 淡出段；
     // 展开的大标题多出来的高度不糊（那时内容还在标题栏下方，后面只有页底色）。
-    val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + effectiveHeaderHeight + 8.dp
+    val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + headerHeight + 8.dp
     ProgressiveBlurTopBar(
         backdrop = contentBackdrop,
         height = topBarHeight,
@@ -80,7 +68,6 @@ internal fun MainTopBar(
         // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样
         sampleTrack = sampleTrack,
     ) {
-        val barTitle = if (bulkSelecting && bulkTitle != null) bulkTitle else title
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -88,38 +75,14 @@ internal fun MainTopBar(
                 .then(if (isTablet && windowForm.isWideUi) Modifier.then(tabletNavRailStartPadding()) else Modifier),
         ) {
             CollapsibleTopAppBar(
-                title = barTitle,
-                largeTitle = barTitle,
+                title = title,
+                largeTitle = title,
                 modifier = Modifier.fillMaxWidth(),
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,
-                startAction = if (!bulkSelecting) {
-                    null
-                } else {
-                    { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBulkExit,
-                            backdrop = contentBackdrop,
-                            icon = NexioIcons.Close,
-                            contentDescription = I18n.t("退出选择"),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    }
-                },
                 endAction = { backdropAlpha, shadowAlpha ->
                     // 刷新改走推荐页下拉刷新，顶栏不再放刷新按钮
-                    if (bulkSelecting) {
-                        IconButton(
-                            onClick = onBulkSelectAll,
-                            backdrop = contentBackdrop,
-                            icon = NexioIcons.SelectAll,
-                            contentDescription = I18n.t("全选"),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                            enabled = !bulkBusy,
-                        )
-                    } else if (showActions && !hideSearchAction) {
+                    if (showActions && !hideSearchAction) {
                         IconButton(
                             onClick = onSearch,
                             backdrop = contentBackdrop,
@@ -131,7 +94,7 @@ internal fun MainTopBar(
                     }
                 },
             )
-            if (showHeader && headerContent != null) {
+            if (headerContent != null) {
                 // CollapsibleTopAppBar 展开时自身已占满「折叠高度 + 大标题区高度」，
                 // 分段区按 Column 顺序直接排在它后面，不能再叠 collapsibleTopInset（会重复加一遍展开量）。
                 CompositionLocalProvider(LocalTopBarMaterial provides topBarMaterial) {

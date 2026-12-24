@@ -53,7 +53,6 @@ import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
@@ -167,37 +166,10 @@ fun IllustTile(
     } else {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     }
-
-    // 长按批量选择：仅在设置开启时生效；选中后单击改为勾选/取消，不再进详情。
-    val bulk = LocalBulkSelection.current
-    val selecting = bulk?.hasSelection == true
-    val selected = bulk?.isSelected(illust.id) == true
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // 选择态淡入 / 勾选弹一下：跟 NexioUI folmeSpring 同一套弹簧口径
-    val selectModeAlpha by animateFloatAsState(
-        targetValue = if (selecting) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "tileSelectMode",
-    )
-    val selectedPop by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = com.haooz.nexioui.anim.folmeSpring(damping = 0.7f, response = 0.3f),
-        label = "tileSelectedPop",
-    )
     Card(
         onClick = {
-            if (selecting) {
-                bulk.toggle(illust)
-            } else {
-                morphBounds.register(illust.id)
-                onClick()
-            }
-        },
-        onLongPress = bulk?.let { controller ->
-            {
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                controller.toggle(illust)
-            }
+            morphBounds.register(illust.id)
+            onClick()
         },
         modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         insideMargin = PaddingValues(0.dp),
@@ -331,7 +303,7 @@ fun IllustTile(
                         .size(if (dense) 26.dp else 30.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .then(if (selecting) Modifier else Modifier.bookmarkGesture(store, illust)),
+                        .bookmarkGesture(store, illust),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -361,8 +333,7 @@ fun IllustTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        // 批量选择时右上角让给对勾，页数角标往下挪一格
-                        .padding(top = if (selecting) (if (dense) 38.dp else 44.dp) else 8.dp, end = 8.dp)
+                        .padding(top = 8.dp, end = 8.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.42f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
@@ -373,42 +344,6 @@ fun IllustTile(
                         color = Color.White,
                         lineHeight = 13.sp,
                         maxLines = 1,
-                    )
-                }
-            }
-
-            // 批量选择态：选中时盖一层淡遮罩 + 右上角主色对勾；未选中的卡片也轻压暗提示可点
-            if (selectModeAlpha > 0.001f) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .graphicsLayer { alpha = selectModeAlpha * (if (selected) 0.3f else 0.1f) }
-                        .background(Color.Black),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(if (dense) 24.dp else 28.dp)
-                        .graphicsLayer {
-                            alpha = selectModeAlpha
-                            val pop = 0.72f + 0.28f * selectedPop
-                            scaleX = pop
-                            scaleY = pop
-                        }
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(
-                            if (selected) NexioTheme.colorScheme.primary else Color.Black.copy(alpha = 0.38f),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.Basic.Check,
-                        contentDescription = com.nexio.pixiv.data.I18n.t("已选中"),
-                        tint = NexioTheme.colorScheme.onPrimary,
-                        modifier = Modifier
-                            .size(if (dense) 13.dp else 15.dp)
-                            .graphicsLayer { alpha = selectedPop },
                     )
                 }
             }

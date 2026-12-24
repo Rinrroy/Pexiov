@@ -88,16 +88,6 @@ object AppSettings {
     /** 动态页是否显示「追更列表」标签。 */
     var feedShowShelf by mutableStateOf(true)
         private set
-    /** 瀑布流卡片长按进入批量选择模式（默认开，可在设置里关掉）。 */
-    var bulkLongPress by mutableStateOf(true)
-        private set
-    /** 长按批量操作可选的动作。 */
-    var bulkActionFavorite by mutableStateOf(true)
-        private set
-    var bulkActionPrivate by mutableStateOf(true)
-        private set
-    var bulkActionDownload by mutableStateOf(true)
-        private set
     /** 搜索时的最低收藏数筛选，0 = 不限。 */
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
@@ -205,10 +195,6 @@ object AppSettings {
         feedShowUsers = prefs.getBoolean(PrefsKeys.FEED_SHOW_USERS, true)
         feedShowNew = prefs.getBoolean(PrefsKeys.FEED_SHOW_NEW, true)
         feedShowShelf = prefs.getBoolean(PrefsKeys.FEED_SHOW_SHELF, true)
-        bulkLongPress = prefs.getBoolean(PrefsKeys.BULK_LONG_PRESS, true)
-        bulkActionFavorite = prefs.getBoolean(PrefsKeys.BULK_ACTION_FAVORITE, true)
-        bulkActionPrivate = prefs.getBoolean(PrefsKeys.BULK_ACTION_PRIVATE, true)
-        bulkActionDownload = prefs.getBoolean(PrefsKeys.BULK_ACTION_DOWNLOAD, true)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
@@ -262,26 +248,6 @@ object AppSettings {
     fun updateFeedShowShelf(value: Boolean) {
         feedShowShelf = value
         prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_SHELF, value).apply()
-    }
-
-    fun updateBulkLongPress(value: Boolean) {
-        bulkLongPress = value
-        prefs.edit().putBoolean(PrefsKeys.BULK_LONG_PRESS, value).apply()
-    }
-
-    fun updateBulkActionFavorite(value: Boolean) {
-        bulkActionFavorite = value
-        prefs.edit().putBoolean(PrefsKeys.BULK_ACTION_FAVORITE, value).apply()
-    }
-
-    fun updateBulkActionPrivate(value: Boolean) {
-        bulkActionPrivate = value
-        prefs.edit().putBoolean(PrefsKeys.BULK_ACTION_PRIVATE, value).apply()
-    }
-
-    fun updateBulkActionDownload(value: Boolean) {
-        bulkActionDownload = value
-        prefs.edit().putBoolean(PrefsKeys.BULK_ACTION_DOWNLOAD, value).apply()
     }
 
     fun updateGridRowScale(value: Int) {

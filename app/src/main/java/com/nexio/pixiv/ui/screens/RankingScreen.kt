@@ -63,7 +63,6 @@ import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
-import com.nexio.pixiv.ui.components.BulkSelectable
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.landscapeColumns
@@ -97,7 +96,6 @@ fun RankingScreen(
     val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         com.nexio.pixiv.data.ContentFilter.visible(rawItems)
     }
-    BulkSelectable(if (featured == FeaturedRanking.CONSISTENT) emptyList() else shown)
     val shownArtists = remember(viewModel.shownArtists, MuteStore.version) {
         viewModel.shownArtists.filter { artist ->
             val id = artist.artistId ?: 0L

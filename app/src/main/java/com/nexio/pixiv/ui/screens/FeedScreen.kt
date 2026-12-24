@@ -70,7 +70,6 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.MainHeaderMetrics
-import com.nexio.pixiv.ui.components.BulkSelectable
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
@@ -240,13 +239,6 @@ internal fun FeedScreen(
         val newNovels = remember(viewModel.newNovels, MuteStore.version) {
             viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
         }
-        val bulkSelectable = when (tab) {
-            0 -> entries.map { it.work }
-            2 -> if (mypixivSub == 0) mypixivWorks else emptyList()
-            3 -> if (newSub == 0) newWorks else emptyList()
-            else -> emptyList()
-        }
-        BulkSelectable(bulkSelectable)
 
         // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
         LaunchedEffect(listState, tab) {

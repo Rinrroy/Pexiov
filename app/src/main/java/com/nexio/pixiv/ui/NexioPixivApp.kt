@@ -7,7 +7,6 @@ import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -79,8 +78,6 @@ import com.nexio.pixiv.data.PrivacyConsent
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.themeModeFromPrefs
-import com.nexio.pixiv.ui.components.BulkActionBar
-import com.nexio.pixiv.ui.components.BulkSelectionController
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovLandscapeBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
@@ -495,9 +492,6 @@ private fun NexioPixivAppContent(
         return
     }
     val favorites = loadedFavorites ?: return
-    val bulkController = remember(scope, favorites, context) {
-        BulkSelectionController(scope, favorites, context.applicationContext)
-    }
     LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
     var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }
@@ -572,7 +566,6 @@ private fun NexioPixivAppContent(
                     if (page in HomeTab.entries.indices) tab = page
                 }
             }
-            LaunchedEffect(pagerState.settledPage) { bulkController.clear() }
             fun selectTab(index: Int) {
                 if (index !in HomeTab.entries.indices) return
                 if (index == tab && !pagerState.isAnimating) return
@@ -597,7 +590,6 @@ private fun NexioPixivAppContent(
 
             // 页面栈（NexioUI 契约：稳定 routeKey + 方向 + lastPopped）
             val stack = remember { mutableStateListOf<Page>() }
-            LaunchedEffect(stack.size) { if (stack.isNotEmpty()) bulkController.clear() }
             var direction by remember { mutableStateOf(NavStackDirection.Push) }
             var lastPopped by remember { mutableStateOf<Page?>(null) }
             val mainTransition = rememberNavTransitionState()
@@ -815,11 +807,6 @@ private fun NexioPixivAppContent(
             }
 
             val title = t(activeTab.label)
-            val activeBulk = if (AppSettings.bulkLongPress) bulkController else null
-            val bulkSelecting = activeBulk?.hasSelection == true
-            BackHandler(enabled = bulkSelecting && stack.isEmpty()) {
-                activeBulk?.exitSelection()
-            }
             val topBarMaterial = rememberTopBarMaterialState(activeBehavior)
             // 未访问过的标签页也先拿到同一顶栏高度，滑入时内容留白不会先缺一截再跳回来。
             LaunchedEffect(activeBehavior) {
@@ -972,7 +959,7 @@ private fun NexioPixivAppContent(
                             popupHost = {
                                 // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
                                 // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
-                                if (isTablet && !bulkSelecting) {
+                                if (isTablet) {
                                     PexiovNavigationRail(
                                         selectedTab = tab,
                                         onTabSelected = ::selectTab,
@@ -999,31 +986,12 @@ private fun NexioPixivAppContent(
                                         hideSearchAction = isPhoneLandscape,
                                         headerContent = mainHeaderContent,
                                         headerHeight = mainHeaderHeight(headerRows),
-                                        bulkSelecting = bulkSelecting,
-                                        bulkTitle = activeBulk?.let { if (bulkSelecting) com.nexio.pixiv.ui.components.bulkSelectionTitle(it) else null },
-                                        bulkBusy = activeBulk?.running == true,
-                                        onBulkExit = { activeBulk?.exitSelection() },
-                                        onBulkSelectAll = { activeBulk?.toggleSelectAll() },
                                     )
                                 }
                             },
                             bottomBar = {
-                                // 多选模式：原底栏整条换成同款玻璃功能栏（只保留批量动作，不切页）
-                                if (bulkSelecting && activeBulk != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .navigationBarsPadding()
-                                            .padding(bottom = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        BulkActionBar(
-                                            controller = activeBulk,
-                                            backdrop = contentBackdrop,
-                                        )
-                                    }
-                                } else if (!isTablet && !dateSheetOpen) {
-                                    // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避
+                                // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避
+                                if (!isTablet && !dateSheetOpen) {
                                     if (isPhoneLandscape) {
                                         // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
                                         PexiovLandscapeBar(
@@ -1088,7 +1056,6 @@ private fun NexioPixivAppContent(
                                         CompositionLocalProvider(
                                             // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
                                             com.nexio.pixiv.ui.components.LocalHasBottomBar provides (!isTablet || isPhoneLandscape),
-                                            com.nexio.pixiv.ui.components.LocalBulkSelection provides activeBulk,
                                         ) {
                                             MainPagerContent(
                                                 pageState = pagerState,
@@ -1181,12 +1148,12 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
-                                Page.Search -> com.nexio.pixiv.ui.components.BulkSearchPage(
-                                    favorites = favorites,
+                                Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
                                     onOpenNovel = { push(Page.Novel(it)) },
                                     onOpenUser = { push(Page.User(it)) },
+                                    favorites = favorites,
                                 )
                                 is Page.Viewer -> ImageViewerScreen(
                                     urls = page.urls,
@@ -1403,9 +1370,8 @@ private fun NexioPixivAppContent(
                                     containerColor = Color.Transparent,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                 ) {
-                                    com.nexio.pixiv.ui.components.BulkUserPage(
+                                    UserScreen(
                                         userId = page.userId,
-                                        favorites = favorites,
                                         onBack = { pop() },
                                         onOpenDetail = { push(Page.Detail(it)) },
                                         onOpenNovel = { push(Page.Novel(it)) },
