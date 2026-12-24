@@ -389,6 +389,13 @@ internal object RankingWidget {
         }
         val views = RemoteViews(context.packageName, layout)
         val density = context.resources.displayMetrics.density
+        if (style == WidgetStyle.WIDE) {
+            // 4×2 / 3×2 左右卡：文字区让出左侧封面那 42%，用 padding 实现（RemoteViews 不允许空 View 占位）
+            val leftPx = (widthDp * density * WIDE_IMAGE_FRACTION).roundToInt() + (14f * density).roundToInt()
+            val topBottomPx = (10f * density).roundToInt()
+            val rightPx = (14f * density).roundToInt()
+            views.setViewPadding(R.id.widget_text, leftPx, topBottomPx, rightPx, topBottomPx)
+        }
 
         if (snapshot != null) {
             views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
