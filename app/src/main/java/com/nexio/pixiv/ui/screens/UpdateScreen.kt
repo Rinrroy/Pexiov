@@ -164,6 +164,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
@@ -1960,7 +1961,7 @@ private fun PredictiveBackAnimation(
                 return@collect
             }
             // 0 是松手后的收尾推送，不能 snap 掉进行中的关闭 / 回弹动画
-            if (gesture <= 0f) return@collect
+            if (gesture <= 0f || AppSettings.disablePredictiveBack) return@collect
             if (!sawGesture) {
                 sawGesture = true
                 base = currentInitial().coerceIn(0f, 1f)

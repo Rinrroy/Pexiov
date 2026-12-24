@@ -26,11 +26,11 @@ import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
-import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
@@ -122,7 +122,6 @@ fun DetailMorphLayerHost(
     val density = LocalDensity.current
     val isDark = NexioTheme.isDark
     val surface = NexioTheme.colorScheme.surface
-    val predictiveSetting = LocalNexioPredictiveBackEnabled.current
     val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
     val blurPx = with(density) { 12.dp.toPx() }
     val coordinator = host.coordinator
@@ -164,7 +163,6 @@ fun DetailMorphLayerHost(
                         host = host,
                         isTopLayer = isTopLayer,
                         onForwardBack = onForwardBack,
-                        predictiveSetting = predictiveSetting,
                         screenCornerRadius = screenCornerRadius,
                         detailContent = detailContent,
                     )
@@ -180,7 +178,6 @@ private fun DetailMorphSessionOverlay(
     host: DetailMorphHostState,
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
-    predictiveSetting: Boolean,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit) -> Unit,
 ) {
@@ -209,7 +206,7 @@ private fun DetailMorphSessionOverlay(
                 false
             }
         },
-        predictiveBackEnabled = { predictiveSetting && isTopLayer() },
+        predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
         autoStart = true,
         autoStartSignal = { session.started },
         sourceScale = { coordinator.otherBackdropScale(session) },

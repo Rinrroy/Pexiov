@@ -814,7 +814,6 @@ private fun NexioPixivAppContent(
                 topBarResampleEpoch.intValue++
             }
 
-            val predictiveBackEnabled = LocalNexioPredictiveBackEnabled.current
             Box(Modifier.fillMaxSize()) {
                 ProvideDetailMorphHosts(morphHosts) {
                 // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
@@ -995,7 +994,7 @@ private fun NexioPixivAppContent(
                     // 路由切换动画用库默认标准（时长 / 曲线 / 视差 / 黑幕都取 NavTransitionConfig.Default）
                     config = NavTransitionConfig.Default,
                     // 预测性返回跟手转场（设置里可关）
-                    predictiveBackEnabled = { predictiveBackEnabled },
+                    predictiveBackEnabled = { !AppSettings.disablePredictiveBack },
                     onBack = { pop() },
                 ) { layerKey, page ->
                     // 每层页面都是形变宿主：详情形变浮层叠加在本层内容之上，
