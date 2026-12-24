@@ -892,6 +892,12 @@ class PixivRepository(
         runCatching { PixivParsers.parseUserProfile(webGet(PixivUrls.userInfo(userId))) }.getOrNull()
     }
 
+    /** 画师的作品总数（插画+漫画+小说，网页 profile/all，未登录可用）；拿不到返回 0。 */
+    suspend fun userWorkTotal(userId: Long): Int = withContext(Dispatchers.IO) {
+        runCatching { PixivParsers.parseUserWorkTotal(webGet(PixivUrls.userWorkIds(userId), webLanguage())) }
+            .getOrDefault(0)
+    }
+
     /**
      * 画师的作品列表（app-api，需登录；未登录返回空）。
      * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；不限 type，插画和漫画一起给。

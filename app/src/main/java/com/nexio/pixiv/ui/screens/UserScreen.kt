@@ -172,7 +172,7 @@ fun UserScreen(
                     UserProfileCard(
                         userId = userId,
                         profile = profile,
-                        worksCount = works.size + novels.size,
+                        worksCount = if (viewModel.totalWorks > 0) viewModel.totalWorks else works.size + novels.size,
                         onOpenLogin = onOpenLogin,
                     )
                 }

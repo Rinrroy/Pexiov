@@ -307,10 +307,15 @@ class FeedViewModel(
                 .getOrDefault(RecommendBatch(emptyList(), null))
             if (cursor == null) {
                 mypixivWorks = batch.items.distinctBy { it.id }
+                    .mapIndexed { index, illust -> illust.copy(rank = index + 1) }
                 mypixivWorksLoaded = true
             } else if (batch.items.isNotEmpty()) {
                 val seen = mypixivWorks.mapTo(HashSet()) { it.id }
-                mypixivWorks = mypixivWorks + batch.items.filter { seen.add(it.id) }
+                val base = mypixivWorks.size
+                // 序号跨页续编：解析器给的是页内 1..30，不重排每页都会从 #1 重来
+                val appended = batch.items.filter { seen.add(it.id) }
+                    .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
+                mypixivWorks = mypixivWorks + appended
             }
             mypixivWorksNext = batch.nextUrl?.takeIf { it != cursor }
             if (mypixivWorksNext == null) mypixivWorksEnd = true
@@ -395,7 +400,9 @@ class FeedViewModel(
                 val incoming = (illustBatch?.items.orEmpty() + mangaBatch?.items.orEmpty())
                     .sortedByDescending { it.id }
                 val seen = newWorks.mapTo(HashSet()) { it.id }
+                // 插画、漫画各自带页内序号，合并后按整体顺序重编，跨页也接着排
                 newWorks = (newWorks + incoming.filter { seen.add(it.id) })
+                    .mapIndexed { index, illust -> illust.copy(rank = index + 1) }
                 newWorksLoaded = true
                 if (illustDone && mangaDone) newWorksEnd = true
             }

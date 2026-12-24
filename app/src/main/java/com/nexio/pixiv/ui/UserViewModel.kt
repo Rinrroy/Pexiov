@@ -41,6 +41,10 @@ internal class UserViewModel(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** 作者作品总数（插画+漫画+小说，网页 profile/all）；拿不到为 0，界面回落到已加载数。 */
+    var totalWorks by mutableStateOf(0)
+        private set
+
     /** 作者的小说（按新→旧），第一次切到「小说」页才加载。 */
     var novels by mutableStateOf<List<Novel>>(emptyList())
         private set
@@ -86,6 +90,7 @@ internal class UserViewModel(
             error = null
             val loaded = runCatching { repository.userProfile(userId) }.getOrNull()
             profile = loaded
+            totalWorks = runCatching { repository.userWorkTotal(userId) }.getOrDefault(0)
             loaded?.let {
                 HistoryStore.record(
                     kind = HistoryKind.User,

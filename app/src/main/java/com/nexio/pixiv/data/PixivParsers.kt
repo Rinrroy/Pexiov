@@ -317,6 +317,16 @@ internal object PixivParsers {
             .take(limit)
     }
 
+    /**
+     * 画师主页 `ajax/user/{id}/profile/all`：作者作品总数 = `illusts` + `manga` + `novels` 三个映射的键数。
+     * 拿不到（结构不对）返回 0，调用方自行兜底。
+     */
+    fun parseUserWorkTotal(body: String): Int = runCatching {
+        val root = parseObject(body) ?: return@runCatching 0
+        val b = root.obj("body") ?: return@runCatching 0
+        listOf("illusts", "manga", "novels").sumOf { key -> b.obj(key)?.size() ?: 0 }
+    }.getOrDefault(0)
+
     /** 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。 */
     fun parseTrendingTags(body: String): List<String> = parseTrendingTagPreviews(body).map { it.tag }
 

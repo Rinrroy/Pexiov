@@ -433,4 +433,15 @@ class PixivParsersTest {
         assertEquals(2, works[1].aiType)
         assertEquals(listOf("雲", "猫"), works[1].tags)
     }
+
+    @Test
+    fun userWorkTotalCountsIllustsMangaAndNovels() {
+        val body = """
+            {"body":{"illusts":{"1":{},"2":{},"3":{}},"manga":{"4":{}},"novels":{"5":{},"6":{}}}}
+        """.trimIndent()
+        assertEquals(6, PixivParsers.parseUserWorkTotal(body))
+        assertEquals(3, PixivParsers.parseUserWorkTotal("""{"body":{"illusts":{"1":{},"2":{},"3":{}}}}"""))
+        assertEquals(0, PixivParsers.parseUserWorkTotal("not json"))
+        assertEquals(0, PixivParsers.parseUserWorkTotal("{}"))
+    }
 }
