@@ -171,6 +171,88 @@ internal object NovelParsers {
         )
     }
 
+    /**
+     * app-api `/webview/v2/novel` 的返回：HTML 里嵌的 `window.pixiv.novel` JSON（键名驼峰）。
+     * 登录后才有，R-18 这类网页接口匿名不给正文的作品靠它补 `text`。
+     */
+    fun parseWebviewNovel(html: String): Novel? {
+        val obj = parseObject(extractNovelJson(html) ?: return null) ?: return null
+        val id = obj.string("id").toLongOrNull() ?: return null
+        val tags = runCatching {
+            obj.getAsJsonArray("tags")?.mapNotNull { it.takeIf { t -> t.isJsonPrimitive }?.asString }
+        }.getOrNull().orEmpty()
+        return Novel(
+            id = id,
+            title = obj.string("title"),
+            userName = "",
+            userId = obj.string("userId").toLongOrNull() ?: 0L,
+            description = cleanText(obj.string("caption")),
+            tags = tags,
+            textCount = 0,
+            bookmarkCount = 0,
+            coverUrl = obj.string("coverUrl"),
+            createDate = obj.string("cdate"),
+            content = obj.string("text"),
+            isOriginal = obj.get("isOriginal")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false,
+        )
+    }
+
+    /**
+     * 网页详情（元数据）和 app-api webview（正文）合并：
+     * 正文缺了用 app 的补（R-18 匿名网页正文/封面都是空），其余字段两边有一边缺就互补。
+     */
+    fun mergeDetail(web: Novel?, app: Novel?): Novel? = when {
+        web == null -> app
+        app == null -> web
+        else -> web.copy(
+            content = web.content.ifBlank { app.content },
+            description = web.description.ifBlank { app.description },
+            tags = web.tags.ifEmpty { app.tags },
+            coverUrl = web.coverUrl.ifBlank { app.coverUrl },
+            title = web.title.ifBlank { app.title },
+            userId = web.userId.takeIf { it > 0 } ?: app.userId,
+            seriesId = web.seriesId ?: app.seriesId,
+        )
+    }
+
+    /** 从 webview 页面里抠 `novel: {...}`：按括号配对，字符串里的括号和转义引号不算。 */
+    private fun extractNovelJson(html: String): String? {
+        var from = 0
+        while (true) {
+            val key = html.indexOf("novel:", from)
+            if (key < 0) return null
+            var start = key + "novel:".length
+            while (start < html.length && html[start].isWhitespace()) start++
+            if (start < html.length && html[start] == '{') {
+                balancedJson(html, start)?.let { return it }
+            }
+            from = key + 1
+        }
+    }
+
+    private fun balancedJson(html: String, start: Int): String? {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until html.length) {
+            val c = html[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    c == '\\' -> escaped = true
+                    c == '"' -> inString = false
+                }
+            } else {
+                when (c) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> if (--depth == 0) return html.substring(start, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
     private fun parseItem(obj: JsonObject, rank: Int): Novel? {
         val id = obj.string("id").toLongOrNull() ?: return null
         return Novel(

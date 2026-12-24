@@ -242,4 +242,8 @@ internal object PixivUrls {
 
     /** 小说详情（网页）：正文在 body.content。 */
     fun novelDetail(id: Long): String = "$WEB_BASE/ajax/novel/$id"
+
+    /** 小说正文（app-api webview，需登录）：R-18 这类网页匿名拿不到正文时用，正文在页面里嵌的 novel.text。 */
+    fun novelWebview(id: Long): String =
+        "$APP_API_BASE/webview/v2/novel?id=$id&viewer_version=20221031_ai"
 }

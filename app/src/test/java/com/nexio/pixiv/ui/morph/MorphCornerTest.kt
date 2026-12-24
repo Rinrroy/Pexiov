@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.morph
 
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

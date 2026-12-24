@@ -155,4 +155,105 @@ class NovelTest {
         assertNull(NovelParsers.parseDetail("not json"))
         assertTrue(NovelParsers.parseSearch("{}").isEmpty())
     }
+
+    @Test
+    fun parseWebviewNovel_reads_text_from_embedded_json() {
+        val html = """
+            <!DOCTYPE html><html><head><script>
+            Object.defineProperty(window, 'pixiv', {
+                value: {
+                    novel:
+            {"id":"22531487","title":"R-18 测试","userId":"32020681","coverUrl":"https:\/\/i.pximg.net\/c\/240x480_80\/a.jpg",
+             "tags":["R-18","百合"],"caption":"简介<br \/>第二行","cdate":"2026-12-20T10:00:00+09:00",
+             "text":"第一段\n\n「括号 } 与引号 \" 都在字符串里」"},
+                    isOwnWork: false,
+                }
+            });
+        </script></head></html>
+        """.trimIndent()
+        val novel = requireNotNull(NovelParsers.parseWebviewNovel(html))
+        assertEquals(22531487L, novel.id)
+        assertEquals("R-18 测试", novel.title)
+        assertEquals(32020681L, novel.userId)
+        assertEquals(listOf("R-18", "百合"), novel.tags)
+        assertEquals("简介\n第二行", novel.description)
+        assertEquals("第一段\n\n「括号 } 与引号 \" 都在字符串里」", novel.content)
+        assertEquals("https://i.pximg.net/c/240x480_80/a.jpg", novel.coverUrl)
+    }
+
+    @Test
+    fun parseWebviewNovel_returns_null_without_novel_json() {
+        assertNull(NovelParsers.parseWebviewNovel("<html><body>login required</body></html>"))
+        assertNull(NovelParsers.parseWebviewNovel("novel: {broken"))
+    }
+
+    @Test
+    fun mergeDetail_takes_blank_content_from_app() {
+        val web = Novel(
+            id = 22531487,
+            title = "R-18 测试",
+            userName = "作者",
+            userId = 32020681,
+            description = "简介",
+            tags = listOf("R-18"),
+            textCount = 0,
+            bookmarkCount = 454,
+            coverUrl = "",
+            createDate = "",
+            content = "",
+        )
+        val app = Novel(
+            id = 22531487,
+            title = "",
+            userName = "",
+            userId = 0,
+            description = "",
+            tags = emptyList(),
+            textCount = 0,
+            bookmarkCount = 0,
+            coverUrl = "https://i.pximg.net/cover.jpg",
+            createDate = "",
+            content = "正文第一段",
+        )
+        val merged = requireNotNull(NovelParsers.mergeDetail(web, app))
+        assertEquals("正文第一段", merged.content)
+        assertEquals(454, merged.bookmarkCount)
+        assertEquals("R-18 测试", merged.title)
+        assertEquals("https://i.pximg.net/cover.jpg", merged.coverUrl)
+        assertEquals(listOf("R-18"), merged.tags)
+        assertEquals("正文第一段", requireNotNull(NovelParsers.mergeDetail(null, app)).content)
+        assertEquals(454, requireNotNull(NovelParsers.mergeDetail(web, null)).bookmarkCount)
+        assertNull(NovelParsers.mergeDetail(null, null))
+    }
+
+    @Test
+    fun mergeDetail_keeps_web_content_when_present() {
+        val web = Novel(
+            id = 1,
+            title = "a",
+            userName = "u",
+            userId = 1,
+            description = "",
+            tags = emptyList(),
+            textCount = 0,
+            bookmarkCount = 0,
+            coverUrl = "",
+            createDate = "",
+            content = "网页正文",
+        )
+        val app = Novel(
+            id = 1,
+            title = "",
+            userName = "",
+            userId = 0,
+            description = "",
+            tags = emptyList(),
+            textCount = 0,
+            bookmarkCount = 0,
+            coverUrl = "",
+            createDate = "",
+            content = "app 正文",
+        )
+        assertEquals("网页正文", requireNotNull(NovelParsers.mergeDetail(web, app)).content)
+    }
 }

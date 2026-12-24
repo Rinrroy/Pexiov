@@ -237,7 +237,7 @@ internal fun AppearanceSettingsScreen(
                 checked = AppSettings.disablePredictiveBack,
                 onCheckedChange = { AppSettings.updateDisablePredictiveBack(it) },
                 title = t("关闭预测性返回"),
-                summary = t("返回时不再跟手预览页面；返回键和侧滑照常可用"),
+                summary = t("返回时不再跟手预览页面；返回键和侧滑照常可用喵"),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             OptionDropdownMenu(

@@ -708,9 +708,16 @@ class PixivRepository(
         NovelParsers.parseSearch(webGet(PixivUrls.novelSearch(query, page)))
     }
 
-    /** 小说详情 + 正文（网页，未登录可用）。 */
+    /**
+     * 小说详情 + 正文（网页，未登录可用）。
+     * R-18 这类作品匿名网页只给元数据、`content` 是空的：此时若已登录，再用 app-api 的 webview 把正文补上。
+     */
     suspend fun novelDetail(id: Long): Novel? = withContext(Dispatchers.IO) {
-        runCatching { NovelParsers.parseDetail(webGet(PixivUrls.novelDetail(id))) }.getOrNull()
+        val web = runCatching { NovelParsers.parseDetail(webGet(PixivUrls.novelDetail(id))) }.getOrNull()
+        if (web?.content?.isNotBlank() == true) return@withContext web
+        val app = appGet(PixivUrls.novelWebview(id))
+            ?.let { html -> runCatching { NovelParsers.parseWebviewNovel(html) }.getOrNull() }
+        NovelParsers.mergeDetail(web, app)
     }
 
     /** 作品详情（网页，未登录可用）。 */
