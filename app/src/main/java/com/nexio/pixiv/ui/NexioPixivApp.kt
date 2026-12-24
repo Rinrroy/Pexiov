@@ -959,12 +959,36 @@ private fun NexioPixivAppContent(
                     // 收藏页编辑底栏宿主：收藏页上报显隐 / 动作，这里在底栏槽位与主页底栏同层绘制
                     // （共用 contentBackdrop，材质与层级都和主页底栏一致，也不会被列表卡片盖住）
                     val favoritesEditBar = rememberEditBarHost()
-                    // 详情形变会话（插画一镜到底）进行中：底栏以同一套 dock 动画让位，结束后再浮回来
-                    val morphing = mainMorphHost.coordinator.hasSessions
-                    // 原底栏 ↔ 编辑底栏 / 形变让位 交替联动（MGAide 同一组 dock 参数）：
-                    // 退场时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出；
+                    val morphCoordinator = mainMorphHost.coordinator
+                    // 详情形变会话（插画一镜到底）进行中：底栏让位进度不再自己另播 400ms 过渡，
+                    // 而是直接跟随形变自身的缩放进度（session.morph.state.progress：0 = 卡片态，1 = 全屏详情）——
+                    // 进入时随卡片放大一起缩小 / 模糊 / 淡出，返回（含手势拖回）时随卡片缩小同一速度浮回来。
+                    val morphDockProgress: () -> Float = remember(morphCoordinator) {
+                        {
+                            var away = 0f
+                            val sessions = morphCoordinator.sessions
+                            for (i in sessions.indices) {
+                                val progress = sessions[i].morph?.state?.value?.progress ?: 0f
+                                if (progress > away) away = progress
+                            }
+                            away.coerceIn(0f, 1f)
+                        }
+                    }
+                    // 全部形变会话都完全展开（progress ≥ 0.999）且不在退场 → 原底栏彻底撤下（连图层都不画）；
+                    // 一旦开始退场（exiting / 进度回落）立刻回来跟随缩放绘制。
+                    val morphDockHidden by remember(morphCoordinator) {
+                        derivedStateOf {
+                            val sessions = morphCoordinator.sessions
+                            sessions.isNotEmpty() && sessions.all { session ->
+                                val progress = session.morph?.state?.value?.progress ?: 0f
+                                !session.exiting && progress >= 0.999f
+                            }
+                        }
+                    }
+                    // 原底栏 ↔ 编辑底栏 交替联动（MGAide 同一组 dock 参数）：
+                    // 编辑态下原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出；
                     // 回来时同一曲线放大 + 延迟 100ms 由糊到清；编辑底栏同时从下方升起、由糊到清。
-                    val homeDockTarget = (activeTab == HomeTab.FAVORITES && favoritesEditBar.visible) || morphing
+                    val homeDockTarget = activeTab == HomeTab.FAVORITES && favoritesEditBar.visible
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
                         transitionSpec = { tween(durationMillis = 400, easing = DockMotionEasing) },
@@ -981,8 +1005,12 @@ private fun NexioPixivAppContent(
                         },
                         label = "homeDockBlur",
                     ) { if (it) 1f else 0f }
-                    // 动画真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
+                    // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
                     val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
+                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 400ms dock 过渡，一镜到底直接跟随缩放进度，取较大值
+                    val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockProgress()).coerceIn(0f, 1f) }
+                    val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockProgress()).coerceIn(0f, 1f) }
+                    val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
                     DetailMorphLayerHost(
                         host = mainMorphHost,
                         isTopLayer = { stack.isEmpty() },
@@ -1034,10 +1062,10 @@ private fun NexioPixivAppContent(
                                 // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
                                 // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
                                 // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
-                                // 主界面有详情形变会话（一镜到底）时原底栏同样以这套 dock 动画让位，结束后动画恢复。
+                                // 主界面有详情形变会话（一镜到底）时原底栏跟随形变缩放进度让位 / 恢复。
                                 if (!isTablet && !dateSheetOpen) {
                                     val editBarUp = activeTab == HomeTab.FAVORITES && favoritesEditBar.visible
-                                    val originalDockGone = homeDockAway && (editBarUp || morphing)
+                                    val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
                                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                                         if (!originalDockGone) {
                                             if (isPhoneLandscape) {
@@ -1048,18 +1076,18 @@ private fun NexioPixivAppContent(
                                                     onSelect = ::selectTab,
                                                     onSearch = { push(Page.Search) },
                                                     backdrop = contentBackdrop,
-                                                    dockProgress = { homeDockProgress },
-                                                    dockBlurPx = { DockBlurRadiusPx * homeDockBlur },
-                                                    dockScale = { 1f - (1f - DockExitScale) * homeDockProgress },
+                                                    dockProgress = dockProgress,
+                                                    dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                    dockScale = dockScale,
                                                 )
                                             } else {
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .dockFadeBlur(
-                                                            progress = { homeDockProgress },
-                                                            blurPx = { DockBlurRadiusPx * homeDockBlur },
-                                                            scale = { 1f - (1f - DockExitScale) * homeDockProgress },
+                                                            progress = dockProgress,
+                                                            blurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                            scale = dockScale,
                                                             originY = 1f,
                                                         )
                                                         .navigationBarsPadding()
