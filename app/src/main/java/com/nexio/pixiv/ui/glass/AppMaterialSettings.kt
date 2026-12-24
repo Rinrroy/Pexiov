@@ -164,14 +164,6 @@ object AppMaterialSettings {
         trueProgressiveBlur = defaultStyle
     }
 
-    var motionGlass by mutableStateOf(true)
-        private set
-
-    fun setMotionGlassEnabled(enabled: Boolean) {
-        motionGlass = enabled
-        com.nexio.pixiv.data.AppSettings.persistBoolean(PrefsKeys.MOTION_GLASS, enabled)
-    }
-
     private var loaded = false
 
     /** 启动时从偏好载入全局状态；重复调用无副作用。旧档值 / 非法值落到柔光。 */
@@ -194,7 +186,6 @@ object AppMaterialSettings {
                 },
             )
         }
-        motionGlass = store.getBoolean(PrefsKeys.MOTION_GLASS, true)
         trueProgressiveBlur = store.getBoolean(KEY_TRUE_PROGRESSIVE_BLUR, true)
         syncGlassConsumers()
     }

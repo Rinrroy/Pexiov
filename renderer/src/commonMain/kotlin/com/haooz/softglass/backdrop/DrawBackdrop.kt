@@ -201,9 +201,6 @@ private class DrawBackdropElement(
     }
 }
 
-/** Smooth 适配。由宿主在滚动期间提供玻璃背景分辨率，按窗口隔离。 */
-val LocalGlassScale = staticCompositionLocalOf<() -> Float> { { 1f } }
-
 /** 仅同页面的玻璃和背景整体平移时开启，不影响跨窗口采样。 */
 val LocalGlassInTransit = compositionLocalOf { false }
 
@@ -252,17 +249,11 @@ private class DrawBackdropNode(
     }
     private val recordBackdropBlock: DrawScope.() -> Unit = {
         val canvas = drawContext.canvas
-        val scale = effectScope.downsampleScale
-        canvas.save()
-        if (scale < 1f) {
-            canvas.clipRect(0f, 0f, size.width, size.height)
-            canvas.scale(scale, scale)
-        }
         val pad = padding.toInt().toFloat()
         if (pad != 0f) canvas.translate(pad, pad)
         val custom = onDrawBackdrop
         if (custom != null) custom(this, sourceBlock) else sourceBlock()
-        canvas.restore()
+        if (pad != 0f) canvas.translate(-pad, -pad)
     }
     private val drawBackdropLayer: DrawScope.() -> Unit = drawBackdropLayer@{
         val layer = graphicsLayer
@@ -279,27 +270,17 @@ private class DrawBackdropNode(
             canvas.restore()
             return@drawBackdropLayer
         }
-        val scale = effectScope.downsampleScale
         recordLayer(
             this@DrawBackdropNode,
             layer,
             size = IntSize(
-                ceil((size.width.toInt() + padding.toInt() * 2) * scale).toInt().coerceAtLeast(1),
-                ceil((size.height.toInt() + padding.toInt() * 2) * scale).toInt().coerceAtLeast(1),
+                size.width.toInt() + padding.toInt() * 2,
+                size.height.toInt() + padding.toInt() * 2,
             ),
             block = recordBackdropBlock,
         )
-        layer.topLeft = if (scale == 1f && padding != 0f) IntOffset(-padding.toInt(), -padding.toInt()) else IntOffset.Zero
-        if (scale < 1f) {
-            val canvas = drawContext.canvas
-            canvas.save()
-            canvas.clipRect(0f, 0f, size.width, size.height)
-            val pad = padding.toInt().toFloat()
-            if (pad != 0f) canvas.translate(-pad, -pad)
-            canvas.scale(1f / scale, 1f / scale)
-            drawLayer(layer)
-            canvas.restore()
-        } else drawLayer(layer)
+        layer.topLeft = if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt()) else IntOffset.Zero
+        drawLayer(layer)
     }
     override fun MeasureScope.measure(
         measurable: Measurable,
@@ -445,16 +426,7 @@ private class DrawBackdropNode(
         var appliedRadius = Float.NaN
         var appliedAppearance: GlassMeltAppearance? = null
         LiveShaderBuildScope.withMelt(frame, meltToken) {
-            effectScope.supportsScale = null
-            effectScope.downsampleScale = if (meltPad == 0f && onDrawBackdrop == null) {
-                currentValueOf(LocalGlassScale)().coerceIn(0.125f, 1f)
-            } else 1f
             effectScope.applyEffects(meltPad, effects)
-            // 未适配的自定义效果或混合链以完整分辨率重新求值，避免坐标错位。
-            if (effectScope.downsampleScale != 1f && effectScope.supportsScale != true) {
-                effectScope.downsampleScale = 1f
-                effectScope.applyEffects(meltPad, effects)
-            }
             appliedRadius = LiveShaderBuildScope.appliedRadius
             appliedAppearance = LiveShaderBuildScope.appliedAppearance
         }

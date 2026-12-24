@@ -28,9 +28,7 @@ internal abstract class GlassEffectScopeImpl : GlassEffectScope {
     override var layoutDirection: LayoutDirection = LayoutDirection.Ltr
     override var padding: Float = 0f
     override var renderEffect: RenderEffect? = null
-    override var downsampleScale: Float = 1f
-    // Smooth 适配。null 表示效果链还未声明支持降采样。
-    var supportsScale: Boolean? = null
+    override val downsampleScale: Float = 1f
 
     override fun obtainShader(key: String, source: String): GlassRuntimeShader =
         GlassShaderRegistry.obtainShared(source)

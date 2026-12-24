@@ -14,6 +14,5 @@ fun GlassEffectScope.blur(radius: Float, edgeTreatment: TileMode = TileMode.Clam
 
     if (radius > padding) padding = radius
 
-    val scaledRadius = radius * downsampleScale
-    renderEffect = BlurEffect(renderEffect, scaledRadius, scaledRadius, edgeTreatment)
+    renderEffect = BlurEffect(renderEffect, radius, radius, edgeTreatment)
 }

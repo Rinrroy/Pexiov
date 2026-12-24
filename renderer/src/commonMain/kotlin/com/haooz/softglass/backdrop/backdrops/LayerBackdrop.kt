@@ -81,15 +81,10 @@ class LayerBackdrop internal constructor(
         }
         // 采样层 = 节点尺寸 + 2*padding，节点自身的图层变换按节点尺寸求值
         val pad = ((density as? GlassEffectScope)?.padding ?: 0f).toInt().toFloat()
-        // Smooth 适配。缩小后的纹理尺寸向上取整，反变换直接读取原节点尺寸。
-        val nodeSize = if (density is GlassEffectScope && density.downsampleScale < 1f) {
-            density.size
-        } else {
-            Size(
-                (size.width - 2f * pad).coerceAtLeast(1f),
-                (size.height - 2f * pad).coerceAtLeast(1f),
-            )
-        }
+        val nodeSize = Size(
+            (size.width - 2f * pad).coerceAtLeast(1f),
+            (size.height - 2f * pad).coerceAtLeast(1f),
+        )
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) {

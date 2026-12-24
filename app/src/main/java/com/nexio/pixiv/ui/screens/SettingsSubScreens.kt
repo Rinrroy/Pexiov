@@ -172,14 +172,6 @@ internal fun AppearanceSettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             BlurStyleEntryPage(backdrop = backdrop)
-            SwitchPreference(
-                checked = AppMaterialSettings.motionGlass,
-                onCheckedChange = AppMaterialSettings::setMotionGlassEnabled,
-                title = t("滑动时优化玻璃渲染"),
-                summary = t("滑动和切页时降低玻璃背景采样分辨率，停下后恢复全分辨率"),
-                enabled = AppMaterialSettings.glassEffectsEnabled(),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(

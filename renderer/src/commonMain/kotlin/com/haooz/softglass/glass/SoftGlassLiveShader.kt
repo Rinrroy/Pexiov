@@ -1,11 +1,9 @@
 package com.haooz.softglass.glass
 
 /** 实时玻璃共用段：采样、SDF、折射、光线与液态位移；不含融球邻居代码。 */
-private val SOFT_GLASS_LIVE_CORE = liveCore(false)
+private val SOFT_GLASS_LIVE_CORE = liveCore()
 
-// Smooth 适配。形状、光照和折射保持逻辑坐标，仅在读写采样层时换算像素。
-private fun liveCore(scaled: Boolean) = """
-${if (scaled) "uniform float pxScale;" else ""}
+private fun liveCore() = """
 uniform shader content;
 
 uniform float4 uCfg0;
@@ -35,7 +33,7 @@ float luma(float3 c) { return dot(c, GLASS_LUMA); }
 float4 sampleContentRGBA(float2 p) {
     float2 lo = uShapeRect.xy + 0.5 - float2(uMeltBleed);
     float2 hi = uShapeRect.zw - 0.5 + float2(uMeltBleed);
-    float4 s = content.eval(clamp(p, lo, hi)${if (scaled) " * pxScale" else ""});
+    float4 s = content.eval(clamp(p, lo, hi));
     return float4(s.rgb / max(s.a, 1e-4), s.a);
 }
 
@@ -258,14 +256,13 @@ half4 main(float2 fragCoord) {
  * 实时玻璃的常规程序：未按压时零光强分支原样返回调色结果，按压时叠加与完整路径相同的光斑公式。
  * 普通态和首次按压共用这一份程序，不包含融球邻居、外观数组或水滴代码。
  */
-val SOFT_GLASS_LIVE_SELF_LIGHT_SHADER = selfLightShader(false)
-internal val scaledGlassShader by lazy { selfLightShader(true) }
+val SOFT_GLASS_LIVE_SELF_LIGHT_SHADER = selfLightShader()
 
-private fun selfLightShader(scaled: Boolean) = GLASS_SDF + GLASS_LIQUID + """
+private fun selfLightShader() = GLASS_SDF + GLASS_LIQUID + """
 uniform float uMeltBleed;
 uniform float4 uSelfLightA;
 uniform float4 uSelfLightB;
-""" + liveCore(scaled) + GLASS_COLOR_LOOK + SOFT_GLASS_LIVE_SELF_LOOK + """
+""" + liveCore() + GLASS_COLOR_LOOK + SOFT_GLASS_LIVE_SELF_LOOK + """
 float glassSpotLuma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float glassSpotNoise(float2 p) {
@@ -329,7 +326,7 @@ float3 glassApplySelfLight(float3 color, float2 p) {
 }
 
 half4 main(float2 posPx) {
-    float2 fragCoord = posPx${if (scaled) " / pxScale" else ""};
+    float2 fragCoord = posPx;
     float2 shapeSize = max(uShapeRect.zw - uShapeRect.xy, float2(1.0));
     float2 halfSize = shapeSize * 0.5;
     float2 p = fragCoord - (uShapeRect.xy + uShapeRect.zw) * 0.5;
