@@ -96,7 +96,7 @@ internal class UserViewModel(
             }
             val batch = runCatching { repository.userIllustsBatch(userId) }
                 .getOrDefault(RecommendBatch(emptyList(), null))
-            works = batch.items.distinctBy { it.id }
+            works = batch.items.distinctBy { it.id }.mapIndexed { index, illust -> illust.copy(rank = index + 1) }
             nextUrl = batch.nextUrl
             endReached = batch.nextUrl == null
             if (loaded == null && works.isEmpty()) error = ErrorText.of("加载失败")
@@ -116,7 +116,11 @@ internal class UserViewModel(
                 .getOrDefault(RecommendBatch(emptyList(), null))
             if (batch.items.isNotEmpty()) {
                 val seen = works.mapTo(HashSet()) { it.id }
-                works = works + batch.items.filter { seen.add(it.id) }
+                val base = works.size
+                // 序号跨页续编：解析器给的是页内 1..30，不重排的话每页都会从 #1 重来
+                val appended = batch.items.filter { seen.add(it.id) }
+                    .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
+                works = works + appended
             }
             nextUrl = batch.nextUrl?.takeIf { it != cursor }
             if (nextUrl == null) endReached = true
