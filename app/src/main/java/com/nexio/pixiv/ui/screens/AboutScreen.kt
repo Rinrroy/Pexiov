@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,12 +32,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.icon.NexioIcons
@@ -72,10 +68,6 @@ internal fun AboutScreen(
     var thanksOpen by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    val density = LocalDensity.current
-    val collapsed by remember {
-        derivedStateOf { scrollState.value > with(density) { 24.dp.roundToPx() } }
-    }
 
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
         // 动态流光背景（NexioUI BgEffectBackground，与 NexioSchedule 同源）；录进采样层
@@ -237,35 +229,20 @@ internal fun AboutScreen(
             Spacer(Modifier.height(32.dp))
         }
 
-        // 返回：页面顶部是扁平箭头；滑动后缩成圆点式玻璃圆钮（与二级页顶栏同款）
-        Box(
+        // 返回：统一走标准玻璃 IconButton（与二级页顶栏同款），采页面动效背景。
+        IconButton(
+            onClick = onBack,
+            backdrop = pageBackdrop,
+            icon = NexioIcons.ChevronBackward,
+            contentDescription = "返回",
+            performHapticFeedback = false,
+            iconSize = 25.dp,
+            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = 12.dp, top = 4.dp),
-        ) {
-            Crossfade(targetState = collapsed, label = "aboutBack") { round ->
-                if (round) {
-                    IconButton(
-                        onClick = onBack,
-                        backdrop = pageBackdrop,
-                        icon = NexioIcons.ChevronBackward,
-                        contentDescription = "返回",
-                        performHapticFeedback = false,
-                        iconSize = 25.dp,
-                        iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                    )
-                } else {
-                    FlatIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            tint = NexioTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        }
+        )
     }
 }
 

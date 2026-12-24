@@ -50,6 +50,7 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
         onBack = onBack,
         recordKey = listOf(level, softTierAvailable, materialLocked),
         scrollable = false,
+        hasSmallTitle = false,
     ) {
         MaterialPreviewCard()
         NexioText(

@@ -75,8 +75,7 @@ import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
@@ -221,7 +220,7 @@ fun NovelScreen(
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(
-                        top = topBarContentTopPadding(scrollBehavior) + 4.dp,
+                        top = subPageTopPadding(hasSmallTitle = false),
                         bottom = 112.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -436,7 +435,7 @@ fun NovelScreen(
                     }
                 }
 
-                val material = rememberTopBarMaterialState(scrollBehavior)
+                val material = checkNotNull(LocalTopBarMaterial.current)
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(),

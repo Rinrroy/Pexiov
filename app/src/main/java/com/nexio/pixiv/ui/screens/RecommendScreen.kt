@@ -10,15 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,14 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.scrolledge.scrollEdge
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -44,6 +38,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
@@ -58,9 +53,7 @@ import com.nexio.pixiv.ui.components.BulkSelectable
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
@@ -71,13 +64,14 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
  * 未登录时提示去登录，不请求接口。
  * 下拉刷新走 miuix PullToRefresh 标准动画；首屏未回来时先铺脉冲占位格（高 = 宽 × 2）。
  *
- * 结构照排行页：整页只有一个列表，分段切换是列表第一项（内容层内，跟内容一起滚）。
- * 切分类时列表不重建 —— 分段胶囊的滑动动画、顶栏折叠动画都不会断。
+ * 分段切换已上移到标题栏组件下方的固定头部区（MainTopBar headerContent），
+ * 这里只负责列表内容；切分类时列表不重建，滚动位置由主界面统一切回顶部。
  */
 @Composable
 fun RecommendScreen(
     viewModel: RecommendViewModel,
     listState: LazyListState,
+    gridState: LazyStaggeredGridState,
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
@@ -142,10 +136,6 @@ fun RecommendScreen(
 
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
     val surface = NexioTheme.colorScheme.surface
-    // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行页的日期行 / 分段同一套。
-    val tabsBackdrop = rememberLayerBackdrop()
-    val gridState = rememberLazyStaggeredGridState()
-    val scope = rememberCoroutineScope()
 
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
     val items = if (tab == 0) shown else shownManga
@@ -159,16 +149,6 @@ fun RecommendScreen(
         0 -> viewModel.refreshing
         1 -> viewModel.mangaRefreshing
         else -> viewModel.novelsRefreshing
-    }
-
-    val selectTab: (Int) -> Unit = { index ->
-        if (index != tab) {
-            viewModel.selectTab(index)
-            // 切分类回到顶部（与排行页切榜单一致）
-            scope.launch {
-                if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
-            }
-        }
     }
 
     // 触底续页：列表和瀑布流各看各的可见范围，都交给 viewModel.loadMore()（内部按当前分类派发）
@@ -195,7 +175,7 @@ fun RecommendScreen(
             onRefresh = { viewModel.refresh() },
             modifier = Modifier.fillMaxSize(),
             pullToRefreshState = rememberPullToRefreshState(),
-            contentPadding = homePadding(scrollBehavior),
+            contentPadding = homePadding(scrollBehavior, extraTop = MainHeaderMetrics.SingleRowContentExtra),
             color = refreshColor,
             refreshTexts = PullRefreshTexts,
             refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
@@ -207,10 +187,14 @@ fun RecommendScreen(
                         .fillMaxSize()
                         .scrollEdge(listState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+                    contentPadding = homePadding(
+                        scrollBehavior,
+                        16.dp,
+                        bottomPadding,
+                        extraTop = MainHeaderMetrics.SingleRowContentExtra,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
                     if (tab <= 1) {
                         if (error != null && items.isEmpty()) {
                             item(key = "error") { RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() } }
@@ -265,13 +249,15 @@ fun RecommendScreen(
                         .fillMaxSize()
                         .scrollEdge(gridState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+                    contentPadding = homePadding(
+                        scrollBehavior,
+                        16.dp,
+                        bottomPadding,
+                        extraTop = MainHeaderMetrics.SingleRowContentExtra,
+                    ),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                        RecommendTabsHeader(tab, selectTab, tabsBackdrop)
-                    }
                     if (tab <= 1) {
                         if (error != null && items.isEmpty()) {
                             item(key = "error", span = StaggeredGridItemSpan.FullLine) {
@@ -336,29 +322,6 @@ fun RecommendScreen(
                 }
             }
         }
-    }
-}
-
-/** 推荐页的玻璃分段切换：插画 / 漫画 / 小说。跟排行页的分段一样放在列表第一项里（内容层内）。 */
-@Composable
-private fun RecommendTabsHeader(
-    selectedIndex: Int,
-    onSelectTab: (Int) -> Unit,
-    backdrop: GlassBackdrop,
-) {
-    GlassMeltGroup(
-        modifier = Modifier.fillMaxWidth(),
-        config = GlassMeltConfig(enabled = false),
-    ) {
-        SegmentedControl(
-            options = listOf("插画", "漫画", "小说"),
-            selectedIndex = selectedIndex.coerceIn(0, 2),
-            onSelect = onSelectTab,
-            backdrop = backdrop,
-            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-            selectOnPress = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

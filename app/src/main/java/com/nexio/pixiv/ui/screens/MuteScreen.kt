@@ -43,7 +43,6 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
@@ -88,14 +87,14 @@ internal fun MuteScreen(onBack: () -> Unit) {
         title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
         onBack = onBack,
         recordKey = MuteStore.version,
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topBarContentTopPadding(behavior), bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "intro") {

@@ -65,9 +65,7 @@ import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.data.AiSettings
@@ -105,7 +103,7 @@ private sealed interface TestState {
  *
  * 版式照 NexioSchedule 的「AI 功能」页：分组小标题 + 实色卡片，下拉走 NexioUI 的
  * [OptionDropdownMenu]，连接测试单独一张卡（左侧状态、右侧蓝色胶囊按钮）。
- * 页内下拉统一采一层纯色底（[menuBand]），不把页面内容录进去。
+ * 页内下拉与顶栏按钮共用 [DetailPageBackdrop] 透出的同一份顶层采样源。
  */
 @Composable
 fun AiScreen(
@@ -212,10 +210,6 @@ fun AiScreen(
         }
     }
 
-    // 弹出菜单只采一层纯色底，不把页面内容录进去（与设置二级页同一口径）。
-    val surface = NexioTheme.colorScheme.surface
-    val menuBand = rememberCanvasBackdrop { drawRect(surface) }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -227,7 +221,7 @@ fun AiScreen(
             recordKey = remember(slot, models.size, testState, modelMessage, rulesEnabled, importing, targetLang) {
                 listOf(slot, models.size, testState, modelMessage, rulesEnabled, importing, targetLang)
             },
-            content = { scrollBehavior, _ ->
+            content = { scrollBehavior, backdrop ->
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -237,7 +231,7 @@ fun AiScreen(
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(
-                        top = topBarContentTopPadding(scrollBehavior),
+                        top = subPageTopPadding(hasSmallTitle = true),
                         bottom = 32.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -261,7 +255,7 @@ fun AiScreen(
                                 ),
                                 title = "服务商",
                                 renderInRootScaffold = false,
-                                liquidGlassBackdrop = menuBand,
+                                liquidGlassBackdrop = backdrop,
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -460,7 +454,7 @@ fun AiScreen(
                                     targetLang
                                 },
                                 renderInRootScaffold = false,
-                                liquidGlassBackdrop = menuBand,
+                                liquidGlassBackdrop = backdrop,
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
                             )
                         }
@@ -553,7 +547,7 @@ fun AiScreen(
             },
             // 顶栏渐进模糊带（Nexio DocumentPageScaffold 槽位）
             headerBlur = { scrollBehavior, backdrop ->
-                val material = rememberTopBarMaterialState(scrollBehavior)
+                val material = checkNotNull(LocalTopBarMaterial.current)
                 val baseBlur = documentTopBarBlurHeight()
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,

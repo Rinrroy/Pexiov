@@ -28,7 +28,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.DownloadPage
 import com.nexio.pixiv.data.DownloadProgress
@@ -48,7 +47,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     val saved = remember(pages) { pages.count { it.saved } }
     val failed = remember(pages) { pages.count { it.failure != null } }
     val pending = pages.size - saved - failed
-    NexioSubPage(title = t("下载队列"), onBack = onBack, recordKey = state) { behavior, _ ->
+    NexioSubPage(title = t("下载队列"), onBack = onBack, recordKey = state) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier
@@ -60,7 +59,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(behavior),
+                top = subPageTopPadding(hasSmallTitle = false),
                 bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),

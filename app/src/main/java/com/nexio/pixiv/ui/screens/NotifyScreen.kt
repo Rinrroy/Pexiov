@@ -76,7 +76,7 @@ internal fun NotifyScreen(onBack: () -> Unit) {
         granted,
         loggedIn,
     )
-    NexioSubPage(title = t("通知管理"), onBack = onBack, recordKey = recordKey) { behavior, _ ->
+    NexioSubPage(title = t("通知管理"), onBack = onBack, recordKey = recordKey) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("来自 pixiv")) {
                 SwitchPreference(

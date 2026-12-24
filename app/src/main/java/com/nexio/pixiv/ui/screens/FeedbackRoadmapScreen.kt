@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,25 +14,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RoadmapRecord
@@ -41,7 +44,6 @@ import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.rememberLoadingNote
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 开发进度：公开的功能 / 修复条目，每条一张带五段进度条的卡。 */
@@ -51,9 +53,9 @@ internal fun FeedbackRoadmapScreen(
     modifier: Modifier = Modifier,
 ) {
     val vm: FeedbackRoadmapViewModel = viewModel(key = "feedback-roadmap") { FeedbackRoadmapViewModel() }
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
-    // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行 / 推荐 / 作者主页同一套。
-    val tabsBackdrop = rememberLayerBackdrop()
 
     // 排序：待发版钉在最上 → 进行中 / 已排期等 → 已发版 → 暂不采纳 / 重复
     val visible = remember(vm.records, vm.filter) {
@@ -80,7 +82,38 @@ internal fun FeedbackRoadmapScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore),
-    ) { behavior, _ ->
+        headerOverlay = { _, backdrop ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeightPx = it.height },
+            ) {
+                SegmentedControl(
+                    options = listOf(t("全部"), t("新功能"), t("Bug 修复")),
+                    selectedIndex = when (vm.filter) {
+                        null -> 0
+                        FeedbackKind.Feature -> 1
+                        FeedbackKind.Bug -> 2
+                    },
+                    selectOnPress = true,
+                    onSelect = { index ->
+                        vm.selectFilter(
+                            when (index) {
+                                0 -> null
+                                1 -> FeedbackKind.Feature
+                                else -> FeedbackKind.Bug
+                            },
+                        )
+                    },
+                    backdrop = backdrop,
+                    surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        },
+    ) { behavior, _, _ ->
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -91,39 +124,11 @@ internal fun FeedbackRoadmapScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(behavior),
+                top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeightPx.toDp() }),
                 bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "tabs") {
-                GlassMeltGroup(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    config = GlassMeltConfig(enabled = false),
-                ) {
-                    SegmentedControl(
-                        options = listOf(t("全部"), t("新功能"), t("Bug 修复")),
-                        selectedIndex = when (vm.filter) {
-                            null -> 0
-                            FeedbackKind.Feature -> 1
-                            FeedbackKind.Bug -> 2
-                        },
-                        selectOnPress = true,
-                        onSelect = { index ->
-                            vm.selectFilter(
-                                when (index) {
-                                    0 -> null
-                                    1 -> FeedbackKind.Feature
-                                    else -> FeedbackKind.Bug
-                                },
-                            )
-                        },
-                        backdrop = tabsBackdrop,
-                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
             when {
                 vm.loading && vm.records.isEmpty() -> item(key = "loading") {
                     FeedbackPlaceholder(text = rememberLoadingNote())

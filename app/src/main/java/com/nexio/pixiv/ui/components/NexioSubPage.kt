@@ -16,7 +16,7 @@ import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
 
@@ -27,7 +27,8 @@ import com.haooz.softglass.backdrop.LocalGlassInTransit
  * 顶栏材质与模糊由 [SharedScrollBehavior] 驱动。新页面一律套这一层，别自绘顶栏。
  *
  * @param content 页面内容：拿 [SharedScrollBehavior] 接 `scrollEdge` / `collapsibleTopInset`，
- *   拿 resample 值当顶栏重录指纹。
+ *   拿 [GlassBackdrop] 给页内玻璃控件 / 下拉弹层采样；整页只有这一份顶层采样源，页内不要再新建。
+ *   第三参数是顶栏重录指纹。
  * @param endAction 顶栏右侧的玻璃控件，采传入的 [GlassBackdrop]。
  */
 @Composable
@@ -40,7 +41,7 @@ fun NexioSubPage(
     headerOverlay: (@Composable ColumnScope.(SharedScrollBehavior, GlassBackdrop) -> Unit)? = null,
     /** 底部浮层（例如提交按钮）：画在采样层之外，同样拿得到页面的 [GlassBackdrop]。 */
     bottomOverlay: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
-    content: @Composable (scrollBehavior: SharedScrollBehavior, resample: Int) -> Unit,
+    content: @Composable (scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop, resample: Int) -> Unit,
 ) {
     // 整页平移时复用相对位置不变的玻璃采样，滚动仍由 sampleTrack 驱动。
     CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
@@ -49,11 +50,11 @@ fun NexioSubPage(
             modifier = modifier,
             recordKey = recordKey ?: resampleEpoch,
             headerOverlay = headerOverlay,
-            content = { sb, _ ->
-                content(sb, resampleEpoch)
+            content = { sb, pageBackdrop ->
+                content(sb, pageBackdrop, resampleEpoch)
             },
             overlay = { sb, backdrop ->
-                val material = rememberTopBarMaterialState(sb)
+                val material = checkNotNull(LocalTopBarMaterial.current)
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(),

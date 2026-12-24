@@ -29,6 +29,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -46,6 +48,8 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
  * 或调用方 [recordKey] 变化时重录一帧，静止时不录，转场与预测性返回手势期间不会被整屏 blit 拖慢。
  *
  * @param recordKey 采样层结构指纹；变化时补录一帧（列表增删、弹层开关等）。
+ * @param extraMustRecord 额外的补录判据，绘制期求值；可读取高频 State（翻页、图片加载等），
+ *   不会把订阅范围扩大到组合阶段。
  * @param content 页面内容；收到 [SharedScrollBehavior] 与 [GlassBackdrop]，列表须用
  *   `scrollEdge(state, scrollBehavior)` 接入，顶栏材质与渐进模糊才由它驱动。
  *   **层内控件不得采这层**（会把录制层画进它自己 → RenderNode 无限递归闪退），
@@ -60,6 +64,7 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 fun DetailPageBackdrop(
     modifier: Modifier = Modifier,
     recordKey: Any? = null,
+    extraMustRecord: (() -> Boolean)? = null,
     content: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
     headerOverlay: (@Composable ColumnScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     headerBlur: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
@@ -70,11 +75,16 @@ fun DetailPageBackdrop(
     val contentBackdrop = rememberLayerBackdrop()
     val scrollBehavior = com.haooz.nexioui.topappbar.rememberSharedScrollBehavior()
     val noneTier = AppMaterialSettings.isNoneTier()
-    val mustRecord = rememberDocumentMustRecord(scrollBehavior)
+    val mustRecord = rememberDocumentMustRecord(scrollBehavior, extraMustRecord)
+    // 全页唯一顶栏材质实例：顶栏按钮、headerOverlay 分段控件、页内搜索框都读它，同帧显隐。
+    val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
 
     // 二级页自己的弹层采样层：根部的 LocalOverlayDialogBackdrop 指向主页采样层，
     // 不覆盖的话搜索筛选 / 弹窗会去采被盖住的主页旧帧，玻璃出现残影、错位与透出。
-    CompositionLocalProvider(LocalOverlayDialogBackdrop provides contentBackdrop) {
+    CompositionLocalProvider(
+        LocalOverlayDialogBackdrop provides contentBackdrop,
+        LocalTopBarMaterial provides topBarMaterial,
+    ) {
         Box(modifier = modifier.fillMaxSize()) {
             // 采样层在页底色之前（与主页/Nexio 同款）：layerBackdrop 只录它内层的内容，
             // 页底色必须包在录制层里，否则顶栏 / 玻璃控件采到的透明处发黑。
@@ -123,11 +133,16 @@ fun DetailPageBackdrop(
 
 /**
  * 二级页采样层的录制判据（移植自 Nexio `DocumentPageScaffold.docMustRecord`）：
- * 折叠位移、滚动位移、过滚动任一变化才重录；闭包自带上一帧比较，绘制期求值不触发重组。
+ * 折叠位移、滚动位移、过滚动或 [extraMustRecord] 任一变化才重录；闭包自带上一帧比较，
+ * 绘制期求值不触发重组。
  */
 @Composable
-fun rememberDocumentMustRecord(scrollBehavior: SharedScrollBehavior): () -> Boolean {
+fun rememberDocumentMustRecord(
+    scrollBehavior: SharedScrollBehavior,
+    extraMustRecord: (() -> Boolean)? = null,
+): () -> Boolean {
     val latestKey = rememberUpdatedState(scrollBehavior)
+    val latestExtra = rememberUpdatedState(extraMustRecord)
     return remember(scrollBehavior) {
         var lastHeightOffset = Float.NaN
         var lastScrolled = Float.NaN
@@ -143,7 +158,9 @@ fun rememberDocumentMustRecord(scrollBehavior: SharedScrollBehavior): () -> Bool
             lastHeightOffset = heightOffset
             lastScrolled = scrolled
             lastOverScroll = overScroll
-            moved
+            // 始终求值，保持补录判据内部的上一帧状态同步，避免滚动结束时多补录一帧。
+            val extra = latestExtra.value?.invoke() == true
+            moved || extra
         }
     }
 }

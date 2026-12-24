@@ -1,11 +1,8 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -37,18 +34,11 @@ private const val PillWidthFraction = 0.84f
 val LocalHasBottomBar = staticCompositionLocalOf { true }
 
 /**
- * 列表最后一项的底部留白 = 底栏占位（高度 + 导航条 + 间隙）+ 卡片与底栏之间的间隙。
- * 各页 contentPadding.bottom 统一用它，不再硬编码；平板（无底栏）只留导航条 + 间隙。
+ * 主界面五个页面列表的底部留白，统一 120dp（覆盖底栏、导航条与卡片间隙；横竖屏/平板同值）。
+ * 各页 contentPadding.bottom 与个人页内边距统一用它。
  */
 @Composable
-fun bottomBarContentPadding(): Dp {
-    val navBar = WindowInsets.navigationBars
-        .asPaddingValues().calculateBottomPadding()
-    if (!LocalHasBottomBar.current) return navBar + 12.dp
-    // 手机横屏底栏（左下导航胶囊 + 右下搜索圆钮）比竖屏底栏略高、且贴边更紧
-    if (rememberIsPhoneLandscape()) return landscapeContentBottomPadding()
-    return BottomBarHeight + BottomBarBottomGap + navBar + 12.dp
-}
+fun bottomBarContentPadding(): Dp = 120.dp
 
 /**
  * 底栏（NexioSchedule 同款分档）：

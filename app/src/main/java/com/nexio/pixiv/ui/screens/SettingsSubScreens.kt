@@ -24,7 +24,6 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -46,7 +45,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * 设置子页统一骨架：NexioSubPage + 本页自己的 popupHost，下拉菜单挂在页面里；
- * 下拉面板只采一层纯色底（[menuBand]），不把页面内容录进去。
+ * 页内所有玻璃组件 / 下拉面板都采 [NexioSubPage] 透出的同一份顶层采样源。
  */
 @Composable
 internal fun SettingsSubScaffold(
@@ -54,11 +53,9 @@ internal fun SettingsSubScaffold(
     onBack: () -> Unit,
     recordKey: Any? = null,
     scrollable: Boolean = true,
+    hasSmallTitle: Boolean = true,
     content: @Composable ColumnScope.(backdrop: GlassBackdrop) -> Unit,
 ) {
-    // DetailPageBackdrop 已铺好底色。弹出菜单时直接绘制同一颜色，省去全屏录制层。
-    val surface = NexioTheme.colorScheme.surface
-    val menuBand = rememberCanvasBackdrop { drawRect(surface) }
     val dark = NexioTheme.isDark
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -66,8 +63,8 @@ internal fun SettingsSubScaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { NexioPopupHost() },
     ) { _ ->
-        NexioSubPage(title = title, onBack = onBack, recordKey = Pair(recordKey, dark)) { behavior, _ ->
-            PreferenceBody(behavior, scrollable = scrollable) { content(menuBand) }
+        NexioSubPage(title = title, onBack = onBack, recordKey = Pair(recordKey, dark)) { behavior, backdrop, _ ->
+            PreferenceBody(behavior, scrollable = scrollable, hasSmallTitle = hasSmallTitle) { content(backdrop) }
         }
     }
 }

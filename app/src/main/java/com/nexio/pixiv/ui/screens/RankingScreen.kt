@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +54,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.ui.FeaturedRanking
+import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
@@ -68,7 +68,6 @@ import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -85,21 +84,12 @@ fun RankingScreen(
     onOpenUser: (Long) -> Unit = {},
     onOpenBrowseSettings: () -> Unit = {},
 ) {
-    // 页内的日期下拉 / 分段控件在主页采样层内，不能采 contentBackdrop
+    // 主分段已上移到标题栏组件下方（MainTopBar headerContent，采主页顶层采样源）；
+    // 页内剩下的日期行 / 特色榜二级分段 / R-18 分段在内容采样层内，不能采 contentBackdrop
     // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
     // 玻璃采到纯色 = 实色观感，与 Nexio 无壁纸时的 chrome 一致。
     val chromeBackdrop = rememberLayerBackdrop()
-    val normalModes = listOf(
-        RankingMode.DAILY,
-        RankingMode.WEEKLY,
-        RankingMode.MONTHLY,
-        RankingMode.ORIGINAL,
-    )
     val r18Modes = RankingMode.entries.filter { it.r18 }
-    var lastNormalIndex by remember { mutableIntStateOf(0) }
-    val directIndex = normalModes.indexOf(viewModel.mode)
-    if (directIndex >= 0) lastNormalIndex = directIndex
-    val selectedIndex = if (directIndex >= 0) directIndex else lastNormalIndex
     // 手机横屏（参考 MGAide）：至少 3 列
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val featured = viewModel.featured
@@ -161,9 +151,7 @@ fun RankingScreen(
     val header: @Composable () -> Unit = {
         RankingHeader(
             viewModel = viewModel,
-            normalModes = normalModes,
             r18Modes = r18Modes,
-            selectedIndex = selectedIndex,
             backdrop = chromeBackdrop,
             onDateSheetVisibilityChange = onDateSheetVisibilityChange,
             // 少传这个，热门标签点了就像没反应（RankingHeader 里的默认值是空实现）
@@ -200,7 +188,12 @@ fun RankingScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+            contentPadding = homePadding(
+                scrollBehavior,
+                16.dp,
+                bottomPadding,
+                extraTop = MainHeaderMetrics.SingleRowContentExtra,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             rankingItems(
@@ -228,7 +221,12 @@ fun RankingScreen(
                 .fillMaxSize()
                 .scrollEdge(gridState, scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+            contentPadding = homePadding(
+                scrollBehavior,
+                16.dp,
+                bottomPadding,
+                extraTop = MainHeaderMetrics.SingleRowContentExtra,
+            ),
             verticalItemSpacing = 10.dp,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -333,9 +331,7 @@ private fun rankingItems(
 @Composable
 private fun RankingHeader(
     viewModel: RankingViewModel,
-    normalModes: List<RankingMode>,
     r18Modes: List<RankingMode>,
-    selectedIndex: Int,
     backdrop: GlassBackdrop,
     onDateSheetVisibilityChange: (Boolean) -> Unit,
     onOpenTag: (String) -> Unit,
@@ -348,26 +344,6 @@ private fun RankingHeader(
                 backdrop = backdrop,
                 onSelectDate = viewModel::selectDate,
                 onSheetVisibilityChange = onDateSheetVisibilityChange,
-            )
-        }
-        // 关掉融球：顶栏右侧的搜索玻璃按钮离分段很近，不关会跟分段粘成一块（推荐 / 动态同款处理）
-        GlassMeltGroup(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            config = GlassMeltConfig(enabled = false),
-        ) {
-            SegmentedControl(
-                options = normalModes.map { it.label } + "特色榜",
-                selectedIndex = if (featured != null) normalModes.size else selectedIndex,
-                onSelect = { index ->
-                    if (index == normalModes.size) {
-                        viewModel.selectFeatured(viewModel.featured ?: FeaturedRanking.CONVERSION)
-                    } else {
-                        viewModel.selectMode(normalModes[index])
-                    }
-                },
-                backdrop = backdrop,
-                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (featured != null) {
@@ -411,7 +387,7 @@ private fun RankingHeader(
                                     r18Expanded = false
                                 },
                                 backdrop = backdrop,
-                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                surfaceAlpha = 0f,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -445,7 +421,7 @@ private fun FeaturedRankingHeader(
                 selectOnPress = true,
                 onSelect = { viewModel.selectFeatured(FeaturedRanking.entries[it]) },
                 backdrop = backdrop,
-                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                surfaceAlpha = 0f,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

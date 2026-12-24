@@ -35,21 +35,36 @@ internal class DetailViewModel(
         private set
 
     private var extrasStarted = false
+    private var settleCommitted = false
+    private var pendingDetail: Illust? = null
 
     init {
+        // 网络请求可以先跑，但结果不能在看片/形变动画中途写进 Compose 状态：
+        // detail 变化会重组整张详情页并重新布局，动画中提交会把连贯动画拖出掉帧。
         viewModelScope.launch {
             repository.illustDetail(initial.id)?.takeIf { it.id == initial.id }?.let { d ->
                 val merged = mergeIllustDetail(initial, d)
-                val authorChanged = merged.userId != detail.userId
-                detail = merged
-                // 列表条目没带画师 id（如外链预览）时，等详情回来再拉其他作品。
-                if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
+                if (settleCommitted) commitDetail(merged) else pendingDetail = merged
             }
         }
     }
 
-    // 先保障主图和作品详情。二屏列表等进入动画到终点，快速返回时不发出这两组请求。
-    fun loadExtras() {
+    private fun commitDetail(merged: Illust) {
+        val authorChanged = merged.userId != detail.userId
+        detail = merged
+        // 列表条目没带画师 id（如外链预览）时，等详情回来再拉其他作品。
+        if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
+    }
+
+    /** 转场（含形变一镜到底）落定后再提交详情，并请求二屏数据。 */
+    fun onTransitionSettled() {
+        settleCommitted = true
+        pendingDetail?.let { pendingDetail = null; commitDetail(it) }
+        loadExtras()
+    }
+
+    // 二屏列表等进入动画到终点，快速返回时不发出这两组请求。
+    private fun loadExtras() {
         if (extrasStarted) return
         extrasStarted = true
         loadRelated()

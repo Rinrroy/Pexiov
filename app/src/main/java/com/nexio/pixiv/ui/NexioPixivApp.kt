@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -66,6 +68,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.GuideState
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
@@ -136,6 +139,8 @@ import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
+import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
+import com.nexio.pixiv.ui.screens.feedTabs
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.Dispatchers
@@ -508,6 +513,7 @@ private fun NexioPixivAppContent(
         val rankingViewModel: RankingViewModel = viewModel()
         val feedViewModel: FeedViewModel = viewModel()
         val recommendScroll = rememberLazyListState()
+        val recommendGrid = rememberLazyStaggeredGridState()
         val rankingScroll = rememberLazyListState()
         // 每个主页各有一份顶栏折叠/边缘状态。共用一个实例时，相邻页在 pager 中组合或刷新会互相覆盖。
         val recommendBehavior = rememberSharedScrollBehavior()
@@ -549,6 +555,9 @@ private fun NexioPixivAppContent(
                 else -> null
             }
             var dateSheetOpen by remember { mutableStateOf(false) }
+            // 收藏页可见性分段（本地 / 公开 / 私密）与排行上次普通榜单：分段在标题栏下方，状态提到主界面
+            var favoritesSelected by remember { mutableIntStateOf(0) }
+            var rankingLastNormalIndex by remember { mutableIntStateOf(0) }
             var requestedTab by remember { mutableStateOf<Int?>(null) }
             var tabJob by remember { mutableStateOf<Job?>(null) }
             // 手指滑动时跟随 currentPage，底栏和标题读同一份 tab；点按后才主动滚到目标页。
@@ -660,10 +669,10 @@ private fun NexioPixivAppContent(
             }
 
             // 详情页内容：常规栈内页与一镜到底形变外壳共用同一份（返回由调用方决定）
-            val detailPageContent: @Composable (Page.Detail, () -> Unit) -> Unit = { detailPage, detailBack ->
+            val detailPageContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit = { detailPage, detailBack, ready ->
                 CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
                     DetailScreen(
-                        transition = pageTransition,
+                        isReady = ready,
                         illust = detailPage.illust,
                         recordHistory = detailPage.recordHistory,
                         onOpenSeries = { push(Page.Series(it)) },
@@ -844,6 +853,104 @@ private fun NexioPixivAppContent(
                 topBarResampleEpoch.intValue++
             }
 
+            // 标题栏下方 4 个一级分段控件：画在顶栏组件内、内容采样层之外，统一采顶层 contentBackdrop。
+            val rankingDirectIndex = MainRankingNormalModes.indexOf(rankingViewModel.mode)
+            val rankingNormalIndex = if (rankingDirectIndex >= 0) {
+                rankingLastNormalIndex = rankingDirectIndex
+                rankingDirectIndex
+            } else {
+                rankingLastNormalIndex
+            }
+            val rankingSegmentIndex =
+                if (rankingViewModel.featured != null) MainRankingNormalModes.size else rankingNormalIndex
+            val feedTabsList = feedTabs()
+            val feedTab = feedViewModel.tab
+            val feedSubSelected = when (feedTab) {
+                2 -> feedViewModel.mypixivTab
+                3 -> feedViewModel.newTab
+                else -> -1
+            }
+            val feedHeaderVisible = FollowFeed.owner > 0L &&
+                FollowFeed.owner == feedViewModel.owner &&
+                feedTabsList.size > 1
+            val headerRows = when (activeTab) {
+                HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) 1 else 0
+                HomeTab.RANKING -> 1
+                HomeTab.FEED -> if (feedHeaderVisible) (if (feedSubSelected >= 0) 2 else 1) else 0
+                HomeTab.FAVORITES -> 1
+                HomeTab.PROFILE -> 0
+            }
+            val mainHeaderContent: (@Composable (GlassBackdrop) -> Unit)? = when (activeTab) {
+                HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) {
+                    { backdrop ->
+                        MainHeaderSegment(
+                            options = listOf("插画", "漫画", "小说"),
+                            selectedIndex = recommendViewModel.tab,
+                            onSelect = { index ->
+                                if (index != recommendViewModel.tab) {
+                                    recommendViewModel.selectTab(index)
+                                    scope.launch {
+                                        recommendScroll.scrollToItem(0)
+                                        recommendGrid.scrollToItem(0)
+                                    }
+                                }
+                            },
+                            backdrop = backdrop,
+                            selectOnPress = true,
+                        )
+                    }
+                } else {
+                    null
+                }
+                HomeTab.RANKING -> {
+                    { backdrop ->
+                        MainHeaderSegment(
+                            options = MainRankingNormalModes.map { it.label } + "特色榜",
+                            selectedIndex = rankingSegmentIndex,
+                            onSelect = { index ->
+                                if (index == MainRankingNormalModes.size) {
+                                    rankingViewModel.selectFeatured(
+                                        rankingViewModel.featured ?: FeaturedRanking.CONVERSION,
+                                    )
+                                } else {
+                                    rankingViewModel.selectMode(MainRankingNormalModes[index])
+                                }
+                            },
+                            backdrop = backdrop,
+                        )
+                    }
+                }
+                HomeTab.FEED -> if (feedHeaderVisible) {
+                    { backdrop ->
+                        FeedHeaderSegments(
+                            tabs = feedTabsList,
+                            tab = feedTab,
+                            subSelected = feedSubSelected,
+                            onSelectTab = { feedViewModel.selectTab(it) },
+                            onSelectSub = { index ->
+                                when (feedViewModel.tab) {
+                                    2 -> feedViewModel.selectMypixivTab(index)
+                                    3 -> feedViewModel.selectNewTab(index)
+                                }
+                            },
+                            backdrop = backdrop,
+                        )
+                    }
+                } else {
+                    null
+                }
+                HomeTab.FAVORITES -> {
+                    { _ ->
+                        com.nexio.pixiv.ui.screens.BookmarkOptions(
+                            options = favoritesVisibilityOptions(),
+                            index = favoritesSelected,
+                            onSelect = { favoritesSelected = it },
+                        )
+                    }
+                }
+                HomeTab.PROFILE -> null
+            }
+
             Box(Modifier.fillMaxSize()) {
                 ProvideDetailMorphHosts(morphHosts) {
                 // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
@@ -889,6 +996,8 @@ private fun NexioPixivAppContent(
                                         // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
                                         // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
                                         hideSearchAction = isPhoneLandscape,
+                                        headerContent = mainHeaderContent,
+                                        headerHeight = mainHeaderHeight(headerRows),
                                         bulkSelecting = bulkSelecting,
                                         bulkTitle = activeBulk?.let { if (bulkSelecting) com.nexio.pixiv.ui.components.bulkSelectionTitle(it) else null },
                                         bulkBusy = activeBulk?.running == true,
@@ -983,12 +1092,14 @@ private fun NexioPixivAppContent(
                                             MainPagerContent(
                                                 pageState = pagerState,
                                                 recommendScroll = recommendScroll,
+                                                recommendGrid = recommendGrid,
                                                 rankingScroll = rankingScroll,
                                                 feedViewModel = feedViewModel,
                                                 scrollBehaviors = homeBehaviors,
                                                 recommendViewModel = recommendViewModel,
                                                 rankingViewModel = rankingViewModel,
                                                 favorites = favorites,
+                                                favoritesSelected = favoritesSelected,
                                                 contentBackdrop = contentBackdrop,
                                                 onPush = { push(it) },
                                                 onDateSheetOpen = { dateSheetOpen = it },
@@ -1068,7 +1179,7 @@ private fun NexioPixivAppContent(
                                 ),
                         ) {
                             when (page) {
-                                is Page.Detail -> detailPageContent(page) { pop() }
+                                is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
                                 Page.Search -> com.nexio.pixiv.ui.components.BulkSearchPage(
                                     favorites = favorites,
                                     onBack = { pop() },

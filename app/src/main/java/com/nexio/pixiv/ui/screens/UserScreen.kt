@@ -48,8 +48,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -77,7 +76,6 @@ import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -161,7 +159,7 @@ fun UserScreen(
         modifier = modifier,
         recordKey = listOf(tab, shownWorks.size, shownNovels.size, loadingMore, novelsLoadingMore),
         content = { scrollBehavior, _ ->
-            val topPadding = topBarContentTopPadding(scrollBehavior)
+            val topPadding = subPageTopPadding(hasSmallTitle = false)
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             val columns = if (rememberIsPhoneLandscape()) 4 else 2
             LazyVerticalStaggeredGrid(
@@ -202,7 +200,7 @@ fun UserScreen(
                                 selectedIndex = tab.coerceIn(0, 1),
                                 onSelect = { viewModel.selectTab(it) },
                                 backdrop = tabsBackdrop,
-                                surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                                surfaceAlpha = 0f,
                                 selectOnPress = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -291,7 +289,7 @@ fun UserScreen(
             }
         },
         overlay = { scrollBehavior, backdrop ->
-            val material = rememberTopBarMaterialState(scrollBehavior)
+            val material = checkNotNull(LocalTopBarMaterial.current)
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),

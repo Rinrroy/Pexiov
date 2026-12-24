@@ -33,6 +33,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
@@ -93,7 +94,8 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
         show = showing,
         title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
         renderInRootScaffold = false,
-        liquidGlassBackdrop = null,
+        // 二级页弹层：共用页面顶层采样源（DetailPageBackdrop 透出的那一份）；无页面采样层时保持实色。
+        liquidGlassBackdrop = LocalOverlayDialogBackdrop.current,
         onDismissRequest = { showing = false },
         onDismissFinished = onClosed,
     ) {

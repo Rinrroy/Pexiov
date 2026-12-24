@@ -35,7 +35,7 @@ fun SettingsPage(
     onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    NexioSubPage(title = t("设置"), onBack = onBack, modifier = modifier) { behavior, _ ->
+    NexioSubPage(title = t("设置"), onBack = onBack, modifier = modifier) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("外观与内容")) {
                 ArrowPreference(

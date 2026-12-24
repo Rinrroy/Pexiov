@@ -140,7 +140,7 @@ internal fun WidgetSettingsScreen(
         title = I18n.t("桌面小组件"),
         onBack = onBack,
         recordKey = listOf(snapshot?.illustId, snapshot?.updatedAt, refreshing),
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().navigationBarsPadding()

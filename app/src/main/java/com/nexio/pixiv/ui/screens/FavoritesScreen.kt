@@ -99,10 +99,15 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
     }
 }
 
+/** 收藏页可见性分段（本地 / 公开 / 私密）：屏幕内与标题栏下方头部共用同一份选项。 */
+internal fun favoritesVisibilityOptions(): List<String> =
+    listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
+
 @Composable
 fun FavoritesScreen(
     favorites: FavoritesStore,
     scrollBehavior: SharedScrollBehavior,
+    selected: Int,
     onOpenDetail: (Illust) -> Unit,
     onOpenPrivate: (Illust) -> Unit,
     modifier: Modifier = Modifier,
@@ -110,13 +115,11 @@ fun FavoritesScreen(
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
-        var selected by remember { mutableIntStateOf(0) }
         var tag by remember(selected) { mutableStateOf<String?>(null) }
         var picker by remember(selected) { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
         val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
         val version = if (visibility != null) favorites.accountRevision else 0L
-        val options = listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
         val scope = rememberCoroutineScope()
         val grid = rememberLazyStaggeredGridState()
         // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
@@ -153,13 +156,15 @@ fun FavoritesScreen(
             ),
             state = grid,
             modifier = modifier.fillMaxSize().scrollEdge(grid, scrollBehavior).nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding()),
+            contentPadding = homePadding(
+                scrollBehavior,
+                16.dp,
+                bottomBarContentPadding(),
+                extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.SingleRowContentExtra,
+            ),
             verticalItemSpacing = 10.dp,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "visibility", span = StaggeredGridItemSpan.FullLine) {
-                BookmarkOptions(options, selected) { selected = it }
-            }
             if (visibility != null && owner <= 0) {
                 item(key = "login", span = StaggeredGridItemSpan.FullLine) {
                     Card(modifier = Modifier.fillMaxWidth()) {

@@ -30,7 +30,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionWork
@@ -71,7 +70,7 @@ fun CollectionDetailScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = works.size,
-    ) { scrollBehavior, _ ->
+    ) { scrollBehavior, _, _ ->
         LazyVerticalStaggeredGrid(
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             columns = StaggeredGridCells.Fixed(if (rememberIsPhoneLandscape()) 4 else 2),
@@ -84,7 +83,7 @@ fun CollectionDetailScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(scrollBehavior),
+                top = subPageTopPadding(hasSmallTitle = false),
                 bottom = 32.dp,
             ),
             verticalItemSpacing = 12.dp,

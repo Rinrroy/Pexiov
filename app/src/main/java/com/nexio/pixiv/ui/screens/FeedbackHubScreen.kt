@@ -25,7 +25,7 @@ internal fun FeedbackHubScreen(
         title = t("问题反馈"),
         onBack = onBack,
         modifier = modifier,
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("联系我们")) {
                 ArrowPreference(

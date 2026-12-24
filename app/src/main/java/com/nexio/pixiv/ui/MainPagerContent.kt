@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -21,12 +22,14 @@ import com.nexio.pixiv.ui.screens.SettingsScreen
 internal fun MainPagerContent(
     pageState: PageSwitchState,
     recommendScroll: LazyListState,
+    recommendGrid: LazyStaggeredGridState,
     rankingScroll: LazyListState,
     feedViewModel: FeedViewModel,
     scrollBehaviors: Map<HomeTab, com.haooz.nexioui.topappbar.SharedScrollBehavior>,
     recommendViewModel: RecommendViewModel,
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
+    favoritesSelected: Int,
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
     contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
@@ -51,69 +54,71 @@ internal fun MainPagerContent(
         onGestureEnd = onUserDragEnd,
     ) { current ->
         CompositionLocalProvider(LocalBulkSelectionActive provides (current == pageState.settledPage)) {
-            when (HomeTab.entries[current]) {
-                HomeTab.RECOMMEND -> RecommendScreen(
-                    viewModel = recommendViewModel,
-                    listState = recommendScroll,
-                    scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
-                    onOpenDetail = { onPush(Page.Detail(it)) },
-                    onOpenLogin = { onPush(Page.Login) },
-                    onOpenPixivision = { item ->
-                        onPush(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
-                    },
-                    favorites = favorites,
-                    onOpenNovel = { onPush(Page.Novel(it)) },
-                )
-                HomeTab.RANKING -> RankingScreen(
-                    viewModel = rankingViewModel,
-                    listState = rankingScroll,
-                    scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
-                    onOpenDetail = { onPush(Page.Detail(it)) },
-                    onDateSheetVisibilityChange = onDateSheetOpen,
-                    onOpenTag = onOpenTag,
-                    favorites = favorites,
-                    onOpenUser = { onPush(Page.User(it)) },
-                    onOpenBrowseSettings = { onPush(Page.BrowseSettings) },
-                )
-                HomeTab.FEED -> FeedScreen(
-                    viewModel = feedViewModel,
-                    scrollBehavior = scrollBehaviors.getValue(HomeTab.FEED),
-                    favorites = favorites,
-                    onOpenDetail = { onPush(Page.Detail(it)) },
-                    onOpenUser = { onPush(Page.User(it)) },
-                    onOpenLogin = { onPush(Page.Login) },
-                    onOpenNovel = { onPush(Page.Novel(it)) },
-                    onOpenSeries = { onPush(Page.Series(it)) },
-                )
-                HomeTab.FAVORITES -> FavoritesScreen(
-                    onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },
-                    onOpenLogin = { onPush(Page.Login) },
-                    favorites = favorites,
-                    scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
-                    onOpenDetail = { onPush(Page.Detail(it)) },
-                )
-                HomeTab.PROFILE -> SettingsScreen(
-                    backdrop = contentBackdrop,
-                    scrollBehavior = scrollBehaviors.getValue(HomeTab.PROFILE),
-                    onLogin = { onPush(Page.Login) },
-                    onTokenLogin = { onPush(Page.TokenLogin) },
-                    onAccount = { onPush(Page.Account) },
-                    onOpenFollowing = { onPush(Page.Following) },
-                    onLogout = onLogout,
-                    syncing = syncing,
-                    onOpenSeriesShelf = { onPush(Page.SeriesShelf) },
-                    onOpenDownloads = { onPush(Page.Downloads) },
-                    onOpenMutes = { onPush(Page.Mutes) },
-                    onSyncFavorites = onSyncFavorites,
-                    onOpenSettings = { onPush(Page.Settings) },
-                    onOpenFeedback = { onPush(Page.FeedbackHub) },
-                    onOpenDonate = { onPush(Page.Donate) },
-                    onOpenAbout = { onPush(Page.About) },
-                    onOpenCollections = { onPush(Page.Collections) },
-                    onOpenHistory = { onPush(Page.History) },
-                    onOpenDetail = { onPush(Page.Detail(it)) },
-                )
-            }
+        when (HomeTab.entries[current]) {
+            HomeTab.RECOMMEND -> RecommendScreen(
+                viewModel = recommendViewModel,
+                listState = recommendScroll,
+                gridState = recommendGrid,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onOpenLogin = { onPush(Page.Login) },
+                onOpenPixivision = { item ->
+                    onPush(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
+                },
+                favorites = favorites,
+                onOpenNovel = { onPush(Page.Novel(it)) },
+            )
+            HomeTab.RANKING -> RankingScreen(
+                viewModel = rankingViewModel,
+                listState = rankingScroll,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onDateSheetVisibilityChange = onDateSheetOpen,
+                onOpenTag = onOpenTag,
+                favorites = favorites,
+                onOpenUser = { onPush(Page.User(it)) },
+                onOpenBrowseSettings = { onPush(Page.BrowseSettings) },
+            )
+            HomeTab.FEED -> FeedScreen(
+                viewModel = feedViewModel,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.FEED),
+                favorites = favorites,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+                onOpenUser = { onPush(Page.User(it)) },
+                onOpenLogin = { onPush(Page.Login) },
+                onOpenNovel = { onPush(Page.Novel(it)) },
+                onOpenSeries = { onPush(Page.Series(it)) },
+            )
+            HomeTab.FAVORITES -> FavoritesScreen(
+                onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },
+                onOpenLogin = { onPush(Page.Login) },
+                favorites = favorites,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
+                selected = favoritesSelected,
+                onOpenDetail = { onPush(Page.Detail(it)) },
+            )
+            HomeTab.PROFILE -> SettingsScreen(
+                backdrop = contentBackdrop,
+                scrollBehavior = scrollBehaviors.getValue(HomeTab.PROFILE),
+                onLogin = { onPush(Page.Login) },
+                onTokenLogin = { onPush(Page.TokenLogin) },
+                onAccount = { onPush(Page.Account) },
+                onOpenFollowing = { onPush(Page.Following) },
+                onLogout = onLogout,
+                syncing = syncing,
+                onOpenSeriesShelf = { onPush(Page.SeriesShelf) },
+                onOpenDownloads = { onPush(Page.Downloads) },
+                onOpenMutes = { onPush(Page.Mutes) },
+                onSyncFavorites = onSyncFavorites,
+                onOpenSettings = { onPush(Page.Settings) },
+                onOpenFeedback = { onPush(Page.FeedbackHub) },
+                onOpenDonate = { onPush(Page.Donate) },
+                onOpenAbout = { onPush(Page.About) },
+                onOpenCollections = { onPush(Page.Collections) },
+                onOpenHistory = { onPush(Page.History) },
+                onOpenDetail = { onPush(Page.Detail(it)) },
+            )
+        }
         }
     }
 }

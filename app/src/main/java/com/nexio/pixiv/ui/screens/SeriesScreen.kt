@@ -39,7 +39,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -278,12 +277,12 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
     val diskError by SeriesStore.storageFailed.collectAsState()
     val list = rememberLazyListState()
     val loggedIn = SeriesApi.owner > 0
-    NexioSubPage(title = title, onBack = onBack, recordKey = record) { behavior, _ ->
+    NexioSubPage(title = title, onBack = onBack, recordKey = record) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().navigationBarsPadding().scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior).nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topBarContentTopPadding(behavior), bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!loggedIn) {
