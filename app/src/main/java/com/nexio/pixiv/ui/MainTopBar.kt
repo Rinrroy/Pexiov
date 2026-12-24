@@ -46,14 +46,10 @@ internal fun MainTopBar(
     // 糊带只盖顶栏折叠后的高度（52dp）再加 8dp 淡出段：分段切换在列表第一项里，
     // 顶栏收起后它就贴在栏下 8dp；带子再高会把刚滚到栏下的内容也糊进去。
     val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp
-    // 真机走 RenderEffect 分支，模糊层透明度只认 blurAlpha（maskAlpha 只管渐变遮罩）。
-    val blurAlpha = topBarMaterial.alpha()
     ProgressiveBlurTopBar(
         backdrop = contentBackdrop,
         height = topBarHeight,
         tintIntensity = 0.2f,
-        blurAlpha = blurAlpha,
-        maskAlpha = { blurAlpha },
         // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
         resampleKey = resampleEpoch,
         // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样

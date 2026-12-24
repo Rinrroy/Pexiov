@@ -437,13 +437,10 @@ fun NovelScreen(
                 }
 
                 val material = rememberTopBarMaterialState(scrollBehavior)
-                val blurAlpha = material.alpha()
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(),
                     tintIntensity = 0.12f,
-                    blurAlpha = blurAlpha,
-                    maskAlpha = { blurAlpha },
                     resampleKey = resampleEpoch.intValue,
                     sampleTrack = {
                         scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +

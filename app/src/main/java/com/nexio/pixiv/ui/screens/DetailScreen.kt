@@ -650,13 +650,10 @@ private fun DetailContent(
         },
         overlay = { scrollBehavior, backdrop ->
             val material = rememberTopBarMaterialState(scrollBehavior)
-            val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
                 // 只在结构和滚动状态改变时换采样键，首次挂载不再重建两次。
                 resampleKey = (related.size * 31 + authorWorks.size) * 2 + if (listState.isScrollInProgress) 1 else 0,
                 sampleTrack = {

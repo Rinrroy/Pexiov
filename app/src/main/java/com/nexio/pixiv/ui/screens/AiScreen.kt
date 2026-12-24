@@ -542,14 +542,11 @@ fun AiScreen(
             // 顶栏渐进模糊带（Nexio DocumentPageScaffold 槽位）
             headerBlur = { scrollBehavior, backdrop ->
                 val material = rememberTopBarMaterialState(scrollBehavior)
-                val blurAlpha = material.alpha()
                 val baseBlur = documentTopBarBlurHeight()
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = baseBlur,
                     tintIntensity = 0.12f,
-                    blurAlpha = blurAlpha,
-                    maskAlpha = { blurAlpha },
                     resampleKey = resampleEpoch.intValue,
                     sampleTrack = {
                         scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +

@@ -54,13 +54,10 @@ fun NexioSubPage(
             },
             overlay = { sb, backdrop ->
                 val material = rememberTopBarMaterialState(sb)
-                val blurAlpha = material.alpha()
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(),
                     tintIntensity = 0.12f,
-                    blurAlpha = blurAlpha,
-                    maskAlpha = { blurAlpha },
                     resampleKey = resampleEpoch,
                     sampleTrack = {
                         sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx
