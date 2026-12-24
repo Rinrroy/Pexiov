@@ -121,7 +121,7 @@ unset PEXIOV_STOREPASS
 
 リリース署名には自分のキーストアを使用し、エイリアスを `pexiov` に、鍵とキーストアのパスワードを同じ値に設定してください。署名が異なる APK では上書き更新できません。
 
-本プロジェクトはローカルパッチを当てた NexioUI 0.1.14（`0.1.14-pexiov4`）を使います。NexioUI 本来のアニメーションとウィジェットの挙動はそのまま残し、次を追加しています：ドラッグ選択状態がないときのサブメニューアンカーを第 1 階層の内容レイヤーからの相対座標で計算する修正、`BottomBar` の横並びタブ用 `horizontalItems`（横画面でアイコン左・ラベル右）、`NexioNavStack` / `MainLayerTransition` の `instantRoute` と `morphBackdropProgress`（自前モーフ遷移ではライブラリのスライドを再生せず、下のレイヤーを縮小・ぼかしの背景として描画）、そして `NavigationBack` が `LocalNexioPredictiveBackEnabled` を読み、予測戻るが無効なときは通常の `BackHandler` に切り替える対応です。`docs/nexioui-0.1.14-pexiov4.patch` を適用するには先に `bash tools/build-nexioui-patch.sh` を実行して mavenLocal へ公開してください。`settings.gradle.kts` の `mavenLocal` がこのバージョンを優先し、無い場合は未パッチの公式成果物へ黙って戻らずビルドが失敗します。
+本プロジェクトは公式の NexioUI 0.1.16（JitPack の `com.github.HaoZai000.NexioUI:nexioui:0.1.16`、iOS 変体は maven-repo ブランチ）を直接使用し、ローカルパッチは当てません。`BottomBar.horizontalItems` は 0.1.16 に取り込まれ、詳細ページのモーフ遷移はライブラリ公式の形変 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` と `morphSourceExclusion`）、予測戻るは `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled` に統一しています。ローカル開発では `mavenLocal` に公開した 0.1.16 成果物が優先されます。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix

@@ -22,7 +22,7 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        // 本地补丁构建的 NexioUI（0.1.11 + 二级菜单对齐修复）优先于 JitPack。
+        // 本地调试时优先用 mavenLocal 里已发布的 NexioUI（如本机构建的 0.1.16）；没有则走 JitPack。
         mavenLocal {
             content { includeGroupByRegex("com\\.github\\.HaoZai000.*") }
         }

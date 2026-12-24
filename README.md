@@ -121,7 +121,7 @@ unset PEXIOV_STOREPASS
 
 签名发布包使用自己的密钥库，别名为 `pexiov`，密钥与密钥库密码相同。自签名包无法直接覆盖使用其他签名的安装包。
 
-项目使用带本地补丁的 NexioUI 0.1.14（版本号 `0.1.14-pexiov4`，保留 NexioUI 原有动画与控件行为）：二级菜单无拖选状态时的锚点改用一级内容层相对坐标；底栏 `BottomBar` 新增横排页签 `horizontalItems`（手机横屏图标在左、文字在右）；`NexioNavStack` / `MainLayerTransition` 新增 `instantRoute` 与 `morphBackdropProgress`（自绘形变转场不播库滑动、下层作为缩放模糊背景）；`NavigationBack` 读取 `LocalNexioPredictiveBackEnabled`，关闭预测性返回时退回普通 `BackHandler`。补丁见 `docs/nexioui-0.1.14-pexiov4.patch`，先运行 `bash tools/build-nexioui-patch.sh` 发布到 mavenLocal 再构建；`settings.gradle.kts` 里的 `mavenLocal` 会优先解析该版本，缺少时构建会直接失败而不会回落到未打补丁的官方包。
+项目直接使用官方 NexioUI 0.1.16（JitPack 的 `com.github.HaoZai000.NexioUI:nexioui:0.1.16`；iOS 变体走 maven-repo 分支），不再打本地补丁。底栏横排 `horizontalItems` 已在 0.1.16 进入库；详情页一镜到底改用库的官方形变 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` + `morphSourceExclusion`），预测性返回统一走库的 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。本地调试时可用 `mavenLocal` 里的 0.1.16 制品。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
