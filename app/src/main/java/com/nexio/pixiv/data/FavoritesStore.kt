@@ -105,11 +105,27 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (owner > 0) syncOne(owner, illust.id)
     }
 
+    /**
+     * 批量本地收藏：一次写存档，登录后逐条后台同步 pixiv（不逐条弹 Toast）。
+     * 已经在本地星标或正在同步的跳过；返回本次真正新增的条数。
+     */
+    fun favoriteBatch(works: List<Illust>): Int {
+        if (editor != null) return 0
+        val owner = BookmarkApi.owner
+        resetAccount(owner)
+        val targets = works.filter { it.id > 0 && !contains(it.id) && !syncing(it.id) }
+        if (targets.isEmpty()) return 0
+        saveDevice(targets + device)
+        Analytics.log("bookmark_add")
+        if (owner > 0) targets.forEach { syncOne(owner, it.id, quiet = true) }
+        return targets.size
+    }
+
     internal fun retry(owner: Long, id: Long) {
         if (owner == BookmarkApi.owner && needsRetry(id) && contains(id) && editor == null) syncOne(owner, id)
     }
 
-    private fun syncOne(owner: Long, id: Long) {
+    private fun syncOne(owner: Long, id: Long, quiet: Boolean = false) {
         if (owner <= 0 || syncing(id)) return
         rememberUnconfirmed(unconfirmed + "$owner/$id")
         revision++
@@ -125,12 +141,12 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 )
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
-                    notify(if (added) "已存到本地和 pixiv 私密收藏" else "已存到本地，原收藏和标签不变")
+                    if (!quiet) notify(if (added) "已存到本地和 pixiv 私密收藏" else "已存到本地，原收藏和标签不变")
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                if (owner == BookmarkApi.owner && contains(id)) {
+                if (owner == BookmarkApi.owner && contains(id) && !quiet) {
                     notify("已存到本地，pixiv 同步未确认，可在本地星标重试")
                 }
             } finally {

@@ -28,6 +28,19 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NexioPixiv">
 
+        <!-- 桌面小组件：日排行榜第 1 名（2×2 / 4×2） -->
+        <receiver
+            android:name=".widget.RankingWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_ranking_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ranking_info" />
+        </receiver>
+
         <provider
             android:name=".data.UpdateFileProvider"
             android:authorities="${applicationId}.updates"

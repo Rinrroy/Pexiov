@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,6 +51,7 @@ import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
@@ -85,6 +84,8 @@ fun IllustTile(
     /** 传了才显示左上角收藏按钮（详情页已有星标，列表页要能就地收藏）。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     showRank: Boolean = true,
+    /** 传了才让一镜到底从封面图片起手（详情页相关推荐用），否则从整张卡片起手。 */
+    morphFromImage: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     // 封面比例：严格用作品原始宽高比。
@@ -141,38 +142,61 @@ fun IllustTile(
         label = "tileFade",
     )
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
-    val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
-    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡。
-    // 不做 by 解包：颜色只在 drawBehind 阶段读 .value，渐变期间不触发卡片重组
-    // （否则每帧重建 Card / 圆角裁切 / 倒影画布，一屏十几张同时渐变就掉帧、费电）。
-    val cardColor = if (cachedArtwork != null) null else animateColorAsState(
-        targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
-        animationSpec = tween(durationMillis = 360),
-        label = "tileCardColor",
-    )
     val waiting = artwork == null && preview == null
-    // Card 自身只给静态占位色，动画底色由下方独立绘制节点盖在上面（同色不透明，观感一致）
-    val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
-    // 一镜到底源卡片：记住自身窗口矩形，点击时登记给详情页形变
-    val morphBounds = rememberMorphSourceBounds()
+    // 信息栏与卡片底色统一走 NexioUI 主题色（surfaceContainer / onSurface），不再从图片取深色块。
+    val cardColors = CardDefaults.defaultColors()
+    val titleColor = NexioTheme.colorScheme.onSurface
+    val subColor = NexioTheme.colorScheme.onSurfaceVariantSummary
+    // 一镜到底源：默认整张卡片；morphFromImage 时源挂在封面图片上（只从图片起手）
+    val morphBounds = rememberMorphSourceBounds(if (morphFromImage) 14f else 20f)
+    val imageMorphModifier = if (morphFromImage) {
+        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+    } else {
+        Modifier
+    }
+    val cardMorphModifier = if (morphFromImage) {
+        Modifier
+    } else {
+        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+    }
 
+    // 长按批量选择：仅在设置开启时生效；选中后单击改为勾选/取消，不再进详情。
+    val bulk = LocalBulkSelection.current
+    val selecting = bulk?.hasSelection == true
+    val selected = bulk?.isSelected(illust.id) == true
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // 选择态淡入 / 勾选弹一下：跟 NexioUI folmeSpring 同一套弹簧口径
+    val selectModeAlpha by animateFloatAsState(
+        targetValue = if (selecting) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "tileSelectMode",
+    )
+    val selectedPop by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = com.haooz.nexioui.anim.folmeSpring(damping = 0.7f, response = 0.3f),
+        label = "tileSelectedPop",
+    )
     Card(
         onClick = {
-            morphBounds.register(illust.id)
-            onClick()
+            if (selecting) {
+                bulk.toggle(illust)
+            } else {
+                morphBounds.register(illust.id)
+                onClick()
+            }
         },
-        modifier = modifier.fillMaxWidth().hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds),
+        onLongPress = bulk?.let { controller ->
+            {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                controller.toggle(illust)
+            }
+        },
+        modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         insideMargin = PaddingValues(0.dp),
         colors = cardColors,
     ) {
         Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-            // 动画底色：独立节点 + 绘制期读值，颜色渐变只失效这一层的绘制，不牵连内容与倒影重绘
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind { drawRect(color = cardColor?.value ?: cachedArtwork?.infoColor ?: placeholderColor) },
-            )
-            // 尺寸占位：封面按作品比例 + 底部倒影带
+            // 尺寸占位：封面按作品比例 + 底部信息栏
             Column {
                 Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
                 Spacer(modifier = Modifier.fillMaxWidth().height(bandHeight))
@@ -185,7 +209,7 @@ fun IllustTile(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            // 2) 模糊预览：先回来的那点颜色像素，淡入铺在封面上
+            // 2) 清晰小图预览：完整封面还在解码时先铺出不模糊的低分辨率图
             preview?.let { p ->
                 Image(
                     bitmap = p.bitmap.asImageBitmap(),
@@ -194,28 +218,25 @@ fun IllustTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(ratio)
+                        .then(imageMorphModifier)
                         .graphicsLayer { alpha = previewFade?.value ?: 1f },
                 )
             }
-            // 3) 完整卡片：封面 + 柔化倒影 + 信息区，整卡淡入
+            // 3) 完整卡片：清晰完整封面 + NexioUI 主题色信息栏。
             artwork?.let { card ->
-                Box(
+                Column(
                     modifier = Modifier
                         .matchParentSize()
                         .then(if (fade == null) Modifier else Modifier.graphicsLayer { alpha = fade.value }),
                 ) {
-                    IllustReflectionArtwork(
-                        clearArtwork = card.bitmap,
-                        reflectedArtwork = card.reflection,
-                        bandHeight = bandHeight,
-                        modifier = Modifier.matchParentSize(),
+                    Image(
+                        bitmap = card.bitmap.asImageBitmap(),
+                        contentDescription = illust.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(ratio).then(imageMorphModifier),
                     )
-                    // 信息区：全部编排在底部倒影带内。
-                    // 4/5 列（dense）带子矮、卡片底部圆角 20dp 会切到第二行：文字贴带上沿排（整体上移），
-                    // 行高收紧，第二行落在圆角上方；2/3 列带宽裕，保持垂直居中。
                     Column(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(bandHeight)
                             .padding(
@@ -230,7 +251,7 @@ fun IllustTile(
                             text = illust.title,
                             style = if (dense) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = titleColor,
                             lineHeight = if (dense) 15.sp else TextUnit.Unspecified,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -243,7 +264,7 @@ fun IllustTile(
                                 NexioText(
                                     text = "#${illust.rank}",
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = Color.White.copy(alpha = 0.68f),
+                                    color = subColor,
                                     lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                     maxLines = 1,
                                 )
@@ -252,7 +273,7 @@ fun IllustTile(
                                 NexioText(
                                     text = illust.userName,
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = Color.White.copy(alpha = 0.68f),
+                                    color = subColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -266,13 +287,13 @@ fun IllustTile(
                                     Icon(
                                         imageVector = NexioIcons.Favorites,
                                         contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.68f),
+                                        tint = subColor,
                                         modifier = Modifier.size(if (dense) 10.dp else 12.dp),
                                     )
                                     NexioText(
                                         text = formatCount(illust.bookmarkCount),
                                         style = NexioTheme.textStyles.footnote2,
-                                        color = Color.White.copy(alpha = 0.68f),
+                                        color = subColor,
                                         lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                         maxLines = 1,
                                     )
@@ -325,7 +346,8 @@ fun IllustTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp)
+                        // 批量选择时右上角让给对勾，页数角标往下挪一格
+                        .padding(top = if (selecting) (if (dense) 38.dp else 44.dp) else 8.dp, end = 8.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.42f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
@@ -336,6 +358,42 @@ fun IllustTile(
                         color = Color.White,
                         lineHeight = 13.sp,
                         maxLines = 1,
+                    )
+                }
+            }
+
+            // 批量选择态：选中时盖一层淡遮罩 + 右上角主色对勾；未选中的卡片也轻压暗提示可点
+            if (selectModeAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = selectModeAlpha * (if (selected) 0.3f else 0.1f) }
+                        .background(Color.Black),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(if (dense) 24.dp else 28.dp)
+                        .graphicsLayer {
+                            alpha = selectModeAlpha
+                            val pop = 0.72f + 0.28f * selectedPop
+                            scaleX = pop
+                            scaleY = pop
+                        }
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            if (selected) NexioTheme.colorScheme.primary else Color.Black.copy(alpha = 0.38f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.Basic.Check,
+                        contentDescription = com.nexio.pixiv.data.I18n.t("已选中"),
+                        tint = NexioTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .size(if (dense) 13.dp else 15.dp)
+                            .graphicsLayer { alpha = selectedPop },
                     )
                 }
             }

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pexiov</string>
+    <string name="widget_ranking_name">Pexiov · 日榜第一</string>
+    <string name="widget_ranking_desc">日排行榜第 1 名，点一下直接看作品</string>
 </resources>

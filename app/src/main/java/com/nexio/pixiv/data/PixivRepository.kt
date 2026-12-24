@@ -338,18 +338,21 @@ class PixivRepository(
         }
     }
 
-    /** 相关推荐：v2/illust/related，无需登录。 */
-    suspend fun related(id: Long): List<Illust> = withContext(Dispatchers.IO) {
+    /** 相关推荐：v2/illust/related，无需登录；保留 next_url 供详情页继续加载。 */
+    suspend fun relatedBatch(id: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
         val builder = Request.Builder()
-            .url(PixivUrls.related(id))
+            .url(PixivUrls.related(id, nextUrl))
             .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
             .header("Accept-Language", "zh-CN")
         AuthManager.accessToken()?.let { builder.header("Authorization", "Bearer $it") }
         client.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) return@withContext emptyList()
-            PixivParsers.parseAppRanking(response.body?.string().orEmpty())
+            if (!response.isSuccessful) return@withContext RecommendBatch(emptyList(), null)
+            PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
         }
     }
+
+    /** 相关推荐首屏旧口径，保留给不需要翻页的调用方。 */
+    suspend fun related(id: Long): List<Illust> = relatedBatch(id).items
 
     /**
      * 搜索：[sort] 0 = 热门（默认）、1 = 日期递减、2 = 日期递增，可带时间区间。
@@ -714,15 +717,20 @@ class PixivRepository(
      */
     suspend fun novelDetail(id: Long): Novel? = withContext(Dispatchers.IO) {
         val web = runCatching { NovelParsers.parseDetail(webGet(PixivUrls.novelDetail(id))) }.getOrNull()
-        if (web?.content?.isNotBlank() == true) return@withContext web
-        val app = appGet(PixivUrls.novelWebview(id))
-            ?.let { html -> runCatching { NovelParsers.parseWebviewNovel(html) }.getOrNull() }
-        NovelParsers.mergeDetail(web, app)
+        val detail = if (web?.content?.isNotBlank() == true) {
+            web
+        } else {
+            val app = appGet(PixivUrls.novelWebview(id))
+                ?.let { html -> runCatching { NovelParsers.parseWebviewNovel(html) }.getOrNull() }
+            NovelParsers.mergeDetail(web, app)
+        }
+        detail?.also { TagGlossary.record(it.tagTranslations) }
     }
 
     /** 作品详情（网页，未登录可用）。 */
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
         runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id), webLanguage())) }.getOrNull()
+            ?.also { TagGlossary.record(it.tagTranslations) }
     }
 
     /** 自己的资料：头像、昵称、简介、作品数。未登录或失败返回 null。 */
@@ -800,7 +808,26 @@ class PixivRepository(
         val cover = TagCoverCache.peek(key, now) ?: resolveTagCover(tag).also {
             if (it.isNotEmpty()) TagCoverCache.put(key, it, System.currentTimeMillis())
         }
+        if (info.translation.isNotEmpty()) TagGlossary.record(mapOf(info.tag to info.translation))
         info.copy(workCount = total, coverUrl = cover)
+    }
+
+    /**
+     * 标签联想：输入译文时返回指向它的原标签（cps.php 的 tag_translation 候选），
+     * 输入原文时返回同前缀标签。取不到返回空表。
+     */
+    internal suspend fun tagCandidates(keyword: String): List<TagCandidate> = withContext(Dispatchers.IO) {
+        val lang = when {
+            I18n.locale.language == "ja" -> "ja"
+            I18n.locale.language == "zh" && I18n.locale.country in setOf("TW", "HK", "MO") -> "zh_tw"
+            I18n.locale.language == "zh" -> "zh"
+            else -> "en"
+        }
+        val list = runCatching {
+            PixivParsers.parseTagCandidates(webGet(PixivUrls.tagCandidates(keyword, lang), webLanguage()))
+        }.getOrDefault(emptyList())
+        TagGlossary.recordCandidates(list)
+        list
     }
 
     /**

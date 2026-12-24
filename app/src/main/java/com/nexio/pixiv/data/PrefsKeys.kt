@@ -18,11 +18,22 @@ object PrefsKeys {
     const val FILE_NOTIFY = "pixiv_notify"
     /** 标签词条简介的译文缓存（键为 语言 + 原文 的摘要）。 */
     const val FILE_TAG_TRANSLATION = "tag_translations"
+    /** 标签原文 ↔ 译文对照表（屏蔽标签手动输入时把译文反查回原标签）。 */
+    const val FILE_TAG_GLOSSARY = "tag_glossary"
+    const val TAG_GLOSSARY_ENTRIES = "entries"
     const val FILE_HISTORY = "browse_history"
     /** 小说阅读器自己的数据：书签等。 */
     const val FILE_NOVEL_READER = "novel_reader"
     /** 小说阅读器书签（JSON 数组，按 novelId 区分）。 */
     const val NOVEL_BOOKMARKS = "novel_bookmarks"
+    /** 桌面小组件缓存：上次成功拿到的日榜第一。 */
+    const val FILE_WIDGET = "widget_ranking"
+
+    // ── widget_ranking ────────────────────────────────────────
+    const val WIDGET_ILLUST_ID = "illust_id"
+    const val WIDGET_TITLE = "title"
+    const val WIDGET_AUTHOR = "author"
+    const val WIDGET_UPDATED_AT = "updated_at"
 
     /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"
@@ -66,6 +77,12 @@ object PrefsKeys {
     const val FEED_SHOW_NEW = "feed_show_new"
     /** 动态页是否显示「追更列表」标签。 */
     const val FEED_SHOW_SHELF = "feed_show_shelf"
+
+    // ── 瀑布流长按批量操作（app_settings）────────────────────────
+    const val BULK_LONG_PRESS = "bulk_long_press"
+    const val BULK_ACTION_FAVORITE = "bulk_action_favorite"
+    const val BULK_ACTION_PRIVATE = "bulk_action_private"
+    const val BULK_ACTION_DOWNLOAD = "bulk_action_download"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"

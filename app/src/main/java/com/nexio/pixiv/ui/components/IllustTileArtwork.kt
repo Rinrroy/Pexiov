@@ -19,12 +19,9 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import androidx.palette.graphics.Palette
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -49,8 +46,8 @@ internal const val TilePlaceholderRatio = 0.5f
 /** 预览阶段向服务端要的极小边长：够快回来，放大后就是一层糊的颜色像素。 */
 private const val PreviewRequestPx = 64
 
-/** 预览小图的轻微盒式模糊半径（64px 图上 1px，放大铺满卡片后是柔和的色块）。 */
-private const val PreviewBlurRadius = 1
+/** 完整卡片封面的目标长边。 */
+internal const val TileArtworkSizePx = 512
 
 /** 占位格（骨架 / 卡片等待首张预览）的脉冲透明度：0.35 ↔ 1 循环。 */
 @Composable
@@ -65,11 +62,11 @@ internal fun rememberTilePulse(): State<Float> =
         label = "tilePulseAlpha",
     )
 
-/** 占位格：灰底圆角卡（高 = 宽 × 2）+ 脉冲特效，数据 / 预览没回来前先占住网格。 */
+/** 占位格：NexioUI 卡片底色（surfaceContainer）+ 脉冲特效，数据 / 预览没回来前先占住网格。 */
 @Composable
 internal fun TileSkeleton(modifier: Modifier = Modifier) {
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
-    val base = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
+    val base = NexioTheme.colorScheme.surfaceContainer
     val pulse = rememberTilePulse()
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -85,36 +82,33 @@ internal fun TileSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** 卡片等待首张预览时的脉冲层：叠在占位灰底上，只在绘制期读动画值。 */
+/** 卡片等待首张预览时的脉冲层：叠在占位底色上，只在绘制期读动画值。 */
 @Composable
 internal fun TilePulseOverlay(
     isDark: Boolean,
     pulse: State<Float>,
     modifier: Modifier = Modifier,
 ) {
-    val maxAlpha = if (isDark) 0.09f else 0.55f
+    val maxAlpha = if (isDark) 0.55f else 0.75f
     Box(
         modifier = modifier
             .graphicsLayer { alpha = pulse.value * maxAlpha }
-            .background(if (isDark) Color(0xFF3A3A44) else Color.White),
+            .background(NexioTheme.colorScheme.surfaceContainerHighest),
     )
 }
 
-/** 预览阶段素材：极小模糊位图 + 由它取出的信息区主色。 */
+/** 预览阶段素材：清晰小图（信息栏用 NexioUI 主题色，不再从图片取深色）。 */
 internal class CardPreview(
     val bitmap: Bitmap,
-    val infoColor: Color,
 ) {
     val byteSize: Int get() = bitmap.byteCount
 }
 
-/** 完整素材：封面位图 + 倒影位图 + 信息区底色，三者同时就绪才算加载成功。 */
+/** 完整素材：清晰封面位图。 */
 internal class CardArtwork(
     val bitmap: Bitmap,
-    val reflection: Bitmap,
-    val infoColor: Color,
 ) {
-    val byteSize: Int get() = bitmap.byteCount + reflection.byteCount
+    val byteSize: Int get() = bitmap.byteCount
 }
 
 /**
@@ -219,11 +213,8 @@ internal object CardCache {
             .build()
         val raw = (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
             ?: return null
-        // 极小图先轻微模糊一遍：放大铺满卡片后是柔和色块，不会出现像素阶梯
-        val soft = raw.copy(Bitmap.Config.ARGB_8888, true)
-        if (soft != null) blurInPlace(soft, PreviewBlurRadius)
-        val previewBitmap = soft ?: raw
-        CardPreview(previewBitmap, dominantCardColor(previewBitmap))
+        // 预览也保持清晰；不再铺整张模糊色块，完整图回来前仅用小图等比预览。
+        CardPreview(raw)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
@@ -237,30 +228,16 @@ internal object CardCache {
     ): CardArtwork? = try {
         val request = ImageRequest.Builder(context)
             .data(url)
-            .size(IllustArtworkSizePx)
+            .size(TileArtworkSizePx)
             .allowHardware(false)
             .build()
         val bitmap = (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
             ?: return null
-        // 同一张 96px 小图干两件事：取主色 + 造倒影（避免扫两遍 512px 位图）
-        val small = bitmap.centerCropAndScale(ReflectionSizePx)
-        val reflection = runCatching { createIllustReflectionFromSmall(small) }.getOrElse { small }
-        val color = dominantCardColor(small)
         bitmap.prepareToDraw()
-        reflection.prepareToDraw()
-        CardArtwork(bitmap, reflection, color)
+        CardArtwork(bitmap)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
         null
     }
 }
-
-/** 信息区底色 = 封面主色压暗 48%（MGAide / Melox 口径），取不到用纯黑。必须后台调用。 */
-internal fun dominantCardColor(bitmap: Bitmap): Color = runCatching {
-    val dominant = Palette.from(bitmap)
-        .maximumColorCount(8)
-        .generate()
-        .getDominantColor(Color.Black.toArgb())
-    lerp(Color(dominant), Color.Black, 0.48f)
-}.getOrDefault(Color.Black)

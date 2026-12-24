@@ -281,4 +281,25 @@ class PixivUrlsTest {
             PixivUrls.popularPreviewNovel("#猫"),
         )
     }
+
+    @Test
+    fun related_accepts_only_same_endpoint_cursor() {
+        val first = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_android"
+        assertEquals(first, PixivUrls.related(123, null))
+        assertEquals(first, PixivUrls.related(123, ""))
+        val cursor = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_android&offset=30"
+        assertEquals(cursor, PixivUrls.related(123, cursor))
+        // 域名或路径不对的 next_url 一律回落首屏，不拿它盲跳
+        assertEquals(first, PixivUrls.related(123, "https://evil.example/v2/illust/related?illust_id=123"))
+        assertEquals(first, PixivUrls.related(123, "https://app-api.pixiv.net/v1/illust/recommended?illust_id=123"))
+        assertEquals(first, PixivUrls.related(123, "http://app-api.pixiv.net/v2/illust/related?illust_id=123&offset=30"))
+    }
+
+    @Test
+    fun tagCandidates_builds_rpc_url_with_language() {
+        assertEquals(
+            "https://www.pixiv.net/rpc/cps.php?keyword=%E8%99%9A%E6%8B%9F%E4%B8%BB%E6%92%AD&lang=zh",
+            PixivUrls.tagCandidates("虚拟主播", "zh"),
+        )
+    }
 }

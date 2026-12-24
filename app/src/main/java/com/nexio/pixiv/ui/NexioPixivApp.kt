@@ -441,8 +441,12 @@ private fun NexioPixivAppContent(
             com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
             MuteStore.init(context.applicationContext)
             SeriesStore.init(context.applicationContext)
+            com.nexio.pixiv.data.TagGlossary.init(context.applicationContext)
             // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程
-            loadedFavorites = FavoritesStore(context.applicationContext, scope)
+            val favoritesStore = FavoritesStore(context.applicationContext, scope)
+            loadedFavorites = favoritesStore
+            // 收藏里带着官方标签译文，顺便灌进标签对照表（手动按译文屏蔽标签时反查原文）
+            com.nexio.pixiv.data.TagGlossary.recordIllusts(favoritesStore.items)
             com.nexio.pixiv.data.Analytics.log("app_open", immediate = true)
         }
         initialized = true
@@ -1021,12 +1025,12 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page) { pop() }
-                                Page.Search -> SearchScreen(
+                                Page.Search -> com.nexio.pixiv.ui.components.BulkSearchPage(
+                                    favorites = favorites,
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
                                     onOpenNovel = { push(Page.Novel(it)) },
                                     onOpenUser = { push(Page.User(it)) },
-                                    favorites = favorites,
                                 )
                                 is Page.Viewer -> ImageViewerScreen(
                                     urls = page.urls,
@@ -1238,8 +1242,9 @@ private fun NexioPixivAppContent(
                                     containerColor = Color.Transparent,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                 ) {
-                                    UserScreen(
+                                    com.nexio.pixiv.ui.components.BulkUserPage(
                                         userId = page.userId,
+                                        favorites = favorites,
                                         onBack = { pop() },
                                         onOpenDetail = { push(Page.Detail(it)) },
                                         onOpenNovel = { push(Page.Novel(it)) },

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.screens.mergeIllustDetail
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +25,12 @@ internal class DetailViewModel(
         private set
     var recommendations by mutableStateOf<List<Illust>>(emptyList())
         private set
+    var relatedLoadingMore by mutableStateOf(false)
+        private set
+    var relatedEndReached by mutableStateOf(false)
+        private set
+    private var relatedNextUrl: String? = null
+    private var relatedJob: Job? = null
     var otherWorks by mutableStateOf<List<Illust>>(emptyList())
         private set
 
@@ -49,11 +56,41 @@ internal class DetailViewModel(
         loadOtherWorks(detail.userId)
     }
 
+    /** 相关推荐「换一批」：丢掉当前游标，从第一页重新取。 */
+    fun refreshRelated() {
+        if (!extrasStarted) return
+        loadRelated()
+    }
+
     private fun loadRelated() {
-        viewModelScope.launch {
-            recommendations = runCatching { repository.related(initial.id) }
-                .getOrDefault(emptyList())
-                .distinctBy { it.id }
+        relatedJob?.cancel()
+        relatedLoadingMore = false
+        relatedEndReached = false
+        relatedNextUrl = null
+        relatedJob = viewModelScope.launch {
+            val batch = runCatching { repository.relatedBatch(initial.id) }
+                .getOrDefault(com.nexio.pixiv.data.RecommendBatch(emptyList(), null))
+            recommendations = batch.items.distinctBy { it.id }
+            relatedNextUrl = batch.nextUrl
+            relatedEndReached = batch.nextUrl == null
+        }
+    }
+
+    /** 详情页相关推荐复用瀑布流时继续取下一批；游标只按同一个 illust_id 续接。 */
+    fun loadMoreRelated() {
+        val cursor = relatedNextUrl ?: return
+        if (relatedLoadingMore || relatedEndReached) return
+        relatedLoadingMore = true
+        relatedJob = viewModelScope.launch {
+            val batch = runCatching { repository.relatedBatch(initial.id, cursor) }
+                .getOrDefault(com.nexio.pixiv.data.RecommendBatch(emptyList(), null))
+            if (batch.items.isNotEmpty()) {
+                val seen = recommendations.mapTo(HashSet()) { it.id }
+                recommendations = recommendations + batch.items.filter { seen.add(it.id) }
+            }
+            relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
+            relatedEndReached = relatedNextUrl == null
+            relatedLoadingMore = false
         }
     }
 

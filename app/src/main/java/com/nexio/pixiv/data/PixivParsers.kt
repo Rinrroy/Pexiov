@@ -261,6 +261,25 @@ internal object PixivParsers {
         )
     }
 
+    /**
+     * 标签联想 `rpc/cps.php?keyword=…&lang=…`：`candidates[].tag_name`（原标签）+ `tag_translation`（译文）。
+     * 输入译文时，pixiv 会返回指向它的原标签（type = tag_translation）；没有译文时为空串。
+     */
+    fun parseTagCandidates(body: String): List<TagCandidate> {
+        val root = runCatching { parseObject(body) }.getOrNull() ?: return emptyList()
+        val candidates = root.get("candidates")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        return candidates.mapNotNull { element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val name = obj.stringOrEmpty("tag_name").trim()
+            if (name.isEmpty()) return@mapNotNull null
+            TagCandidate(
+                tagName = name,
+                translation = obj.stringOrEmpty("tag_translation").trim(),
+                type = obj.stringOrEmpty("type"),
+            )
+        }.distinctBy { it.tagName.lowercase() }
+    }
+
     /** pixpedia 详述按界面语言挑一套，内容是一串 text / tag 片段，标签片段还原成 `#标签`。 */
     private fun parsePixpediaDescription(description: JsonObject?): String {
         if (description == null) return ""

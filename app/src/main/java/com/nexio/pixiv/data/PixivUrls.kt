@@ -55,8 +55,11 @@ internal object PixivUrls {
     fun bookmarks(userId: Long): String =
         "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
 
-    fun related(illustId: Long): String =
-        "$APP_API_BASE/v2/illust/related?illust_id=$illustId&filter=for_android"
+    fun related(illustId: Long, nextUrl: String? = null): String {
+        val prefix = "$APP_API_BASE/v2/illust/related?"
+        val cursor = nextUrl?.takeIf { it.startsWith(prefix) }
+        return cursor ?: "${prefix}illust_id=$illustId&filter=for_android"
+    }
 
     /** 热门标签：`illust` 插画·漫画 / `novel` 小说。 */
     fun trendingTags(kind: String = "illust"): String =
@@ -157,6 +160,10 @@ internal object PixivUrls {
 
     /** 标签信息（pixpedia 简介 + 官方封面），未登录可用。 */
     fun tagInfo(tag: String): String = "$WEB_BASE/ajax/search/tags/${encode(tag)}"
+
+    /** 标签联想：输入译文时返回指向它的原标签（lang 取 zh / zh_tw / en / ja）。 */
+    fun tagCandidates(keyword: String, lang: String): String =
+        "$WEB_BASE/rpc/cps.php?keyword=${encode(keyword)}&lang=$lang"
 
     /** 作者的作品列表（网页，未登录可用）：先取全部 id，再按 id 批量水合。 */
     fun userWorkIds(userId: Long): String = "$WEB_BASE/ajax/user/$userId/profile/all"

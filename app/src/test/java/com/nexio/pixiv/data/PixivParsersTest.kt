@@ -444,4 +444,24 @@ class PixivParsersTest {
         assertEquals(0, PixivParsers.parseUserWorkTotal("not json"))
         assertEquals(0, PixivParsers.parseUserWorkTotal("{}"))
     }
+
+    @Test
+    fun tagCandidatesReadOriginalAndTranslation() {
+        val body = """
+            {"candidates":[
+              {"tag_name":"バーチャルYouTuber","access_count":"9402232263","tag_translation":"虚拟主播","type":"tag_translation"},
+              {"tag_name":"VTuber","access_count":"6838285147","tag_translation":"虚拟主播","type":"tag_translation"},
+              {"tag_name":"初音ミク","access_count":"1","type":"prefix"},
+              {"tag_name":"初音ミク","type":"prefix"},
+              {"tag_name":""}
+            ]}
+        """.trimIndent()
+        val list = PixivParsers.parseTagCandidates(body)
+        assertEquals(3, list.size)
+        assertEquals(TagCandidate("バーチャルYouTuber", "虚拟主播", "tag_translation"), list[0])
+        assertEquals("虚拟主播", list[1].translation)
+        assertEquals("", list[2].translation)
+        assertEquals(emptyList<TagCandidate>(), PixivParsers.parseTagCandidates("not json"))
+        assertEquals(emptyList<TagCandidate>(), PixivParsers.parseTagCandidates("""{"candidates":[]}"""))
+    }
 }

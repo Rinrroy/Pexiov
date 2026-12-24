@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,7 +109,7 @@ import com.nexio.pixiv.ui.components.BookmarkGlassButton
 import com.nexio.pixiv.ui.components.CardCache
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
-import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
@@ -121,6 +123,7 @@ import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -303,8 +306,10 @@ private fun DetailContent(
     }
 
     val recommendations = viewModel.recommendations
+    val relatedLoadingMore = viewModel.relatedLoadingMore
+    val relatedEndReached = viewModel.relatedEndReached
     val otherWorks = viewModel.otherWorks
-    val related = ContentFilter.visible(recommendations).take(12)
+    val related = ContentFilter.visible(recommendations).distinctBy { it.id }
     val authorWorks = ContentFilter.visible(otherWorks).distinctBy { it.id }
 
     fun showSaveNotice(message: String) {
@@ -316,7 +321,7 @@ private fun DetailContent(
         }
     }
 
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyStaggeredGridState()
     // 横屏（含手机横屏与平板横屏）：主图按宽度铺满会被 aspectRatio 拉得很高（一张 3:4 的图
     // 在 800dp 宽的横屏里高达 1066dp，首屏只看得到图、看不到任何信息），这里把主图高度限制在
     // 可视高度以内，保持原比例缩放（居中留边），信息卡与主图同屏可见 —— MGAide 横屏适配的同一思路。
@@ -331,7 +336,7 @@ private fun DetailContent(
     }
     // 主按钮粘滞：滚过首屏说明看过了，主按钮切成「回顶」
     val scrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
+        derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 240 }
     }
 
     val pagerState = rememberPagerState(pageCount = { detail.pageCount.coerceAtLeast(1) })
@@ -341,22 +346,35 @@ private fun DetailContent(
         if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
 
+    // 相关推荐滚到底自动续下一批（放在列表作用域外：LazyVerticalStaggeredGrid 内容 lambda 不是 @Composable）
+    LaunchedEffect(gridState, related.size, relatedLoadingMore, relatedEndReached) {
+        if (relatedLoadingMore || relatedEndReached || related.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (total > 0 && last >= total - 4) viewModel.loadMoreRelated()
+        }
+    }
+
     DetailPageBackdrop(
         recordKey = listOf(related.size, authorWorks.size, detail, MuteStore.version, pagerState.currentPage),
         content = { scrollBehavior, _ ->
-            LazyColumn(
-                state = listState,
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .scrollEdge(listState, scrollBehavior)
+                    .scrollEdge(gridState, scrollBehavior)
                     .collapsibleTopInset(scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 16.dp),
                 contentPadding = homePadding(scrollBehavior, bottom = 200.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalItemSpacing = 10.dp,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // ── 主图：多 P 可左右滑，点击进全屏 ─────────────────────────
-                item {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     Box {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             HorizontalPager(
@@ -430,7 +448,7 @@ private fun DetailContent(
 
                 // 分 P 缩略条（多 P 才有），点一下跳对应页
                 if (detail.pageCount > 1) {
-                    item {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(detail.pageCount) { index ->
                                 val selected = index == pagerState.currentPage
@@ -460,7 +478,7 @@ private fun DetailContent(
                 }
 
                 // ── 数据卡：浏览 / 收藏 / 点赞 + 类型 · 比例 · 时间 ─────────
-                item {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -493,7 +511,7 @@ private fun DetailContent(
                 }
 
                 // ── 标题 · 作者 · 标签 · PID · 简介 ─────────────────────────
-                item {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -571,14 +589,14 @@ private fun DetailContent(
                 }
 
                 if (series != null) {
-                    item(key = "series") {
+                    item(key = "series", span = StaggeredGridItemSpan.FullLine) {
                         DetailSeriesCard(detail, series, repository, onOpenSeries, onOpenDetail)
                     }
                 }
 
                 // 保存入口统一收到左下角圆钮，这里只保留「开始阅读」（多 P 时）
                 if (detail.pageCount > 1) {
-                    item {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         FlatTextButton(
                             text = "开始阅读 · 共 ${detail.pageCount} 页",
                             onClick = { onOpenViewer(detail, pagerState.currentPage, false) },
@@ -589,7 +607,7 @@ private fun DetailContent(
                 }
 
                 if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
-                    item(key = "manga-translate-hint") {
+                    item(key = "manga-translate-hint", span = StaggeredGridItemSpan.FullLine) {
                         NexioText(
                             text = t("漫画翻译：点右下角「翻译」按钮，打开阅读页并自动翻译文字；阅读页右上角也能随时开关喵"),
                             style = NexioTheme.textStyles.footnote1,
@@ -601,7 +619,7 @@ private fun DetailContent(
 
                 // ── 作者的其他作品 ─────────────────────────────────────────
                 if (authorWorks.isNotEmpty()) {
-                    item {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -613,7 +631,7 @@ private fun DetailContent(
                             )
                         }
                     }
-                    item {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(authorWorks, key = { it.id }) { work ->
                                 val morphBounds = rememberMorphSourceBounds(14f)
@@ -641,14 +659,37 @@ private fun DetailContent(
 
                 // ── 相关推荐 ───────────────────────────────────────────────
                 if (related.isNotEmpty()) {
-                    item { SmallTitle(text = "相关推荐") }
-                    items(related, key = { "rel-${it.id}" }) { item ->
-                        IllustCard(
-                            illust = item,
+                    item(key = "related-title", span = StaggeredGridItemSpan.FullLine) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            SmallTitle(text = "相关推荐")
+                            if (!relatedLoadingMore && viewModel.relatedEndReached) {
+                                FlatTextButton(
+                                    text = t("换一批"),
+                                    onClick = { viewModel.refreshRelated() },
+                                    textColor = NexioTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    items(count = related.size, key = { index -> "rel-${related[index].id}" }) { index ->
+                        val item = related[index]
+                        IllustTile(
+                            illust = item.copy(rank = 0),
                             showRank = false,
                             favorites = favorites,
-                            morphFromThumb = true,
+                            morphFromImage = true,
                             onClick = { onOpenDetail(item) },
+                        )
+                    }
+                    item(key = "related-tail", span = StaggeredGridItemSpan.FullLine) {
+                        RelatedTail(
+                            loadingMore = relatedLoadingMore,
+                            endReached = relatedEndReached,
+                            onLoadMore = { viewModel.loadMoreRelated() },
                         )
                     }
                 }
@@ -661,7 +702,7 @@ private fun DetailContent(
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
                 // 只在结构和滚动状态改变时换采样键，首次挂载不再重建两次。
-                resampleKey = (related.size * 31 + authorWorks.size) * 2 + if (listState.isScrollInProgress) 1 else 0,
+                resampleKey = (related.size * 31 + authorWorks.size) * 2 + if (gridState.isScrollInProgress) 1 else 0,
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -799,7 +840,7 @@ private fun DetailContent(
                             primary = true,
                             onClick = {
                                 if (scrolled) {
-                                    scope.launch { listState.animateScrollToItem(0) }
+                                    scope.launch { gridState.animateScrollToItem(0) }
                                 } else {
                                     onOpenViewer(detail, pagerState.currentPage, true)
                                 }
@@ -815,3 +856,18 @@ private fun DetailContent(
 /** 顶栏标题按字符数截断（折叠大标题 30sp，超过两行会顶出大片留白）。 */
 private fun shortenForTopBar(title: String, maxChars: Int = 20): String =
     if (title.length <= maxChars) title else title.take(maxChars).trimEnd() + "…"
+
+/** 相关推荐尾部：还有下一批就显示「加载更多」，当前在加载就转圈，到头就不显示。 */
+@Composable
+private fun RelatedTail(
+    loadingMore: Boolean,
+    endReached: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    when {
+        loadingMore -> com.nexio.pixiv.ui.components.LoadingMoreNote()
+        !endReached -> Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            FlatTextButton(text = t("加载更多"), onClick = onLoadMore)
+        }
+    }
+}

@@ -1,0 +1,273 @@
+package com.nexio.pixiv.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.net.Uri
+import android.widget.RemoteViews
+import com.nexio.pixiv.MainActivity
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppHttp
+import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PrefsKeys
+import com.nexio.pixiv.data.RankingMode
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import okhttp3.Request
+
+/**
+ * 桌面小组件：展示当前日排行榜第 1 名插画。
+ * - 2×2 与 4×2 两种排布按小组件最小宽度（≥ 220dp 走宽版）自动切换；
+ * - 点击打开该作品详情深链；
+ * - 每 3 小时由系统触发刷新，同时保留上一次成功的快照，断网时继续显示旧图。
+ */
+class RankingWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        runAsync(context) { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle,
+    ) {
+        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        runAsync(context) { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
+    }
+
+    override fun onEnabled(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        if (ids.isNotEmpty()) {
+            runAsync(context) { RankingWidget.refresh(context.applicationContext, manager, ids) }
+        }
+    }
+
+    private fun runAsync(context: Context, block: suspend () -> Unit) {
+        val pending = goAsync()
+        val scope = CoroutineScope(Dispatchers.IO)
+        scope.launch {
+            try {
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                // 任何异常都不能把桌面小组件弄崩；有旧快照就继续显示旧图
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+internal data class WidgetSnapshot(
+    val illustId: Long,
+    val title: String,
+    val author: String,
+    val updatedAt: Long,
+    val cover: Bitmap?,
+)
+
+internal object RankingWidget {
+    private const val TARGET_PX = 420
+    private const val WIDE_MIN_WIDTH_DP = 220
+    private const val IMAGE_FILE = "ranking_top.png"
+    private const val NET_TIMEOUT_SECONDS = 8L
+
+    fun renderCached(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val snapshot = load(context)
+        ids.forEach { id -> render(context, manager, id, snapshot) }
+    }
+
+    suspend fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        // 先用缓存马上画一遍，避免刷新期间小组件空白
+        renderCached(context, manager, ids)
+        val fresh = fetchAndStore(context) ?: return
+        val registered = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        val all = if (registered.isNotEmpty()) registered else ids
+        all.forEach { id -> render(context, manager, id, fresh) }
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PrefsKeys.FILE_WIDGET, Context.MODE_PRIVATE)
+
+    private fun imageFile(context: Context) = File(context.filesDir, "widget/$IMAGE_FILE")
+
+    private fun load(context: Context): WidgetSnapshot? {
+        val prefs = prefs(context)
+        val id = prefs.getLong(PrefsKeys.WIDGET_ILLUST_ID, 0L)
+        if (id <= 0L) return null
+        val bitmap = runCatching {
+            val file = imageFile(context)
+            if (file.isFile && file.length() > 0) BitmapFactory.decodeFile(file.absolutePath) else null
+        }.getOrNull()
+        return WidgetSnapshot(
+            illustId = id,
+            title = prefs.getString(PrefsKeys.WIDGET_TITLE, "").orEmpty(),
+            author = prefs.getString(PrefsKeys.WIDGET_AUTHOR, "").orEmpty(),
+            updatedAt = prefs.getLong(PrefsKeys.WIDGET_UPDATED_AT, 0L),
+            cover = bitmap,
+        )
+    }
+
+    private suspend fun fetchAndStore(context: Context): WidgetSnapshot? {
+        val client = AppHttp.client.newBuilder()
+            .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+        val top = runCatching {
+            PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
+        }.getOrNull() ?: return null
+        val cover = runCatching { downloadCover(client, top, context) }.getOrNull()
+        val snapshot = WidgetSnapshot(
+            illustId = top.id,
+            title = top.title,
+            author = top.userName,
+            updatedAt = System.currentTimeMillis(),
+            cover = cover,
+        )
+        runCatching { store(context, snapshot) }
+        return snapshot
+    }
+
+    private fun store(context: Context, snapshot: WidgetSnapshot) {
+        val file = imageFile(context)
+        snapshot.cover?.let { bitmap ->
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "$IMAGE_FILE.tmp")
+            tmp.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }
+        prefs(context).edit()
+            .putLong(PrefsKeys.WIDGET_ILLUST_ID, snapshot.illustId)
+            .putString(PrefsKeys.WIDGET_TITLE, snapshot.title)
+            .putString(PrefsKeys.WIDGET_AUTHOR, snapshot.author)
+            .putLong(PrefsKeys.WIDGET_UPDATED_AT, snapshot.updatedAt)
+            .apply()
+    }
+
+    private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust, context: Context): Bitmap? {
+        val url = illust.coverUrl.ifBlank { illust.thumbUrl }
+        if (url.isBlank()) return null
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", PixivRepository.UA)
+            .header("Referer", "https://www.pixiv.net/")
+            .build()
+        val raw = client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            response.body?.bytes() ?: return null
+        }
+        val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+        val density = context.resources.displayMetrics.density
+        return roundedSquare(decoded, TARGET_PX, 16f * density)
+    }
+
+    /** 居中裁成正方形 + 按目标尺寸缩放 + 切圆角，和桌面卡片圆角观感一致。 */
+    private fun roundedSquare(source: Bitmap, sizePx: Int, radiusPx: Float): Bitmap {
+        val side = min(source.width, source.height).coerceAtLeast(1)
+        val square = Bitmap.createBitmap(
+            source,
+            (source.width - side) / 2,
+            (source.height - side) / 2,
+            side,
+            side,
+        )
+        val scaled = Bitmap.createScaledBitmap(square, sizePx, sizePx, true)
+        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), radiusPx, radiusPx, paint)
+        if (scaled !== source) scaled.recycle()
+        if (square !== source && square !== scaled) square.recycle()
+        source.recycle()
+        return output
+    }
+
+    private fun render(context: Context, manager: AppWidgetManager, widgetId: Int, snapshot: WidgetSnapshot?) {
+        val options = manager.getAppWidgetOptions(widgetId)
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val wide = minWidth >= WIDE_MIN_WIDTH_DP
+        val layout = if (wide) R.layout.widget_ranking_wide else R.layout.widget_ranking_small
+        val views = RemoteViews(context.packageName, layout)
+
+        if (snapshot != null) {
+            views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
+            views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t("（无标题）") })
+            if (wide) {
+                views.setTextViewText(R.id.widget_author, snapshot.author)
+                val stamp = if (snapshot.updatedAt > 0L) {
+                    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.updatedAt))
+                } else {
+                    ""
+                }
+                views.setTextViewText(
+                    R.id.widget_updated,
+                    if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
+                )
+            }
+            snapshot.cover?.let { bitmap ->
+                views.setImageViewBitmap(R.id.widget_image, bitmap)
+            }
+            views.setOnClickPendingIntent(R.id.widget_root, detailIntent(context, widgetId, snapshot.illustId))
+        } else {
+            views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
+            views.setTextViewText(R.id.widget_title, I18n.t("正在获取今天的日榜第一喵…"))
+            if (wide) {
+                views.setTextViewText(R.id.widget_author, "")
+                views.setTextViewText(R.id.widget_updated, I18n.t("点一下打开 Pexiov"))
+            }
+            views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, widgetId))
+        }
+        manager.updateAppWidget(widgetId, views)
+    }
+
+    private fun detailIntent(context: Context, widgetId: Int, illustId: Long): PendingIntent {
+        val uri = Uri.parse("https://www.pixiv.net/artworks/$illustId")
+        val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            widgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun openAppIntent(context: Context, widgetId: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            widgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}
