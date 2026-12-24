@@ -146,8 +146,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -614,7 +613,7 @@ private fun UpdatePageContent(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(scrollBehavior) + 8.dp,
+                    top = subPageTopPadding(hasSmallTitle = false),
                     // 给悬浮按钮（50dp + 30dp 底距 + 导航栏）留出高度，滚到底不被压住。
                     bottom = 60.dp + 50.dp + 20.dp + navBarBottom,
                 ),
@@ -657,7 +656,7 @@ private fun UpdatePageContent(
             }
         },
         overlay = { scrollBehavior, backdrop ->
-            val material = rememberTopBarMaterialState(scrollBehavior)
+            val material = checkNotNull(LocalTopBarMaterial.current)
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
@@ -1263,7 +1262,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
                     .verticalScroll(contentScroll)
                     .padding(horizontal = 16.dp)
                     .padding(
-                        top = topBarContentTopPadding(scrollBehavior) + 8.dp,
+                        top = subPageTopPadding(hasSmallTitle = false),
                         bottom = 60.dp,
                     ),
             ) {
@@ -1271,7 +1270,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
             }
         },
         overlay = { scrollBehavior, backdrop ->
-            val material = rememberTopBarMaterialState(scrollBehavior)
+            val material = checkNotNull(LocalTopBarMaterial.current)
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),

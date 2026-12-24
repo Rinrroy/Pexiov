@@ -37,7 +37,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -46,7 +45,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n.t
@@ -85,8 +83,7 @@ internal fun FeedbackHistoryScreen(
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(vm.loading, vm.records, vm.error),
-        ) { behavior, _ ->
-            val popupBackdrop = LocalOverlayDialogBackdrop.current
+        ) { behavior, backdrop, _ ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -97,7 +94,7 @@ internal fun FeedbackHistoryScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(behavior),
+                    top = subPageTopPadding(hasSmallTitle = false),
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -149,49 +146,47 @@ internal fun FeedbackHistoryScreen(
                 }
             }
 
-            if (popupBackdrop != null) {
-                val target = pendingDelete
-                OverlayDialog(
-                    show = target != null,
-                    title = t("删除这条反馈？"),
-                    summary = t("删除后不可恢复，开发进度里的这条也会一起移除喵。"),
-                    liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
-                    renderInRootScaffold = false,
-                    onDismissRequest = { if (!vm.deleting) pendingDelete = null },
+            val target = pendingDelete
+            OverlayDialog(
+                show = target != null,
+                title = t("删除这条反馈？"),
+                summary = t("删除后不可恢复，开发进度里的这条也会一起移除喵。"),
+                liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+                renderInRootScaffold = false,
+                onDismissRequest = { if (!vm.deleting) pendingDelete = null },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FlatTextButton(
-                            text = t("取消"),
-                            onClick = { pendingDelete = null },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = t("删除"),
-                            textColor = Color(0xFFF44336),
-                            onClick = {
-                                val id = target?.id ?: return@FlatTextButton
-                                scope.launch {
-                                    vm.delete(id) { result ->
-                                        if (result.isSuccess) {
-                                            pendingDelete = null
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                result.exceptionOrNull()?.message ?: t("删除失败喵"),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
+                    FlatTextButton(
+                        text = t("取消"),
+                        onClick = { pendingDelete = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = t("删除"),
+                        textColor = Color(0xFFF44336),
+                        onClick = {
+                            val id = target?.id ?: return@FlatTextButton
+                            scope.launch {
+                                vm.delete(id) { result ->
+                                    if (result.isSuccess) {
+                                        pendingDelete = null
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            result.exceptionOrNull()?.message ?: t("删除失败喵"),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

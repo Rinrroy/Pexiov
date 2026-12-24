@@ -4,14 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,7 +33,6 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
-import kotlinx.coroutines.delay
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
 @Stable
@@ -60,14 +56,11 @@ class DetailMorphHostState internal constructor(
     internal val coordinator: ParallelMorphCoordinator<DetailMorphPayload>,
 ) {
     /**
-     * 打开一个形变详情浮层。
-     * 详情里的「相关推荐 / 作者的其他作品」再点进一层时，上一层详情还开着（source.inOverlay）：
-     * 照 coordinator 的并行会话直接叠一个新形变层（返回时回到上一层），不再因为
-     * hasBlockingSession 吞掉点击；主页 / 列表连点仍按原样挡住。同一作品重复点击（双击）也忽略。
+     * 打开一个形变详情浮层。有未退出的会话时返回 false（同源续开与阻塞由协调器接管，
+     * 调用方吞掉本次点击）。
      */
     fun open(page: Page.Detail, source: MorphSource): Boolean {
-        if (coordinator.sessions.any { !it.exiting && it.payload.page.illust.id == page.illust.id }) return false
-        if (!source.inOverlay && coordinator.hasBlockingSession) return false
+        if (coordinator.hasBlockingSession) return false
         coordinator.open(
             sourceIds = setOf(MorphSourceKey(page.illust.id, layerKey)),
             payload = DetailMorphPayload(page, source, source.snapshot),
@@ -123,7 +116,7 @@ fun DetailMorphLayerHost(
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
-    detailContent: @Composable (Page.Detail, () -> Unit) -> Unit,
+    detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -187,19 +180,13 @@ private fun DetailMorphSessionOverlay(
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
-    detailContent: @Composable (Page.Detail, () -> Unit) -> Unit,
+    detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
 ) {
     val payload = session.payload
     val source = payload.source
     val coordinator = host.coordinator
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
     val windowSize = LocalWindowInfo.current.containerSize
-    // 快照光栅化要一帧：等 frozen 就绪再放行展开，最多等 120ms（失败也能照常动）
-    var freezeTimedOut by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(session.id) {
-        delay(120)
-        freezeTimedOut = true
-    }
     val transition = rememberMorphTransition(
         cardLeft = source.rect.left,
         cardTop = source.rect.top,
@@ -222,13 +209,16 @@ private fun DetailMorphSessionOverlay(
         },
         predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
         autoStart = true,
-        autoStartSignal = {
-            session.started && (freezeTimedOut || payload.snapshot?.frozen != null)
-        },
+        autoStartSignal = { session.started },
+        sourceScale = { coordinator.otherBackdropScale(session) },
         sourceIds = session.sourceIds,
     )
     // 形变包装每帧新建实例、内部 state 稳定；交给协调器时按 state 判等写入
     SideEffect { session.attachMorph(transition) }
+    // 只把「打开动画是否落定」这个布尔值暴露给详情页，进度每帧变化不会唤醒或重组内容。
+    val settled = remember(transition) {
+        derivedStateOf { !transition.animating.value && transition.state.value.progress >= 1f }
+    }
 
     MorphOverlayPage(
         morph = transition,
@@ -244,7 +234,11 @@ private fun DetailMorphSessionOverlay(
             LocalDetailMorphActive provides localMorphActive,
         ) {
             Box(Modifier.fillMaxSize()) {
-                detailContent(payload.page) { transition.close() }
+                detailContent(
+                    payload.page,
+                    { transition.close() },
+                    { settled.value },
+                )
             }
         }
     }

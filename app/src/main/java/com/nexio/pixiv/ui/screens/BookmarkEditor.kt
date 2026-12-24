@@ -48,7 +48,6 @@ import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.bookmarkTags
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -73,7 +72,7 @@ internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) 
         selectedIndex = index,
         onSelect = onSelect,
         backdrop = rememberLayerBackdrop(),
-        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+        surfaceAlpha = 0f,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     )
 }

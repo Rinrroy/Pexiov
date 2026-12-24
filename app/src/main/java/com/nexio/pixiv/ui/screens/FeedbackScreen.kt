@@ -20,18 +20,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -42,16 +48,11 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.FeedbackClient
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.FeedbackFormViewModel
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
 
 /**
@@ -68,15 +69,36 @@ internal fun FeedbackScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val vm: FeedbackFormViewModel = viewModel(key = "feedback-form") { FeedbackFormViewModel() }
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
     val submitted = vm.submittedId != null
-    // 分段切换的采样层：永不录制的空层 → 玻璃控件呈实色观感，与排行 / 推荐 / 作者主页同一套。
-    val tabsBackdrop = rememberLayerBackdrop()
 
     NexioSubPage(
         title = t("应用内反馈"),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(vm.kind, submitted, vm.emailError),
+        headerOverlay = { _, backdrop ->
+            if (!submitted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { headerHeightPx = it.height },
+                ) {
+                    SegmentedControl(
+                        options = listOf(t("Bug 反馈"), t("功能建议")),
+                        selectedIndex = vm.kind.ordinal,
+                        selectOnPress = true,
+                        onSelect = { index -> vm.kind = if (index == 0) FeedbackKind.Bug else FeedbackKind.Feature },
+                        backdrop = backdrop,
+                        surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        },
         bottomOverlay = { _, _ ->
             if (!submitted) {
                 Button(
@@ -108,7 +130,7 @@ internal fun FeedbackScreen(
                 }
             }
         },
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         val scroll = rememberScrollState()
         Column(
             modifier = Modifier
@@ -120,27 +142,11 @@ internal fun FeedbackScreen(
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp)
                 .padding(
-                    top = topBarContentTopPadding(behavior),
+                    top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeightPx.toDp() }),
                     bottom = 120.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!submitted) {
-                GlassMeltGroup(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    config = GlassMeltConfig(enabled = false),
-                ) {
-                    SegmentedControl(
-                        options = listOf(t("Bug 反馈"), t("功能建议")),
-                        selectedIndex = vm.kind.ordinal,
-                        selectOnPress = true,
-                        onSelect = { index -> vm.kind = if (index == 0) FeedbackKind.Bug else FeedbackKind.Feature },
-                        backdrop = tabsBackdrop,
-                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
             if (submitted) {
                 SubmittedCard(
                     requestId = vm.submittedId.orEmpty(),

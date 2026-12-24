@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
@@ -52,7 +53,6 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -65,7 +65,6 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -149,12 +148,12 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                         selectedIndex = selected,
                         onSelect = { selected = it },
                         backdrop = backdrop,
-                        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                        surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     )
                 }
             },
-        ) { behavior, _ ->
+        ) { behavior, _, _ ->
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             key(selected) {
                 LazyColumn(
@@ -166,7 +165,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = topBarContentTopPadding(behavior) + with(density) { headerHeight.toDp() },
+                        top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeight.toDp() }),
                         bottom = bottom + 20.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

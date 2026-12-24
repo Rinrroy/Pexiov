@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -18,12 +19,14 @@ import com.nexio.pixiv.ui.screens.SettingsScreen
 internal fun MainPagerContent(
     pageState: PageSwitchState,
     recommendScroll: LazyListState,
+    recommendGrid: LazyStaggeredGridState,
     rankingScroll: LazyListState,
     feedViewModel: FeedViewModel,
     scrollBehaviors: Map<HomeTab, com.haooz.nexioui.topappbar.SharedScrollBehavior>,
     recommendViewModel: RecommendViewModel,
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
+    favoritesSelected: Int,
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
     contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
@@ -48,6 +51,7 @@ internal fun MainPagerContent(
             HomeTab.RECOMMEND -> RecommendScreen(
                 viewModel = recommendViewModel,
                 listState = recommendScroll,
+                gridState = recommendGrid,
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenLogin = { onPush(Page.Login) },
@@ -83,6 +87,7 @@ internal fun MainPagerContent(
                 onOpenLogin = { onPush(Page.Login) },
                 favorites = favorites,
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
+                selected = favoritesSelected,
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
             HomeTab.PROFILE -> SettingsScreen(

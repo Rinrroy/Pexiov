@@ -110,7 +110,6 @@ import com.nexio.pixiv.ui.components.TagTile
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.UserPreviewCard
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -1396,7 +1395,7 @@ fun SearchScreen(
                                 }
                             },
                             backdrop = backdrop,
-                            surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
+                            surfaceAlpha = actionAlpha,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),

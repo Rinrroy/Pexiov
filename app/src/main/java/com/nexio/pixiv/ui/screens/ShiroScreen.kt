@@ -32,7 +32,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.PixivRepository
@@ -68,7 +67,7 @@ fun ShiroScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = artUrl.isNotEmpty() || bundled != null,
-    ) { scrollBehavior, _ ->
+    ) { scrollBehavior, _, _ ->
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -79,7 +78,7 @@ fun ShiroScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(scrollBehavior),
+                top = subPageTopPadding(hasSmallTitle = false),
                 bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),

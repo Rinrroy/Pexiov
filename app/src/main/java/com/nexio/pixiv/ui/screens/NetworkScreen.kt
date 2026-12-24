@@ -44,7 +44,7 @@ internal fun NetworkScreen(onBack: () -> Unit) {
             test = null
         }
     }
-    NexioSubPage(title = t("网络"), onBack = onBack, recordKey = Triple(output.size, busy, enabled)) { behavior, _ ->
+    NexioSubPage(title = t("网络"), onBack = onBack, recordKey = Triple(output.size, busy, enabled)) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("连接方式")) {
                 SwitchPreference(

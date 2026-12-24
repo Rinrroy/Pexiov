@@ -32,7 +32,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -41,7 +40,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.HistoryEntry
 import com.nexio.pixiv.data.HistoryKind
@@ -99,8 +97,7 @@ fun HistoryScreen(
                     )
                 }
             },
-        ) { scrollBehavior, _ ->
-            val popupBackdrop = LocalOverlayDialogBackdrop.current
+        ) { scrollBehavior, backdrop, _ ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -111,7 +108,7 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(scrollBehavior),
+                    top = subPageTopPadding(hasSmallTitle = false),
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -168,36 +165,34 @@ fun HistoryScreen(
                 }
             }
 
-            if (popupBackdrop != null) {
-                OverlayDialog(
-                    show = confirmClear,
-                    title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
-                    summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
-                    liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
-                    renderInRootScaffold = false,
-                    onDismissRequest = { confirmClear = false },
+            OverlayDialog(
+                show = confirmClear,
+                title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
+                summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
+                liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+                renderInRootScaffold = false,
+                onDismissRequest = { confirmClear = false },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FlatTextButton(
-                            text = com.nexio.pixiv.data.I18n.t("取消"),
-                            onClick = { confirmClear = false },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = com.nexio.pixiv.data.I18n.t("清空"),
-                            onClick = {
-                                confirmClear = false
-                                HistoryStore.clear()
-                            },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    FlatTextButton(
+                        text = com.nexio.pixiv.data.I18n.t("取消"),
+                        onClick = { confirmClear = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = com.nexio.pixiv.data.I18n.t("清空"),
+                        onClick = {
+                            confirmClear = false
+                            HistoryStore.clear()
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

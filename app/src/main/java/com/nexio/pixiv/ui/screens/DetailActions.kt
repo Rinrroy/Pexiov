@@ -127,14 +127,13 @@ internal fun DetailSeriesCard(
 @Composable
 internal fun DetailDownloadButton(
     detail: Illust,
-    page: Int,
+    page: () -> Int,
     backdrop: GlassBackdrop,
     onNotice: (String) -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
     var show by remember(detail.id) { mutableStateOf(false) }
     val count = detail.pageCount.coerceAtLeast(1)
-    val current = page.coerceIn(0, count - 1)
     val canSave = detail.thumbUrl.isNotBlank()
     fun enqueue(indices: List<Int>) {
         show = false
@@ -165,63 +164,89 @@ internal fun DetailDownloadButton(
         renderInRootScaffold = false,
         onDismissRequest = { show = false },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (detail.isUgoira) {
-                FlatTextButton(
-                    text = t("保存动图 GIF"),
-                    onClick = {
-                        show = false
-                        val added = DownloadQueue.enqueueUgoiraGif(detail)
-                        val message = when {
-                            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-                            added == 0 -> t("这个动图已在下载记录中")
-                            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · ${t("动图 GIF")} · ${t("已暂停")}"
-                            else -> "${t("已加入下载队列")} · ${t("动图 GIF")}"
-                        }
-                        onNotice(message)
-                    },
-                    enabled = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
+        // 当前页只在下载弹窗内部读取，翻页不会让底部下载按钮一起重组。
+        DownloadDialogContent(
+            detail = detail,
+            count = count,
+            canSave = canSave,
+            currentPage = page,
+            onEnqueue = ::enqueue,
+            onDismiss = { show = false },
+            onOpenDownloads = onOpenDownloads,
+            onGifEnqueue = { added ->
+                val message = when {
+                    DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+                    added == 0 -> t("这个动图已在下载记录中")
+                    DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · ${t("动图 GIF")} · ${t("已暂停")}"
+                    else -> "${t("已加入下载队列")} · ${t("动图 GIF")}"
+                }
+                onNotice(message)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DownloadDialogContent(
+    detail: Illust,
+    count: Int,
+    canSave: Boolean,
+    currentPage: () -> Int,
+    onEnqueue: (List<Int>) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onGifEnqueue: (Int) -> Unit,
+) {
+    val current = currentPage().coerceIn(0, count - 1)
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (detail.isUgoira) {
             FlatTextButton(
-                text = when {
-                    detail.isUgoira -> t("保存封面")
-                    count == 1 -> t("保存原图")
-                    else -> "${t("保存当前页")} · ${current + 1} / $count"
+                text = t("保存动图 GIF"),
+                onClick = {
+                    onDismiss()
+                    onGifEnqueue(DownloadQueue.enqueueUgoiraGif(detail))
                 },
-                onClick = { enqueue(listOf(current)) },
+                enabled = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+        FlatTextButton(
+            text = when {
+                detail.isUgoira -> t("保存封面")
+                count == 1 -> t("保存原图")
+                else -> "${t("保存当前页")} · ${current + 1} / $count"
+            },
+            onClick = { onEnqueue(listOf(current)) },
+            enabled = canSave,
+            modifier = Modifier.fillMaxWidth(),
+            colors = if (detail.isUgoira) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
+        )
+        if (count > 1) {
+            FlatTextButton(
+                text = "${t("保存全部")} · $count ${t("页")}",
+                onClick = { onEnqueue((0 until count).toList()) },
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth(),
-                colors = if (detail.isUgoira) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
             )
-            if (count > 1) {
-                FlatTextButton(
-                    text = "${t("保存全部")} · $count ${t("页")}",
-                    onClick = { enqueue((0 until count).toList()) },
-                    enabled = canSave,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FlatTextButton(
-                    text = t("取消"),
-                    onClick = { show = false },
-                    modifier = Modifier.weight(1f),
-                )
-                FlatTextButton(
-                    text = t("下载队列"),
-                    onClick = {
-                        show = false
-                        onOpenDownloads()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlatTextButton(
+                text = t("取消"),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+            FlatTextButton(
+                text = t("下载队列"),
+                onClick = {
+                    onDismiss()
+                    onOpenDownloads()
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

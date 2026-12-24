@@ -48,7 +48,6 @@ import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Update
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -57,7 +56,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CacheBucket
 import com.nexio.pixiv.data.CacheKind
@@ -121,8 +119,7 @@ internal fun CacheScreen(
                     shadowAlpha = shadowAlpha,
                 )
             },
-        ) { scrollBehavior, _ ->
-            val popupBackdrop = LocalOverlayDialogBackdrop.current
+        ) { scrollBehavior, backdrop, _ ->
             LazyColumn(
                 state = list,
                 modifier = Modifier
@@ -133,7 +130,7 @@ internal fun CacheScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(scrollBehavior),
+                    top = subPageTopPadding(hasSmallTitle = false),
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -166,47 +163,45 @@ internal fun CacheScreen(
                 }
             }
 
-            if (popupBackdrop != null) {
-                val target = pending
-                val bytes = when (target) {
-                    null -> 0L
-                    CacheClearTarget.All -> report?.totalBytes ?: 0L
-                    is CacheClearTarget.Kind -> report?.get(target.kind)?.bytes ?: 0L
-                }
-                OverlayDialog(
-                    show = target != null,
-                    title = if (target == CacheClearTarget.All) t("清理全部缓存？") else t("清理缓存？"),
-                    summary = when (target) {
-                        null -> ""
-                        CacheClearTarget.All -> clearSummary(bytes)
-                        is CacheClearTarget.Kind -> "${cacheKindLabel(target.kind)} · ${clearSummary(bytes)}"
-                    },
-                    liquidGlassBackdrop = overlayDialogBackdrop(popupBackdrop),
-                    renderInRootScaffold = false,
-                    onDismissRequest = { pending = null },
+            val target = pending
+            val bytes = when (target) {
+                null -> 0L
+                CacheClearTarget.All -> report?.totalBytes ?: 0L
+                is CacheClearTarget.Kind -> report?.get(target.kind)?.bytes ?: 0L
+            }
+            OverlayDialog(
+                show = target != null,
+                title = if (target == CacheClearTarget.All) t("清理全部缓存？") else t("清理缓存？"),
+                summary = when (target) {
+                    null -> ""
+                    CacheClearTarget.All -> clearSummary(bytes)
+                    is CacheClearTarget.Kind -> "${cacheKindLabel(target.kind)} · ${clearSummary(bytes)}"
+                },
+                liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+                renderInRootScaffold = false,
+                onDismissRequest = { pending = null },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FlatTextButton(
-                            text = t("取消"),
-                            onClick = { pending = null },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = t("清理"),
-                            onClick = {
-                                val chosen = pending
-                                pending = null
-                                viewModel.clear((chosen as? CacheClearTarget.Kind)?.kind)
-                            },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    FlatTextButton(
+                        text = t("取消"),
+                        onClick = { pending = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FlatTextButton(
+                        text = t("清理"),
+                        onClick = {
+                            val chosen = pending
+                            pending = null
+                            viewModel.clear((chosen as? CacheClearTarget.Kind)?.kind)
+                        },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

@@ -50,7 +50,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DonationItem
@@ -129,7 +128,7 @@ internal fun DonateScreen(
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(donations, podium, loadState, loadingMore, loadMoreFailed, hasMore),
-        ) { behavior, _ ->
+        ) { behavior, _, _ ->
             val listState = rememberLazyListState()
             LaunchedEffect(listState, hasMore, loadMoreFailed) {
                 snapshotFlow { listState.canScrollForward }.collect { canScroll ->
@@ -144,7 +143,7 @@ internal fun DonateScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(behavior),
+                    top = subPageTopPadding(hasSmallTitle = false),
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),

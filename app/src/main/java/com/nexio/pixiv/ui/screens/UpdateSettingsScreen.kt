@@ -26,7 +26,7 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
         title = t("更新设置"),
         onBack = onBack,
         recordKey = listOf(autoCheck, reminder),
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("更新")) {
                 SwitchPreference(

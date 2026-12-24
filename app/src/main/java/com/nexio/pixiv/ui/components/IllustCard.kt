@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,7 +129,10 @@ private fun IllustCardBody(
             )
             // 缩略图左上角收藏：与瀑布流卡片同款，点一下就地加星/取消
             favorites?.let { store ->
-                val starred = store.contains(illust.id)
+                // 只在当前卡片自己的收藏状态变化时重组，不跟随其他作品收藏变化。
+                val starred by remember(store, illust.id) {
+                    derivedStateOf { store.contains(illust.id) }
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)

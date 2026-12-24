@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import kotlinx.coroutines.withContext
 internal fun PreferenceBody(
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
     scrollable: Boolean = true,
+    hasSmallTitle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -61,7 +63,14 @@ internal fun PreferenceBody(
             .collapsibleTopInset(scrollBehavior)
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .verticalScroll(scroll, enabled = scrollable).navigationBarsPadding()
-            .padding(homePadding(scrollBehavior, horizontal = 16.dp, bottom = 24.dp)),
+            .padding(
+                PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = subPageTopPadding(hasSmallTitle),
+                    bottom = 24.dp,
+                ),
+            ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
@@ -115,7 +124,7 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
         title = t("登录凭证"),
         onBack = onBack,
         recordKey = busy to status,
-    ) { behavior, _ ->
+    ) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = "Refresh Token") {
                 ArrowPreference(
@@ -182,7 +191,7 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
             }
         }
     }
-    NexioSubPage(title = t(if (export) "导出 Token" else "使用 Refresh Token 登录"), onBack = onBack, recordKey = visible) { behavior, _ ->
+    NexioSubPage(title = t(if (export) "导出 Token" else "使用 Refresh Token 登录"), onBack = onBack, recordKey = visible) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = "Refresh Token") {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

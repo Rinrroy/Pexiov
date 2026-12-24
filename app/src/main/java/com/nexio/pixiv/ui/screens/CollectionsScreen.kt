@@ -42,7 +42,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
@@ -124,7 +123,7 @@ fun CollectionsScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = items.size,
-    ) { scrollBehavior, _ ->
+    ) { scrollBehavior, _, _ ->
         val pullState = rememberPullToRefreshState()
         val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
         PullToRefresh(
@@ -140,7 +139,7 @@ fun CollectionsScreen(
             },
             modifier = Modifier.fillMaxSize(),
             pullToRefreshState = pullState,
-            contentPadding = PaddingValues(top = topBarContentTopPadding(scrollBehavior)),
+            contentPadding = PaddingValues(top = subPageTopPadding(hasSmallTitle = false)),
             color = refreshColor,
             refreshTexts = PullRefreshTexts,
             refreshTextStyle = TextStyle(
@@ -161,7 +160,7 @@ fun CollectionsScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topBarContentTopPadding(scrollBehavior),
+                    top = subPageTopPadding(hasSmallTitle = false),
                     bottom = 32.dp,
                 ),
                 verticalItemSpacing = 12.dp,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -29,17 +29,19 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.BuildConfig
 import com.nexio.pixiv.data.AppSettings
@@ -58,6 +60,7 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
     val uriHandler = LocalUriHandler.current
     var showRevoke by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    val pageBackdrop = rememberLayerBackdrop()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -68,7 +71,7 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
         Box(Modifier.fillMaxSize()) {
             BgEffectBackground(
                 dynamicBackground = true,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().layerBackdrop(pageBackdrop),
                 isDark = NexioTheme.isDark,
             ) {}
             Column(
@@ -136,20 +139,19 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                 }
                 Spacer(Modifier.height(32.dp))
             }
-            Box(
+            IconButton(
+                onClick = onBack,
+                backdrop = pageBackdrop,
+                icon = NexioIcons.ChevronBackward,
+                contentDescription = t("返回"),
+                performHapticFeedback = false,
+                iconSize = 25.dp,
+                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(start = 12.dp, top = 4.dp),
-            ) {
-                FlatIconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = NexioIcons.ChevronBackward,
-                        contentDescription = t("返回"),
-                        tint = NexioTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+            )
         }
 
         OverlayDialog(
