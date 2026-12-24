@@ -135,6 +135,8 @@ object PrefsKeys {
     const val READER_PAGED = "reader_paged"
     /** 翻页动画：slide / simulation / wave / cover。 */
     const val READER_PAGE_ANIM = "reader_page_anim"
+    /** 小说阅读器上次选的翻译显示模式（off / translated / bilingual）；没选过则没有这个键。 */
+    const val READER_TRANSLATION = "reader_translation_mode"
     const val READER_H_MARGIN = "reader_h_margin"
     const val READER_V_MARGIN = "reader_v_margin"
     const val READER_PARAGRAPH_GAP = "reader_paragraph_gap"

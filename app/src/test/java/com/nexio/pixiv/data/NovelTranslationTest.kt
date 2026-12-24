@@ -103,6 +103,16 @@ class NovelTranslationTest {
     }
 
     @Test
+    fun translation_mode_ids_round_trip_and_unknown_reads_null() {
+        NovelTranslationMode.entries.forEach { mode ->
+            assertEquals(mode, NovelTranslationMode.fromId(mode.id))
+        }
+        assertNull(NovelTranslationMode.fromId(null))
+        assertNull(NovelTranslationMode.fromId(""))
+        assertNull(NovelTranslationMode.fromId("bogus"))
+    }
+
+    @Test
     fun favorites_round_trip_keeps_core_fields() {
         val novel = Novel(
             id = 29900720L,

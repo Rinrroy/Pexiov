@@ -84,9 +84,20 @@ object NovelReaderSettings {
     var style by mutableStateOf(ReaderStyle())
         private set
 
+    /** 上次在阅读器里选的翻译显示模式；null = 还没选过（打开有译文的书时仍自动切到看译文）。 */
+    var translationMode by mutableStateOf<NovelTranslationMode?>(null)
+        private set
+
     fun init(prefs: SharedPreferences) {
         this.prefs = prefs
         style = read(prefs)
+        translationMode = NovelTranslationMode.fromId(prefs.getString(PrefsKeys.READER_TRANSLATION, null))
+    }
+
+    /** 记下「看原文 / 看译文 / 双语对照」的选择，下次打开任何小说都沿用。 */
+    fun updateTranslationMode(mode: NovelTranslationMode) {
+        translationMode = mode
+        prefs?.edit()?.putString(PrefsKeys.READER_TRANSLATION, mode.id)?.apply()
     }
 
     /** 纯读：给单测与 init 用。 */

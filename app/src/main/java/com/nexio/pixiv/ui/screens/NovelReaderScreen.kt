@@ -332,7 +332,12 @@ internal fun NovelReaderScreen(
         mutableStateOf(TranslationProgress(List(lines.size) { null }))
     }
     var translationMode by remember(novel.id, language, rules, lines) {
-        mutableStateOf(NovelTranslationMode.OFF)
+        // 沿用上次选的「看原文 / 看译文 / 双语对照」（没选过时按默认走原文）
+        mutableStateOf(NovelReaderSettings.translationMode ?: NovelTranslationMode.OFF)
+    }
+    fun selectTranslationMode(mode: NovelTranslationMode) {
+        translationMode = mode
+        NovelReaderSettings.updateTranslationMode(mode)
     }
     var translatedTitle by remember(novel.id, language) {
         mutableStateOf(shown.titleTranslation.takeIf { it.isNotBlank() })
@@ -375,7 +380,11 @@ internal fun NovelReaderScreen(
             }
             if (snapshot != null) {
                 progress = snapshot
-                translationMode = NovelTranslationMode.TRANSLATED
+                // 没手动选过模式时维持旧行为：有缓存译文就直接看译文；
+                // 选过（比如双语对照 / 看原文）就按用户选的来。
+                if (NovelReaderSettings.translationMode == null) {
+                    translationMode = NovelTranslationMode.TRANSLATED
+                }
             }
             store = cache
         } catch (cancel: CancellationException) {
@@ -412,7 +421,10 @@ internal fun NovelReaderScreen(
         }
         val engine = AiSettings.snapshot()
         val before = progress
-        translationMode = NovelTranslationMode.TRANSLATED
+        // 开翻后从原文切到译文；已经是译文 / 双语对照则保持用户选的那种
+        if (translationMode == NovelTranslationMode.OFF) {
+            selectTranslationMode(NovelTranslationMode.TRANSLATED)
+        }
         if (translatedTitle.isNullOrBlank() && isTranslatableProse(shown.title)) {
             titleJob?.cancel()
             titleJob = scope.launch {
@@ -614,7 +626,13 @@ internal fun NovelReaderScreen(
         // 正文只剩两百来 dp。横屏改为顶栏 48dp + 底栏单行 64dp，正文区域显著变大。
         val isPhoneLandscape = rememberIsPhoneLandscape()
         val topInset = statusTop + if (isPhoneLandscape) ReaderLandscapeTopChromeHeight else ReaderTopChromeHeight
-        val bottomInset = navBottom + if (isPhoneLandscape) ReaderLandscapeBottomChromeHeight else ReaderBottomChromeHeight
+        // 分页模式底部工具栏是浮层（同 Hikari：只留导航条 + 4dp），不再给整块 148dp 留空；
+        // 滚动模式仍保留底部留白，结尾几段才能滑到工具栏上方。
+        val bottomInset = navBottom + when {
+            style.paged -> 4.dp
+            isPhoneLandscape -> ReaderLandscapeBottomChromeHeight
+            else -> ReaderBottomChromeHeight
+        }
         val contentWidth = with(density) { (maxWidth - horizontalPad * 2).roundToPx().coerceAtLeast(0) }
         val contentHeight = with(density) {
             (maxHeight - verticalPad * 2 - topInset - bottomInset).roundToPx().coerceAtLeast(0)
@@ -1984,11 +2002,13 @@ internal fun NovelReaderScreen(
                                 toast(t("已取消翻译"))
                             }
                             hasTranslation -> {
-                                translationMode = when (translationMode) {
-                                    NovelTranslationMode.OFF -> NovelTranslationMode.TRANSLATED
-                                    NovelTranslationMode.TRANSLATED -> NovelTranslationMode.BILINGUAL
-                                    NovelTranslationMode.BILINGUAL -> NovelTranslationMode.OFF
-                                }
+                                selectTranslationMode(
+                                    when (translationMode) {
+                                        NovelTranslationMode.OFF -> NovelTranslationMode.TRANSLATED
+                                        NovelTranslationMode.TRANSLATED -> NovelTranslationMode.BILINGUAL
+                                        NovelTranslationMode.BILINGUAL -> NovelTranslationMode.OFF
+                                    },
+                                )
                             }
                             else -> translate()
                         }
@@ -2134,7 +2154,7 @@ internal fun NovelReaderScreen(
             },
             onSelectTranslationMode = { mode ->
                 showMore = false
-                translationMode = mode
+                selectTranslationMode(mode)
             },
             onOpenAi = {
                 showMore = false

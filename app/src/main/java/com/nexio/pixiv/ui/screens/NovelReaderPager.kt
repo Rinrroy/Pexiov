@@ -498,11 +498,18 @@ internal fun paginateNovel(
         firstGapPx: Int,
     ) {
         if (rendered.text.isEmpty()) return
+        // 原文条与双语译文都带 OriginalRuleInset 的左缩进，量宽必须减掉缩进，
+        // 否则按整宽排出的行数到了窄一圈的框里会多折行，页面底部就被裁掉。
+        val measureWidth = if (original || paired) {
+            (contentMaxWidth - insetPx).coerceAtLeast(1)
+        } else {
+            contentMaxWidth
+        }
         val layout = measurer.measure(
             text = rendered.text,
             style = textStyle,
             placeholders = rendered.placeholders,
-            constraints = Constraints(maxWidth = contentMaxWidth),
+            constraints = Constraints(maxWidth = measureWidth),
         )
         val lineHeightPx = with(density) { textStyle.lineHeight.toPx() }.coerceAtLeast(1f)
         var lineStart = 0

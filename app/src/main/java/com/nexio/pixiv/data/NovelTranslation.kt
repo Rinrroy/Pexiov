@@ -1,10 +1,16 @@
 package com.nexio.pixiv.data
 
 /** 小说阅读器翻译显示模式：看原文 / 看译文 / 双语对照。 */
-enum class NovelTranslationMode {
-    OFF,
-    TRANSLATED,
-    BILINGUAL,
+enum class NovelTranslationMode(val id: String) {
+    OFF("off"),
+    TRANSLATED("translated"),
+    BILINGUAL("bilingual"),
+    ;
+
+    companion object {
+        /** 读回持久化的模式；没记录过（或值不认识）返回 null，由阅读器走「有译文自动看译文」的默认。 */
+        fun fromId(id: String?): NovelTranslationMode? = entries.firstOrNull { it.id == id }
+    }
 }
 
 /**
