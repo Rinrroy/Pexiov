@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- MIUI / HyperOS 的 requestPinAppWidget 会检查该权限，缺少时会静默添加失败 -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <uses-permission android:name="com.miui.home.launcher.permission.INSTALL_WIDGET" />
 
     <!-- 需要看见浏览器，才能把链接明确交给它（Android 11+ 包可见性） -->
     <queries>

@@ -2,8 +2,10 @@ package com.nexio.pixiv.ui.screens
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Process
 import android.content.ComponentName
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -100,9 +102,7 @@ internal fun WidgetSettingsScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    fun pinToHome() {
-        val manager = AppWidgetManager.getInstance(context)
-        val provider = ComponentName(context.applicationContext, RankingWidgetProvider::class.java)
+    fun requestPinFallback(manager: AppWidgetManager, provider: ComponentName) {
         if (!manager.isRequestPinAppWidgetSupported) {
             val message = I18n.t("当前桌面不支持一键添加，请长按桌面空白处添加 Pexiov 小组件")
             pinStatus = message
@@ -125,6 +125,36 @@ internal fun WidgetSettingsScreen(
             pinStatus = message
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    fun pinToHome() {
+        val manager = AppWidgetManager.getInstance(context)
+        val provider = ComponentName(context.applicationContext, RankingWidgetProvider::class.java)
+        // MIUI / HyperOS 桌面：requestPinAppWidget 在这类桌面上常被静默吞掉（确认页不弹），
+        // 桌面自带 INSTALL_WIDGET 广播（已申请 INSTALL_WIDGET 权限）可直接添加。
+        if (isMiuiLauncher(context)) {
+            val before = manager.getAppWidgetIds(provider).size
+            runCatching {
+                val intent = Intent("com.miui.home.launcher.action.INSTALL_WIDGET").apply {
+                    putExtra("miui.intent.extra.provider_component_name", provider.flattenToString())
+                    putExtra("android.intent.extra.UID", Process.myUid())
+                    putExtra("skipConfirmDialog", true)
+                }
+                context.sendBroadcast(intent)
+            }
+            pinStatus = I18n.t("正在添加到桌面…")
+            scope.launch {
+                delay(900)
+                if (manager.getAppWidgetIds(provider).size > before) {
+                    pinStatus = I18n.t("已添加到桌面喵")
+                    Toast.makeText(context, I18n.t("已添加到桌面喵"), Toast.LENGTH_SHORT).show()
+                } else {
+                    requestPinFallback(manager, provider)
+                }
+            }
+            return
+        }
+        requestPinFallback(manager, provider)
     }
 
     // 从长按图标「添加小部件」快捷方式进来：预览出来后直接拉起系统添加确认
@@ -235,6 +265,12 @@ internal fun WidgetSettingsScreen(
         }
     }
 }
+
+/** 米系桌面（MIUI / HyperOS）检测：有 com.miui.home 就按米系桌面处理。 */
+private fun isMiuiLauncher(context: Context): Boolean = runCatching {
+    context.packageManager.getPackageInfo("com.miui.home", 0)
+    true
+}.getOrDefault(false)
 
 @Composable
 private fun PreviewLabel(title: String, summary: String) {
