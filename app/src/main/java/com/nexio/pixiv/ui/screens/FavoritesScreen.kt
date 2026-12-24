@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,13 +33,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.icon.extended.Refresh
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
@@ -72,12 +80,15 @@ import com.nexio.pixiv.data.BookmarkQuery
 import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
+import com.nexio.pixiv.ui.components.EditBarAction
+import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NovelCard
@@ -131,6 +142,11 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier,
     onOpenLogin: (() -> Unit)? = null,
     onOpenNovel: (Novel) -> Unit = {},
+    /**
+     * 编辑底栏宿主：编辑底栏画在主界面底栏槽位（与主页底栏同层、同采样 contentBackdrop），
+     * 本页只上报显隐与动作，不在页内自绘。
+     */
+    editBar: EditBarHost? = null,
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
@@ -142,6 +158,20 @@ fun FavoritesScreen(
         val version = if (visibility != null) favorites.accountRevision else 0L
         val scope = rememberCoroutineScope()
         val grid = rememberLazyStaggeredGridState()
+        val context = LocalContext.current
+        // 多选编辑态（移植 MGAide 编辑底栏）：长按作品进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
+        var editing by remember { mutableStateOf(false) }
+        var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+        var busy by remember { mutableStateOf(false) }
+        fun exitEdit() {
+            editing = false
+            selectedIds = emptySet()
+        }
+        DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
+        // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走
+        BackHandler(enabled = editing) { if (!busy) exitEdit() }
+        // 切页签（本地 / 公开 / 私密）时退出编辑，避免选中集混到另一份列表里
+        LaunchedEffect(selected) { if (editing) exitEdit() }
         // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
         // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
         val pages = remember(selected, tag, refresh, version) { BookmarkPages<Illust> { it.id } }
@@ -168,6 +198,72 @@ fun FavoritesScreen(
         val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
         val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             ContentFilter.visible(raw)
+        }
+        val selectedWorks = remember(selectedIds, visible) { visible.filter { it.id in selectedIds } }
+        fun toggle(id: Long) {
+            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        }
+        // 取消收藏：本地页签只移本机星标（pixiv 收藏不动）；公开 / 私密页签逐条从 pixiv 删除。
+        fun removeSelected() {
+            if (busy || selectedWorks.isEmpty()) return
+            val works = selectedWorks
+            if (visibility == null) {
+                works.forEach { favorites.removeLocal(owner, it.id) }
+                Toast.makeText(context, "${t("已取消收藏")} ${works.size}", Toast.LENGTH_SHORT).show()
+                exitEdit()
+                return
+            }
+            busy = true
+            scope.launch {
+                val failed = favorites.removeAccountBookmarks(works.map { it.id })
+                busy = false
+                val done = works.size - failed.size
+                val message = if (failed.isEmpty()) {
+                    "${t("已取消收藏")} $done"
+                } else {
+                    "${t("已取消收藏")} $done · ${t("失败")} ${failed.size}"
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                if (failed.isEmpty()) exitEdit() else selectedIds = failed.toSet()
+            }
+        }
+        // 下载：选中的作品整页入队（动图走 GIF 任务），已入队的页自动去重。
+        fun downloadSelected() {
+            if (busy || selectedWorks.isEmpty()) return
+            var added = 0
+            selectedWorks.forEach { work ->
+                added += if (work.isUgoira) {
+                    DownloadQueue.enqueueUgoiraGif(work)
+                } else {
+                    DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
+                }
+            }
+            val message = when {
+                DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+                added == 0 -> t("所选页已在下载记录中")
+                DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
+                else -> "${t("已加入下载队列")} · $added ${t("页")}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+        // 上报编辑底栏：显隐 + 纯展示动作；点击分发器每次重组实时覆盖为最新闭包，
+        // 避免动作回调被缓存成进入编辑态那一刻的旧选中集（点按静默失效）。
+        val actionsEnabled = selectedWorks.isNotEmpty() && !busy
+        val editActions = remember(actionsEnabled) {
+            listOf(
+                EditBarAction(t("取消收藏"), NexioIcons.Favorites, actionsEnabled),
+                EditBarAction(t("下载"), NexioIcons.Download, actionsEnabled),
+            )
+        }
+        SideEffect {
+            editBar?.visible = editing
+            editBar?.actions = editActions
+            editBar?.onAction = { index ->
+                when (index) {
+                    0 -> removeSelected()
+                    1 -> downloadSelected()
+                }
+            }
         }
         // 「插画 / 小说」分段固定在列表上方（同一组合实例，切换时胶囊滑块有弹簧动画）；
         // 下面两个列表用 AnimatedContent 做淡入 + 轻微横移切换。
@@ -199,11 +295,28 @@ fun FavoritesScreen(
                         }
                     },
             ) {
-                FavoritesKindSwitch(
-                    selected = kind,
-                    onSelect = { kind = it },
-                    backdrop = kindBackdrop,
-                )
+                if (editing) {
+                    // 编辑态头部：取消 / 已选计数 / 全选，替换「插画 / 小说」分段（避免编辑中途切类型）
+                    BookmarkEditHeader(
+                        count = selectedWorks.size,
+                        allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size,
+                        busy = busy,
+                        onCancel = ::exitEdit,
+                        onToggleAll = {
+                            selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
+                                emptySet()
+                            } else {
+                                visible.mapTo(HashSet()) { it.id }
+                            }
+                        },
+                    )
+                } else {
+                    FavoritesKindSwitch(
+                        selected = kind,
+                        onSelect = { kind = it },
+                        backdrop = kindBackdrop,
+                    )
+                }
             }
             AnimatedContent(
                 targetState = kind,
@@ -260,7 +373,7 @@ fun FavoritesScreen(
                             }
                             return@LazyVerticalStaggeredGrid
                         }
-                        if (visibility != null) {
+                        if (visibility != null && !editing) {
                             item(key = "filter", span = StaggeredGridItemSpan.FullLine) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Row(
@@ -298,8 +411,21 @@ fun FavoritesScreen(
                                 illust = work,
                                 favorites = favorites,
                                 showRank = false,
+                                selectionMode = editing,
+                                selected = work.id in selectedIds,
+                                onLongClick = {
+                                    // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
+                                    if (!editing) {
+                                        editing = true
+                                        selectedIds = setOf(work.id)
+                                    } else {
+                                        toggle(work.id)
+                                    }
+                                },
                                 onClick = {
-                                    if (owner == BookmarkApi.owner) {
+                                    if (editing) {
+                                        toggle(work.id)
+                                    } else if (owner == BookmarkApi.owner) {
                                         if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
                                     }
                                 },
@@ -463,6 +589,36 @@ private fun FavoritesNovelPane(
                 }
             }
         }
+    }
+}
+
+/** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */
+@Composable
+private fun BookmarkEditHeader(
+    count: Int,
+    allSelected: Boolean,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FlatTextButton(text = t("取消"), onClick = onCancel, enabled = !busy)
+        NexioText(
+            text = "${t("已选")} $count ${t("项")}",
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        FlatTextButton(
+            text = t(if (allSelected) "取消全选" else "全选"),
+            onClick = onToggleAll,
+            enabled = !busy,
+        )
     }
 }
 

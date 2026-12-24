@@ -222,6 +222,39 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * 批量移除账号收藏（收藏页多选编辑底栏）：逐条读原状态再删，已不存在的收藏直接跳过。
+     * 每条独立容错，返回未能移除的作品 id；完成后刷新账号列表。
+     */
+    internal suspend fun removeAccountBookmarks(ids: List<Long>): List<Long> {
+        val owner = BookmarkApi.owner
+        if (owner <= 0L) return ids
+        val failed = mutableListOf<Long>()
+        for (id in ids) {
+            try {
+                pending[id]?.join()
+                val saved = BookmarkApi.detail(owner, id).saved
+                if (saved != null && owner == BookmarkApi.owner) {
+                    BookmarkApi.change(owner, id, saved, null)
+                }
+                if (owner == BookmarkApi.owner) {
+                    rememberUnconfirmed(unconfirmed.filterNot { it == "$owner/$id" }.toSet())
+                    dropCopy(owner, id)
+                    Analytics.log("bookmark_remove")
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                failed += id
+            }
+        }
+        if (owner == BookmarkApi.owner) {
+            accountRevision++
+            revision++
+        }
+        return failed
+    }
+
     /** 仅下拉公开收藏。分页失败、切号、并行编辑或取消时都不发布部分结果。返回本次读取到的去重作品数。 */
     suspend fun syncPublic(): Result<Int> {
         if (!syncLock.tryLock()) return Result.failure(IllegalStateException("Sync in progress"))
