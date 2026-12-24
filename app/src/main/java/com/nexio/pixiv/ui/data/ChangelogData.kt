@@ -12,6 +12,17 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.129",
+        date = "2026-12-24",
+        changes = listOf(
+            "主页改用新版横向翻页：底栏、标题和内容一起跟手切换，切页时玻璃控件更流畅。",
+            "修复默认启动页选「动态」时，进应用先闪一下推荐页再跳过去的问题；动态页现在也会直接加载，不再空白。",
+            "修复 R-18 小说点开阅读显示「暂时没有可阅读的正文」：登录后会再向 pixiv 取一次正文补上；未登录时提示登录后再看。",
+            "详情页下方的「作者的其他作品」和「相关推荐」：一镜到底改成从图片开始放大，不再从整张卡片起手；返回时原位不再发白。在详情页里再点开相关作品也能正常进入下一层，返回先回到上一张详情。",
+            "设置里「关闭预测性返回」的说明补上「喵」，四语同步。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.128",
         date = "2026-12-24",
         changes = listOf(
