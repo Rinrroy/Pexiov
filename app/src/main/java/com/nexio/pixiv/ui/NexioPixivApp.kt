@@ -7,25 +7,16 @@ import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -33,43 +24,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.Community
 import com.haooz.nexioui.icon.extended.ContactsCircle
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Promotions
-import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Sort
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.MainLayerTransition
@@ -78,17 +53,11 @@ import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
-import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
-import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
-import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -116,9 +85,11 @@ import com.nexio.pixiv.ui.components.tabletNavExpandSampleTrack
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.morph.DetailHeroRegistry
-import com.nexio.pixiv.ui.morph.DetailMorphSession
-import com.nexio.pixiv.ui.morph.LocalMorphPageStarted
-import com.nexio.pixiv.ui.morph.MorphPageShell
+import com.nexio.pixiv.ui.morph.DetailMorphHostState
+import com.nexio.pixiv.ui.morph.DetailMorphLayerHost
+import com.nexio.pixiv.ui.morph.MAIN_MORPH_LAYER_KEY
+import com.nexio.pixiv.ui.morph.ProvideDetailMorphHosts
+import com.nexio.pixiv.ui.morph.rememberDetailMorphHost
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
@@ -132,7 +103,6 @@ import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
-import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
 import com.nexio.pixiv.ui.screens.FeedbackHubScreen
 import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
@@ -152,13 +122,10 @@ import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.PrivacyPolicyScreen
 import com.nexio.pixiv.ui.screens.PrivacySettingsScreen
-import com.nexio.pixiv.ui.screens.RankingScreen
-import com.nexio.pixiv.ui.screens.RecommendScreen
 import com.nexio.pixiv.ui.screens.SearchScreen
 import com.nexio.pixiv.ui.screens.SeriesScreen
 import com.nexio.pixiv.ui.screens.SeriesShelfScreen
 import com.nexio.pixiv.ui.screens.SettingsPage
-import com.nexio.pixiv.ui.screens.SettingsScreen
 import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.StorageSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
@@ -167,7 +134,6 @@ import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -222,8 +188,6 @@ sealed interface Page {
     data class Detail(
         val illust: Illust,
         val recordHistory: Boolean = true,
-        /** 从源卡片一镜到底进入（push 时取到源卡片矩形才置 true）；否则照常走库的转场。 */
-        val morph: Boolean = false,
     ) : Page {
         override val key get() = "detail-${illust.id}"
     }
@@ -518,11 +482,6 @@ private fun NexioPixivAppContent(
     val repository = remember { PixivRepository() }
 
     NexioPixivTheme(isDark = isDark) {
-        // 关闭预测性返回时的根兜底：普通返回回调接管「栈空时 Activity 默认退出」，
-        // 避免系统仍对根页面做预测动画；栈内有页面/弹层时它们的返回回调后注册、优先级更高。
-        BackHandler(enabled = AppSettings.disablePredictiveBack) {
-            activity?.finish()
-        }
         // 材质档由 AppMaterialSettings 统一持有：init 时已 load + 同步到 NexioMaterial，
         // 主题里由 SoftGlassTheme 下发；这里只保证首帧前若尚未 init 也落到全局
         LaunchedEffect(Unit) {
@@ -561,7 +520,7 @@ private fun NexioPixivAppContent(
             val isTablet = windowForm.isWideUi
             val isPhoneLandscape = windowForm.isPhoneLandscape
             val initialTab = remember { AppSettings.startTab.ordinal }
-            val pagerState = rememberPagerState(initialPage = initialTab) { HomeTab.entries.size }
+            val pagerState = rememberPageSwitchState(initialPage = initialTab)
             var tab by remember { mutableIntStateOf(pagerState.currentPage) }
             val activeTab = HomeTab.entries[tab.coerceIn(0, HomeTab.entries.lastIndex)]
             val activeBehavior = homeBehaviors.getValue(activeTab)
@@ -588,14 +547,24 @@ private fun NexioPixivAppContent(
             }
             fun selectTab(index: Int) {
                 if (index !in HomeTab.entries.indices) return
-                if (index == tab && !pagerState.isScrollInProgress) return
+                if (index == tab && !pagerState.isAnimating) return
                 requestedTab = index
                 tab = index
                 tabJob?.cancel()
                 tabJob = scope.launch {
-                    pagerState.animateScrollToPage(index)
+                    pagerState.animateTo(index)
                     if (requestedTab == index && pagerState.settledPage == index) requestedTab = null
                 }
+            }
+            // 点选切页动画还没播完时手指横向拖页：先停掉点选动画并交还跟手位置，
+            // 否则滑动会被仍在进行的 animateScrollToPage 抢占/等它结束（参考 NexioSchedule 导入导出页）。
+            fun interruptTabSwitchForDrag() {
+                if (tabJob?.isActive == true) {
+                    tabJob?.cancel()
+                    tabJob = null
+                }
+                requestedTab = null
+                if (pagerState.currentPage in HomeTab.entries.indices) tab = pagerState.currentPage
             }
 
             // 页面栈（NexioUI 契约：稳定 routeKey + 方向 + lastPopped）
@@ -605,57 +574,16 @@ private fun NexioPixivAppContent(
             val mainTransition = rememberNavTransitionState()
             // 二级页转场的实时进度：玻璃降采样和详情页的延迟加载都读它
             val pageTransition = rememberNavTransitionState(initialValue = 1f)
-            val cornerRadii = with(LocalDensity.current) {
-                ScreenCornerRadiiPx.uniform(28.dp.toPx())
-            }
-            // ── 一镜到底（卡片 → 图片详情页）会话状态 ──────────────────────────────
-            val detailDensity = LocalDensity.current
-            val detailConfig = LocalConfiguration.current
-            val detailScreenWidthPx = with(detailDensity) { detailConfig.screenWidthDp.dp.toPx() }
-            val detailScreenHeightPx = with(detailDensity) { detailConfig.screenHeightDp.dp.toPx() }
-            // 每个走形变的详情页一份会话（按路由 key）。页面离开栈时清理。
-            val detailMorphs = remember { mutableStateMapOf<String, DetailMorphSession>() }
-            // 重建（旋转 / 深浅切换等）后页面栈是空的：清掉上一轮残留的源卡登记与隐藏标记，
-            // 否则某个作品的源卡片会一直是 alpha 0（页面栈已不在形变态）
+            // 形变详情页的宿主层：主界面（"main"）与每个页面栈层各一份（各层组合时由 rememberDetailMorphHost 创建）
+            val morphHosts = remember { mutableMapOf<String, DetailMorphHostState>() }
+            // 重建（旋转 / 深浅切换等）后页面栈是空的：清掉上一轮残留的源卡登记
             LaunchedEffect(Unit) { DetailHeroRegistry.clear() }
-            // 背景（主界面 / 下层页面）的形变进度 0..1：0 = 原位原样，1 = 缩到 0.9 + 模糊 5dp
-            val detailBackdrop = remember { Animatable(0f) }
-            // 主内容层按需录一帧（写 token 才录），用于裁出源卡片快照
-            val contentCaptureLayer = rememberGraphicsLayer()
-            val cardCaptureLayer = rememberGraphicsLayer()
-            var captureToken by remember { mutableIntStateOf(0) }
-            var recordedToken by remember { mutableIntStateOf(0) }
-            // 主内容层在窗口中的原点（卡片矩形是窗口坐标，裁快照时要减掉它）
-            var captureOrigin by remember { mutableStateOf(Offset.Zero) }
-
-            /** 把主内容层里 [bounds]（窗口坐标）那块裁成位图（源卡片快照）。 */
-            suspend fun captureDetailSnapshot(bounds: Rect): android.graphics.Bitmap? = try {
-                captureToken++
-                withFrameNanos { }
-                withFrameNanos { }
-                val layerW = contentCaptureLayer.size.width
-                val layerH = contentCaptureLayer.size.height
-                val x = (bounds.left - captureOrigin.x).toInt().coerceAtLeast(0)
-                val y = (bounds.top - captureOrigin.y).toInt().coerceAtLeast(0)
-                val w = bounds.width.toInt().coerceAtLeast(1)
-                    .coerceAtMost((layerW - x).coerceAtLeast(1))
-                val h = bounds.height.toInt().coerceAtLeast(1)
-                    .coerceAtMost((layerH - y).coerceAtLeast(1))
-                cardCaptureLayer.record(detailDensity, LayoutDirection.Ltr, IntSize(w, h)) {
-                    translate(-x.toFloat(), -y.toFloat()) { drawLayer(contentCaptureLayer) }
-                }
-                // record 只是入队，层下一帧才光栅化到位
-                withFrameNanos { }
-                cardCaptureLayer.toImageBitmap().asAndroidBitmap()
-            } catch (e: Exception) {
-                android.util.Log.w("Pexiov", "captureDetailSnapshot failed", e)
-                null
-            }
 
             // 屏幕硬件圆角（px）：对齐 VibeMus HomeScreen 的识别方式 —— API 31+ 从
             // WindowMetrics.windowInsets.getRoundedCorner(0) 读真实物理圆角（此前写死 28dp，
             // 和机器实际圆角对不上，形变过渡态四角会露/被多裁）；拿不到时为 0（不裁）。
             // 键里带上当前 Display：窗口被挪到别的屏（虚拟屏等）后重新读一次，别沿用旧值。
+            val detailConfig = LocalConfiguration.current
             val displayId = LocalView.current.display?.displayId
             val hardwareScreenCornerPx = remember(displayId, detailConfig.screenWidthDp, detailConfig.screenHeightDp) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -672,46 +600,25 @@ private fun NexioPixivAppContent(
                     0f
                 }
             }
-
-            /**
-             * 一镜到底「原位不显示源控件本体」：按栈里最上面一个已放行（started）且收起未落位
-             * （!closeSettled）的形变会话，把它的源作品 id 交给 [DetailHeroRegistry]；
-             * 源卡片读到后 alpha 0 占位。收起落位（onCloseSettled）后若下层还有形变页则切到它，
-             * 否则恢复显示。与 VibeMus `mineMorphWidgetId` 口径一致。
-             */
-            fun syncHiddenSource() {
-                val active = stack.asReversed().firstOrNull { p ->
-                    p is Page.Detail && detailMorphs[morphKeyOf(p)]?.let { it.started && !it.closeSettled } == true
-                } as? Page.Detail
-                if (active != null) DetailHeroRegistry.hideSource(active.illust.id) else DetailHeroRegistry.showSource()
+            val fallbackCornerPx = with(LocalDensity.current) { 20.dp.toPx() }
+            val morphScreenCorner = remember(hardwareScreenCornerPx, fallbackCornerPx) {
+                // 读不到物理圆角（0）时与 NexioSchedule 同口径兜底 20dp，避免转场中裁成硬直角
+                ScreenCornerRadiiPx.uniform(if (hardwareScreenCornerPx > 0f) hardwareScreenCornerPx else fallbackCornerPx)
             }
 
             fun push(page: Page) {
                 direction = NavStackDirection.Push
                 if (page is Page.Detail) {
-                    // 一镜到底：源卡片矩形由卡片点击时登记；取不到（外链直达、浏览历史、系列章节等）走普通转场
+                    // 一镜到底（库的形变浮层）：源卡片点击时登记了根坐标矩形；
+                    // 取不到（外链直达、浏览历史、系列章节等）照常压栈走库的滑动转场
                     val source = DetailHeroRegistry.take(page.illust.id)
                     if (source != null) {
-                        val morphPage = if (page.morph) page else page.copy(morph = true)
-                        val bounds = source.rect
-                        val session = DetailMorphSession(morphPage.key, morphPage.illust.id, bounds, source.cornerRadiusDp)
-                        detailMorphs[morphKeyOf(morphPage)] = session
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { detailBackdrop.snapTo(0f) }
-                        if (stack.isEmpty()) {
-                            // 从主界面（tab 内容层）进入：录一帧主内容层，裁出源卡片快照
-                            scope.launch {
-                                session.snapshot = captureDetailSnapshot(bounds)
-                                session.started = true
-                                // 快照就绪后再隐藏源卡本体（先藏会录出空位），与 VibeMus 同序
-                                syncHiddenSource()
-                            }
-                        } else {
-                            // 从二级页 / 另一个详情页进入：列表层不在主内容层里，不做快照直接放行
-                            session.started = true
-                            syncHiddenSource()
+                        val host = morphHosts[source.layerKey]
+                        if (host != null) {
+                            // 有源卡片就走形变浮层；快照仍在录或有未退出会话（同源续开由协调器接管）时吞掉本次点击
+                            host.open(page, source)
+                            return
                         }
-                        stack.add(morphPage)
-                        return
                     }
                 }
                 stack.add(page)
@@ -721,11 +628,15 @@ private fun NexioPixivAppContent(
                 if (stack.isEmpty()) return
                 direction = NavStackDirection.Pop
                 val removed = stack.removeAt(stack.lastIndex)
-                if (removed is Page.Detail) {
-                    detailMorphs.remove(morphKeyOf(removed))
-                    syncHiddenSource()
-                }
+                morphHosts.remove(removed.key)?.clear()
                 lastPopped = removed
+            }
+
+            fun resetStack() {
+                stack.clear()
+                morphHosts.values.forEach { it.clear() }
+                morphHosts.clear()
+                direction = NavStackDirection.Push
             }
 
             // 详情页内容：常规栈内页与一镜到底形变外壳共用同一份（返回由调用方决定）
@@ -794,10 +705,7 @@ private fun NexioPixivAppContent(
                 }
                 // 应用内通知用的自定义链接：pexiov://series/… 与 pexiov://downloads
                 if (raw.startsWith("pexiov://")) {
-                    stack.clear()
-                    detailMorphs.clear()
-                    DetailHeroRegistry.showSource()
-                    direction = NavStackDirection.Push
+                    resetStack()
                     when {
                         raw == "pexiov://downloads" -> push(Page.Downloads)
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
@@ -810,10 +718,7 @@ private fun NexioPixivAppContent(
                     com.nexio.pixiv.data.ExternalOpen.open(context, raw)
                     return@LaunchedEffect
                 }
-                stack.clear()
-                detailMorphs.clear()
-                DetailHeroRegistry.showSource()
-                direction = NavStackDirection.Push
+                resetStack()
                 when (link) {
                     is com.nexio.pixiv.data.PixivLink.Artwork -> push(
                         Page.Detail(
@@ -899,7 +804,7 @@ private fun NexioPixivAppContent(
                 topBarResampleEpoch,
                 { tab },
                 { activeBehavior },
-                { pagerState.isScrollInProgress },
+                { pagerState.isAnimating },
                 { stack.size },
             )
             LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
@@ -909,17 +814,18 @@ private fun NexioPixivAppContent(
                 topBarResampleEpoch.intValue++
             }
 
-            // 滚动 / 切页 / 转场期间把玻璃采样降到 1/3 分辨率，停下恢复（设置里的「滑动时优化玻璃渲染」）
-            MotionAwareContent(pagerState, stack.size, pageTransition) {
-                // 主界面：常驻底座，被二级页推开时做视差
-                MainLayerTransition(
-                    state = mainTransition,
-                    // 形变页在顶时主界面是它的缩放/模糊背景
-                    morphBackdropProgress = {
-                        val top = stack.lastOrNull()
-                        if (top is Page.Detail && detailMorphs[morphKeyOf(top)] != null) detailBackdrop.value else 0f
-                    },
-                ) {
+            val predictiveBackEnabled = LocalNexioPredictiveBackEnabled.current
+            Box(Modifier.fillMaxSize()) {
+                ProvideDetailMorphHosts(morphHosts) {
+                // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
+                MainLayerTransition(state = mainTransition) {
+                    DetailMorphLayerHost(
+                        host = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY),
+                        isTopLayer = { stack.isEmpty() },
+                        onForwardBack = { pop() },
+                        screenCornerRadius = morphScreenCorner,
+                        detailContent = detailPageContent,
+                    ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Scaffold(
                             modifier = Modifier.fillMaxSize(),
@@ -997,7 +903,7 @@ private fun NexioPixivAppContent(
                             val navMustRecord = rememberMainContentMustRecord(
                                 scrollBehavior = activeBehavior,
                                 listState = activeListState,
-                                pagerState = pagerState,
+                                pageState = pagerState,
                                 forceRecordFrames = railForceRecordFrames,
                                 resampleEpoch = topBarResampleEpoch,
                             )
@@ -1011,18 +917,7 @@ private fun NexioPixivAppContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .onGloballyPositioned { captureOrigin = it.positionInWindow() }
-                                        .background(NexioTheme.colorScheme.surface)
-                                        // 一镜到底卡片快照：平时一帧都不录，写 token 才录一帧主内容层
-                                        // （不含顶栏 / 底栏 / 侧栏，快照里不会带上悬浮层重影）
-                                        .drawWithContent {
-                                            val scopeDraw = this
-                                            if (captureToken != recordedToken) {
-                                                contentCaptureLayer.record { scopeDraw.drawContent() }
-                                                recordedToken = captureToken
-                                            }
-                                            drawContent()
-                                        },
+                                        .background(NexioTheme.colorScheme.surface),
                                 ) {
                                     // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）。
                                     // 手机横屏 isTablet=false：tabletNavRailStartPadding 内部已按短边 ≥600dp 自行放行，
@@ -1037,7 +932,7 @@ private fun NexioPixivAppContent(
                                             com.nexio.pixiv.ui.components.LocalHasBottomBar provides (!isTablet || isPhoneLandscape),
                                         ) {
                                             MainPagerContent(
-                                                pagerState = pagerState,
+                                                pageState = pagerState,
                                                 recommendScroll = recommendScroll,
                                                 rankingScroll = rankingScroll,
                                                 feedViewModel = feedViewModel,
@@ -1054,6 +949,10 @@ private fun NexioPixivAppContent(
                                                         com.nexio.pixiv.data.SearchQuery.tagToken(tag)
                                                     com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
                                                     push(Page.Search)
+                                                },
+                                                onUserDragStart = ::interruptTabSwitchForDrag,
+                                                onUserDragEnd = { page ->
+                                                    if (page in HomeTab.entries.indices) tab = page
                                                 },
                                                 onLogout = { AuthManager.logout() },
                                                 syncing = syncing,
@@ -1079,6 +978,7 @@ private fun NexioPixivAppContent(
                             }
                         }
                     }
+                    }
                 }
 
                 // 二级页面栈：转场 / 预测性返回都由库接管
@@ -1090,22 +990,23 @@ private fun NexioPixivAppContent(
                     routeKey = { it.key },
                     mainTransition = mainTransition,
                     transitionState = pageTransition,
-                    screenCornerRadii = cornerRadii,
-                    // 不叠入场暗幕：白底登录页和正文页不会在转场结束时突然亮一下。
-                    config = NavTransitionConfig(scrimAlpha = 0f),
-                    // 详情页走自绘一镜到底形变（MorphPageShell）：进出场不播库的滑动转场
-                    instantRoute = { it is Page.Detail && it.morph },
-                    morphBackdropProgress = {
-                        val top = stack.lastOrNull()
-                        if (top is Page.Detail && detailMorphs[morphKeyOf(top)] != null) detailBackdrop.value else 0f
-                    },
-                    // 形变详情页在顶时把返回交给 MorphPageShell（预测性返回跟手收回到卡片）
-                    onBack = if ((stack.lastOrNull() as? Page.Detail)?.let { detailMorphs[morphKeyOf(it)] } != null) {
-                        null
-                    } else {
-                        { pop() }
-                    },
+                    // 屏幕物理圆角传实测值（读不到时 20dp 兜底，§12.2 不要传 Zero）
+                    screenCornerRadii = morphScreenCorner,
+                    // 路由切换动画用库默认标准（时长 / 曲线 / 视差 / 黑幕都取 NavTransitionConfig.Default）
+                    config = NavTransitionConfig.Default,
+                    // 预测性返回跟手转场（设置里可关）
+                    predictiveBackEnabled = { predictiveBackEnabled },
+                    onBack = { pop() },
                 ) { layerKey, page ->
+                    // 每层页面都是形变宿主：详情形变浮层叠加在本层内容之上，
+                    // 从详情继续压栈的页面仍在本栈里，自然盖在浮层之上
+                    DetailMorphLayerHost(
+                        host = rememberDetailMorphHost(layerKey),
+                        isTopLayer = { stack.lastOrNull()?.key == layerKey },
+                        onForwardBack = { pop() },
+                        screenCornerRadius = morphScreenCorner,
+                        detailContent = detailPageContent,
+                    ) {
                     PageViewModelScope(layerKey) {
                         Box(
                             modifier = Modifier
@@ -1113,80 +1014,12 @@ private fun NexioPixivAppContent(
                                 .background(
                                     when {
                                         page is Page.Viewer -> Color.Black
-                                        // 形变详情页的外层底透明，背景由 MorphPageShell 自己铺（否则会盖住主界面形变背景）
-                                        page is Page.Detail && detailMorphs[morphKeyOf(page)] != null -> Color.Transparent
                                         else -> NexioTheme.colorScheme.surface
                                     },
                                 ),
                         ) {
                             when (page) {
-                                is Page.Detail -> {
-                                    val detailMorph = detailMorphs[morphKeyOf(page)]
-                                    if (detailMorph != null) {
-                                        val isTopPage = stack.lastOrNull() === page
-                                        CompositionLocalProvider(LocalMorphPageStarted provides detailMorph.started) {
-                                            MorphPageShell(
-                                                cardBounds = detailMorph.bounds,
-                                                cardSnapshot = detailMorph.snapshot,
-                                                screenWidth = detailScreenWidthPx,
-                                                screenHeight = detailScreenHeightPx,
-                                                screenCornerRadius = hardwareScreenCornerPx,
-                                                // 对齐 VibeMus：onBackground × 0.32（MorphPageShell 内再乘 bgAlpha≤0.5），
-                                                // 深色模式是浅色纱（压亮），浅色模式才压暗
-                                                scrimColor = NexioTheme.colorScheme.onBackground.copy(alpha = 0.32f),
-                                                pageBackground = NexioTheme.colorScheme.surface,
-                                                sourceCornerRadiusDp = detailMorph.cornerRadiusDp,
-                                                sourceCornerSquircle = false,
-                                                backEnabled = isTopPage,
-                                                gestureEnabled = true,
-                                                onBackStart = {
-                                                    detailMorph.closing = true
-                                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                                        detailBackdrop.snapTo(1f)
-                                                        detailBackdrop.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
-                                                    }
-                                                    if (mainTransition.value != 0f) mainTransition.snapTo(0f)
-                                                },
-                                                onCloseSettled = {
-                                                    // 收起形变落位：源卡本体重新现身，浮层在它上面 160ms 淡出（交叉过渡）
-                                                    detailMorph.closeSettled = true
-                                                    syncHiddenSource()
-                                                },
-                                                onBack = {
-                                                    detailMorphs.remove(morphKeyOf(page))
-                                                    scope.launch(start = CoroutineStart.UNDISPATCHED) { detailBackdrop.snapTo(0f) }
-                                                    pop()
-                                                },
-                                                modifier = Modifier.fillMaxSize(),
-                                            ) { state, _, onPageBack ->
-                                                // 背景（主界面 / 下层页面）缩放 + 模糊：与浮层展开同步 0→1
-                                                // （0.9 + 5dp，560ms FastOutSlowIn），对齐 VibeMus startMorph；
-                                                // 详情页打开期间一直保形，关闭由 onBackStart 用 320ms 归位。
-                                                // 这里的状态全在协程里读：不在组合期读 state.progress/gesture，
-                                                // 否则形变每帧都会重组整页详情。
-                                                LaunchedEffect(detailMorph.started) {
-                                                    // 快照就绪（session.started）前不动背景：否则裁快照时会录到已经模糊/缩小的画
-                                                    if (!detailMorph.started || detailMorph.closing) return@LaunchedEffect
-                                                    if (state.value.gesture > 0.001f) {
-                                                        detailBackdrop.snapTo(1f)
-                                                    } else if (detailBackdrop.value < 1f) {
-                                                        // 完整播到 1f（不做中途 key 变更打断，避免停在 0.94 少一档模糊/缩放）
-                                                        detailBackdrop.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
-                                                    }
-                                                    // 预测性返回手势一开始：背景立刻拉满（VibeMus 同款），随后由 onBackStart 回收
-                                                    snapshotFlow { state.value.gesture > 0.001f }.collect { started ->
-                                                        if (started && !detailMorph.closing && detailBackdrop.value < 1f) {
-                                                            detailBackdrop.snapTo(1f)
-                                                        }
-                                                    }
-                                                }
-                                                detailPageContent(page, { onPageBack() })
-                                            }
-                                        }
-                                    } else {
-                                        detailPageContent(page) { pop() }
-                                    }
-                                }
+                                is Page.Detail -> detailPageContent(page) { pop() }
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
@@ -1444,6 +1277,7 @@ private fun NexioPixivAppContent(
                             }
                         }
                     }
+                    }
                 }
                 BookmarkEditorHost(favorites)
                 UpdateHost(
@@ -1451,10 +1285,8 @@ private fun NexioPixivAppContent(
                     allowPrompt = favorites.editor == null && !dateSheetOpen && stack.lastOrNull() !in
                         listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update, Page.FeedbackForm),
                 )
+                }
             }
         }
     }
 }
-
-/** 形变会话的键：路由 key 加实例身份，栈里同时存在两个同作品详情页时互不覆盖。 */
-private fun morphKeyOf(page: Page.Detail): String = "${page.key}@${System.identityHashCode(page)}"

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
@@ -140,13 +139,13 @@ val tabletNavExpandSampleTrack: () -> Float = {
 fun rememberMainContentMustRecord(
     scrollBehavior: SharedScrollBehavior,
     listState: LazyListState?,
-    pagerState: PagerState,
+    pageState: com.nexio.pixiv.ui.PageSwitchState,
     forceRecordFrames: IntArray,
     resampleEpoch: IntState,
 ): () -> Boolean {
     val latestScroll = rememberUpdatedState(scrollBehavior)
     val latestEpoch = rememberUpdatedState(resampleEpoch)
-    return remember(scrollBehavior, listState, pagerState, forceRecordFrames) {
+    return remember(scrollBehavior, listState, pageState, forceRecordFrames) {
         var lastExpand = Float.NaN
         var lastMorph = Float.NaN
         var lastHeightOffset = Float.NaN
@@ -179,8 +178,8 @@ fun rememberMainContentMustRecord(
 
             navMoved || scrollMoved || epochBumped || force ||
                 listState?.isScrollInProgress == true ||
-                pagerState.isScrollInProgress ||
-                pagerState.currentPage != pagerState.settledPage
+                pageState.isAnimating ||
+                pageState.currentPage != pageState.settledPage
         }
     }
 }

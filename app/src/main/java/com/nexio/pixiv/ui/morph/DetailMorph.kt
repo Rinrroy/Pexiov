@@ -1,82 +1,107 @@
 package com.nexio.pixiv.ui.morph
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.haooz.nexioui.motion.MorphSourceKey
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.motion.morphSourceExclusions
 
-/** 源卡片登记信息：窗口矩形 + 自身圆角（dp），形变起点按它裁切。 */
+/** 主界面（主内容层）的形变宿主层 key；页面栈层的 key 为对应路由键。 */
+const val MAIN_MORPH_LAYER_KEY = "main"
+
+/** 当前组合处在哪一层（主界面 / 某个页面栈层），用于给源卡片 key 加上作用域。 */
+val LocalDetailMorphLayerKey = staticCompositionLocalOf { MAIN_MORPH_LAYER_KEY }
+
+/** 当前组合是否处在已打开的形变详情浮层里（这时源卡片不在宿主层的背景内容里，不能录快照）。 */
+val LocalInDetailOverlay = staticCompositionLocalOf { false }
+
+/**
+ * 当前宿主层是否有形变会话在进行。只在绘制期调用（读的是快照状态），
+ * 形变期间背景页面不再让每张卡片各自录一层 GraphicsLayer，直接画进库的实时背景层。
+ */
+val LocalDetailMorphActive = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/** 源卡片登记信息：根坐标矩形 + 自身圆角（dp），形变起点按它裁切。 */
 data class MorphSource(
     val rect: Rect,
     val cornerRadiusDp: Float = 20f,
+    /** 源卡片所在的宿主层：主界面 [MAIN_MORPH_LAYER_KEY] 或页面栈路由 key。 */
+    val layerKey: String = MAIN_MORPH_LAYER_KEY,
+    /** 源卡片是否在已经打开的形变浮层里（嵌套详情）。 */
+    val inOverlay: Boolean = false,
+    /** 源卡片自己的图层快照（逐卡录制，不是整页截图）。 */
+    val snapshot: TransitionLayerSnapshot? = null,
 )
 
 /**
  * 「卡片 → 图片详情页」一镜到底的源卡片登记表。
  *
- * 各类作品卡片（IllustTile / IllustCard / 列表行……）在点击那一刻把自身在窗口中的矩形
- * 放进这里；详情页打开时由 NexioPixivApp 取走，作为形变起点（与终点）。
- * 只存一次：take 即消费，避免旧位图残留到下一次没有源卡片的跳转（外链直达等）。
+ * 各类作品卡片在点击那一刻把自身根坐标矩形放进这里；`push(Page.Detail)` 时由
+ * NexioPixivApp 取走，作为形变起点（与终点）。take 即消费，避免旧位置残留到下一次
+ * 没有源卡片的跳转（外链直达等）。形变期间源卡片的隐藏 / 点击续开由库的
+ * `morphSourceExclusion` + `rememberMorphTransition(sourceIds = …)` 负责。
  */
 object DetailHeroRegistry {
     private val bounds = HashMap<Long, MorphSource>()
 
-    /**
-     * 一镜到底进行中应「原位不显示本体」的源作品 id（与 VibeMus `mineMorphWidgetId` 同口径）：
-     * 快照就绪（session.started）后置值，收起形变落位（onCloseSettled，浮层开始 160ms 淡出）时清空。
-     * 源卡片读到它就把自己 alpha 0 占位 —— 画面里只留形变快照/浮层，没有源卡本体重影。
-     */
-    var hiddenSourceId: Long? by mutableStateOf(null)
-        private set
-
-    fun put(id: Long, rect: Rect, cornerRadiusDp: Float = 20f) {
+    fun put(
+        id: Long,
+        rect: Rect,
+        cornerRadiusDp: Float = 20f,
+        layerKey: String = MAIN_MORPH_LAYER_KEY,
+        inOverlay: Boolean = false,
+        snapshot: TransitionLayerSnapshot? = null,
+    ) {
         if (rect.width > 1f && rect.height > 1f && rect.left.isFinite() && rect.top.isFinite()) {
-            bounds[id] = MorphSource(rect, cornerRadiusDp)
+            bounds[id] = MorphSource(rect, cornerRadiusDp, layerKey, inOverlay, snapshot)
         }
     }
 
     fun take(id: Long): MorphSource? = bounds.remove(id)
 
-    fun hideSource(id: Long) {
-        hiddenSourceId = id
-    }
-
-    fun showSource() {
-        hiddenSourceId = null
-    }
-
     fun clear() {
         bounds.clear()
-        hiddenSourceId = null
     }
 }
 
 /**
- * 形变期间把源控件本体原位隐藏（alpha 0 占位，保留布局不跳动；与 VibeMus `MineHiddenWhileMorphing` 同口径）。
- * 只在隐藏时挂 alpha 层，平时零开销；恢复（closeSettled）后浮层在重新现身的源卡上淡出。
+ * 形变期间把源控件本体原位隐藏（对齐库的形变源排除：排除期间跳过该节点绘制，保留布局）。
+ * 源标识带上当前宿主层作用域，避免不同页面里同 id 的卡片互相影响。
  */
 @Composable
 fun Modifier.hiddenWhileMorphSource(vararg illustIds: Long): Modifier {
-    val hidden = DetailHeroRegistry.hiddenSourceId?.let { it in illustIds } == true
-    return if (hidden) alpha(0f) else this
+    val layerKey = LocalDetailMorphLayerKey.current
+    val keys = illustIds.filter { it > 0L }
+    if (keys.isEmpty()) return this
+    return morphSourceExclusions(keys.mapTo(HashSet(keys.size)) { MorphSourceKey(it, layerKey) })
 }
 
 /**
- * 源卡片当前窗口矩形（不触发重组：只写普通字段，每次布局/滚动更新）。
+ * 源卡片当前根坐标矩形（不触发重组：只写普通字段，每次布局/滚动更新）。
  * 卡片用 [morphSourceBounds] 挂到可点击节点上，点击时调用 [register] 登记。
  */
 @Stable
 class MorphSourceBounds(
     private val cornerRadiusDp: Float = 20f,
+    private val layerKey: String = MAIN_MORPH_LAYER_KEY,
+    private val inOverlay: Boolean = false,
+    val layer: GraphicsLayer,
 ) {
+    internal val isInOverlay: Boolean get() = inOverlay
+
+    /** 源卡片自己的图层快照：卡片每次绘制都录进 [layer]，形变时直接贴这张单卡快照。 */
+    val snapshot = TransitionLayerSnapshot(layer)
+
     var rect: Rect? = null
         private set
 
@@ -84,40 +109,40 @@ class MorphSourceBounds(
         rect = newRect
     }
 
-    /** 点击那一刻把当前矩形登记给 [DetailHeroRegistry]。 */
+    /** 点击那一刻把当前矩形与单卡快照登记给 [DetailHeroRegistry]。 */
     fun register(illustId: Long) {
-        rect?.let { DetailHeroRegistry.put(illustId, it, cornerRadiusDp) }
+        rect?.let { DetailHeroRegistry.put(illustId, it, cornerRadiusDp, layerKey, inOverlay, snapshot) }
     }
 }
 
 @Composable
-fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds =
-    remember(cornerRadiusDp) { MorphSourceBounds(cornerRadiusDp) }
-
-/** 把节点的窗口矩形持续写进 [holder]。 */
-fun Modifier.morphSourceBounds(holder: MorphSourceBounds): Modifier =
-    onGloballyPositioned { holder.update(it.boundsInWindow()) }
+fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
+    val layerKey = LocalDetailMorphLayerKey.current
+    val inOverlay = LocalInDetailOverlay.current
+    val layer = rememberGraphicsLayer()
+    return remember(cornerRadiusDp, layerKey, inOverlay, layer) {
+        MorphSourceBounds(cornerRadiusDp, layerKey, inOverlay, layer)
+    }
+}
 
 /**
- * 单个详情页的一镜到底会话（页面栈条目一份）。
- *
- * @param key 对应 `Page.Detail.key`（详情页在栈中的路由键）
- * @param bounds 源卡片的窗口矩形（形变起点 / 返回落点）
- * @param snapshot 点击时从列表层裁下来的源卡片位图；二级页入口拿不到时为 null
+ * 源卡片自身修饰符：持续写根坐标矩形，并把卡片内容录进自己的图层后重放
+ * （对齐 NexioSchedule 的 `CampusSource.entryModifier()`：形变取的是单张宿主卡片
+ * 快照，不是整页截图；源卡片被排除绘制期间图层保留最后一帧）。
  */
-@Stable
-class DetailMorphSession(
-    val key: String,
-    val illustId: Long,
-    val bounds: Rect,
-    /** 源卡片圆角（dp）：展开 / 收回起止帧按它裁切。 */
-    val cornerRadiusDp: Float = 20f,
-) {
-    var snapshot by mutableStateOf<Bitmap?>(null)
-    /** 展开放行闸门：快照裁好（或确定没有快照）后置 true，启动展开动画。 */
-    var started by mutableStateOf(false)
-    /** 已进入关闭（含收尾淡出）：此后不再让背景重新变亮/变暗。 */
-    var closing by mutableStateOf(false)
-    /** 收起形变已落位（浮层开始 160ms 淡出）：源控件本体重新现身与其交叉过渡。 */
-    var closeSettled by mutableStateOf(false)
+@Composable
+fun Modifier.morphSourceBounds(holder: MorphSourceBounds): Modifier {
+    // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
+    val morphActive = LocalDetailMorphActive.current
+    return onGloballyPositioned { holder.update(it.boundsInRoot()) }
+        .drawWithContent {
+            // 形变期间背景内容整体录进库的实时背景层，背景卡片再各录一层是重复开销：
+            // 直接画；浮层内的嵌套源卡片仍需自己的单卡快照，照常录。
+            if (!holder.isInOverlay && morphActive()) {
+                drawContent()
+            } else {
+                holder.layer.record { this@drawWithContent.drawContent() }
+                drawLayer(holder.layer)
+            }
+        }
 }

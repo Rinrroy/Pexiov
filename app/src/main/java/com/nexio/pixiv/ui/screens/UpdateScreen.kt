@@ -65,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -80,11 +79,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -107,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -125,17 +124,15 @@ import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.interaction.ProvideGlassPressLight
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.motion.ArcBendAxis
+import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.ArcBendShape
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
-import com.haooz.nexioui.motion.MirroredSnapshotBackdrop
 import com.haooz.nexioui.motion.OobeCubicOutEasing
 import com.haooz.nexioui.motion.OobeQuartOutEasing
-import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.arcBend
-import com.haooz.nexioui.motion.freezeSource
 import com.haooz.nexioui.motion.morphSourceExclusion
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.resumeTween
@@ -171,6 +168,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 import com.nexio.pixiv.ui.UpdateViewModel
+import com.nexio.pixiv.ui.rememberScreenCornerRadiiPx
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -309,7 +307,7 @@ internal fun UpdateScreen(
     val heroHasUpdate = hasUpdate && info != null && !checking
     val changelogCard = remember(heroEntry, info) { changelogCardContent(heroEntry, info) }
 
-    // ── 日志页翻转：与 NexioSchedule 同一套进度（flip 翻转 / grow 展开 / 背景快照缩放模糊）──
+    // ── 日志页翻转：与 NexioSchedule 同一套进度（flip 翻转 / grow 展开 / 实时背景缩放模糊）──
     var origin by remember { mutableStateOf<UpdateChangelogOrigin?>(null) }
     var open by remember { mutableStateOf(false) }
     var mounted by remember { mutableStateOf(false) }
@@ -319,30 +317,9 @@ internal fun UpdateScreen(
     val flip = remember { Animatable(0f) }
     val grow = remember { Animatable(0f) }
     val exclusions = rememberMorphSourceExclusions()
-    val pageLayer = rememberGraphicsLayer()
-    var recordRequest by remember { mutableIntStateOf(0) }
-    val lastRecorded = remember { intArrayOf(-1) }
-    var backdrop by remember { mutableStateOf<TransitionLayerSnapshot?>(null) }
     val backdropScale = remember { Animatable(1f) }
     val backdropBlur = remember { Animatable(0f) }
     val heroRect = remember { HeroRectRef() }
-
-    suspend fun capturePageSnapshot(exclude: Set<Any> = emptySet()): TransitionLayerSnapshot? {
-        if (exclude.isNotEmpty()) exclusions.excludeSources(exclude)
-        try {
-            recordRequest++
-            while (lastRecorded[0] != recordRequest) withFrameNanos { }
-            val snapshot = if (pageLayer.size.width > 0 && pageLayer.size.height > 0) {
-                TransitionLayerSnapshot(pageLayer)
-            } else {
-                null
-            }
-            snapshot?.freezeSource()
-            return snapshot
-        } finally {
-            if (exclude.isNotEmpty()) exclusions.restoreSources()
-        }
-    }
 
     LaunchedEffect(open) {
         if (open) {
@@ -388,7 +365,6 @@ internal fun UpdateScreen(
             }
             mounted = false
             pageReady = false
-            backdrop = null
             pageLaidOut = false
         }
     }
@@ -530,23 +506,27 @@ internal fun UpdateScreen(
         }
     }
 
+    val dimDark = NexioTheme.isDark
     Box(Modifier.fillMaxSize()) {
-        // 更新页本体：录一层快照给翻转日志页当背景（缩到九成 + 模糊 + 压暗）
+        // 翻日志页背景：实时页面缩放 + 四周镜像 + 整屏模糊 + 压暗，进度只在绘制期读
+        CompositionLocalProvider(LocalMorphSourceExclusions provides exclusions) {
+            LiveMirroredMorphBackdrop(
+                shrink = { backdropScale.value },
+                blurRadiusPx = { backdropBlur.value * density.density },
+                backgroundColor = NexioTheme.colorScheme.surface,
+                dimAlpha = {
+                    val max = if (dimDark) MORPH_BACKGROUND_DIM else MORPH_BACKGROUND_DIM_LIGHT
+                    (flip.value * max).coerceIn(0f, max)
+                },
+                dimColor = if (dimDark) Color(0xFF2C2C2C) else Color.Black,
+                sourceIds = setOf(UPDATE_CHANGELOG_SOURCE_ID),
+                hideSources = { mounted },
+            ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NexioTheme.colorScheme.surface)
-                .drawWithContent {
-                    if (lastRecorded[0] != recordRequest) {
-                        pageLayer.record { this@drawWithContent.drawContent() }
-                        lastRecorded[0] = recordRequest
-                        drawLayer(pageLayer)
-                    } else if (backdrop == null) {
-                        drawContent()
-                    }
-                },
+                        .background(NexioTheme.colorScheme.surface),
         ) {
-            CompositionLocalProvider(LocalMorphSourceExclusions provides exclusions) {
                 UpdatePageContent(
                     currentVersion = currentVersion,
                     heroEntry = heroEntry,
@@ -555,8 +535,8 @@ internal fun UpdateScreen(
                     changelogCard = changelogCard,
                     heroRect = heroRect,
                     stage = stage,
-                    mix = actionMix.value,
-                    cover = actionCover.value,
+                        mix = { actionMix.value },
+                        cover = { actionCover.value },
                     fading = stage == UpdateActionStage.Downloading && !downloadFadeDone,
                     onBack = onBack,
                     onAction = ::onActionClick,
@@ -573,22 +553,12 @@ internal fun UpdateScreen(
                         scope.launch {
                             backdropScale.snapTo(1f)
                             backdropBlur.snapTo(0f)
-                            backdrop = capturePageSnapshot(setOf<Any>(UPDATE_CHANGELOG_SOURCE_ID))
                             open = true
                         }
                     },
                 )
             }
         }
-
-        // 背景快照：按 shrink 居中缩小，四周露出部分用镜像补齐，模糊跟着同一条进度
-        backdrop?.let { snapshot ->
-            MirroredSnapshotBackdrop(
-                snapshot = snapshot,
-                shrink = { backdropScale.value },
-                backgroundColor = NexioTheme.colorScheme.surface,
-                blurRadiusPx = { backdropBlur.value * density.density },
-            )
         }
 
         // 同一张卡翻出来的日志页：盖在更新页（含顶栏）之上，长满即页面本身
@@ -617,8 +587,8 @@ private fun UpdatePageContent(
     changelogCard: ChangelogCardContent?,
     heroRect: HeroRectRef,
     stage: UpdateActionStage,
-    mix: Float,
-    cover: Float,
+    mix: () -> Float,
+    cover: () -> Float,
     fading: Boolean,
     onBack: () -> Unit,
     onAction: () -> Unit,
@@ -687,13 +657,10 @@ private fun UpdatePageContent(
         },
         overlay = { scrollBehavior, backdrop ->
             val material = rememberTopBarMaterialState(scrollBehavior)
-            val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -752,8 +719,8 @@ internal enum class UpdateActionStage { Check, Checking, UpdateAvailable, Downlo
 @Composable
 private fun UpdateActionButton(
     stage: UpdateActionStage,
-    mix: Float,
-    cover: Float,
+    mix: () -> Float,
+    cover: () -> Float,
     backdrop: GlassBackdrop?,
     modifier: Modifier = Modifier,
     /** 正在褪色：文案仍是「立即更新」，等填充归零才开始报百分比。 */
@@ -763,11 +730,17 @@ private fun UpdateActionButton(
     val shape = remember { ContinuousCapsule() }
     val isDark = NexioTheme.isDark
     val blue = NexioTheme.colorScheme.primary
+    val currentMix = rememberUpdatedState(mix)
+    val currentCover = rememberUpdatedState(cover)
+    // 百分比只在整数变化时重组，不跟着 fill 动画每帧重组
+    val percent by remember {
+        derivedStateOf { (currentCover.value() * 100f).roundToInt() }
+    }
     val label = when (stage) {
         UpdateActionStage.Check -> t("检查更新")
         UpdateActionStage.Checking -> t("检查中…")
         UpdateActionStage.UpdateAvailable -> t("立即更新")
-        UpdateActionStage.Downloading -> if (fading) t("立即更新") else "${t("下载中")} ${(cover * 100f).roundToInt()}%"
+        UpdateActionStage.Downloading -> if (fading) t("立即更新") else "${t("下载中")} $percent%"
         UpdateActionStage.Install -> t("立即安装")
     }
     val enabled = stage == UpdateActionStage.Check ||
@@ -787,14 +760,8 @@ private fun UpdateActionButton(
     // 深浅色各配一套：浅色是白玻璃，深色不能还压白玻璃（会糊成脏灰），走深面 + 白字。
     val idleFill = if (isDark) Color(0xFF2E2E32) else Color.White
     // 蓝色走玻璃填充色：整块渐变时颜色本身经过玻璃着色，边上那圈材质光不会丢。
-    val fillColor = lerp(idleFill, blue, mix.coerceIn(0f, 1f))
-    val glassStyle = AppMaterialSettings.chromeGlassStyle(
-        base = NexioGlassStyle,
-        isDark = isDark,
-        fill = CustomizeFill(fillColor),
-        tone = BrightTone,
-    )
-    val glassEffects: GlassEffectScope.() -> Unit = remember(effectsOn, glassBlurDp, glassStyle) {
+    // 填充色在绘制阶段按进度求值：颜色渐变不触发重组，只重建这一件的着色效果
+    val glassEffects: GlassEffectScope.() -> Unit = remember(effectsOn, glassBlurDp, isDark, idleFill, blue) {
         {
             if (effectsOn) {
                 blur(glassBlurDp.dp.toPx())
@@ -803,6 +770,13 @@ private fun UpdateActionButton(
                     shaderString = SOFT_GLASS_LIVE_SHADER,
                     uniformShaderName = "content",
                 ) {
+                    val fillColor = lerp(idleFill, blue, currentMix.value().coerceIn(0f, 1f))
+                    val glassStyle = AppMaterialSettings.chromeGlassStyle(
+                        base = NexioGlassStyle,
+                        isDark = isDark,
+                        fill = CustomizeFill(fillColor),
+                        tone = BrightTone,
+                    )
                     applySoftGlass(style = glassStyle, width = size.width, height = size.height)
                 }
             }
@@ -810,11 +784,12 @@ private fun UpdateActionButton(
     }
     // 只有「还没被蓝色填到的那一段」画在玻璃之上，是灰白；蓝色部分是玻璃本色，不额外盖东西。
     val trackColor = if (isDark) Color(0xFF34343A) else Color(0xFFE0E3E8)
-    val surface: DrawScope.() -> Unit = remember(effectsOn, fillColor, trackColor, cover) {
+    val surface: DrawScope.() -> Unit = remember(effectsOn, idleFill, blue, trackColor) {
         {
-            if (!effectsOn) drawRect(fillColor)
-            if (cover < 0.999f) {
-                clipRect(left = size.width * cover.coerceIn(0f, 1f)) {
+            if (!effectsOn) drawRect(lerp(idleFill, blue, currentMix.value().coerceIn(0f, 1f)))
+            val c = currentCover.value()
+            if (c < 0.999f) {
+                clipRect(left = size.width * c.coerceIn(0f, 1f)) {
                     drawRect(trackColor, alpha = UpdateActionTrackAlpha)
                 }
             }
@@ -878,8 +853,12 @@ private fun UpdateActionButton(
                             y = (size.height - textLayout.size.height) / 2f,
                         )
                         drawText(textLayout, color = if (isDark) Color.White else Color(0xFF000000), topLeft = topLeft)
-                        clipRect(right = size.width * cover) {
-                            drawText(textLayout, color = Color.White.copy(alpha = mix), topLeft = topLeft)
+                        clipRect(right = size.width * currentCover.value()) {
+                            drawText(
+                                textLayout,
+                                color = Color.White.copy(alpha = currentMix.value().coerceIn(0f, 1f)),
+                                topLeft = topLeft,
+                            )
                         }
                     },
             )
@@ -909,7 +888,7 @@ private fun HeroCardPlaceholder(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .cardEnterLayer(enter.value),
+                .cardEnterLayer { enter.value },
         ) {
             HeroCardFace(sheenOnEnter = true, highlighted = hasUpdate) { glass ->
                 HeroCardFront(
@@ -936,10 +915,11 @@ private fun rememberCardEnter(animateIn: Boolean = true): Animatable<Float, Anim
 }
 
 /** 把 [rememberCardEnter] 的进度落到图层上；日志卡的展开由 `CardExpand` 负责。 */
-private fun Modifier.cardEnterLayer(progress: Float): Modifier = graphicsLayer {
-    alpha = progress
-    translationY = (1f - progress) * 6.dp.toPx()
-    val scale = 0.99f + 0.01f * progress
+private fun Modifier.cardEnterLayer(progress: () -> Float): Modifier = graphicsLayer {
+    val p = progress()
+    alpha = p
+    translationY = (1f - p) * 6.dp.toPx()
+    val scale = 0.99f + 0.01f * p
     scaleX = scale
     scaleY = scale
 }
@@ -1125,14 +1105,9 @@ internal fun UpdateChangelogMorphLayer(
     val cardRect = origin.rect
     val densityScope = LocalDensity.current
     // 屏幕圆角与页面栈转场同一份口径（28dp 连续圆角）
-    val screenCorners = remember(densityScope) {
-        com.haooz.nexioui.window.ScreenCornerRadiiPx.uniform(with(densityScope) { 28.dp.toPx() })
-    }
+    val screenCorners = rememberScreenCornerRadiiPx()
     val maxCurvePx = with(densityScope) { HeroChangelogBackCurveDp.dp.toPx() }
     val frontCardGone by remember { derivedStateOf { flip() >= 0.5f } }
-    val dimDark = NexioTheme.isDark
-    val dimColor = if (dimDark) Color(0xFF2C2C2C) else Color.Black
-    val dimMax = if (dimDark) MORPH_BACKGROUND_DIM else MORPH_BACKGROUND_DIM_LIGHT
     var originInRoot by remember { mutableStateOf<Offset?>(null) }
     BoxWithConstraints(
         modifier = Modifier
@@ -1151,12 +1126,10 @@ internal fun UpdateChangelogMorphLayer(
             ChangelogRevealShape(grow, cardWidth, cardHeight, screenWidth, screenCorners)
         }
 
-        // 背景压暗随翻转加深，并拦截更新页的点击。
+        // 压暗由 NexioUI LiveMirroredMorphBackdrop 全屏绘制；这里只拦截更新页的点击。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = (flip() * dimMax).coerceIn(0f, dimMax) }
-                .background(dimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1298,13 +1271,10 @@ private fun ChangelogPage(onClose: () -> Unit) {
         },
         overlay = { scrollBehavior, backdrop ->
             val material = rememberTopBarMaterialState(scrollBehavior)
-            val blurAlpha = material.alpha()
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
-                blurAlpha = blurAlpha,
-                maskAlpha = { blurAlpha },
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -2000,3 +1970,4 @@ private fun PredictiveBackAnimation(
         }
     }
 }
+

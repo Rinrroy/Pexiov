@@ -1,0 +1,239 @@
+package com.nexio.pixiv.ui.morph
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.motion.LocalMorphSourceExclusions
+import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
+import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT_CARD
+import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.MorphSourceKey
+import com.haooz.nexioui.motion.ParallelMorphCoordinator
+import com.haooz.nexioui.motion.ParallelMorphSession
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.motion.morphDimAlpha
+import com.haooz.nexioui.motion.rememberMorphSourceExclusions
+import com.haooz.nexioui.motion.rememberMorphTransition
+import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
+import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
+import com.haooz.softglass.melt.GlassMeltGroup
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.ui.Page
+
+/** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
+@Stable
+class DetailMorphPayload(
+    val page: Page.Detail,
+    val source: MorphSource,
+    /** 源卡片自身录制的单卡快照（不是整页截图，对齐 NexioSchedule 的 CampusSource.card）。 */
+    val snapshot: TransitionLayerSnapshot?,
+)
+
+/**
+ * 一层（主界面或某个页面栈层）的详情形变宿主状态。
+ *
+ * 按库规范（§11.2.1）：形变详情页是叠加在本层内容之上的库形变浮层，不是页面栈路由；
+ * 同一层的多个并行会话（详情里再点开详情）由库的 [ParallelMorphCoordinator] 管理，
+ * 背景缩放 / 模糊 / 压暗直接取协调器的聚合值。
+ */
+@Stable
+class DetailMorphHostState internal constructor(
+    val layerKey: String,
+    internal val coordinator: ParallelMorphCoordinator<DetailMorphPayload>,
+) {
+    /**
+     * 打开一个形变详情浮层。有未退出的会话时返回 false（同源续开与阻塞由协调器接管，
+     * 调用方吞掉本次点击）。
+     */
+    fun open(page: Page.Detail, source: MorphSource): Boolean {
+        if (coordinator.hasBlockingSession) return false
+        coordinator.open(
+            sourceIds = setOf(MorphSourceKey(page.illust.id, layerKey)),
+            payload = DetailMorphPayload(page, source, source.snapshot),
+        )
+        return true
+    }
+
+    /** 强制清空本层全部会话（页面栈被外部重置 / 该层出栈时调用）。 */
+    fun clear() {
+        coordinator.sessions.toList().forEach { coordinator.onExitFinished(it) }
+    }
+}
+
+private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, DetailMorphHostState>> { mutableMapOf() }
+
+/** 取（或创建）某层的形变宿主状态。 */
+@Composable
+fun rememberDetailMorphHost(layerKey: String): DetailMorphHostState {
+    val hosts = LocalDetailMorphHosts.current
+    val coordinator = rememberParallelMorphCoordinator<DetailMorphPayload>()
+    return remember(layerKey, coordinator) {
+        hosts.getOrPut(layerKey) { DetailMorphHostState(layerKey, coordinator) }
+    }
+}
+
+/**
+ * 在 App 根部提供形变宿主表与形变源排除集合（§11.2.2：源卡与浮层共享同一个
+ * `LocalMorphSourceExclusions`），供 `push(Page.Detail)` 找到源卡片所在层的宿主。
+ */
+@Composable
+fun ProvideDetailMorphHosts(
+    hosts: MutableMap<String, DetailMorphHostState>,
+    content: @Composable () -> Unit,
+) {
+    val exclusions = rememberMorphSourceExclusions()
+    CompositionLocalProvider(
+        LocalMorphSourceExclusions provides exclusions,
+        LocalDetailMorphHosts provides hosts,
+        content = content,
+    )
+}
+
+/**
+ * 某层的形变宿主：包裹本层内容并提供实时镜像背景（库原重载 + 协调器聚合回调）
+ * 与形变浮层。
+ *
+ * @param isTopLayer 本层当前是否页面栈顶（不在栈顶时本层浮层的返回手势让给上层页面）
+ * @param onForwardBack 下层的形变浮层收到返回但上层还有页面时，转发为页面栈出栈
+ */
+@Composable
+fun DetailMorphLayerHost(
+    host: DetailMorphHostState,
+    isTopLayer: () -> Boolean,
+    onForwardBack: () -> Unit,
+    screenCornerRadius: ScreenCornerRadiiPx,
+    detailContent: @Composable (Page.Detail, () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val layerKey = host.layerKey
+    val density = LocalDensity.current
+    val isDark = NexioTheme.isDark
+    val surface = NexioTheme.colorScheme.surface
+    val predictiveSetting = LocalNexioPredictiveBackEnabled.current
+    val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
+    val blurPx = with(density) { 12.dp.toPx() }
+    val coordinator = host.coordinator
+    val sessions = coordinator.sessions
+    // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
+    val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
+
+    Box(Modifier.fillMaxSize()) {
+        // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
+        LiveMirroredMorphBackdrop(
+            shrink = { coordinator.backdropScale() },
+            blurRadiusPx = { coordinator.backdropBlur() * blurPx },
+            backgroundColor = surface,
+            dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MORPH_BACKGROUND_DIM_LIGHT_CARD) },
+            dimColor = dimColor,
+        ) {
+            // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：
+            // 形变浮层、弹层与本层背景各自隔离，互不把被盖住的隐藏玻璃当成融球邻居
+            GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
+                CompositionLocalProvider(
+                    LocalDetailMorphLayerKey provides layerKey,
+                    LocalInDetailOverlay provides false,
+                    // 形变进行中：背景卡片不再自录图层，直接画进实时背景层
+                    LocalDetailMorphActive provides localMorphActive,
+                ) {
+                    content()
+                }
+            }
+        }
+
+        // 形变详情浮层（多个会话按协调器顺序叠放，并行时自动模糊/压暗下层）
+        sessions.forEach { session ->
+            key(session.id) {
+                // 每个形变浮层各自一个融球注册表（对齐 NexioSchedule 的 CampusMorphSessionHost）：
+                // 浮层里的玻璃只和同页控件融球，不会穿透到下层被盖住的背景页面
+                GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
+                    DetailMorphSessionOverlay(
+                        session = session,
+                        host = host,
+                        isTopLayer = isTopLayer,
+                        onForwardBack = onForwardBack,
+                        predictiveSetting = predictiveSetting,
+                        screenCornerRadius = screenCornerRadius,
+                        detailContent = detailContent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMorphSessionOverlay(
+    session: ParallelMorphSession<DetailMorphPayload>,
+    host: DetailMorphHostState,
+    isTopLayer: () -> Boolean,
+    onForwardBack: () -> Unit,
+    predictiveSetting: Boolean,
+    screenCornerRadius: ScreenCornerRadiiPx,
+    detailContent: @Composable (Page.Detail, () -> Unit) -> Unit,
+) {
+    val payload = session.payload
+    val source = payload.source
+    val coordinator = host.coordinator
+    val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
+    val windowSize = LocalWindowInfo.current.containerSize
+    val transition = rememberMorphTransition(
+        cardLeft = source.rect.left,
+        cardTop = source.rect.top,
+        cardWidth = source.rect.width,
+        cardHeight = source.rect.height,
+        screenWidth = windowSize.width.toFloat(),
+        screenHeight = windowSize.height.toFloat(),
+        screenCornerRadius = screenCornerRadius,
+        startCornerRadiusDp = source.cornerRadiusDp,
+        onBackStart = { coordinator.onExitStart(session) },
+        onBack = { coordinator.onExitFinished(session) },
+        // 本层不是栈顶（详情上又压了普通页面）时，返回事件转发为页面栈出栈（§13.3 宿主返回拦截）
+        interceptBack = {
+            if (!isTopLayer()) {
+                onForwardBack()
+                true
+            } else {
+                false
+            }
+        },
+        predictiveBackEnabled = { predictiveSetting && isTopLayer() },
+        autoStart = true,
+        autoStartSignal = { session.started },
+        sourceScale = { coordinator.otherBackdropScale(session) },
+        sourceIds = session.sourceIds,
+    )
+    // 形变包装每帧新建实例、内部 state 稳定；交给协调器时按 state 判等写入
+    SideEffect { session.attachMorph(transition) }
+
+    MorphOverlayPage(
+        morph = transition,
+        modifier = Modifier.fillMaxSize(),
+        snapshot = payload.snapshot,
+        sourceShape = ContinuousRoundedRectangle(source.cornerRadiusDp.dp),
+        backgroundColor = NexioTheme.colorScheme.surface,
+        dimLightMax = MORPH_BACKGROUND_DIM_LIGHT_CARD,
+    ) {
+        CompositionLocalProvider(
+            LocalDetailMorphLayerKey provides host.layerKey,
+            LocalInDetailOverlay provides true,
+            LocalDetailMorphActive provides localMorphActive,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                detailContent(payload.page) { transition.close() }
+            }
+        }
+    }
+}

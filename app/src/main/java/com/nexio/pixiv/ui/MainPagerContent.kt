@@ -2,8 +2,6 @@ package com.nexio.pixiv.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -18,7 +16,7 @@ import com.nexio.pixiv.ui.screens.SettingsScreen
 
 @Composable
 internal fun MainPagerContent(
-    pagerState: PagerState,
+    pageState: PageSwitchState,
     recommendScroll: LazyListState,
     rankingScroll: LazyListState,
     feedViewModel: FeedViewModel,
@@ -35,11 +33,16 @@ internal fun MainPagerContent(
     onSyncFavorites: () -> Unit,
     onOpenAiTranslate: () -> Unit,
     onOpenTag: (String) -> Unit,
+    /** 手指开始横向拖页时回调：用来打断仍在进行的点选切页动画（对齐 NexioSchedule 导入导出页手势接管）。 */
+    onUserDragStart: () -> Unit = {},
+    onUserDragEnd: (Int) -> Unit = {},
 ) {
-    HorizontalPager(
-        state = pagerState,
+    HorizontalPageSwitch(
+        state = pageState,
+        pageCount = HomeTab.entries.size,
         modifier = Modifier.fillMaxSize(),
-        beyondViewportPageCount = 0,
+        onGestureStart = onUserDragStart,
+        onGestureEnd = onUserDragEnd,
     ) { current ->
         when (HomeTab.entries[current]) {
             HomeTab.RECOMMEND -> RecommendScreen(
