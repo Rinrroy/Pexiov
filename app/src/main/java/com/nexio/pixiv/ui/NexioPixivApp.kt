@@ -657,14 +657,15 @@ private fun NexioPixivAppContent(
                 if (stack.isEmpty()) return
                 direction = NavStackDirection.Pop
                 val removed = stack.removeAt(stack.lastIndex)
-                morphHosts.remove(removed.key)?.clear()
+                // 只清会话、不从表里删宿主：rememberDetailMorphHost 把宿主对象记在记忆里，
+                // 表项被删掉后不会重新登记，之后所有详情都只能走滑动转场（一镜到底失效）。
+                morphHosts[removed.key]?.clear()
                 lastPopped = removed
             }
 
             fun resetStack() {
                 stack.clear()
                 morphHosts.values.forEach { it.clear() }
-                morphHosts.clear()
                 direction = NavStackDirection.Push
             }
 
