@@ -643,7 +643,13 @@ private fun DetailContent(
                 if (related.isNotEmpty()) {
                     item { SmallTitle(text = "相关推荐") }
                     items(related, key = { "rel-${it.id}" }) { item ->
-                        IllustCard(illust = item, showRank = false, favorites = favorites, onClick = { onOpenDetail(item) })
+                        IllustCard(
+                            illust = item,
+                            showRank = false,
+                            favorites = favorites,
+                            morphFromThumb = true,
+                            onClick = { onOpenDetail(item) },
+                        )
                     }
                 }
             }

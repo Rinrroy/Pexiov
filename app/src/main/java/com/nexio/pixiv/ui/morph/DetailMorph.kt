@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.morph
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -14,7 +15,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.haooz.nexioui.motion.MorphSourceKey
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.motion.freezeSource
 import com.haooz.nexioui.motion.morphSourceExclusions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** 主界面（主内容层）的形变宿主层 key；页面栈层的 key 为对应路由键。 */
 const val MAIN_MORPH_LAYER_KEY = "main"
@@ -96,6 +100,7 @@ class MorphSourceBounds(
     private val layerKey: String = MAIN_MORPH_LAYER_KEY,
     private val inOverlay: Boolean = false,
     val layer: GraphicsLayer,
+    private val scope: CoroutineScope? = null,
 ) {
     internal val isInOverlay: Boolean get() = inOverlay
 
@@ -109,9 +114,15 @@ class MorphSourceBounds(
         rect = newRect
     }
 
-    /** 点击那一刻把当前矩形与单卡快照登记给 [DetailHeroRegistry]。 */
+    /**
+     * 点击那一刻把当前矩形与单卡快照登记给 [DetailHeroRegistry]。
+     * 顺手把图层光栅化成 frozen 位图：源卡片被隐藏后活图层重放会变空白（形变页只剩底色白），
+     * 官方形变也是先 `freezeSource()` 再开（见 gallery 的 MorphPhone）。
+     */
     fun register(illustId: Long) {
-        rect?.let { DetailHeroRegistry.put(illustId, it, cornerRadiusDp, layerKey, inOverlay, snapshot) }
+        val current = rect ?: return
+        scope?.launch { snapshot.freezeSource() }
+        DetailHeroRegistry.put(illustId, current, cornerRadiusDp, layerKey, inOverlay, snapshot)
     }
 }
 
@@ -120,8 +131,9 @@ fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
     val layerKey = LocalDetailMorphLayerKey.current
     val inOverlay = LocalInDetailOverlay.current
     val layer = rememberGraphicsLayer()
-    return remember(cornerRadiusDp, layerKey, inOverlay, layer) {
-        MorphSourceBounds(cornerRadiusDp, layerKey, inOverlay, layer)
+    val scope = rememberCoroutineScope()
+    return remember(cornerRadiusDp, layerKey, inOverlay, layer, scope) {
+        MorphSourceBounds(cornerRadiusDp, layerKey, inOverlay, layer, scope)
     }
 }
 

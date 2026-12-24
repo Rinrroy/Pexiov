@@ -38,6 +38,9 @@ import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 /** 卡片缩略图宽度（dp）。 */
 private const val THUMB_WIDTH = 76f
 
+/** 缩略图圆角（dp）：与 continuousClip 的圆角一致，用于一镜到底的起手形状。 */
+private const val THUMB_CORNER_DP = 14f
+
 /** 缩略图高度上下限：夹住极端长条，卡片高度别失控。 */
 private const val THUMB_MIN_HEIGHT = 84f
 private const val THUMB_MAX_HEIGHT = 132f
@@ -55,16 +58,23 @@ fun IllustCard(
     showBookmarks: Boolean = false,
     /** 传了才在缩略图左上角显示收藏按钮（与瀑布流卡片同款）。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
+    /** 一镜到底从缩略图（而不是整张卡片）起手：详情页的「相关推荐」用。 */
+    morphFromThumb: Boolean = false,
     onClick: () -> Unit = {},
 ) {
-    // 一镜到底源卡片：记住自身窗口矩形，点击时登记给详情页形变
-    val morphBounds = rememberMorphSourceBounds()
+    // 一镜到底源：记住自身矩形，点击时登记给详情页形变
+    val morphBounds = rememberMorphSourceBounds(if (morphFromThumb) THUMB_CORNER_DP else 20f)
+    val cardMorphModifier = if (morphFromThumb) {
+        Modifier
+    } else {
+        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+    }
     Card(
         onClick = {
             morphBounds.register(illust.id)
             onClick()
         },
-        modifier = modifier.fillMaxWidth().hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds),
+        modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
@@ -74,6 +84,11 @@ fun IllustCard(
             showRank = showRank,
             showBookmarks = showBookmarks,
             favorites = favorites,
+            thumbMorphModifier = if (morphFromThumb) {
+                Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+            } else {
+                Modifier
+            },
         )
     }
 }
@@ -84,6 +99,7 @@ private fun IllustCardBody(
     showRank: Boolean,
     showBookmarks: Boolean,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
+    thumbMorphModifier: Modifier = Modifier,
 ) {
     // 缩略图按作品真实宽高算框，别用固定 76×102 把竖长图切成方块；
     // 极端长条（比如 1:6 的条漫）夹在上下限里，免得一张卡占满整屏。
@@ -105,7 +121,8 @@ private fun IllustCardBody(
                 modifier = Modifier
                     .width(THUMB_WIDTH.dp)
                     .height(thumbHeight.dp)
-                    .continuousClip(14.dp),
+                    .then(thumbMorphModifier)
+                    .continuousClip(THUMB_CORNER_DP.dp),
             )
             // 缩略图左上角收藏：与瀑布流卡片同款，点一下就地加星/取消
             favorites?.let { store ->
