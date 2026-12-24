@@ -54,6 +54,7 @@ import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
+import com.nexio.pixiv.ui.components.BulkSelectable
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -148,6 +149,7 @@ fun RecommendScreen(
 
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
     val items = if (tab == 0) shown else shownManga
+    BulkSelectable(if (tab <= 1) items else emptyList())
     val loading = if (tab == 0) viewModel.loading else viewModel.mangaLoading
     val loaded = if (tab == 0) viewModel.loaded else viewModel.mangaLoaded
     val loadingMore = if (tab == 0) viewModel.loadingMore else viewModel.mangaLoadingMore

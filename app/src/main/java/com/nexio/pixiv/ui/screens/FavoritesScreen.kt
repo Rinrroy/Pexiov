@@ -60,6 +60,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.BulkSelectable
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -145,6 +146,7 @@ fun FavoritesScreen(
         val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             ContentFilter.visible(raw)
         }
+        BulkSelectable(if (visibility == null || owner > 0) visible else emptyList())
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(
                 AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),

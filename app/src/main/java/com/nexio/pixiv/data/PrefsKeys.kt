@@ -34,6 +34,7 @@ object PrefsKeys {
     const val WIDGET_TITLE = "title"
     const val WIDGET_AUTHOR = "author"
     const val WIDGET_UPDATED_AT = "updated_at"
+    const val WIDGET_CARD_COLOR = "card_color"
 
     /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"

@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,17 +13,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
+import androidx.compose.material3.Icon
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -69,27 +75,88 @@ fun IllustCard(
     } else {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     }
+    val bulk = LocalBulkSelection.current
+    val selecting = bulk?.hasSelection == true
+    val selected = bulk?.isSelected(illust.id) == true
+    val haptic = LocalHapticFeedback.current
+    val selectModeAlpha by animateFloatAsState(
+        targetValue = if (selecting) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "cardSelectMode",
+    )
+    val selectedPop by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = com.haooz.nexioui.anim.folmeSpring(damping = 0.7f, response = 0.3f),
+        label = "cardSelectedPop",
+    )
     Card(
         onClick = {
-            morphBounds.register(illust.id)
-            onClick()
+            if (selecting) {
+                bulk.toggle(illust)
+            } else {
+                morphBounds.register(illust.id)
+                onClick()
+            }
+        },
+        onLongPress = bulk?.let { controller ->
+            {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                controller.toggle(illust)
+            }
         },
         modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
     ) {
-        IllustCardBody(
-            illust = illust,
-            showRank = showRank,
-            showBookmarks = showBookmarks,
-            favorites = favorites,
-            thumbMorphModifier = if (morphFromThumb) {
-                Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
-            } else {
-                Modifier
-            },
-        )
+        Box {
+            IllustCardBody(
+                illust = illust,
+                showRank = showRank,
+                showBookmarks = showBookmarks,
+                favorites = favorites,
+                selecting = selecting,
+                thumbMorphModifier = if (morphFromThumb) {
+                    Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+                } else {
+                    Modifier
+                },
+            )
+            if (selectModeAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = selectModeAlpha * (if (selected) 0.22f else 0.06f) }
+                        .background(androidx.compose.ui.graphics.Color.Black),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .graphicsLayer {
+                            alpha = selectModeAlpha
+                            val pop = 0.72f + 0.28f * selectedPop
+                            scaleX = pop
+                            scaleY = pop
+                        }
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            if (selected) NexioTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.Basic.Check,
+                        contentDescription = com.nexio.pixiv.data.I18n.t("已选中"),
+                        tint = NexioTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer { alpha = selectedPop },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -99,6 +166,7 @@ private fun IllustCardBody(
     showRank: Boolean,
     showBookmarks: Boolean,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
+    selecting: Boolean,
     thumbMorphModifier: Modifier = Modifier,
 ) {
     // 缩略图按作品真实宽高算框，别用固定 76×102 把竖长图切成方块；
@@ -134,7 +202,7 @@ private fun IllustCardBody(
                         .size(24.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .bookmarkGesture(store, illust),
+                        .then(if (selecting) Modifier else Modifier.bookmarkGesture(store, illust)),
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.material3.Icon(

@@ -16,7 +16,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
-import android.util.TypedValue
 import android.widget.RemoteViews
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
@@ -24,8 +23,11 @@ import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.PrefsKeys
 import com.nexio.pixiv.data.RankingMode
+import androidx.compose.ui.graphics.toArgb
+import com.nexio.pixiv.ui.components.dominantCardColor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -88,12 +90,16 @@ class RankingWidgetProvider : AppWidgetProvider() {
     }
 }
 
+internal val DefaultWidgetCardColor: Int = 0xFF454C58.toInt()
+
 internal data class WidgetSnapshot(
     val illustId: Long,
     val title: String,
     val author: String,
     val updatedAt: Long,
     val cover: Bitmap?,
+    /** 4×2 右侧信息区底色：与主页卡片信息栏同一套封面主色（低饱和 + 中明度）。 */
+    val cardColor: Int = DefaultWidgetCardColor,
 )
 
 /** 小组件按尺寸挑的三种版式。 */
@@ -103,10 +109,11 @@ internal object RankingWidget {
     private const val WIDE_MIN_WIDTH_DP = 220
     private const val LARGE_MIN_WIDTH_DP = 240
     private const val LARGE_MIN_HEIGHT_DP = 190
-    private const val STORE_MAX_PX = 720
-    private const val RENDER_MAX_PX = 512
+    private const val STORE_MAX_PX = 1440
+    private const val RENDER_MAX_PX = 1280
     private const val IMAGE_FILE = "ranking_top.png"
     private const val NET_TIMEOUT_SECONDS = 8L
+    private const val WIDE_IMAGE_FRACTION = 0.42f
 
     /** 按最小宽高（dp）挑版式：横向 4×2 走左右卡，2×4 / 4×4 等大尺寸走大图卡，其余走 2×2。 */
     internal fun styleFor(minWidthDp: Int, minHeightDp: Int): WidgetStyle {
@@ -152,12 +159,19 @@ internal object RankingWidget {
             val file = imageFile(context)
             if (file.isFile && file.length() > 0) BitmapFactory.decodeFile(file.absolutePath) else null
         }.getOrNull()
+        val storedColor = prefs.getInt(PrefsKeys.WIDGET_CARD_COLOR, 0)
+        val cardColor = when {
+            storedColor != 0 -> storedColor
+            bitmap != null -> widgetCardColor(bitmap)
+            else -> DefaultWidgetCardColor
+        }
         return WidgetSnapshot(
             illustId = id,
             title = prefs.getString(PrefsKeys.WIDGET_TITLE, "").orEmpty(),
             author = prefs.getString(PrefsKeys.WIDGET_AUTHOR, "").orEmpty(),
             updatedAt = prefs.getLong(PrefsKeys.WIDGET_UPDATED_AT, 0L),
             cover = bitmap,
+            cardColor = cardColor,
         )
     }
 
@@ -169,14 +183,16 @@ internal object RankingWidget {
             PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
         }.getOrNull() ?: return null
         val cover = runCatching { downloadCover(client, top) }.getOrNull()
+        val cardColor = cover?.let { widgetCardColor(it) } ?: DefaultWidgetCardColor
         val snapshot = WidgetSnapshot(
             illustId = top.id,
             title = top.title,
             author = top.userName,
             updatedAt = System.currentTimeMillis(),
             cover = cover,
+            cardColor = cardColor,
         )
-        runCatching { store(context, snapshot) }
+        runCatching { store(context, snapshot) }.getOrNull()
         return snapshot
     }
 
@@ -197,23 +213,61 @@ internal object RankingWidget {
             .putString(PrefsKeys.WIDGET_TITLE, snapshot.title)
             .putString(PrefsKeys.WIDGET_AUTHOR, snapshot.author)
             .putLong(PrefsKeys.WIDGET_UPDATED_AT, snapshot.updatedAt)
+            .putInt(PrefsKeys.WIDGET_CARD_COLOR, snapshot.cardColor)
             .apply()
     }
 
-    /** 下载封面原始素材（等比缩到 720px 以内、不切圆角）；渲染时再按各版式比例裁切并切圆角。 */
+    /** 与主页卡片同一套取色：先裁中心方图并缩到 96px 再跑 Palette（整张 1440px 直接跑会慢很多）。 */
+    private fun widgetCardColor(source: Bitmap): Int {
+        val side = min(source.width, source.height).coerceAtLeast(1)
+        val square = runCatching {
+            Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        }.getOrNull() ?: return DefaultWidgetCardColor
+        val sample = runCatching { Bitmap.createScaledBitmap(square, 96, 96, true) }.getOrNull()
+        if (square !== source && square !== sample) square.recycle()
+        if (sample == null) return DefaultWidgetCardColor
+        val color = runCatching { dominantCardColor(sample).toArgb() }.getOrDefault(DefaultWidgetCardColor)
+        if (sample !== source) sample.recycle()
+        return color
+    }
+
+    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效）。 */
+    fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
+        val manager = AppWidgetManager.getInstance(context.applicationContext)
+        val ids = manager.getAppWidgetIds(ComponentName(context.applicationContext, RankingWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        ids.forEach { id -> render(context.applicationContext, manager, id, snapshot) }
+    }
+
+    /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */
     private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust): Bitmap? {
-        val url = illust.coverUrl.ifBlank { illust.thumbUrl }
-        if (url.isBlank()) return null
+        val urls = buildList {
+            addAll(PixivOriginal.candidates(illust.masterUrl, 0))
+            if (illust.masterUrl.isNotBlank()) add(illust.masterUrl)
+            if (illust.coverUrl.isNotBlank()) add(illust.coverUrl)
+            if (illust.thumbUrl.isNotBlank()) add(illust.thumbUrl)
+        }.distinct().filter { it.isNotBlank() }
+        for (url in urls) {
+            val raw = runCatching { fetchBytes(client, url) }.getOrNull() ?: continue
+            val decoded = runCatching { BitmapFactory.decodeByteArray(raw, 0, raw.size) }.getOrNull() ?: continue
+            return scaleDown(decoded)
+        }
+        return null
+    }
+
+    private fun fetchBytes(client: okhttp3.OkHttpClient, url: String): ByteArray? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", PixivRepository.UA)
             .header("Referer", "https://www.pixiv.net/")
             .build()
-        val raw = client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            response.body?.bytes() ?: return null
+            response.body?.bytes()
         }
-        val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+    }
+
+    private fun scaleDown(decoded: Bitmap): Bitmap {
         val maxSide = max(decoded.width, decoded.height).coerceAtLeast(1)
         if (maxSide <= STORE_MAX_PX) return decoded
         val scale = STORE_MAX_PX.toFloat() / maxSide
@@ -229,14 +283,13 @@ internal object RankingWidget {
 
     /**
      * 把封面按目标比例 center-crop 后画进带圆角的位图。
-     * 圆角半径按 20dp 换算到目标像素；左右卡的图片只圆左边两角，避免右侧与文字区出现缺口。
+     * 圆角半径按 20dp 换算到目标像素；分辨率上限 1280px（不再压到 512 糊图）。
      */
     private fun roundedCover(
         source: Bitmap,
         widthDp: Float,
         heightDp: Float,
         density: Float,
-        roundLeftOnly: Boolean,
     ): Bitmap? {
         val rawW = (widthDp * density).coerceAtLeast(1f)
         val rawH = (heightDp * density).coerceAtLeast(1f)
@@ -258,15 +311,59 @@ internal object RankingWidget {
             },
         )
         paint.shader = shader
-        val radii = if (roundLeftOnly) {
-            floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
-        } else {
-            floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
-        }
+        val radii = floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
         val path = Path().apply {
             addRoundRect(RectF(0f, 0f, outW.toFloat(), outH.toFloat()), radii, Path.Direction.CW)
         }
         canvas.drawPath(path, paint)
+        return output
+    }
+
+    /**
+     * 4×2 左右卡整张底图：整块圆角矩形先用卡片取色填底，再把封面按左侧 42% 区域 center-crop 画进去
+     * （裁切也限制在整体圆角里，左侧两角自然圆角、右侧信息区就是卡片同色）。
+     */
+    private fun wideCardBitmap(
+        source: Bitmap?,
+        widthDp: Float,
+        heightDp: Float,
+        density: Float,
+        cardColor: Int,
+    ): Bitmap {
+        val rawW = (widthDp * density).coerceAtLeast(1f)
+        val rawH = (heightDp * density).coerceAtLeast(1f)
+        val downscale = min(1f, RENDER_MAX_PX / max(rawW, rawH))
+        val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
+        val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
+        val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
+        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val path = Path().apply {
+            addRoundRect(RectF(0f, 0f, outW.toFloat(), outH.toFloat()), radius, radius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawColor(cardColor)
+        if (source != null) {
+            val leftW = outW * WIDE_IMAGE_FRACTION
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val scale = max(leftW / source.width, outH.toFloat() / source.height)
+            val dx = (leftW - source.width * scale) / 2f
+            val dy = (outH - source.height * scale) / 2f
+            shader.setLocalMatrix(
+                Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(dx, dy)
+                },
+            )
+            paint.shader = shader
+            canvas.save()
+            canvas.clipRect(0f, 0f, leftW, outH.toFloat())
+            canvas.drawRect(0f, 0f, leftW, outH.toFloat(), paint)
+            canvas.restore()
+        }
+        canvas.restore()
         return output
     }
 
@@ -284,16 +381,6 @@ internal object RankingWidget {
         }
         val views = RemoteViews(context.packageName, layout)
         val density = context.resources.displayMetrics.density
-        val imageWidthDp = when (style) {
-            WidgetStyle.WIDE -> (widthDp * 0.42f).coerceIn(96f, 190f)
-            else -> widthDp
-        }
-        if (style == WidgetStyle.WIDE) {
-            // Android 12+ 可以由 RemoteViews 直接指定图片列宽，大卡片 / 小卡片都能占满左侧
-            runCatching {
-                views.setViewLayoutWidth(R.id.widget_image, imageWidthDp, TypedValue.COMPLEX_UNIT_DIP)
-            }
-        }
 
         if (snapshot != null) {
             views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
@@ -310,18 +397,26 @@ internal object RankingWidget {
                     if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
                 )
             }
-            snapshot.cover?.let { raw ->
-                val bitmap = runCatching {
-                    roundedCover(
-                        source = raw,
-                        widthDp = imageWidthDp,
+            val bitmap = runCatching {
+                when (style) {
+                    WidgetStyle.WIDE -> wideCardBitmap(
+                        source = snapshot.cover,
+                        widthDp = widthDp,
                         heightDp = heightDp,
                         density = density,
-                        roundLeftOnly = style == WidgetStyle.WIDE,
+                        cardColor = snapshot.cardColor,
                     )
-                }.getOrNull()
-                if (bitmap != null) views.setImageViewBitmap(R.id.widget_image, bitmap)
-            }
+                    else -> snapshot.cover?.let { raw ->
+                        roundedCover(
+                            source = raw,
+                            widthDp = widthDp,
+                            heightDp = heightDp,
+                            density = density,
+                        )
+                    }
+                }
+            }.getOrNull()
+            if (bitmap != null) views.setImageViewBitmap(R.id.widget_image, bitmap)
             views.setOnClickPendingIntent(R.id.widget_root, detailIntent(context, widgetId, snapshot.illustId))
         } else {
             views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")

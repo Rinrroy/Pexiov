@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
+import com.haooz.nexioui.icon.extended.Close
+import com.haooz.nexioui.icon.extended.SelectAll
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -16,6 +18,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 
@@ -39,6 +42,12 @@ internal fun MainTopBar(
     showActions: Boolean,
     /** 手机横屏：右上角不再放搜索按钮（搜索改由底栏右下角圆钮承担，参考 MGAide 口径）。 */
     hideSearchAction: Boolean = false,
+    /** 多选模式：右上角搜索换成全选、左上角加退出选择，标题显示已选数量 / 处理进度。 */
+    bulkSelecting: Boolean = false,
+    bulkTitle: String? = null,
+    bulkBusy: Boolean = false,
+    onBulkExit: () -> Unit = {},
+    onBulkSelectAll: () -> Unit = {},
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
@@ -55,9 +64,10 @@ internal fun MainTopBar(
         // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样
         sampleTrack = sampleTrack,
     ) {
+        val barTitle = if (bulkSelecting && bulkTitle != null) bulkTitle else title
         CollapsibleTopAppBar(
-            title = title,
-            largeTitle = title,
+            title = barTitle,
+            largeTitle = barTitle,
             // 大屏横屏：标题区避让左侧栏，中轴线跟随右侧内容区（展开/收缩/折叠上顶自动过渡）
             modifier = if (isTablet && windowForm.isWideUi) {
                 Modifier.fillMaxWidth().then(tabletNavRailStartPadding())
@@ -66,9 +76,33 @@ internal fun MainTopBar(
             },
             scrollBehavior = scrollBehavior,
             materialState = topBarMaterial,
+            startAction = if (!bulkSelecting) {
+                null
+            } else {
+                { backdropAlpha, shadowAlpha ->
+                    IconButton(
+                        onClick = onBulkExit,
+                        backdrop = contentBackdrop,
+                        icon = NexioIcons.Close,
+                        contentDescription = I18n.t("退出选择"),
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                }
+            },
             endAction = { backdropAlpha, shadowAlpha ->
                 // 刷新改走推荐页下拉刷新，顶栏不再放刷新按钮
-                if (showActions && !hideSearchAction) {
+                if (bulkSelecting) {
+                    IconButton(
+                        onClick = onBulkSelectAll,
+                        backdrop = contentBackdrop,
+                        icon = NexioIcons.SelectAll,
+                        contentDescription = I18n.t("全选"),
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                        enabled = !bulkBusy,
+                    )
+                } else if (showActions && !hideSearchAction) {
                     IconButton(
                         onClick = onSearch,
                         backdrop = contentBackdrop,

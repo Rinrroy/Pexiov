@@ -2,21 +2,13 @@ package com.nexio.pixiv.ui.components
 
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -25,25 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
-import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.CardDefaults
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Close
-import com.haooz.nexioui.overlaydialog.NexioPopupHost
-import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkSelection
@@ -76,6 +52,9 @@ private const val BULK_MAX_GAP_MS = 1000L
 /** 当前组合环境下的批量选择控制器；为 null 表示未开启长按批量或当前不支持。 */
 val LocalBulkSelection = staticCompositionLocalOf<BulkSelectionController?> { null }
 
+/** 当前页面是否处于可被全选的作用域（主页多页并排时只让前台页登记可选作品）。 */
+val LocalBulkSelectionActive = staticCompositionLocalOf { true }
+
 /**
  * 瀑布流长按批量选择控制器：选中的作品 id -> 作品；执行动作时按随机间隔逐条处理。
  */
@@ -90,6 +69,7 @@ class BulkSelectionController(
         private set
     var progress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
+    private var selectableItems by mutableStateOf<List<Illust>>(emptyList())
     private var job: Job? = null
 
     val hasSelection: Boolean get() = selected.isNotEmpty()
@@ -109,6 +89,26 @@ class BulkSelectionController(
         if (running) return
         selected.clear()
         progress = null
+    }
+
+    /** 退出选择：处理中先取消任务，否则清空已选。 */
+    fun exitSelection() {
+        if (running) cancelRunning() else clear()
+    }
+
+    /** 当前页面可被全选的可见作品列表。 */
+    fun setSelectable(items: List<Illust>) {
+        selectableItems = items
+    }
+
+    /** 全选 / 取消全选：都选中时再点一次清空并退出选择。 */
+    fun toggleSelectAll() {
+        if (running || selectableItems.isEmpty()) return
+        if (selectableItems.all { it.id in selected }) {
+            selected.clear()
+        } else {
+            selectableItems.forEach { selected[it.id] = it }
+        }
     }
 
     fun run(action: BulkAction) {
@@ -192,17 +192,41 @@ fun enabledBulkActions(): List<BulkAction> = buildList {
     if (AppSettings.bulkActionDownload) add(BulkAction.DOWNLOAD)
 }
 
+/** 登记当前页面上可被「全选」的作品；只有前台页面生效。 */
+@Composable
+fun BulkSelectable(items: List<Illust>) {
+    val bulk = LocalBulkSelection.current ?: return
+    if (!LocalBulkSelectionActive.current) return
+    SideEffect { bulk.setSelectable(items) }
+}
+
+/** 选择态标题：处理中显示进度，平时显示已选数量。 */
+fun bulkSelectionTitle(controller: BulkSelectionController): String {
+    val progress = controller.progress
+    return if (progress != null) {
+        "${I18n.t("处理中")} ${progress.first}/${progress.second}"
+    } else {
+        "${I18n.t("已选")} ${controller.selected.size} ${I18n.t("个作品")}"
+    }
+}
+
+/** 二级页（搜索 / 画师）在选择态下给底部功能栏留出的列表底部留白。 */
+@Composable
+fun bulkContentBottomPadding(base: Dp = 24.dp): Dp {
+    val selecting = LocalBulkSelection.current?.hasSelection == true
+    if (!selecting) return base
+    val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return base + BottomBarHeight + BottomBarBottomGap + navBar
+}
+
 /**
- * 批量选择宿主：开启「瀑布流长按批量操作」时向子树提供控制器，并用 NexioUI OverlayDialog 显示批量操作面板。
+ * 批量选择宿主：开启「瀑布流长按批量操作」时向子树提供控制器。
  * 页面切换时通过 [resetKey] 清空已选（不清正在执行的任务）。
  */
 @Composable
 fun BulkSelectionHost(
     favorites: FavoritesStore?,
     resetKey: Any?,
-    modifier: Modifier = Modifier,
-    /** 弹层内底部留白：主页底部有玻璃导航栏，留出它的高度避免按钮被盖住；二级页传 0。 */
-    sheetBottomPadding: Dp = 92.dp,
     content: @Composable () -> Unit,
 ) {
     val enabled = AppSettings.bulkLongPress
@@ -216,99 +240,7 @@ fun BulkSelectionHost(
         BulkSelectionController(scope, favorites, appContext)
     }
     LaunchedEffect(resetKey) { controller.clear() }
-    CompositionLocalProvider(LocalBulkSelection provides controller) {
-        Box(modifier.fillMaxSize()) {
-            content()
-            BulkActionDialog(controller, sheetBottomPadding)
-        }
-    }
-}
-
-/** 批量操作弹层：OverlayDialog + 玻璃底；右上角 X 号退出选择，逐条随机间隔执行。 */
-@Composable
-private fun BulkActionDialog(controller: BulkSelectionController, bottomPadding: Dp) {
-    // 独立弹层宿主（与收藏编辑 / 更新弹窗同口径）：二级页与主页都能正常显示玻璃弹窗
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        popupHost = { NexioPopupHost() },
-    ) {
-        OverlayDialog(
-            show = controller.hasSelection,
-            onDismissRequest = { if (!controller.running) controller.clear() },
-            renderInRootScaffold = false,
-            // 宿主在列表采样层内部（主页 / 详情 / 二级页），这里不能采页面 backdrop，否则自己采自己会栈溢出；
-            // 用实色 OverlayDialog 面板（与更新弹窗 / 收藏编辑同口径）。
-            liquidGlassBackdrop = null,
-            enablePredictiveBackGesture = false,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val progress = controller.progress
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    NexioText(
-                        text = when {
-                            progress != null -> "${I18n.t("处理中")} ${progress.first}/${progress.second}"
-                            else -> "${I18n.t("已选")} ${controller.selected.size} ${I18n.t("个作品")}"
-                        },
-                        style = NexioTheme.textStyles.title4,
-                        color = NexioTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FlatIconButton(
-                        onClick = {
-                            if (progress == null) controller.clear() else controller.cancelRunning()
-                        },
-                        enabled = progress != null || !controller.running,
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.Close,
-                            contentDescription = if (progress != null) I18n.t("取消") else I18n.t("退出选择"),
-                            tint = NexioTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                if (progress == null) {
-                    val actions = enabledBulkActions()
-                    if (actions.isEmpty()) {
-                        NexioText(
-                            text = I18n.t("先在设置里勾选要用的长按操作喵"),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        actions.forEach { action ->
-                            FlatTextButton(
-                                text = I18n.t(action.label),
-                                onClick = { controller.run(action) },
-                                enabled = !controller.running,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                minHeight = 46.dp,
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                } else {
-                    LoadingMoreNote(text = "处理中…")
-                    FlatTextButton(
-                        text = I18n.t("取消"),
-                        onClick = { controller.cancelRunning() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    }
+    CompositionLocalProvider(LocalBulkSelection provides controller) { content() }
 }
 
 /** 搜索结果页 + 长按批量宿主（NexioPixivApp 以同样缩进调用，避免在既有文件里加深层级）。 */
@@ -320,7 +252,7 @@ fun BulkSearchPage(
     onOpenNovel: (Novel) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
 ) {
-    BulkSelectionHost(favorites = favorites, resetKey = "search", sheetBottomPadding = 0.dp) {
+    BulkSelectionHost(favorites = favorites, resetKey = "search") {
         SearchScreen(
             onBack = onBack,
             onOpenDetail = onOpenDetail,
@@ -341,7 +273,7 @@ fun BulkUserPage(
     onOpenNovel: (Novel) -> Unit = {},
     onOpenLogin: () -> Unit = {},
 ) {
-    BulkSelectionHost(favorites = favorites, resetKey = userId, sheetBottomPadding = 0.dp) {
+    BulkSelectionHost(favorites = favorites, resetKey = userId) {
         UserScreen(
             userId = userId,
             onBack = onBack,

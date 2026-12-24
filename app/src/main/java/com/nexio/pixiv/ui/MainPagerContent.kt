@@ -3,12 +3,14 @@ package com.nexio.pixiv.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.HomeTab
-import com.nexio.pixiv.ui.components.BulkSelectionHost
+import com.nexio.pixiv.ui.components.LocalBulkSelection
+import com.nexio.pixiv.ui.components.LocalBulkSelectionActive
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FeedScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
@@ -38,17 +40,17 @@ internal fun MainPagerContent(
     onUserDragStart: () -> Unit = {},
     onUserDragEnd: (Int) -> Unit = {},
 ) {
-    BulkSelectionHost(
-        favorites = favorites,
-        resetKey = pageState.settledPage,
-    ) {
-        HorizontalPageSwitch(
-            state = pageState,
-            pageCount = HomeTab.entries.size,
-            modifier = Modifier.fillMaxSize(),
-            onGestureStart = onUserDragStart,
-            onGestureEnd = onUserDragEnd,
-        ) { current ->
+    val bulk = LocalBulkSelection.current
+    val selecting = bulk?.hasSelection == true
+    HorizontalPageSwitch(
+        state = pageState,
+        pageCount = HomeTab.entries.size,
+        modifier = Modifier.fillMaxSize(),
+        swipeEnabled = !selecting,
+        onGestureStart = onUserDragStart,
+        onGestureEnd = onUserDragEnd,
+    ) { current ->
+        CompositionLocalProvider(LocalBulkSelectionActive provides (current == pageState.settledPage)) {
             when (HomeTab.entries[current]) {
                 HomeTab.RECOMMEND -> RecommendScreen(
                     viewModel = recommendViewModel,

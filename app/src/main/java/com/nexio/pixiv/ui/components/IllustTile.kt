@@ -331,7 +331,7 @@ fun IllustTile(
                         .size(if (dense) 26.dp else 30.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .bookmarkGesture(store, illust),
+                        .then(if (selecting) Modifier else Modifier.bookmarkGesture(store, illust)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

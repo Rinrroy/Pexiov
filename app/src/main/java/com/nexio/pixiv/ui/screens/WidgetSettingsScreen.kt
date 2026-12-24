@@ -1,6 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.os.Bundle
 import android.content.ComponentName
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -53,6 +56,7 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.widget.RankingWidget
 import com.nexio.pixiv.widget.RankingWidgetProvider
+import com.nexio.pixiv.widget.WidgetPinReceiver
 import com.nexio.pixiv.widget.WidgetSnapshot
 import com.nexio.pixiv.widget.WidgetStyle
 import java.text.SimpleDateFormat
@@ -78,12 +82,17 @@ internal fun WidgetSettingsScreen(
     var snapshot by remember { mutableStateOf(RankingWidget.cached(context)) }
     var refreshing by remember { mutableStateOf(false) }
     var autoPinDone by remember { mutableStateOf(false) }
+    var pinStatus by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         if (refreshing) return
         refreshing = true
         scope.launch {
-            val fresh = withContext(Dispatchers.IO) { RankingWidget.refreshSnapshot(context) }
+            val fresh = withContext(Dispatchers.IO) {
+                val next = RankingWidget.refreshSnapshot(context)
+                if (next != null) RankingWidget.renderAll(context, next)
+                next
+            }
             if (fresh != null) snapshot = fresh
             refreshing = false
         }
@@ -95,12 +104,26 @@ internal fun WidgetSettingsScreen(
         val manager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context.applicationContext, RankingWidgetProvider::class.java)
         if (!manager.isRequestPinAppWidgetSupported) {
-            Toast.makeText(context, I18n.t("当前桌面不支持一键添加，请长按桌面空白处添加 Pexiov 小组件"), Toast.LENGTH_LONG).show()
+            val message = I18n.t("当前桌面不支持一键添加，请长按桌面空白处添加 Pexiov 小组件")
+            pinStatus = message
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             return
         }
-        val requested = runCatching { manager.requestPinAppWidget(provider, null, null) }.getOrDefault(false)
-        if (!requested) {
-            Toast.makeText(context, I18n.t("没能调起添加确认，请在桌面长按空白处添加喵"), Toast.LENGTH_LONG).show()
+        // HyperOS / MIUI 的 AddItemActivity 会读 extras 与结果回调；两个都传非空，避免它加载后直接静默退出。
+        val extras = Bundle()
+        val callback = PendingIntent.getBroadcast(
+            context,
+            1001,
+            Intent(context, WidgetPinReceiver::class.java).setAction("com.nexio.pixiv.WIDGET_PINNED"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val requested = runCatching { manager.requestPinAppWidget(provider, extras, callback) }.getOrDefault(false)
+        if (requested) {
+            pinStatus = I18n.t("已调起系统添加确认；没看到弹窗就长按桌面空白处添加喵")
+        } else {
+            val message = I18n.t("没能调起添加确认，请在桌面长按空白处添加喵")
+            pinStatus = message
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -158,6 +181,13 @@ internal fun WidgetSettingsScreen(
                             onClick = { refresh() },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        pinStatus?.let { message ->
+                            NexioText(
+                                text = message,
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Hint(
                             I18n.t("也可以长按桌面上的 Pexiov 图标，选「添加小部件」快速添加喵"),
                         )
@@ -230,7 +260,7 @@ internal fun WidgetPreview(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(20.dp)
-    val cardColor = Color(0xFF1B1B1F)
+    val cardColor = snapshot?.cardColor?.let { Color(it) } ?: Color(0xFF454C58)
     val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t("正在获取今天的日榜第一喵…")
     val author = snapshot?.author.orEmpty()
     val stamp = snapshot?.updatedAt?.takeIf { it > 0L }?.let {
@@ -245,7 +275,7 @@ internal fun WidgetPreview(
                 modifier = Modifier.weight(0.58f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                RankLine()
+                RankLine(color = Color.White.copy(alpha = 0.8f))
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -258,7 +288,7 @@ internal fun WidgetPreview(
                 if (author.isNotEmpty()) {
                     NexioText(
                         text = author,
-                        color = Color(0xFFD6D4DE),
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -267,7 +297,7 @@ internal fun WidgetPreview(
                 }
                 NexioText(
                     text = if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
-                    color = Color(0xFF8E8C99),
+                    color = Color.White.copy(alpha = 0.6f),
                     fontSize = 10.sp,
                     maxLines = 1,
                     modifier = Modifier.padding(top = 2.dp),
@@ -343,10 +373,10 @@ internal fun WidgetPreview(
 }
 
 @Composable
-private fun RankLine(fontSize: Int = 11) {
+private fun RankLine(fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
     NexioText(
         text = "${I18n.t("日排行")} · #1",
-        color = Color(0xFFFFB4AB),
+        color = color,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
