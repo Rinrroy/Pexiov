@@ -31,6 +31,19 @@ enum class ReaderFont(val id: String) {
     }
 }
 
+/** 翻页动画：滑动 / 仿真 / 段落接续 / 覆盖。 */
+enum class ReaderPageAnimation(val id: String) {
+    SLIDE("slide"),
+    SIMULATION("simulation"),
+    PARAGRAPH_WAVE("wave"),
+    COVER("cover"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): ReaderPageAnimation = entries.firstOrNull { it.id == id } ?: SLIDE
+    }
+}
+
 /** 阅读器排版，全部持久化，下次打开沿用。 */
 data class ReaderStyle(
     val fontSize: Int = 17,
@@ -41,6 +54,8 @@ data class ReaderStyle(
     val paper: ReaderPaper = ReaderPaper.SYSTEM,
     /** true = 翻页；false = 连续滚动。 */
     val paged: Boolean = true,
+    /** 翻页模式下的翻页动画。 */
+    val pageAnimation: ReaderPageAnimation = ReaderPageAnimation.SLIDE,
     val horizontalMargin: Int = 22,
     val verticalMargin: Int = 16,
     val paragraphSpacing: Int = 12,
@@ -83,6 +98,7 @@ object NovelReaderSettings {
         font = ReaderFont.fromId(prefs.getString(PrefsKeys.READER_FONT, null)),
         paper = ReaderPaper.fromId(prefs.getString(PrefsKeys.READER_PAPER, null)),
         paged = prefs.getBoolean(PrefsKeys.READER_PAGED, true),
+        pageAnimation = ReaderPageAnimation.fromId(prefs.getString(PrefsKeys.READER_PAGE_ANIM, null)),
         horizontalMargin = prefs.getInt(PrefsKeys.READER_H_MARGIN, 22)
             .coerceIn(ReaderStyle.MIN_H_MARGIN, ReaderStyle.MAX_H_MARGIN),
         verticalMargin = prefs.getInt(PrefsKeys.READER_V_MARGIN, 16)
@@ -105,6 +121,7 @@ object NovelReaderSettings {
         editor.putString(PrefsKeys.READER_FONT, next.font.id)
         editor.putString(PrefsKeys.READER_PAPER, next.paper.id)
         editor.putBoolean(PrefsKeys.READER_PAGED, next.paged)
+        editor.putString(PrefsKeys.READER_PAGE_ANIM, next.pageAnimation.id)
         editor.putInt(PrefsKeys.READER_H_MARGIN, next.horizontalMargin)
         editor.putInt(PrefsKeys.READER_V_MARGIN, next.verticalMargin)
         editor.putInt(PrefsKeys.READER_PARAGRAPH_GAP, next.paragraphSpacing)

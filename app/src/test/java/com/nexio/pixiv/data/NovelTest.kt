@@ -163,8 +163,8 @@ class NovelTest {
             Object.defineProperty(window, 'pixiv', {
                 value: {
                     novel:
-            {"id":"22531487","title":"R-18 测试","userId":"32020681","coverUrl":"https:\/\/i.pximg.net\/c\/240x480_80\/a.jpg",
-             "tags":["R-18","百合"],"caption":"简介<br \/>第二行","cdate":"2026-12-20T10:00:00+09:00",
+            {"id":"22531487","title":"R-18 测试","userId":"32020681","coverUrl":"https://i.pximg.net/c/240x480_80/a.jpg",
+             "tags":["R-18","百合"],"caption":"简介<br />第二行","cdate":"2026-12-20T10:00:00+09:00",
              "text":"第一段\n\n「括号 } 与引号 \" 都在字符串里」"},
                     isOwnWork: false,
                 }
@@ -255,5 +255,46 @@ class NovelTest {
             content = "app 正文",
         )
         assertEquals("网页正文", requireNotNull(NovelParsers.mergeDetail(web, app)).content)
+    }
+
+    @Test
+    fun parseDetail_reads_embedded_images_and_next_chapter() {
+        val body = """
+            {"body":{"id":"29900720","title":"标题","userName":"作者","userId":"111","content":"正文",
+              "textEmbeddedImages":{
+                "555":{"novelImageId":"555","width":600,"height":800,
+                  "urls":{"480mw":"https://i.pximg.net/480.jpg","1200x1200":"https://i.pximg.net/1200.jpg"}}
+              },
+              "illusts":{
+                "888":{"illust":{"images":{"medium":"https://i.pximg.net/m.jpg","original":"https://i.pximg.net/o.jpg"}}}
+              },
+              "seriesNavData":{"seriesId":100,"title":"系列","order":2,
+                "next":{"id":"29900721","title":"下一话标题"}}}}
+        """.trimIndent()
+        val novel = requireNotNull(NovelParsers.parseDetail(body))
+        assertEquals("https://i.pximg.net/480.jpg", novel.embeddedImages["555"]?.displayUrl)
+        assertEquals("https://i.pximg.net/1200.jpg", novel.embeddedImages["555"]?.originalUrl)
+        assertEquals(600, novel.embeddedImages["555"]?.width)
+        assertEquals(0.75f, novel.embeddedImages["555"]?.aspectRatio ?: 0f, 0.0001f)
+        assertEquals("https://i.pximg.net/m.jpg", novel.embeddedImages["888"]?.displayUrl)
+        assertEquals("https://i.pximg.net/o.jpg", novel.embeddedImages["888"]?.originalUrl)
+        assertEquals(29900721L, novel.nextNovelId)
+        assertEquals("下一话标题", novel.nextNovelTitle)
+        assertTrue(!novel.seriesLatest)
+
+        val lastBody = """
+            {"body":{"id":"29900721","title":"标题","content":"正文",
+              "seriesNavData":{"seriesId":100,"title":"系列","order":3,"next":null}}}
+        """.trimIndent()
+        val last = requireNotNull(NovelParsers.parseDetail(lastBody))
+        assertNull(last.nextNovelId)
+        assertTrue(last.seriesLatest)
+
+        // 老响应没有 next 字段时不能瞎判成最新话
+        val oldBody = """
+            {"body":{"id":"29900722","title":"标题","content":"正文",
+              "seriesNavData":{"seriesId":100,"title":"系列","order":4}}}
+        """.trimIndent()
+        assertTrue(!requireNotNull(NovelParsers.parseDetail(oldBody)).seriesLatest)
     }
 }

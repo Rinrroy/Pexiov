@@ -134,6 +134,16 @@ internal object SeriesApi {
         }.build()
     }
 
+    /** 一次拉完整个系列目录（最多 30 页），给阅读器末尾的续读卡片找下一话。 */
+    suspend fun loadAll(account: Long, ref: SeriesRef, filter: SeriesFilter): List<SeriesChapter> {
+        var page = load(account, ref, filter, null)
+        repeat(29) {
+            val next = page.next ?: return page.chapters
+            page = page.append(load(account, ref, filter, next))
+        }
+        return page.chapters
+    }
+
     suspend fun load(account: Long, ref: SeriesRef, filter: SeriesFilter, cursor: HttpUrl? = null): SeriesPage =
         withContext(Dispatchers.IO) {
             check(account > 0 && owner == account)

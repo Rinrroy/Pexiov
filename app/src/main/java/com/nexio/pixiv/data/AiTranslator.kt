@@ -48,7 +48,17 @@ object AiTranslator {
         checkpoint: suspend (TranslationProgress) -> Unit,
     ): TranslationProgress = withContext(Dispatchers.IO) {
         check(engine.ready) { "请先配置当前翻译引擎" }
-        TranslationRunner.run(source, initial, only, workers = if (engine.ollama) 1 else 3, checkpoint = checkpoint) { blocks ->
+        check(initial.lines.size == source.size) { "翻译进度与原文段数不一致" }
+        // 纯符号分隔行（***、――――、◇ 等）不需要翻译：直接记为原文，
+        // 既不会发给模型改写，也不会在双语模式里重复显示。
+        val seededLines = initial.lines.toMutableList().also { list ->
+            source.forEachIndexed { index, text ->
+                if (!isTranslatableProse(text)) list[index] = text
+            }
+        }
+        val seeded = if (seededLines == initial.lines) initial else initial.copy(lines = seededLines)
+        if (seeded !== initial) checkpoint(seeded)
+        TranslationRunner.run(source, seeded, only, workers = if (engine.ollama) 1 else 3, checkpoint = checkpoint) { blocks ->
             translateBatch(blocks, engine, language, rules)
         }
     }

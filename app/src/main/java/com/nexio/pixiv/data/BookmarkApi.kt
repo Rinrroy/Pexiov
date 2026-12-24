@@ -181,6 +181,52 @@ internal object BookmarkApi {
         BookmarkTag(name, count)
     }.distinctBy { it.name }
 
+    /** 账号的 pixiv 小说收藏（分页，`/v1/user/bookmarks/novel`）。 */
+    suspend fun novelWorks(
+        account: Long,
+        visibility: BookmarkVisibility,
+        cursor: BookmarkCursor?,
+    ): BookmarkPage<Novel> = withContext(Dispatchers.IO) {
+        checkOwner(account)
+        val url = "$BOOKMARK_BASE/v1/user/bookmarks/novel".toHttpUrl().newBuilder().apply {
+            addQueryParameter("user_id", account.toString())
+            addQueryParameter("restrict", visibility.value)
+            cursor?.offset?.let { addQueryParameter("offset", it.toString()) }
+            cursor?.maxId?.let { addQueryParameter("max_bookmark_id", it.toString()) }
+        }.build()
+        val root = request(account, url)
+        val batch = NovelParsers.parseAppNovels(root.toString())
+        BookmarkPage(batch.items, parseNovelCursor(root, cursor))
+    }
+
+    private fun parseNovelCursor(root: JsonObject, current: BookmarkCursor?): BookmarkCursor? {
+        val raw = root.get("next_url")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() } ?: return null
+        val next = runCatching { raw.toHttpUrl() }.getOrNull() ?: return null
+        if (next.host != "app-api.pixiv.net" || next.encodedPath != "/v1/user/bookmarks/novel") return null
+        val offset = next.queryParameter("offset")?.toLongOrNull()
+        val maxId = next.queryParameter("max_bookmark_id")?.toLongOrNull()
+        if (offset == null && maxId == null) return null
+        if (current?.maxId != null && maxId == null) return null
+        if (offset != null && offset <= (current?.offset ?: 0L)) return null
+        if (maxId != null && maxId <= 0) return null
+        return BookmarkCursor(offset, maxId)
+    }
+
+    /** 喜欢 / 取消喜欢小说：登录时同步到 pixiv 小说收藏（默认公开）。 */
+    suspend fun setNovelLiked(
+        account: Long,
+        novelId: Long,
+        liked: Boolean,
+        visibility: BookmarkVisibility = BookmarkVisibility.PUBLIC,
+    ) {
+        require(novelId > 0)
+        val path = if (liked) "/v2/novel/bookmark/add" else "/v1/novel/bookmark/delete"
+        val form = FormBody.Builder().add("novel_id", novelId.toString()).apply {
+            if (liked) add("restrict", visibility.value)
+        }.build()
+        request(account, (BOOKMARK_BASE + path).toHttpUrl(), form)
+    }
+
     suspend fun detail(account: Long, id: Long): BookmarkDetail {
         require(id > 0)
         return parseDetail(request(account, "$BOOKMARK_BASE/v2/illust/bookmark/detail?illust_id=$id".toHttpUrl()))

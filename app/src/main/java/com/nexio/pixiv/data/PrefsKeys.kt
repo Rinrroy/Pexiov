@@ -26,6 +26,9 @@ object PrefsKeys {
     const val FILE_NOVEL_READER = "novel_reader"
     /** 小说阅读器书签（JSON 数组，按 novelId 区分）。 */
     const val NOVEL_BOOKMARKS = "novel_bookmarks"
+    /** 喜欢的小说（本地列表，JSON 数组；登录后同时同步到 pixiv 小说收藏）。 */
+    const val FILE_NOVEL_FAVORITES = "novel_favorites"
+    const val NOVEL_FAVORITES = "novel_favorites"
     /** 桌面小组件缓存：上次成功拿到的日榜第一。 */
     const val FILE_WIDGET = "widget_ranking"
 
@@ -36,7 +39,7 @@ object PrefsKeys {
     const val WIDGET_UPDATED_AT = "updated_at"
     const val WIDGET_CARD_COLOR = "card_color"
 
-    /** 全局浏览历史（作品 \/ 画师 \/ 特辑 \/ 珍藏册 共用一份列表）。 */
+    /** 全局浏览历史（作品 / 画师 / 特辑 / 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"
 
     // ── app_settings ──────────────────────────────────────────
@@ -130,6 +133,8 @@ object PrefsKeys {
     const val READER_FONT = "reader_font"
     const val READER_PAPER = "reader_paper"
     const val READER_PAGED = "reader_paged"
+    /** 翻页动画：slide / simulation / wave / cover。 */
+    const val READER_PAGE_ANIM = "reader_page_anim"
     const val READER_H_MARGIN = "reader_h_margin"
     const val READER_V_MARGIN = "reader_v_margin"
     const val READER_PARAGRAPH_GAP = "reader_paragraph_gap"

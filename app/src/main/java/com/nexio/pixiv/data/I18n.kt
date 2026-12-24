@@ -55,7 +55,8 @@ object I18n {
                 "败敗 暂暫 辑輯 这這 篇篇 没沒 试試 关關 标签標籤 简簡 下载載 选選 统統 随隨 " +
                 "频頻 隔隔 後後 時時 许許 过濾濾 锁鎖 级級 档檔 顺順 钻鑽 瀏瀏 記記 还還 註註 " +
                 "侧側 栏欄 钮鈕 弹彈 层層 图圖 镜鏡 转轉 录錄 画畫 册冊 帐帳 户戶 讯訊 结結 " +
-                "论論 获獲 数數 额額 页頁 项項 类類 属屬 遗遺 侦偵 测測 谈談 请請 谢謝 赞讚"
+                "论論 获獲 数數 额額 页頁 项項 类類 属屬 遗遺 侦偵 测測 谈談 请請 谢謝 赞讚 " +
+                "续續 继繼 盖蓋 欢歡 话話 阅閱"
             ).split(' ').mapNotNull { if (it.length >= 2) it[0] to it[1] else null }
         pairs.toMap()
     }
@@ -1432,6 +1433,27 @@ object I18n {
         "大尺寸 · 4×4 / 2×4" to "Large · 4×4 / 2×4",
         "大图铺满，文字更大更清楚" to "Full-bleed cover with larger, clearer text",
         "处理中…" to "Processing…",
+        "已喜欢" to "Liked",
+        "已取消喜欢" to "Removed from liked",
+        "取消喜欢" to "Unlike",
+        "喜欢" to "Like",
+        "关闭搜索" to "Close search",
+        "搜索全文…" to "Search in novel…",
+        "无结果" to "No results",
+        "下一处" to "Next match",
+        "插图" to "Illustration",
+        "继续阅读" to "Continue reading",
+        "本话为系列最新" to "Latest chapter in this series",
+        "查看系列全部话数" to "View all in series",
+        "滑动" to "Slide",
+        "仿真" to "Page curl",
+        "段落接续" to "Paragraph flow",
+        "覆盖" to "Cover",
+        "翻页动画" to "Page turn animation",
+        "全文搜索" to "Search in novel",
+        "在当前小说里找字词，命中会高亮喵" to "Find words in this novel; matches are highlighted.",
+        "双语对照" to "Bilingual",
+        "字" to "chars",
     )
 
     private val ja = mapOf(
@@ -2155,5 +2177,26 @@ object I18n {
         "大尺寸 · 4×4 / 2×4" to "大サイズ · 4×4 / 2×4",
         "大图铺满，文字更大更清楚" to "大きな画像＋読みやすい文字",
         "处理中…" to "処理中…",
+        "已喜欢" to "お気に入り済み",
+        "已取消喜欢" to "お気に入りを解除しました",
+        "取消喜欢" to "お気に入り解除",
+        "喜欢" to "お気に入り",
+        "关闭搜索" to "検索を閉じる",
+        "搜索全文…" to "本文を検索…",
+        "无结果" to "該当なし",
+        "下一处" to "次の一致",
+        "插图" to "挿絵",
+        "继续阅读" to "続きを読む",
+        "本话为系列最新" to "このシリーズの最新話です",
+        "查看系列全部话数" to "シリーズの全話を見る",
+        "滑动" to "スライド",
+        "仿真" to "ページめくり",
+        "段落接续" to "段落リレー",
+        "覆盖" to "カバー",
+        "翻页动画" to "ページめくりエフェクト",
+        "全文搜索" to "本文検索",
+        "在当前小说里找字词，命中会高亮喵" to "この小説内の言葉を検索し、一致箇所をハイライトしますにゃ",
+        "双语对照" to "原文と訳文",
+        "字" to "文字",
     )
 }

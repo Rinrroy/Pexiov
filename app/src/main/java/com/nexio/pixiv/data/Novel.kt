@@ -9,6 +9,20 @@ data class NovelBatch(
     val nextUrl: String?,
 )
 
+/** 正文内嵌图（`textEmbeddedImages` / `illusts` 里解析出的图片地址）。 */
+data class NovelImage(
+    val imageId: String,
+    /** 列表/内嵌排版用的小图（480mw 等）。 */
+    val displayUrl: String,
+    /** 全屏查看用的原图（1200x1200 等）。 */
+    val originalUrl: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+) {
+    val aspectRatio: Float
+        get() = if (width > 0 && height > 0) width.toFloat() / height else 0f
+}
+
 /** pixiv 小说：搜索列表项与详情共用一套字段，[content] 只有详情接口才带正文。 */
 data class Novel(
     val id: Long,
@@ -36,6 +50,13 @@ data class Novel(
     val titleTranslation: String = "",
     /** 官方简介译文（详情 `titleCaptionTranslation.workCaption`，没有为空）。 */
     val descriptionTranslation: String = "",
+    /** 正文内嵌图：imageId（`[uploadedimage:ID]` 的 ID，或 `[pixivimage:ID]` 的插画 ID）→ 图片。 */
+    val embeddedImages: Map<String, NovelImage> = emptyMap(),
+    /** 系列下一话（详情 `seriesNavData.next`，最新话为空）。 */
+    val nextNovelId: Long? = null,
+    val nextNovelTitle: String = "",
+    /** 详情明确说明本话已是系列最新（`seriesNavData` 带 `next: null`）。 */
+    val seriesLatest: Boolean = false,
 ) {
     internal val seriesRef: SeriesRef?
         get() = seriesId?.takeIf { it > 0 }?.let { SeriesRef(it, seriesTitle.orEmpty(), novel = true) }
@@ -56,6 +77,10 @@ data class Novel(
             seriesId = seriesId ?: preview.seriesId,
             seriesTitle = seriesTitle?.takeIf { it.isNotBlank() } ?: preview.seriesTitle?.takeIf { sameSeries },
             seriesOrder = seriesOrder ?: preview.seriesOrder?.takeIf { sameSeries },
+            embeddedImages = embeddedImages.ifEmpty { preview.embeddedImages },
+            nextNovelId = nextNovelId ?: preview.nextNovelId,
+            nextNovelTitle = nextNovelTitle.ifBlank { preview.nextNovelTitle },
+            seriesLatest = seriesLatest || preview.seriesLatest,
         )
     }
 
@@ -154,6 +179,11 @@ internal object NovelParsers {
         val base = parseItem(obj, rank = 0) ?: return null
         val series = obj.get("seriesNavData")?.takeIf { it.isJsonObject }?.asJsonObject
         val official = obj.get("titleCaptionTranslation")?.takeIf { it.isJsonObject }?.asJsonObject
+        val nextNav = series?.get("next")?.takeIf { it.isJsonObject }?.asJsonObject
+        val nextId = nextNav?.long("id")?.takeIf { it > 0 }
+            ?: nextNav?.string("id")?.toLongOrNull()?.takeIf { it > 0 }
+        // 只有 seriesNavData 明确带 next 且为 null 时才认定「本话为系列最新」，字段缺失时不乱下结论。
+        val latest = series != null && series.has("next") && nextId == null
         return base.copy(
             tagTranslations = readTagTranslations(obj),
             titleTranslation = official?.string("workTitle").orEmpty(),
@@ -168,7 +198,42 @@ internal object NovelParsers {
                 ?: series?.long("id")?.takeIf { it > 0 } ?: base.seriesId,
             seriesTitle = series?.string("title")?.takeIf { it.isNotBlank() } ?: base.seriesTitle,
             seriesOrder = series?.int("order")?.takeIf { it > 0 } ?: base.seriesOrder,
+            embeddedImages = parseEmbeddedImages(obj),
+            nextNovelId = nextId,
+            nextNovelTitle = nextNav?.string("title").orEmpty(),
+            seriesLatest = latest,
         )
+    }
+
+    /** 正文内嵌图：`textEmbeddedImages`（作者上传图）与 `illusts`（`[pixivimage:]` 引用的插画）。 */
+    private fun parseEmbeddedImages(obj: JsonObject): Map<String, NovelImage> {
+        val out = LinkedHashMap<String, NovelImage>()
+        obj.get("textEmbeddedImages")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.forEach { (key, el) ->
+            val entry = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val urls = entry.get("urls")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val preview = listOf("480mw", "240mw", "600x600", "1200x1200", "250x250", "original")
+                .map { urls.string(it) }.firstOrNull { it.isNotBlank() } ?: return@forEach
+            val full = listOf("1200x1200", "original", "480mw")
+                .map { urls.string(it) }.firstOrNull { it.isNotBlank() } ?: preview
+            val imageId = entry.string("novelImageId").ifBlank { key }
+            val image = NovelImage(imageId, preview, full, entry.int("width"), entry.int("height"))
+            out[imageId] = image
+            if (imageId != key) out[key] = image
+        }
+        obj.get("illusts")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.forEach { (key, el) ->
+            if (out.containsKey(key)) return@forEach
+            val entry = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val urls = entry.get("illust")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?.get("images")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: entry.get("urls")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: return@forEach
+            val preview = listOf("medium", "small", "regular", "large", "original")
+                .map { urls.string(it) }.firstOrNull { it.isNotBlank() } ?: return@forEach
+            val full = listOf("original", "large", "regular", "medium")
+                .map { urls.string(it) }.firstOrNull { it.isNotBlank() } ?: preview
+            out[key] = NovelImage(key, preview, full)
+        }
+        return out
     }
 
     /**
@@ -194,6 +259,7 @@ internal object NovelParsers {
             createDate = obj.string("cdate"),
             content = obj.string("text"),
             isOriginal = obj.get("isOriginal")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false,
+            embeddedImages = parseEmbeddedImages(obj),
         )
     }
 
@@ -212,6 +278,10 @@ internal object NovelParsers {
             title = web.title.ifBlank { app.title },
             userId = web.userId.takeIf { it > 0 } ?: app.userId,
             seriesId = web.seriesId ?: app.seriesId,
+            embeddedImages = web.embeddedImages.ifEmpty { app.embeddedImages },
+            nextNovelId = web.nextNovelId ?: app.nextNovelId,
+            nextNovelTitle = web.nextNovelTitle.ifBlank { app.nextNovelTitle },
+            seriesLatest = web.seriesLatest || app.seriesLatest,
         )
     }
 

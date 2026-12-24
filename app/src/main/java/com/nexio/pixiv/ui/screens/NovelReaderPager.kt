@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
@@ -11,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -34,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelBlocks
+import com.nexio.pixiv.data.NovelLineDisplay
 import com.nexio.pixiv.data.NovelSpan
 import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPaper
@@ -289,17 +294,53 @@ private fun splitGraphemes(text: String): List<String> {
     return result
 }
 
+/** 双语对照原文条的左侧缩进（竖线 + 文字）。 */
+internal val OriginalRuleInset = 10.dp
+
+/** 双语成对时原文条与译文之间的间距。 */
+internal val BilingualPairGap = 2.dp
+
+/**
+ * 原文条样式：左边一条细圆头竖线（色淡），给原文段落 / 章节标题加上。
+ * 竖线画在 1dp 处、上下各缩进 2dp；整体左移 [OriginalRuleInset] 给文字腾位。
+ */
+internal fun Modifier.readerOriginalRule(color: Color): Modifier = drawBehind {
+    val x = 1.dp.toPx()
+    val inset = 2.dp.toPx().coerceAtMost(size.height / 2)
+    drawLine(
+        color = color.copy(alpha = color.alpha * 0.55f),
+        start = Offset(x, inset),
+        end = Offset(x, size.height - inset),
+        strokeWidth = 2.dp.toPx(),
+        cap = StrokeCap.Round,
+    )
+}.absolutePadding(left = OriginalRuleInset)
+
 /** 分页后的一小块内容。 */
 internal sealed interface ReaderSlice {
     val blockIndex: Int
 
     /** 首屏的书名与作者（照 Hikari 阅读器：正文最上面是大标题 + 作者）。 */
-    data class Heading(val title: String, val author: String) : ReaderSlice {
+    data class Heading(
+        val title: String,
+        val author: String,
+        /** 双语模式下的原标题（副标题对照）；非双语为 null。 */
+        val originalTitle: String? = null,
+        val heightPx: Int = 0,
+    ) : ReaderSlice {
         override val blockIndex: Int = 0
     }
 
-    data class Chapter(override val blockIndex: Int, val title: String) : ReaderSlice
+    /** 章节标题切片。[original] 为双语原文条；[paired] 为双语的译文主标题。 */
+    data class Chapter(
+        override val blockIndex: Int,
+        val title: String,
+        val heightPx: Int = 0,
+        val original: Boolean = false,
+        val paired: Boolean = false,
+    ) : ReaderSlice
 
+    /** 正文段落切片。[original] 为双语原文条；[paired] 为双语的译文正文。 */
     data class Paragraph(
         override val blockIndex: Int,
         val paragraphIndex: Int,
@@ -307,24 +348,63 @@ internal sealed interface ReaderSlice {
         val inline: Map<String, InlineTextContent>,
         val chunkStart: Int,
         val totalChars: Int,
+        val heightPx: Int = 0,
+        val original: Boolean = false,
+        val paired: Boolean = false,
     ) : ReaderSlice
 
-    /** 插图标记的占位行（pixiv 内嵌图暂不解地址）。 */
-    data class Notice(override val blockIndex: Int, val text: String) : ReaderSlice
+    /** 插图标记的占位行（没有解析到图片地址时）。 */
+    data class Notice(override val blockIndex: Int, val text: String, val heightPx: Int = 0) : ReaderSlice
+
+    /** 正文内嵌插图（已解析到图片地址）。 */
+    data class Image(
+        override val blockIndex: Int,
+        val imageId: String,
+        val url: String,
+        val ratio: Float,
+        val heightPx: Int,
+    ) : ReaderSlice
+
+    /** 系列小说末尾的续读导航卡片。 */
+    data class SeriesEnd(override val blockIndex: Int, val heightPx: Int = 0) : ReaderSlice
+}
+
+/** 紧跟在双语原文条后面的成对切片（中间用 [BilingualPairGap] 紧挨，而不是段距）。 */
+internal fun ReaderSlice.isPairedAfter(previous: ReaderSlice?): Boolean {
+    if (previous == null || previous.blockIndex != blockIndex) return false
+    return when (this) {
+        is ReaderSlice.Paragraph -> paired && previous is ReaderSlice.Paragraph && previous.original
+        is ReaderSlice.Chapter -> paired && previous is ReaderSlice.Chapter && previous.original
+        else -> false
+    }
 }
 
 internal data class ReaderPage(val blockIndex: Int, val slices: List<ReaderSlice>)
+
+/** 双语成对段落 / 章节的缩进：对话、短句不加首行缩进，避免原文条与译文错位。 */
+internal fun pairedIndentPrefix(
+    paragraph: NovelBlock.Paragraph,
+    style: ReaderStyle,
+    hasExplicitAuthorIndent: Boolean,
+): String {
+    val prose = paragraph.text.trimStart()
+    if (prose.length <= 18 || prose.firstOrNull() in listOf('「', '『', '“', '‘', '«', '—', '"')) return ""
+    return NovelBlocks.resolveIndentPrefix(paragraph, style.indent, hasExplicitAuthorIndent)
+}
 
 /**
  * 分页引擎（思路照 legado 的 ReaderPaginator）：用 [TextMeasurer] 量出每段行高，
  * 再按页高把段落按行切片，塞不下就另起一页。
  *
- * @param displayLines 每段实际显示的文字（原文或译文），下标与 [paragraphIndexOfBlock] 对应。
+ * 双语模式（[NovelLineDisplay.paired]）下同一段会切成「原文条 + 译文」两段切片：
+ * 原文用 [sourceBodyStyle]，译文用 [pairedBodyStyle]，中间只隔 [BilingualPairGap]。
+ *
+ * @param displayLines 每行（章节标题 / 段落）的显示形态，下标与 [lineIndexOfBlock] 对应。
  */
 internal fun paginateNovel(
     blocks: List<NovelBlock>,
-    displayLines: List<String>,
-    paragraphIndexOfBlock: IntArray,
+    displayLines: List<NovelLineDisplay>,
+    lineIndexOfBlock: IntArray,
     style: ReaderStyle,
     hasExplicitAuthorIndent: Boolean,
     widthPx: Int,
@@ -341,9 +421,17 @@ internal fun paginateNovel(
     highlightColor: Color,
     onJumpPage: (Int) -> Unit,
     onJumpUri: (String) -> Unit,
+    headingOriginalTitle: String? = null,
+    imageUrls: Map<String, String> = emptyMap(),
+    imageRatios: Map<String, Float> = emptyMap(),
+    hasSeriesEnd: Boolean = false,
+    sourceBodyStyle: TextStyle = bodyStyle,
+    sourceChapterStyle: TextStyle = chapterStyle,
+    pairedBodyStyle: TextStyle = bodyStyle,
 ): List<ReaderPage> {
     if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) return emptyList()
     val gapPx = with(density) { style.paragraphSpacing.dp.roundToPx() }
+    val pairGapPx = with(density) { BilingualPairGap.roundToPx() }
     val pageLimit = heightPx
     val pages = ArrayList<ReaderPage>()
     var current = ArrayList<ReaderSlice>()
@@ -357,25 +445,103 @@ internal fun paginateNovel(
         }
     }
 
-    fun append(slice: ReaderSlice, sliceHeight: Int) {
-        val add = if (current.isEmpty()) sliceHeight else sliceHeight + gapPx
+    fun append(slice: ReaderSlice, sliceHeight: Int, gap: Int = gapPx) {
+        val add = if (current.isEmpty()) sliceHeight else sliceHeight + gap
         if (current.isNotEmpty() && currentHeight + add > pageLimit) flushPage()
-        currentHeight += if (current.isEmpty()) sliceHeight else sliceHeight + gapPx
+        currentHeight += if (current.isEmpty()) sliceHeight else sliceHeight + gap
         current += slice
     }
 
     val noticeHeightPx = with(density) { 44.dp.roundToPx() }
     val chapterExtraPx = with(density) { 12.dp.roundToPx() }
+    val minImageHeightPx = with(density) { 96.dp.roundToPx() }
+    val contentMaxWidth = widthPx.coerceAtLeast(1)
+    val insetPx = with(density) { OriginalRuleInset.roundToPx() }
 
     if (headingTitle.isNotBlank()) {
         val measuredTitle = measurer.measure(
             text = headingTitle,
             style = headingStyle,
-            constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1)),
+            constraints = Constraints(maxWidth = contentMaxWidth),
         )
+        val originalHeight = if (headingOriginalTitle != null) {
+            measurer.measure(
+                text = headingOriginalTitle,
+                style = sourceChapterStyle,
+                constraints = Constraints(maxWidth = (contentMaxWidth - insetPx).coerceAtLeast(1)),
+            ).size.height + with(density) { 4.dp.roundToPx() }
+        } else {
+            0
+        }
         val authorHeightPx = with(density) { 24.dp.roundToPx() }
-        val headingHeight = measuredTitle.size.height + with(density) { 26.dp.roundToPx() } + authorHeightPx
-        append(ReaderSlice.Heading(headingTitle, headingAuthor), headingHeight)
+        val topGapPx = with(density) { 26.dp.roundToPx() }
+        val headingHeight = originalHeight + measuredTitle.size.height + topGapPx + authorHeightPx
+        append(
+            ReaderSlice.Heading(
+                title = headingTitle,
+                author = headingAuthor,
+                originalTitle = headingOriginalTitle,
+                heightPx = headingHeight,
+            ),
+            headingHeight,
+        )
+    }
+
+    /** 把一段已排版文字按页高切片追加；[firstGapPx] 用于双语译文紧贴原文条。 */
+    fun appendChunks(
+        blockIndex: Int,
+        lineIndex: Int,
+        rendered: RenderedParagraph,
+        textStyle: TextStyle,
+        original: Boolean,
+        paired: Boolean,
+        firstGapPx: Int,
+    ) {
+        if (rendered.text.isEmpty()) return
+        val layout = measurer.measure(
+            text = rendered.text,
+            style = textStyle,
+            placeholders = rendered.placeholders,
+            constraints = Constraints(maxWidth = contentMaxWidth),
+        )
+        val lineHeightPx = with(density) { textStyle.lineHeight.toPx() }.coerceAtLeast(1f)
+        var lineStart = 0
+        var chunkIndex = 0
+        while (lineStart < layout.lineCount) {
+            val gap = if (chunkIndex == 0) firstGapPx else gapPx
+            val available = pageLimit - (if (current.isEmpty()) 0 else currentHeight + gap)
+            if (available < lineHeightPx && current.isNotEmpty()) {
+                flushPage()
+                continue
+            }
+            val startTop = layout.getLineTop(lineStart)
+            var lineEnd = lineStart
+            while (lineEnd + 1 < layout.lineCount && layout.getLineBottom(lineEnd + 1) - startTop <= available) {
+                lineEnd++
+            }
+            val charStart = layout.getLineStart(lineStart)
+            val charEnd = layout.getLineEnd(lineEnd, visibleEnd = false).coerceAtLeast(charStart)
+            val chunk = rendered.text.subSequence(charStart, charEnd)
+            val chunkHeight = (layout.getLineBottom(lineEnd) - startTop).roundToInt().coerceAtLeast(1)
+            append(
+                ReaderSlice.Paragraph(
+                    blockIndex = blockIndex,
+                    paragraphIndex = lineIndex,
+                    text = chunk,
+                    inline = rendered.inline,
+                    chunkStart = charStart,
+                    totalChars = rendered.text.length.coerceAtLeast(1),
+                    heightPx = chunkHeight,
+                    original = original,
+                    paired = paired,
+                ),
+                chunkHeight,
+                gap,
+            )
+            chunkIndex++
+            lineStart = lineEnd + 1
+            if (lineStart < layout.lineCount) flushPage()
+        }
     }
 
     blocks.forEachIndexed { index, block ->
@@ -383,86 +549,160 @@ internal fun paginateNovel(
             NovelBlock.PageBreak -> if (current.isNotEmpty()) flushPage()
 
             is NovelBlock.Chapter -> {
-                val measured = measurer.measure(
-                    text = block.title,
-                    style = chapterStyle,
-                    constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1)),
-                )
-                append(ReaderSlice.Chapter(index, block.title), measured.size.height + chapterExtraPx)
+                val display = displayLines.getOrNull(lineIndexOfBlock.getOrElse(index) { -1 })
+                    ?: NovelLineDisplay(block.title, block.title, paired = false)
+                if (display.paired) {
+                    val sourceLayout = measurer.measure(
+                        text = display.source,
+                        style = sourceChapterStyle,
+                        constraints = Constraints(maxWidth = (contentMaxWidth - insetPx).coerceAtLeast(1)),
+                    )
+                    val sourceHeight = sourceLayout.size.height + chapterExtraPx
+                    append(
+                        ReaderSlice.Chapter(index, display.source, sourceHeight, original = true),
+                        sourceHeight,
+                    )
+                    val translatedLayout = measurer.measure(
+                        text = display.text,
+                        style = chapterStyle,
+                        constraints = Constraints(maxWidth = (contentMaxWidth - insetPx).coerceAtLeast(1)),
+                    )
+                    val translatedHeight = translatedLayout.size.height + chapterExtraPx
+                    append(
+                        ReaderSlice.Chapter(index, display.text, translatedHeight, paired = true),
+                        translatedHeight,
+                        pairGapPx,
+                    )
+                } else {
+                    val measured = measurer.measure(
+                        text = display.text,
+                        style = chapterStyle,
+                        constraints = Constraints(maxWidth = contentMaxWidth),
+                    )
+                    val height = measured.size.height + chapterExtraPx
+                    append(ReaderSlice.Chapter(index, display.text, height), height)
+                }
             }
 
             is NovelBlock.Image -> {
-                val label = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·"
-                append(ReaderSlice.Notice(index, label), noticeHeightPx)
+                val key = block.imageId
+                val fallbackKey = block.pixivIllustId?.let { listOf(it, "$it-1") }.orEmpty()
+                val url = imageUrls[key] ?: fallbackKey.firstNotNullOfOrNull { imageUrls[it] }
+                if (url != null) {
+                    val ratioKey = if (imageRatios.containsKey(key)) key else fallbackKey.firstOrNull { imageRatios.containsKey(it) }
+                    val ratio = ratioKey?.let { imageRatios[it] }?.takeIf { it.isFinite() && it > 0f }
+                    val rawHeight = if (ratio != null) (widthPx / ratio).roundToInt() else (widthPx * 0.72f).roundToInt()
+                    val maxHeight = (pageLimit * 0.8f).roundToInt().coerceAtLeast(minImageHeightPx)
+                    val height = rawHeight.coerceIn(minImageHeightPx.coerceAtMost(maxHeight), maxHeight)
+                    append(
+                        ReaderSlice.Image(index, imageId = key, url = url, ratio = ratio ?: 0f, heightPx = height),
+                        height,
+                    )
+                } else {
+                    val label = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·"
+                    append(ReaderSlice.Notice(index, label, noticeHeightPx), noticeHeightPx)
+                }
             }
 
             is NovelBlock.Paragraph -> {
-                val paraIndex = paragraphIndexOfBlock.getOrElse(index) { -1 }
-                if (paraIndex < 0) return@forEachIndexed
-                val displayed = displayLines.getOrNull(paraIndex) ?: block.text
-                val indentPrefix = if (displayed == block.text) {
-                    NovelBlocks.resolveIndentPrefix(block, style.indent, hasExplicitAuthorIndent)
-                } else if (block.first && style.indent && !hasExplicitAuthorIndent) {
-                    "\u3000\u3000"
-                } else {
-                    ""
-                }
-                val rendered = buildReaderParagraph(
-                    paragraph = block,
-                    overrideText = displayed,
-                    indentPrefix = indentPrefix,
-                    fontSizeSp = style.fontSize,
-                    baseWeight = style.weight,
-                    bodyStyle = bodyStyle,
-                    linkColor = linkColor,
-                    showRuby = style.showRuby,
-                    density = density,
-                    measurer = measurer,
-                    onJumpPage = onJumpPage,
-                    onJumpUri = onJumpUri,
-                    highlightQuery = highlightQuery,
-                    highlightColor = highlightColor,
-                )
-                if (rendered.text.isEmpty()) return@forEachIndexed
-                val layout = measurer.measure(
-                    text = rendered.text,
-                    style = bodyStyle,
-                    placeholders = rendered.placeholders,
-                    constraints = Constraints(maxWidth = widthPx.coerceAtLeast(1)),
-                )
-                val lineHeightPx = with(density) { bodyStyle.lineHeight.toPx() }.coerceAtLeast(1f)
-                var lineStart = 0
-                while (lineStart < layout.lineCount) {
-                    val available = pageLimit - (if (current.isEmpty()) 0 else currentHeight + gapPx)
-                    if (available < lineHeightPx && current.isNotEmpty()) {
-                        flushPage()
-                        continue
-                    }
-                    val startTop = layout.getLineTop(lineStart)
-                    var lineEnd = lineStart
-                    while (lineEnd + 1 < layout.lineCount && layout.getLineBottom(lineEnd + 1) - startTop <= available) {
-                        lineEnd++
-                    }
-                    val charStart = layout.getLineStart(lineStart)
-                    val charEnd = layout.getLineEnd(lineEnd, visibleEnd = false).coerceAtLeast(charStart)
-                    val chunk = rendered.text.subSequence(charStart, charEnd)
-                    val chunkHeight = (layout.getLineBottom(lineEnd) - startTop).roundToInt().coerceAtLeast(1)
-                    append(
-                        ReaderSlice.Paragraph(
-                            blockIndex = index,
-                            paragraphIndex = paraIndex,
-                            text = chunk,
-                            inline = rendered.inline,
-                            chunkStart = charStart,
-                            totalChars = rendered.text.length.coerceAtLeast(1),
-                        ),
-                        chunkHeight,
+                val lineIndex = lineIndexOfBlock.getOrElse(index) { -1 }
+                if (lineIndex < 0) return@forEachIndexed
+                val display = displayLines.getOrNull(lineIndex)
+                    ?: NovelLineDisplay(block.text, block.text, paired = false)
+                if (display.paired) {
+                    val indent = pairedIndentPrefix(block, style, hasExplicitAuthorIndent)
+                    val sourceRendered = buildReaderParagraph(
+                        paragraph = block,
+                        overrideText = display.source,
+                        indentPrefix = indent,
+                        fontSizeSp = (style.fontSize - 2).coerceAtLeast(11),
+                        baseWeight = style.weight,
+                        bodyStyle = sourceBodyStyle,
+                        linkColor = linkColor,
+                        showRuby = style.showRuby,
+                        density = density,
+                        measurer = measurer,
+                        onJumpPage = onJumpPage,
+                        onJumpUri = onJumpUri,
+                        highlightQuery = highlightQuery,
+                        highlightColor = highlightColor,
                     )
-                    lineStart = lineEnd + 1
-                    if (lineStart < layout.lineCount) flushPage()
+                    appendChunks(
+                        blockIndex = index,
+                        lineIndex = lineIndex,
+                        rendered = sourceRendered,
+                        textStyle = sourceBodyStyle,
+                        original = true,
+                        paired = false,
+                        firstGapPx = gapPx,
+                    )
+                    val translatedRendered = buildReaderParagraph(
+                        paragraph = block,
+                        overrideText = display.text,
+                        indentPrefix = indent,
+                        fontSizeSp = style.fontSize,
+                        baseWeight = style.weight,
+                        bodyStyle = pairedBodyStyle,
+                        linkColor = linkColor,
+                        showRuby = false,
+                        density = density,
+                        measurer = measurer,
+                        onJumpPage = onJumpPage,
+                        onJumpUri = onJumpUri,
+                        highlightQuery = highlightQuery,
+                        highlightColor = highlightColor,
+                    )
+                    appendChunks(
+                        blockIndex = index,
+                        lineIndex = lineIndex,
+                        rendered = translatedRendered,
+                        textStyle = pairedBodyStyle,
+                        original = false,
+                        paired = true,
+                        firstGapPx = pairGapPx,
+                    )
+                } else {
+                    val displayed = display.text
+                    val indentPrefix = if (displayed == block.text) {
+                        NovelBlocks.resolveIndentPrefix(block, style.indent, hasExplicitAuthorIndent)
+                    } else if (block.first && style.indent && !hasExplicitAuthorIndent) {
+                        "\u3000\u3000"
+                    } else {
+                        ""
+                    }
+                    val rendered = buildReaderParagraph(
+                        paragraph = block,
+                        overrideText = displayed,
+                        indentPrefix = indentPrefix,
+                        fontSizeSp = style.fontSize,
+                        baseWeight = style.weight,
+                        bodyStyle = bodyStyle,
+                        linkColor = linkColor,
+                        showRuby = style.showRuby,
+                        density = density,
+                        measurer = measurer,
+                        onJumpPage = onJumpPage,
+                        onJumpUri = onJumpUri,
+                        highlightQuery = highlightQuery,
+                        highlightColor = highlightColor,
+                    )
+                    appendChunks(
+                        blockIndex = index,
+                        lineIndex = lineIndex,
+                        rendered = rendered,
+                        textStyle = bodyStyle,
+                        original = false,
+                        paired = false,
+                        firstGapPx = gapPx,
+                    )
                 }
             }
         }
+    }
+    if (hasSeriesEnd) {
+        val fullHeight = with(density) { 238.dp.roundToPx() }
+        val height = fullHeight.coerceAtMost((pageLimit * 0.92f).roundToInt().coerceAtLeast(1))
+        append(ReaderSlice.SeriesEnd(blocks.lastIndex.coerceAtLeast(0), height), height)
     }
     flushPage()
     return pages

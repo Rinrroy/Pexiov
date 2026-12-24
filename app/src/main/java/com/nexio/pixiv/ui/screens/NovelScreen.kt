@@ -64,6 +64,8 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Share
@@ -83,6 +85,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.ui.NovelViewModel
@@ -468,16 +471,36 @@ fun NovelScreen(
                             )
                         },
                         endAction = { backdropAlpha, shadowAlpha ->
-                            IconButton(
-                                onClick = { showMore = true },
-                                backdrop = backdrop,
-                                icon = NexioIcons.More,
-                                contentDescription = t("更多"),
-                                performHapticFeedback = false,
-                                iconSize = 22.dp,
-                                backdropAlpha = backdropAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
+                            val liked = NovelFavorites.contains(shown.id)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        val nowLiked = NovelFavorites.toggle(shown)
+                                        toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
+                                    },
+                                    backdrop = backdrop,
+                                    icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                                    contentDescription = if (liked) t("取消喜欢") else t("喜欢"),
+                                    iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
+                                    performHapticFeedback = false,
+                                    iconSize = 22.dp,
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                                IconButton(
+                                    onClick = { showMore = true },
+                                    backdrop = backdrop,
+                                    icon = NexioIcons.More,
+                                    contentDescription = t("更多"),
+                                    performHapticFeedback = false,
+                                    iconSize = 22.dp,
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                            }
                         },
                     )
                 }

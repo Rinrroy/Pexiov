@@ -190,6 +190,20 @@ object NovelBlocks {
     fun paragraphLines(blocks: List<NovelBlock>): List<String> =
         blocks.filterIsInstance<NovelBlock.Paragraph>().map { it.text }
 
+    /**
+     * 送去翻译的行：章节标题（`[chapter:]`）与段落都算。
+     *
+     * 双语模式下章节标题也要原文 / 译文对照，所以翻译任务把它们一起翻；
+     * 下标对应 [blocks] 里的 Chapter / Paragraph（阅读器自己维护下标表）。
+     */
+    fun translationLines(blocks: List<NovelBlock>): List<String> = blocks.mapNotNull { block ->
+        when (block) {
+            is NovelBlock.Chapter -> block.title
+            is NovelBlock.Paragraph -> block.text
+            else -> null
+        }
+    }
+
     /** 作者是否自己控制缩进（大量行首空白或长缩进），是的话阅读器不再自动加两个全角空格。 */
     fun hasExplicitAuthorIndentation(blocks: List<NovelBlock>): Boolean {
         var totalFirst = 0

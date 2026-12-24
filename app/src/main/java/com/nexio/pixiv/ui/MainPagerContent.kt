@@ -89,6 +89,7 @@ internal fun MainPagerContent(
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
                 selected = favoritesSelected,
                 onOpenDetail = { onPush(Page.Detail(it)) },
+                onOpenNovel = { onPush(Page.Novel(it)) },
             )
             HomeTab.PROFILE -> SettingsScreen(
                 backdrop = contentBackdrop,

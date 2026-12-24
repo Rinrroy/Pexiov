@@ -55,8 +55,10 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelChapterEntry
+import com.nexio.pixiv.data.NovelTranslationMode
 import com.nexio.pixiv.data.ReaderBookmark
 import com.nexio.pixiv.data.ReaderFont
+import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.ReaderStyle
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -98,6 +100,13 @@ private fun fontLabel(font: ReaderFont): String = when (font) {
     ReaderFont.SYSTEM -> t("系统")
     ReaderFont.SERIF -> t("衬线")
     ReaderFont.SANS -> t("无衬线")
+}
+
+private fun pageAnimationLabel(animation: ReaderPageAnimation): String = when (animation) {
+    ReaderPageAnimation.SLIDE -> t("滑动")
+    ReaderPageAnimation.SIMULATION -> t("仿真")
+    ReaderPageAnimation.PARAGRAPH_WAVE -> t("段落接续")
+    ReaderPageAnimation.COVER -> t("覆盖")
 }
 
 /** 弹层自己的采样层；个别材质档拿不到时退回一块空采样层，玻璃钮照常可用。 */
@@ -221,6 +230,15 @@ internal fun ReaderSettingsSheet(
                     options = listOf(t("左右翻页"), t("上下滚动")),
                     selected = if (style.paged) 0 else 1,
                     onSelect = { onUpdate(style.copy(paged = it == 0)) },
+                )
+            }
+
+            // 翻页动画（只在左右翻页时生效）
+            ReaderSection(t("翻页动画")) {
+                ReaderOptionCard(
+                    options = ReaderPageAnimation.entries.map(::pageAnimationLabel),
+                    selected = style.pageAnimation.ordinal.coerceIn(0, ReaderPageAnimation.entries.lastIndex),
+                    onSelect = { onUpdate(style.copy(pageAnimation = ReaderPageAnimation.entries[it])) },
                 )
             }
 
@@ -694,10 +712,11 @@ internal fun ReaderMoreSheet(
     show: Boolean,
     translating: Boolean,
     hasTranslation: Boolean,
-    showingTranslation: Boolean,
+    translationMode: NovelTranslationMode,
     onDismiss: () -> Unit,
+    onSearch: () -> Unit,
     onTranslate: () -> Unit,
-    onToggleTranslation: () -> Unit,
+    onSelectTranslationMode: (NovelTranslationMode) -> Unit,
     onOpenAi: () -> Unit,
     onExport: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -721,6 +740,12 @@ internal fun ReaderMoreSheet(
         ) {
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 BasicComponent(
+                    title = t("全文搜索"),
+                    summary = t("在当前小说里找字词，命中会高亮喵"),
+                    onClick = onSearch,
+                )
+                ReaderRowDivider()
+                BasicComponent(
                     title = when {
                         translating -> t("取消翻译")
                         hasTranslation -> t("重新翻译")
@@ -735,10 +760,22 @@ internal fun ReaderMoreSheet(
                 )
                 if (hasTranslation) {
                     ReaderRowDivider()
-                    BasicComponent(
-                        title = if (showingTranslation) t("看原文") else t("看译文"),
-                        summary = t("原文和译文随时能切换喵"),
-                        onClick = onToggleTranslation,
+                    ReaderRadioRow(
+                        title = t("看原文"),
+                        selected = translationMode == NovelTranslationMode.OFF,
+                        onClick = { onSelectTranslationMode(NovelTranslationMode.OFF) },
+                    )
+                    ReaderRowDivider()
+                    ReaderRadioRow(
+                        title = t("看译文"),
+                        selected = translationMode == NovelTranslationMode.TRANSLATED,
+                        onClick = { onSelectTranslationMode(NovelTranslationMode.TRANSLATED) },
+                    )
+                    ReaderRowDivider()
+                    ReaderRadioRow(
+                        title = t("双语对照"),
+                        selected = translationMode == NovelTranslationMode.BILINGUAL,
+                        onClick = { onSelectTranslationMode(NovelTranslationMode.BILINGUAL) },
                     )
                 }
                 ReaderRowDivider()

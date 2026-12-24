@@ -11,9 +11,11 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -78,6 +80,7 @@ import com.nexio.pixiv.data.PrivacyConsent
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.themeModeFromPrefs
+import com.nexio.pixiv.ui.components.BottomBarHeight
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovLandscapeBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
@@ -449,6 +452,7 @@ private fun NexioPixivAppContent(
             com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
             com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
             com.nexio.pixiv.data.NovelBookmarks.init(context.applicationContext)
+            com.nexio.pixiv.data.NovelFavorites.init(context.applicationContext)
             com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
             MuteStore.init(context.applicationContext)
             SeriesStore.init(context.applicationContext)
@@ -943,8 +947,9 @@ private fun NexioPixivAppContent(
                 ProvideDetailMorphHosts(morphHosts) {
                 // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
                 MainLayerTransition(state = mainTransition) {
+                    val mainMorphHost = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY)
                     DetailMorphLayerHost(
-                        host = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY),
+                        host = mainMorphHost,
                         isTopLayer = { stack.isEmpty() },
                         onForwardBack = { pop() },
                         screenCornerRadius = morphScreenCorner,
@@ -959,7 +964,8 @@ private fun NexioPixivAppContent(
                             popupHost = {
                                 // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
                                 // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
-                                if (isTablet) {
+                                // 主界面形变期间侧栏同样会让位（形变浮层画在整个主界面之上）
+                                if (isTablet && !mainMorphHost.coordinator.hasSessions) {
                                     PexiovNavigationRail(
                                         selectedTab = tab,
                                         onTabSelected = ::selectTab,
@@ -990,17 +996,23 @@ private fun NexioPixivAppContent(
                                 }
                             },
                             bottomBar = {
-                                // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避
+                                // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
+                                // 主界面有详情形变会话（插画缩放到详情 / 缩回列表）时也要暂避：
+                                // 形变浮层画在整个主界面之上，卡片会盖住底栏像「穿透」过去；
+                                // 藏起期间用同高占位，布局不抖，会话结束（详情盖满或卡片归位）再出现。
+                                val morphing = mainMorphHost.coordinator.hasSessions
                                 if (!isTablet && !dateSheetOpen) {
                                     if (isPhoneLandscape) {
                                         // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
-                                        PexiovLandscapeBar(
-                                            items = HomeTab.entries.map { it.navigationItem() },
-                                            selectedIndex = tab,
-                                            onSelect = ::selectTab,
-                                            onSearch = { push(Page.Search) },
-                                            backdrop = contentBackdrop,
-                                        )
+                                        if (!morphing) {
+                                            PexiovLandscapeBar(
+                                                items = HomeTab.entries.map { it.navigationItem() },
+                                                selectedIndex = tab,
+                                                onSelect = ::selectTab,
+                                                onSearch = { push(Page.Search) },
+                                                backdrop = contentBackdrop,
+                                            )
+                                        }
                                     } else {
                                         Box(
                                             modifier = Modifier
@@ -1009,12 +1021,16 @@ private fun NexioPixivAppContent(
                                                 .padding(bottom = 8.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            PexiovBottomBar(
-                                                items = HomeTab.entries.map { it.navigationItem() },
-                                                selectedIndex = tab,
-                                                onSelect = ::selectTab,
-                                                backdrop = contentBackdrop,
-                                            )
+                                            if (morphing) {
+                                                Spacer(Modifier.fillMaxWidth().height(BottomBarHeight))
+                                            } else {
+                                                PexiovBottomBar(
+                                                    items = HomeTab.entries.map { it.navigationItem() },
+                                                    selectedIndex = tab,
+                                                    onSelect = ::selectTab,
+                                                    backdrop = contentBackdrop,
+                                                )
+                                            }
                                         }
                                     }
                                 }
