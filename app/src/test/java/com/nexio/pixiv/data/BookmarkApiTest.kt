@@ -24,7 +24,7 @@ class BookmarkApiTest {
     private fun work(id: Long) = Illust(0, id, "", "", 1, emptyList(), 1, 1, 1, "")
 
     @Test
-    fun quickSaveOnlyCreatesMissingBookmarksAndDefaultsToPrivate() = runBlocking {
+    fun quickSaveOnlyCreatesMissingBookmarksAndDefaultsToPublic() = runBlocking {
         val writes = mutableListOf<BookmarkSelection>()
         for (visibility in BookmarkVisibility.entries) {
             val current = original.copy(visibility = visibility)
@@ -33,7 +33,7 @@ class BookmarkApiTest {
         assertTrue(runCatching { BookmarkLibrary.ensureBookmark({ error("offline") }) { writes.add(it) } }.isFailure)
         assertTrue(writes.isEmpty())
         assertTrue(BookmarkLibrary.ensureBookmark({ null }) { writes.add(it) })
-        assertEquals(listOf(BookmarkSelection(privateMode, emptySet())), writes)
+        assertEquals(listOf(BookmarkSelection(BookmarkVisibility.PUBLIC, emptySet())), writes)
     }
 
     @Test

@@ -35,15 +35,16 @@ internal object OnboardingText {
     )
     val dataTitle get() = text("联网与本机存储", "網路與本機儲存", "Network and storage", "通信と端末への保存")
     val data get() = text(
-        "浏览和搜索会向 pixiv 发送请求。登录后轻点星标会同时在本机和 pixiv 收藏，新建默认私密。长按可修改公开范围和标签。手动同步只拉取公开收藏。\n" +
+        "浏览和搜索会向 pixiv 发送请求。登录后轻点星标会同时在本机和 pixiv 公开收藏，长按可选择私密收藏并编辑标签。手动同步只拉取公开收藏。\n" +
             "图片缓存、浏览和搜索记录、下载、屏蔽和追更数据保存在本机。登录令牌也保存在本机，请勿分享。",
-        "瀏覽和搜尋會向 pixiv 傳送請求。登入後輕點星標會同時在本機和 pixiv 收藏，新建預設為私人。長按可修改公開範圍和標籤。手動同步只會取得公開收藏。\n" +
+        "瀏覽和搜尋會向 pixiv 傳送請求。登入後輕點星標會同時在本機和 pixiv 公開收藏，" +
+            "長按可選擇私人收藏並編輯標籤。手動同步只會取得公開收藏。\n" +
             "圖片快取、瀏覽和搜尋紀錄、下載、封鎖和追更資料保存在本機。登入權杖也保存在本機，請勿分享。",
-        "Browsing and searches send requests to pixiv. When signed in, tapping the star saves locally and on pixiv. New bookmarks are private by default. Hold to edit visibility and tags. " +
-            "Manual sync imports public bookmarks only.\n" +
+        "Browsing and searches send requests to pixiv. When signed in, tapping the star saves locally and publicly on pixiv. " +
+            "Hold to choose a private bookmark and edit tags. Manual sync imports public bookmarks only.\n" +
             "Image caches, browsing and search history, downloads, block lists and update tracking data stay on this device. " +
             "Keep the sign-in tokens stored here private.",
-        "閲覧や検索の際は pixiv にリクエストを送ります。ログイン中にハートをタップすると端末と pixiv に保存します。新規は非公開です。長押しで公開範囲とタグを変更できます。手動同期では公開分だけを取得します。\n" +
+        "閲覧や検索の際は pixiv にリクエストを送ります。ログイン中にハートをタップすると端末と pixiv に公開で保存します。長押しで非公開を選んだりタグを編集できます。手動同期では公開分だけを取得します。\n" +
             "画像キャッシュ、閲覧・検索履歴、ダウンロード、ブロック、新着チェックのデータは端末に保存します。ログイン用トークンも端末に保存します。共有しないでください。",
     )
     val optionalTitle get() = text("可选功能", "選用功能", "Optional features", "任意の機能")
@@ -53,7 +54,8 @@ internal object OnboardingText {
         "翻譯時，原文會傳給你設定的翻譯服務，可能由第三方處理。開啟 ECH 直連會向阿里 DNS 查詢加密交握設定。新作提醒會定期查看追蹤動態。開啟應用程式時預設向 GitHub 檢查更新，可在設定中關閉。\n" +
             "非會員按熱度搜尋時，會向 pixshaft.com 借用共享工作階段，僅用於這次搜尋請求，失敗會自動退回熱門預覽；應用內回饋會附帶應用版本、系統版本和機型。",
         "Translations send the original text to your chosen provider, which may be a third party. " +
-            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically. GitHub update checks on launch are on by default and can be disabled in Settings.\n" +
+            "ECH looks up connection settings via AliDNS. New work alerts check your feed periodically. " +
+            "GitHub update checks on launch are on by default and can be disabled in Settings.\n" +
             "When a non-member searches by popularity, the app borrows a shared session from pixshaft.com " +
             "for that search request only, and falls back to a popular preview if it fails. " +
             "In-app feedback includes the app version, OS version and device model.",
@@ -185,10 +187,10 @@ internal object OnboardingText {
         "公開・非公開を切り替えてみよう",
     )
     val tapStar get() = text(
-        "「星标」瀑布流也用左上角的爱心。轻点空心加到本地，登录时同步到 pixiv，新收藏默认私密。点实心只移除本地记录。",
-        "「星標」瀑布流也用左上角的愛心。輕點空心加入本機，登入時同步到 pixiv，新收藏預設為私人。點實心只移除本機紀錄。",
-        "In Saved, tap the top-left heart to save locally. When signed in, new pixiv bookmarks are private. Tap a filled heart to remove only the local copy.",
-        "作品のハートをタップすると端末に保存。ログイン中は pixiv にも非公開で新規保存するよ。もう一度タップすると端末からだけ外れるにゃ",
+        "「星标」瀑布流也用左上角的爱心。轻点空心加到本地并同步为 pixiv 公开收藏，长按爱心可选择私密收藏；点实心只移除本地记录。",
+        "「星標」瀑布流也用左上角的愛心。輕點空心加入本機並同步為 pixiv 公開收藏，長按愛心可選擇私人收藏；點實心只移除本機紀錄。",
+        "In Saved, tap the top-left heart to save locally and as a public pixiv bookmark; hold the heart to choose a private bookmark. Tap a filled heart to remove only the local copy.",
+        "作品のハートをタップすると端末と pixiv に公開で保存。ハートを長押しすると非公開も選べるよ。もう一度タップすると端末からだけ外れるにゃ",
     )
     val holdStar get() = text(
         "长按爱心，编辑账号收藏",

@@ -3,4 +3,6 @@
     <string name="app_name">Pexiov</string>
     <string name="widget_ranking_name">Pexiov · 日榜第一</string>
     <string name="widget_ranking_desc">日排行榜第 1 名，点一下直接看作品</string>
+    <string name="shortcut_add_widget">添加小部件</string>
+    <string name="shortcut_add_widget_long">添加 Pexiov 桌面小部件</string>
 </resources>

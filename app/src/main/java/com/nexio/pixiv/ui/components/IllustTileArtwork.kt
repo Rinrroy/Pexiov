@@ -19,7 +19,6 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -254,26 +253,58 @@ internal object CardCache {
 }
 
 /**
- * 信息区底色 = 封面主色压暗 48%（白字可读），再把饱和度收一半：
- * 保留原图的气质，又不像纯高饱和色块那样刺眼。取不到时回落中性深灰。必须后台调用。
+ * 信息区底色：从封面取主色后做「低饱和 + 中明度」处理（不是系统莫奈取色）：
+ * 色相沿用原图气质，饱和度收到 30% 以内、亮度提到 39%–45%，不再压成脏黑块；白字对比度仍够用。
+ * 取不到主色时回落中性灰蓝。必须后台调用。
  */
 internal fun dominantCardColor(bitmap: Bitmap): Color = runCatching {
     val dominant = Palette.from(bitmap)
         .maximumColorCount(8)
         .generate()
-        .getDominantColor(Color.Black.toArgb())
-    val shaded = lerp(Color(dominant), Color.Black, 0.48f)
-    desaturate(shaded, keep = 0.5f)
-}.getOrDefault(Color(0xFF3F3F46))
+        .getDominantColor(Color(0xFF6B7280).toArgb())
+    mutedCardColor(Color(dominant))
+}.getOrDefault(Color(0xFF454C58))
 
-/** 向同亮度灰靠拢以降低饱和度：keep = 1 原色，0 纯灰。 */
-internal fun desaturate(color: Color, keep: Float): Color {
-    val gray = color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f
+/** 把任意颜色压成低饱和、中明度的卡片底色：keep 原色相，饱和度最多 30%，亮度 39–45%。 */
+internal fun mutedCardColor(color: Color): Color {
+    val r = color.red
+    val g = color.green
+    val b = color.blue
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val lightness = (max + min) / 2f
+    val delta = max - min
+    val saturation = if (delta == 0f) 0f else delta / (1f - kotlin.math.abs(2f * lightness - 1f))
+    val hue = when {
+        delta == 0f -> 0f
+        max == r -> ((((g - b) / delta) % 6f) + 6f) % 6f
+        max == g -> (b - r) / delta + 2f
+        else -> (r - g) / delta + 4f
+    } / 6f
+    val outSaturation = (saturation * 0.42f).coerceIn(0.04f, 0.30f)
+    val outLightness = (0.40f + (lightness - 0.5f) * 0.10f).coerceIn(0.39f, 0.45f)
+    return hslToColor(hue.coerceIn(0f, 1f), outSaturation, outLightness)
+}
+
+/** HSL → Compose Color（h/s/l 均在 0..1）。 */
+private fun hslToColor(h: Float, s: Float, l: Float): Color {
+    val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
+    val hp = h * 6f
+    val x = c * (1f - kotlin.math.abs(hp % 2f - 1f))
+    val (r1, g1, b1) = when {
+        hp < 1f -> Triple(c, x, 0f)
+        hp < 2f -> Triple(x, c, 0f)
+        hp < 3f -> Triple(0f, c, x)
+        hp < 4f -> Triple(0f, x, c)
+        hp < 5f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val m = l - c / 2f
     return Color(
-        red = (gray + (color.red - gray) * keep).coerceIn(0f, 1f),
-        green = (gray + (color.green - gray) * keep).coerceIn(0f, 1f),
-        blue = (gray + (color.blue - gray) * keep).coerceIn(0f, 1f),
-        alpha = color.alpha,
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f,
     )
 }
 

@@ -141,7 +141,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 )
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
-                    if (!quiet) notify(if (added) "已存到本地和 pixiv 私密收藏" else "已存到本地，原收藏和标签不变")
+                    if (!quiet) notify(if (added) "已存到本地和 pixiv 公开收藏" else "已存到本地，原收藏和标签不变")
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -208,6 +208,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         try {
             BookmarkApi.change(edit.owner, edit.work.id, original, target)
             record(edit, target)
+            if (target != null && edit.owner == BookmarkApi.owner && !contains(edit.work.id)) {
+                // 长按爱心在编辑弹层里选公开 / 私密保存时，同样补上本地星标（本地 + 账号收藏）
+                saveDevice(listOf(edit.work) + device)
+            }
             if (target == null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
         } finally {
             // POST 超时也可能已在服务端生效，丢弃进行中的列表与导入结果。
@@ -255,7 +259,7 @@ internal object BookmarkLibrary {
     // 已有收藏不发写请求。新增时还会由 BookmarkApi.change 在写前和写后复核。
     suspend fun ensureBookmark(read: suspend () -> BookmarkSelection?, add: suspend (BookmarkSelection) -> Unit): Boolean {
         if (read() != null) return false
-        add(BookmarkSelection(BookmarkVisibility.PRIVATE, emptySet()))
+        add(BookmarkSelection(BookmarkVisibility.PUBLIC, emptySet()))
         return true
     }
 

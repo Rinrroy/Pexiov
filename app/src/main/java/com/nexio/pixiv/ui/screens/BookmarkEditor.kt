@@ -1,15 +1,19 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -28,16 +32,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.anim.folmeSpring
+import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkDetail
@@ -48,7 +52,6 @@ import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.bookmarkTags
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -65,17 +68,41 @@ internal val BookmarkVisibility.label: String
         BookmarkVisibility.PRIVATE -> bookmarkText("私密", "私人", "Private", "非公開")
     }
 
-/** 与排行页共用分段控件样式。使用独立采样层，避免主页或弹窗内容录入自身。 */
+/** 收藏页 / 收藏编辑里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
 @Composable
 internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) -> Unit) {
-    SegmentedControl(
-        options = options,
-        selectedIndex = index,
-        onSelect = onSelect,
-        backdrop = rememberLayerBackdrop(),
-        surfaceAlpha = AppMaterialSettings.segmentedGlassAlpha(),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    )
+    val colors = NexioTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val selected = i == index
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                FlatTextButton(
+                    text = label,
+                    onClick = { onSelect(i) },
+                    colors = ButtonDefaults.textButtonColors(
+                        alpha = 0f,
+                        textColor = if (selected) colors.primary else colors.onSurfaceVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (selected) 24.dp else 0.dp,
+                    animationSpec = folmeSpring(damping = 0.8f, response = 0.3f),
+                    label = "bookmarkTabIndicator",
+                )
+                Box(
+                    modifier = Modifier
+                        .width(indicatorWidth)
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) colors.primary else Color.Transparent),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -200,7 +227,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
 @Composable
 private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boolean, submit: (BookmarkSelection?) -> Unit) {
     val original = detail.saved
-    var mode by remember { mutableStateOf(original?.visibility ?: BookmarkVisibility.PRIVATE) }
+    var mode by remember { mutableStateOf(original?.visibility ?: BookmarkVisibility.PUBLIC) }
     var selected by remember { mutableStateOf(original?.tags.orEmpty()) }
     var draft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }

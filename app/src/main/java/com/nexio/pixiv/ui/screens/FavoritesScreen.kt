@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -16,17 +17,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Filter
-import com.haooz.nexioui.icon.extended.Refresh
-import com.nexio.pixiv.ui.components.landscapeColumns
-import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,19 +30,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
 import com.nexio.pixiv.data.BookmarkPage
@@ -65,6 +61,8 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -158,13 +156,7 @@ fun FavoritesScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "visibility", span = StaggeredGridItemSpan.FullLine) {
-                // 关掉融球：顶栏右侧搜索玻璃按钮离分段控件很近，不关会跟分段粘成一块（排行 / 动态同款处理）
-                GlassMeltGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    config = GlassMeltConfig(enabled = false),
-                ) {
-                    BookmarkOptions(options, selected) { selected = it }
-                }
+                BookmarkOptions(options, selected) { selected = it }
             }
             if (visibility != null && owner <= 0) {
                 item(key = "login", span = StaggeredGridItemSpan.FullLine) {

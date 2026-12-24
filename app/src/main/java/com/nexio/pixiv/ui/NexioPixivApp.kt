@@ -130,6 +130,7 @@ import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.StorageSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
+import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -215,6 +216,11 @@ sealed interface Page {
     /** AI 翻译设置页。 */
     data object AiSettingsPage : Page {
         override val key get() = "ai-settings"
+    }
+
+    /** 桌面小组件设置页；[autoPin] 为 true 时进入后自动调起系统添加确认（长按图标快捷方式用）。 */
+    data class WidgetSettings(val autoPin: Boolean = false) : Page {
+        override val key get() = "widget-settings"
     }
 
     /** pixivision 特辑正文。 */
@@ -716,6 +722,9 @@ private fun NexioPixivAppContent(
                         raw == "pexiov://downloads" -> push(Page.Downloads)
                         raw == "pexiov://ai" -> push(Page.AiSettingsPage)
                         raw == "pexiov://mutes" -> push(Page.Mutes)
+                        raw.startsWith("pexiov://widgets") -> push(
+                            Page.WidgetSettings(autoPin = raw.contains("add=1")),
+                        )
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
                     }
                     return@LaunchedEffect
@@ -1116,6 +1125,10 @@ private fun NexioPixivAppContent(
                                     )
                                 }
                                 Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                                is Page.WidgetSettings -> WidgetSettingsScreen(
+                                    onBack = { pop() },
+                                    autoPin = page.autoPin,
+                                )
                                 Page.Collections -> CollectionsScreen(
                                     onBack = { pop() },
                                     onOpenCollection = { item ->
@@ -1219,6 +1232,7 @@ private fun NexioPixivAppContent(
                                     onOpenUpdateSettings = { push(Page.UpdateSettings) },
                                     onBack = { pop() },
                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                                    onOpenWidget = { push(Page.WidgetSettings()) },
                                     onOpenPrivacy = { push(Page.PrivacySettings) },
                                 )
                                 Page.AppearanceSettings -> AppearanceSettingsScreen(

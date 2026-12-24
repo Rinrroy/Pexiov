@@ -31,6 +31,7 @@ fun SettingsPage(
     onOpenNotify: () -> Unit = {},
     onOpenUpdateSettings: () -> Unit = {},
     onOpenAiTranslate: () -> Unit = {},
+    onOpenWidget: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -101,6 +102,12 @@ fun SettingsPage(
                         else -> "${AiSettings.engineLabel} · ${AiSettings.model}"
                     },
                     onClick = onOpenAiTranslate,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+                ArrowPreference(
+                    title = t("桌面小组件"),
+                    summary = t("预览并添加到桌面喵"),
+                    onClick = onOpenWidget,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(

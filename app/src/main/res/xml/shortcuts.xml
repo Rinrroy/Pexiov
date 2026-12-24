@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_widget"
+        android:shortcutId="add_widget"
+        android:shortcutLongLabel="@string/shortcut_add_widget_long"
+        android:shortcutShortLabel="@string/shortcut_add_widget">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="pexiov://widgets?add=1"
+            android:targetClass="com.nexio.pixiv.MainActivity"
+            android:targetPackage="com.nexio.pixiv" />
+    </shortcut>
+</shortcuts>

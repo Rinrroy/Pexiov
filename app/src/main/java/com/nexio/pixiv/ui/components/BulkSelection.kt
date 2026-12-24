@@ -2,21 +2,18 @@ package com.nexio.pixiv.ui.components
 
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -30,13 +27,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Close
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
@@ -188,7 +193,7 @@ fun enabledBulkActions(): List<BulkAction> = buildList {
 }
 
 /**
- * 批量选择宿主：开启「瀑布流长按批量操作」时向子树提供控制器，并在底部显示操作条。
+ * 批量选择宿主：开启「瀑布流长按批量操作」时向子树提供控制器，并用 NexioUI OverlayDialog 显示批量操作面板。
  * 页面切换时通过 [resetKey] 清空已选（不清正在执行的任务）。
  */
 @Composable
@@ -196,8 +201,8 @@ fun BulkSelectionHost(
     favorites: FavoritesStore?,
     resetKey: Any?,
     modifier: Modifier = Modifier,
-    /** 操作条距屏幕底边的高度；主页要避开底栏，二级页留一点就行。 */
-    bottomInset: Dp = 96.dp,
+    /** 弹层内底部留白：主页底部有玻璃导航栏，留出它的高度避免按钮被盖住；二级页传 0。 */
+    sheetBottomPadding: Dp = 92.dp,
     content: @Composable () -> Unit,
 ) {
     val enabled = AppSettings.bulkLongPress
@@ -214,89 +219,92 @@ fun BulkSelectionHost(
     CompositionLocalProvider(LocalBulkSelection provides controller) {
         Box(modifier.fillMaxSize()) {
             content()
-            // 跟详情页底部提示同一口径：淡入 + 半程上滑，退出反向
-            AnimatedVisibility(
-                visible = controller.hasSelection,
-                enter = fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 2 },
-                exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                BulkActionBar(controller, bottomInset)
-            }
+            BulkActionDialog(controller, sheetBottomPadding)
         }
     }
 }
 
+/** 批量操作弹层：OverlayDialog + 玻璃底；右上角 X 号退出选择，逐条随机间隔执行。 */
 @Composable
-private fun BulkActionBar(
-    controller: BulkSelectionController,
-    bottomInset: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val actions = enabledBulkActions()
-    val progress = controller.progress
-    val total = controller.selected.size
-    Card(
-        modifier = modifier
-            .padding(horizontal = 12.dp)
-            .navigationBarsPadding()
-            .padding(bottom = bottomInset)
-            .fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+private fun BulkActionDialog(controller: BulkSelectionController, bottomPadding: Dp) {
+    // 独立弹层宿主（与收藏编辑 / 更新弹窗同口径）：二级页与主页都能正常显示玻璃弹窗
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        OverlayDialog(
+            show = controller.hasSelection,
+            onDismissRequest = { if (!controller.running) controller.clear() },
+            renderInRootScaffold = false,
+            // 宿主在列表采样层内部（主页 / 详情 / 二级页），这里不能采页面 backdrop，否则自己采自己会栈溢出；
+            // 用实色 OverlayDialog 面板（与更新弹窗 / 收藏编辑同口径）。
+            liquidGlassBackdrop = null,
+            enablePredictiveBackGesture = false,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                NexioText(
-                    text = when {
-                        progress != null -> "${I18n.t("处理中")} ${progress.first}/${progress.second}"
-                        else -> "${I18n.t("已选")} $total ${I18n.t("个作品")}"
-                    },
-                    style = NexioTheme.textStyles.subtitle,
-                    color = NexioTheme.colorScheme.onSurface,
-                )
-                if (progress != null) {
-                    FlatTextButton(
-                        text = I18n.t("取消"),
-                        onClick = { controller.cancelRunning() },
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                } else {
-                    FlatTextButton(
-                        text = I18n.t("退出选择"),
-                        onClick = { controller.clear() },
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            if (progress == null) {
-                if (actions.isEmpty()) {
+                val progress = controller.progress
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     NexioText(
-                        text = I18n.t("先在设置里勾选要用的长按操作喵"),
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                        text = when {
+                            progress != null -> "${I18n.t("处理中")} ${progress.first}/${progress.second}"
+                            else -> "${I18n.t("已选")} ${controller.selected.size} ${I18n.t("个作品")}"
+                        },
+                        style = NexioTheme.textStyles.title4,
+                        color = NexioTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlatIconButton(
+                        onClick = {
+                            if (progress == null) controller.clear() else controller.cancelRunning()
+                        },
+                        enabled = progress != null || !controller.running,
                     ) {
+                        Icon(
+                            imageVector = NexioIcons.Close,
+                            contentDescription = if (progress != null) I18n.t("取消") else I18n.t("退出选择"),
+                            tint = NexioTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                if (progress == null) {
+                    val actions = enabledBulkActions()
+                    if (actions.isEmpty()) {
+                        NexioText(
+                            text = I18n.t("先在设置里勾选要用的长按操作喵"),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
                         actions.forEach { action ->
                             FlatTextButton(
                                 text = I18n.t(action.label),
                                 onClick = { controller.run(action) },
                                 enabled = !controller.running,
-                                colors = ButtonDefaults.textButtonColors(),
-                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                minHeight = 46.dp,
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
+                } else {
+                    LoadingMoreNote(text = "处理中…")
+                    FlatTextButton(
+                        text = I18n.t("取消"),
+                        onClick = { controller.cancelRunning() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -312,7 +320,7 @@ fun BulkSearchPage(
     onOpenNovel: (Novel) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
 ) {
-    BulkSelectionHost(favorites = favorites, resetKey = "search", bottomInset = 24.dp) {
+    BulkSelectionHost(favorites = favorites, resetKey = "search", sheetBottomPadding = 0.dp) {
         SearchScreen(
             onBack = onBack,
             onOpenDetail = onOpenDetail,
@@ -333,7 +341,7 @@ fun BulkUserPage(
     onOpenNovel: (Novel) -> Unit = {},
     onOpenLogin: () -> Unit = {},
 ) {
-    BulkSelectionHost(favorites = favorites, resetKey = userId, bottomInset = 24.dp) {
+    BulkSelectionHost(favorites = favorites, resetKey = userId, sheetBottomPadding = 0.dp) {
         UserScreen(
             userId = userId,
             onBack = onBack,

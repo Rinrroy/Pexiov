@@ -10,10 +10,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
+import android.util.TypedValue
 import android.widget.RemoteViews
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
@@ -28,7 +31,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +42,8 @@ import okhttp3.Request
 
 /**
  * 桌面小组件：展示当前日排行榜第 1 名插画。
- * - 2×2 与 4×2 两种排布按小组件最小宽度（≥ 220dp 走宽版）自动切换；
+ * - 按尺寸自动选布局：2×2 全图卡、4×2 左右卡、2×4 / 4×4 等大尺寸大图卡；
+ * - 图片按小组件实际比例裁切后再切圆角（左侧贴边也不再裁坏圆角）；
  * - 点击打开该作品详情深链；
  * - 每 3 小时由系统触发刷新，同时保留上一次成功的快照，断网时继续显示旧图。
  */
@@ -90,11 +96,34 @@ internal data class WidgetSnapshot(
     val cover: Bitmap?,
 )
 
+/** 小组件按尺寸挑的三种版式。 */
+internal enum class WidgetStyle { SMALL, WIDE, LARGE }
+
 internal object RankingWidget {
-    private const val TARGET_PX = 420
     private const val WIDE_MIN_WIDTH_DP = 220
+    private const val LARGE_MIN_WIDTH_DP = 240
+    private const val LARGE_MIN_HEIGHT_DP = 190
+    private const val STORE_MAX_PX = 720
+    private const val RENDER_MAX_PX = 512
     private const val IMAGE_FILE = "ranking_top.png"
     private const val NET_TIMEOUT_SECONDS = 8L
+
+    /** 按最小宽高（dp）挑版式：横向 4×2 走左右卡，2×4 / 4×4 等大尺寸走大图卡，其余走 2×2。 */
+    internal fun styleFor(minWidthDp: Int, minHeightDp: Int): WidgetStyle {
+        val w = if (minWidthDp > 0) minWidthDp else 150
+        val h = if (minHeightDp > 0) minHeightDp else 150
+        return when {
+            w >= WIDE_MIN_WIDTH_DP && w >= h * 1.25f -> WidgetStyle.WIDE
+            h >= LARGE_MIN_HEIGHT_DP || w >= LARGE_MIN_WIDTH_DP -> WidgetStyle.LARGE
+            else -> WidgetStyle.SMALL
+        }
+    }
+
+    internal fun cached(context: Context): WidgetSnapshot? = load(context.applicationContext)
+
+    /** 设置页预览刷新：重新拉日榜第一并更新缓存，失败返回 null（保留旧快照）。 */
+    internal suspend fun refreshSnapshot(context: Context): WidgetSnapshot? =
+        fetchAndStore(context.applicationContext)
 
     fun renderCached(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val snapshot = load(context)
@@ -139,7 +168,7 @@ internal object RankingWidget {
         val top = runCatching {
             PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
         }.getOrNull() ?: return null
-        val cover = runCatching { downloadCover(client, top, context) }.getOrNull()
+        val cover = runCatching { downloadCover(client, top) }.getOrNull()
         val snapshot = WidgetSnapshot(
             illustId = top.id,
             title = top.title,
@@ -171,7 +200,8 @@ internal object RankingWidget {
             .apply()
     }
 
-    private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust, context: Context): Bitmap? {
+    /** 下载封面原始素材（等比缩到 720px 以内、不切圆角）；渲染时再按各版式比例裁切并切圆角。 */
+    private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust): Bitmap? {
         val url = illust.coverUrl.ifBlank { illust.thumbUrl }
         if (url.isBlank()) return null
         val request = Request.Builder()
@@ -184,43 +214,91 @@ internal object RankingWidget {
             response.body?.bytes() ?: return null
         }
         val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
-        val density = context.resources.displayMetrics.density
-        return roundedSquare(decoded, TARGET_PX, 16f * density)
+        val maxSide = max(decoded.width, decoded.height).coerceAtLeast(1)
+        if (maxSide <= STORE_MAX_PX) return decoded
+        val scale = STORE_MAX_PX.toFloat() / maxSide
+        val scaled = Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * scale).roundToInt().coerceAtLeast(1),
+            (decoded.height * scale).roundToInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== decoded) decoded.recycle()
+        return scaled
     }
 
-    /** 居中裁成正方形 + 按目标尺寸缩放 + 切圆角，和桌面卡片圆角观感一致。 */
-    private fun roundedSquare(source: Bitmap, sizePx: Int, radiusPx: Float): Bitmap {
-        val side = min(source.width, source.height).coerceAtLeast(1)
-        val square = Bitmap.createBitmap(
-            source,
-            (source.width - side) / 2,
-            (source.height - side) / 2,
-            side,
-            side,
-        )
-        val scaled = Bitmap.createScaledBitmap(square, sizePx, sizePx, true)
-        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    /**
+     * 把封面按目标比例 center-crop 后画进带圆角的位图。
+     * 圆角半径按 20dp 换算到目标像素；左右卡的图片只圆左边两角，避免右侧与文字区出现缺口。
+     */
+    private fun roundedCover(
+        source: Bitmap,
+        widthDp: Float,
+        heightDp: Float,
+        density: Float,
+        roundLeftOnly: Boolean,
+    ): Bitmap? {
+        val rawW = (widthDp * density).coerceAtLeast(1f)
+        val rawH = (heightDp * density).coerceAtLeast(1f)
+        val downscale = min(1f, RENDER_MAX_PX / max(rawW, rawH))
+        val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
+        val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
+        val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
+        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), radiusPx, radiusPx, paint)
-        if (scaled !== source) scaled.recycle()
-        if (square !== source && square !== scaled) square.recycle()
-        source.recycle()
+        val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val scale = max(outW.toFloat() / source.width, outH.toFloat() / source.height)
+        val dx = (outW - source.width * scale) / 2f
+        val dy = (outH - source.height * scale) / 2f
+        shader.setLocalMatrix(
+            Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(dx, dy)
+            },
+        )
+        paint.shader = shader
+        val radii = if (roundLeftOnly) {
+            floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+        } else {
+            floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
+        }
+        val path = Path().apply {
+            addRoundRect(RectF(0f, 0f, outW.toFloat(), outH.toFloat()), radii, Path.Direction.CW)
+        }
+        canvas.drawPath(path, paint)
         return output
     }
 
     private fun render(context: Context, manager: AppWidgetManager, widgetId: Int, snapshot: WidgetSnapshot?) {
         val options = manager.getAppWidgetOptions(widgetId)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val wide = minWidth >= WIDE_MIN_WIDTH_DP
-        val layout = if (wide) R.layout.widget_ranking_wide else R.layout.widget_ranking_small
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        val style = styleFor(minWidth, minHeight)
+        val widthDp = (if (minWidth > 0) minWidth else 150).toFloat()
+        val heightDp = (if (minHeight > 0) minHeight else 150).toFloat()
+        val layout = when (style) {
+            WidgetStyle.WIDE -> R.layout.widget_ranking_wide
+            WidgetStyle.LARGE -> R.layout.widget_ranking_large
+            WidgetStyle.SMALL -> R.layout.widget_ranking_small
+        }
         val views = RemoteViews(context.packageName, layout)
+        val density = context.resources.displayMetrics.density
+        val imageWidthDp = when (style) {
+            WidgetStyle.WIDE -> (widthDp * 0.42f).coerceIn(96f, 190f)
+            else -> widthDp
+        }
+        if (style == WidgetStyle.WIDE) {
+            // Android 12+ 可以由 RemoteViews 直接指定图片列宽，大卡片 / 小卡片都能占满左侧
+            runCatching {
+                views.setViewLayoutWidth(R.id.widget_image, imageWidthDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
+        }
 
         if (snapshot != null) {
             views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
             views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t("（无标题）") })
-            if (wide) {
+            if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, snapshot.author)
                 val stamp = if (snapshot.updatedAt > 0L) {
                     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.updatedAt))
@@ -232,14 +310,23 @@ internal object RankingWidget {
                     if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
                 )
             }
-            snapshot.cover?.let { bitmap ->
-                views.setImageViewBitmap(R.id.widget_image, bitmap)
+            snapshot.cover?.let { raw ->
+                val bitmap = runCatching {
+                    roundedCover(
+                        source = raw,
+                        widthDp = imageWidthDp,
+                        heightDp = heightDp,
+                        density = density,
+                        roundLeftOnly = style == WidgetStyle.WIDE,
+                    )
+                }.getOrNull()
+                if (bitmap != null) views.setImageViewBitmap(R.id.widget_image, bitmap)
             }
             views.setOnClickPendingIntent(R.id.widget_root, detailIntent(context, widgetId, snapshot.illustId))
         } else {
             views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
             views.setTextViewText(R.id.widget_title, I18n.t("正在获取今天的日榜第一喵…"))
-            if (wide) {
+            if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, "")
                 views.setTextViewText(R.id.widget_updated, I18n.t("点一下打开 Pexiov"))
             }

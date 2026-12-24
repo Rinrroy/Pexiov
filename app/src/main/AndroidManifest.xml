@@ -62,6 +62,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 长按应用图标出现的快捷方式：添加小部件 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
 
             <!-- pixiv.net 站内链接：系统会让用户在浏览器与 Pexiov 之间选一个 -->
             <intent-filter>
