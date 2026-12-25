@@ -37,9 +37,18 @@ object AuthManager {
 
     private lateinit var prefs: SharedPreferences
     private val refreshLock = Mutex()
+    private val premiumRefreshLock = Mutex()
 
     @Volatile
     private var generation = 0L
+
+    @Volatile
+    private var premiumCheckedAtMs = 0L
+
+    @Volatile
+    private var premiumCheckedUid = 0L
+
+    private const val PREMIUM_REFRESH_COOLDOWN_MS = 60_000L
     internal var info by mutableStateOf(AccountInfo())
         private set
 
@@ -155,29 +164,51 @@ object AuthManager {
         }
     }
 
-    /** 读取当前账号最新会员状态，不把本地缓存当作权限真相。 */
-    internal suspend fun refreshPremiumStatus(): Result<Boolean> = withContext(Dispatchers.IO) {
-        runCatching {
-            val token = accessToken() ?: error("未登录")
-            val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v1/user/detail?user_id=$userId&filter=for_android")
-                .header("User-Agent", UA)
-                .header("Accept-Language", "zh-CN")
-                .header("Authorization", "Bearer $token")
-                .build()
-            AppHttp.client.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "会员状态请求失败 HTTP ${response.code}" }
-                val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
-                val user = root.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
-                    ?: root.get("response")?.asJsonObject?.get("user")?.asJsonObject
-                    ?: error("会员状态响应缺少账号资料")
-                val latest = AccountInfo.read(user, info.expiresAt, info.method, info)
-                val premium = latest.premium ?: error("会员状态缺失")
-                prefs.edit().putBoolean(PrefsKeys.IS_PREMIUM, premium).apply()
-                info = latest
-                isPremium = premium
-                premiumKnown = true
-                premium
+    /** 读取当前账号最新会员状态，不把本地缓存当作权限真相；60 秒内成功确认过则直接复用并做切号竞态保护。 */
+    internal suspend fun refreshPremiumStatus(force: Boolean = false): Result<Boolean> = withContext(Dispatchers.IO) {
+        premiumRefreshLock.withLock {
+            runCatching {
+                val (expectedSession, expectedUid) = synchronized(this@AuthManager) {
+                    check(isLoggedIn && userId > 0L) { "未登录" }
+                    if (!force && premiumKnown && premiumCheckedUid == userId &&
+                        System.currentTimeMillis() - premiumCheckedAtMs < PREMIUM_REFRESH_COOLDOWN_MS
+                    ) {
+                        return@runCatching isPremium
+                    }
+                    generation to userId
+                }
+                val token = accessToken() ?: error("未登录")
+                val request = Request.Builder()
+                    .url("https://app-api.pixiv.net/v1/user/detail?user_id=$expectedUid&filter=for_android")
+                    .header("User-Agent", UA)
+                    .header("Accept-Language", "zh-CN")
+                    .header("Authorization", "Bearer $token")
+                    .build()
+                AppHttp.client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "会员状态请求失败 HTTP ${response.code}" }
+                    val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
+                    val container = root.get("response")?.takeIf { it.isJsonObject }?.asJsonObject ?: root
+                    val user = container.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
+                        ?: error("会员状态响应缺少账号资料")
+                    val profile = container.get("profile")?.takeIf { it.isJsonObject }?.asJsonObject
+                    val reportedUid = user.get("id")?.takeIf { it.isJsonPrimitive }?.asString?.toLongOrNull()
+                    if (reportedUid != null) {
+                        check(reportedUid == expectedUid) { "会员状态账号不匹配" }
+                    }
+                    // 必须取本次响应中的真实 is_premium（位于 profile.is_premium），不能静默回退到旧缓存。
+                    val premium = AccountInfo.readDetailPremium(root) ?: error("会员状态缺失")
+                    synchronized(this@AuthManager) {
+                        check(generation == expectedSession && isLoggedIn && userId == expectedUid) { "账号状态已变更" }
+                        val latest = AccountInfo.read(user, info.expiresAt, info.method, info, profile)
+                        prefs.edit().putBoolean(PrefsKeys.IS_PREMIUM, premium).apply()
+                        info = latest
+                        isPremium = premium
+                        premiumKnown = true
+                        premiumCheckedUid = expectedUid
+                        premiumCheckedAtMs = System.currentTimeMillis()
+                    }
+                    premium
+                }
             }
         }
     }
@@ -237,6 +268,8 @@ object AuthManager {
     @Synchronized
     fun logout() {
         generation++
+        premiumCheckedAtMs = 0L
+        premiumCheckedUid = 0L
         prefs.edit().clear().apply()
         isLoggedIn = false
         userName = ""
@@ -310,6 +343,10 @@ object AuthManager {
             .putString(PrefsKeys.USER_AVATAR, avatar)
             .apply()
         if (login != null) generation++
+        if (!same) {
+            premiumCheckedAtMs = 0L
+            premiumCheckedUid = 0L
+        }
         userName = name
         userId = id
         premiumKnown = next.premium != null

@@ -195,4 +195,27 @@ class PremiumBorrowTest {
         val last = PixivParsers.parseCachedAppSearchBatch("""{"illusts":[]}""")
         assertTrue(last != null && last.nextUrl == null)
     }
+
+    @Test
+    fun illustFirstPageCacheKeyIncludesBookmarkMinInCanonicalOrder() {
+        val keyWithoutBookmarks = SearchCacheProtocol.firstPageKey(
+            kind = SearchCacheKind.ILLUST,
+            params = PixivUrls.illustCacheParams("miku", "popular_desc", null, null, minBookmarks = 0),
+        )
+        val keyWithBookmarks = SearchCacheProtocol.firstPageKey(
+            kind = SearchCacheKind.ILLUST,
+            params = PixivUrls.illustCacheParams("miku", "popular_desc", null, null, minBookmarks = 1000),
+        )
+        val expectedWithBookmarks = SearchCacheProtocol.firstPageKey(
+            kind = SearchCacheKind.ILLUST,
+            params = listOf(
+                "word" to "miku",
+                "sort" to "popular_desc",
+                "bookmark_num_min" to 1000,
+                "search_ai_type" to 0,
+            ),
+        )
+        assertEquals(expectedWithBookmarks, keyWithBookmarks)
+        assertFalse(keyWithoutBookmarks == keyWithBookmarks)
+    }
 }

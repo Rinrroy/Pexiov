@@ -14,6 +14,12 @@ object ContentFilter {
         return ratingAllowed(ratingOf(illust))
     }
 
+    fun visible(novel: Novel): Boolean {
+        if (MuteStore.hidden(novel.id, novel.userId, novel.tags, novel = true)) return false
+        if (novel.aiType == 2 && !AppSettings.showAi) return false
+        return ratingAllowed(ratingOf(novel))
+    }
+
     /** 当前 R-18 / R-18G 开关下，这个分级允不允许显示。 */
     fun ratingAllowed(rating: Int): Boolean {
         if (rating >= 1 && !AppSettings.r18Enabled) return false
@@ -30,7 +36,13 @@ object ContentFilter {
         return ratingOfTags(illust.tags)
     }
 
-    /** 小说没有 xRestrict，只能靠标签兜底。 */
+    /** 小说分级：优先用接口给的 x_restrict / xRestrict；缺失（0）时退回标签兜底。 */
+    fun ratingOf(novel: Novel): Int {
+        if (novel.xRestrict > 0) return novel.xRestrict
+        return ratingOfTags(novel.tags)
+    }
+
+    /** 仅基于标签的分级兜底（无 xRestrict 时使用）。 */
     fun ratingOfTags(tags: List<String>): Int {
         if (tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
         if (tags.any { it.equals("R-18", ignoreCase = true) }) return 1
@@ -39,4 +51,6 @@ object ContentFilter {
 
     // 分级和 AI 都允许显示时，本地屏蔽仍然生效。
     fun visible(list: List<Illust>): List<Illust> = list.filter { visible(it) }
+
+    fun visibleNovels(list: List<Novel>): List<Novel> = list.filter { visible(it) }
 }

@@ -54,15 +54,32 @@ class PixivUrlsTest {
         val url = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)
         assertEquals(
             "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky" +
-                "&search_target=keyword&filter=for_android",
+                "&filter=for_android&include_translated_tag_results=true" +
+                "&merge_plain_keyword_results=true&search_ai_type=0",
             url,
         )
+        val datedPreview = PixivUrls.appSearch(
+            "blue sky",
+            1,
+            sort = 0,
+            isPremium = false,
+            startDate = "2026-02-01",
+            endDate = "2026-02-10",
+        )
+        assertTrue(datedPreview!!.startsWith("https://app-api.pixiv.net/v1/search/popular-preview/illust?"))
+        assertTrue(datedPreview.contains("&start_date=2026-02-01&end_date=2026-02-10"))
+
         val premium = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true)
         assertTrue(premium!!.contains("sort=popular_desc"))
         // 普通关键词不传 search_target，配合 merge_plain_keyword_results 与共享搜索缓存 Key 对齐
         assertFalse(premium.contains("search_target="))
         assertTrue(premium.contains("merge_plain_keyword_results=true"))
-        assertTrue(premium.contains("offset=0"))
+        assertTrue(premium.contains("search_ai_type=0"))
+        // 首屏不拼冗余的 offset=0，便于 cache miss 后 next_url 与共享分页缓存对齐
+        assertFalse(premium.contains("offset=0"))
+
+        val premiumWithBookmarks = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = true, minBookmarks = 1000)
+        assertTrue(premiumWithBookmarks!!.contains("&bookmark_num_min=1000"))
     }
 
     @Test
@@ -91,7 +108,10 @@ class PixivUrlsTest {
     @Test
     fun popularPreview_follows_keyword_or_tag_query() {
         val keyword = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)!!
-        assertTrue(keyword.contains("search_target=keyword"))
+        assertFalse(keyword.contains("search_target="))
+        assertTrue(keyword.contains("merge_plain_keyword_results=true"))
+        assertTrue(keyword.contains("include_translated_tag_results=true"))
+        assertTrue(keyword.contains("search_ai_type=0"))
         val tags = PixivUrls.appSearch("#猫 #女の子", 1, sort = 0, isPremium = false)!!
         assertTrue(tags.startsWith("https://app-api.pixiv.net/v1/search/popular-preview/illust?"))
         assertTrue(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
@@ -118,7 +138,9 @@ class PixivUrlsTest {
     fun appSearch_date_order_uses_date_desc() {
         val url = PixivUrls.appSearch("blue sky", 1, sort = 1, isPremium = false)
         assertTrue(url!!.contains("sort=date_desc"))
-        assertTrue(url.contains("offset=0"))
+        assertTrue(url.contains("search_ai_type=0"))
+        assertFalse(url.contains("offset=0"))
+        assertFalse(url.contains("bookmark_num_min="))
     }
 
     @Test
@@ -323,7 +345,8 @@ class PixivUrlsTest {
         assertTrue(popular.contains("filter=for_android"))
         assertTrue(popular.contains("include_translated_tag_results=true"))
         assertTrue(popular.contains("merge_plain_keyword_results=true"))
-        assertTrue(popular.contains("offset=0"))
+        assertTrue(popular.contains("search_ai_type=0"))
+        assertFalse(popular.contains("offset=0"))
 
         val tagPage2 = PixivUrls.appNovelSearch(
             "#猫",
@@ -420,6 +443,32 @@ class PixivUrlsTest {
                 "reading_time_min", "reading_time_max",
             ),
             PixivUrls.novelCacheParams("猫", "popular_desc", null, null).map { it.first },
+        )
+    }
+
+    @Test
+    fun illustCacheParams_match_pixshaft_canonical_order_with_bookmarks() {
+        val withMin = PixivUrls.illustCacheParams("猫", "popular_desc", "2026-02-01", null, minBookmarks = 1000)
+            .filter { it.second != null }
+            .map { it.first to it.second }
+        assertEquals(
+            listOf(
+                "word" to "猫",
+                "sort" to "popular_desc",
+                "start_date" to "2026-02-01",
+                "bookmark_num_min" to 1000,
+                "search_ai_type" to 0,
+            ),
+            withMin,
+        )
+        assertEquals(
+            listOf(
+                "word", "sort", "start_date", "end_date", "search_target",
+                "bookmark_num_min", "bookmark_num_max", "tool", "lang", "search_ai_type",
+                "include_potential_violation_works", "ratio", "content_type",
+                "width_min", "width_max", "height_min", "height_max",
+            ),
+            PixivUrls.illustCacheParams("猫", "popular_desc", null, null).map { it.first },
         )
     }
 }

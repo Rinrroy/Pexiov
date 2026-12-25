@@ -52,6 +52,7 @@ import ceui.pixiv.nana7mi.session.AcquireResult
 import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.FallbackReason
+import ceui.pixiv.nana7mi.session.PaginationEndReason
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import ceui.pixiv.nana7mi.session.SearchCacheKind
 import com.google.gson.JsonParser
@@ -185,11 +186,17 @@ internal object SearchSession {
     /** 0 作品 / 1 画师。 */
     var searchType by mutableIntStateOf(0)
 
-    /** 当前这次插画热度搜索绑定的借号会话；每次新搜索重建，翻页复用，取消 / 重置时清空。 */
+    /** 当前这次热度搜索绑定的借号会话；每次新搜索重建，翻页复用，取消 / 重置时清空。 */
     var borrowSession: BorrowedSession<PixShaftAccountPayload>? = null
 
-    /** 当前这次插画热度搜索绑定的借号遥测流；与 borrowSession 同生命周期。 */
+    /** 当前这次热度搜索绑定的借号遥测流；与 borrowSession 同生命周期。 */
     var borrowTelemetry: BorrowTelemetryFlow? = null
+
+    /** 本次热度搜索是否通过借号会话（实时借号或共享缓存）成功拉取。 */
+    var usedBorrow by mutableStateOf(false)
+
+    /** 借号翻页途中是否因会话失效 / 续期失败而提前收尾。 */
+    var borrowPaginationEnded by mutableStateOf(false)
 
     /** 借号没成功（额度用完 / 没抢到号等）降级回热门预览时的轻提示。 */
     var borrowFallbackNotice by mutableStateOf<String?>(null)
@@ -207,6 +214,8 @@ internal object SearchSession {
         endReached = false
         borrowSession = null
         borrowTelemetry = null
+        usedBorrow = false
+        borrowPaginationEnded = false
         borrowFallbackNotice = null
     }
 }
@@ -217,18 +226,31 @@ private fun borrowFallbackText(reason: FallbackReason): String = when {
         val info = (reason.result as AcquireResult.RateLimited).info
         val seconds = info.retryAfterSeconds
         val minutes = if (seconds != null && seconds > 0L) ((seconds + 59L) / 60L).coerceAtLeast(1L) else 0L
-        // 上游按设备限流：5 小时窗口 5 次借号，不是月度额度用完
-        val perDevice = info.scope == "device_5h"
-        when {
-            perDevice && minutes > 0L ->
-                "这台设备 5 小时内的借号次数用完了（5 次 / 5 小时），先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
-            perDevice -> "这台设备 5 小时内的借号次数用完了（5 次 / 5 小时），先显示热门预览（前 30 条）喵"
-            minutes > 0L -> "热度搜索额度已用完，先显示热门预览（前 30 条），约 $minutes 分钟后再试喵"
-            else -> "热度搜索额度已用完，先显示热门预览（前 30 条）喵"
+        val retrySuffix = if (minutes > 0L) "，约 $minutes 分钟后再试喵" else "喵"
+        when (info.scope) {
+            "device_5h" ->
+                "这台设备 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
+            "uid_5h" ->
+                "当前账号 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
+            "device_weekly", "uid_weekly" ->
+                "本周热度搜索借号额度已用完，先显示热门预览（前 30 条）$retrySuffix"
+            "app_daily" ->
+                "今天应用的热度借号总额度已用完，先显示热门预览（前 30 条）$retrySuffix"
+            else ->
+                "热度搜索额度已用完，先显示热门预览（前 30 条）$retrySuffix"
         }
     }
-    reason is FallbackReason.AcquireFailed -> "这次没借到会员账号，先显示热门预览（前 30 条）喵"
+    reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.NoAccount ->
+        "当前暂无可用会员号，先显示热门预览（前 30 条）喵"
+    reason is FallbackReason.AcquireFailed ->
+        "热度借号服务暂不可用，先显示热门预览（前 30 条）喵"
     else -> "会员账号续期失败，先显示热门预览（前 30 条）喵"
+}
+
+/** 借号翻页途中会话失效的轻提示。 */
+private fun borrowPaginationEndedText(reason: PaginationEndReason): String = when (reason) {
+    PaginationEndReason.RENEWAL_FAILED -> "借号会话续期或额度受限，已保留当前结果，重新搜索可再试喵"
+    PaginationEndReason.ALREADY_LOST -> "借号会话已失效，已保留当前结果，重新搜索可继续查看完整热度喵"
 }
 
 /**
@@ -411,9 +433,11 @@ fun SearchScreen(
         focus.clearFocus()
         SearchSession.query = word
         SearchSession.error = null
-        // 新搜索一律重建借号会话；降级提示也清掉
+        // 新搜索一律重建借号会话；降级与收尾提示也清掉
         SearchSession.borrowSession = null
         SearchSession.borrowTelemetry = null
+        SearchSession.usedBorrow = false
+        SearchSession.borrowPaginationEnded = false
         SearchSession.borrowFallbackNotice = null
         // 单个 #标签 时顺手拉一下标签词条；关键词或多标签没有对应词条
         tagInfo = null
@@ -478,8 +502,9 @@ fun SearchScreen(
             if (wantNovel) {
                 val sort = AppSettings.searchSort
                 val range = SearchPeriod.range(AppSettings.searchPeriod)
-                // 只有用户主动发起的小说热度搜索才借号；本人是会员或非热门排序都不借
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
+                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
                     PremiumBorrowManager.newSession()
                 } else {
                     null
@@ -508,6 +533,13 @@ fun SearchScreen(
                             val notice = borrowFallbackText(reason)
                             scope.launch { SearchSession.borrowFallbackNotice = notice }
                         },
+                        onBorrowPaginationEnded = { reason ->
+                            val notice = borrowPaginationEndedText(reason)
+                            scope.launch {
+                                SearchSession.borrowPaginationEnded = true
+                                SearchSession.borrowFallbackNotice = notice
+                            }
+                        },
                         bypassCache = bypassCache,
                     )
                 }.onSuccess { batch ->
@@ -515,6 +547,7 @@ fun SearchScreen(
                     SearchSession.novels = batch.items.distinctBy { novel -> novel.id }
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
+                    SearchSession.usedBorrow = batch.borrowed
                     SearchSession.endReached = batch.endReached
                 }.onFailure {
                     ensureActive()
@@ -566,8 +599,9 @@ fun SearchScreen(
                     SearchSession.topicArtists = withAvatars
                 }
             } else {
-                // 只有用户主动发起的插画热度搜索才借号；本人是会员或非热门排序都不借
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
+                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
                     PremiumBorrowManager.newSession()
                 } else {
                     null
@@ -598,6 +632,13 @@ fun SearchScreen(
                             val notice = borrowFallbackText(reason)
                             scope.launch { SearchSession.borrowFallbackNotice = notice }
                         },
+                        onBorrowPaginationEnded = { reason ->
+                            val notice = borrowPaginationEndedText(reason)
+                            scope.launch {
+                                SearchSession.borrowPaginationEnded = true
+                                SearchSession.borrowFallbackNotice = notice
+                            }
+                        },
                         bypassCache = bypassCache,
                     )
                 }.onSuccess { batch ->
@@ -605,6 +646,7 @@ fun SearchScreen(
                     SearchSession.results = batch.items
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
+                    SearchSession.usedBorrow = batch.borrowed
                     SearchSession.endReached = batch.endReached
                 }.onFailure {
                     ensureActive()
@@ -718,17 +760,21 @@ fun SearchScreen(
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
+                        onBorrowPaginationEnded = { reason ->
+                            val notice = borrowPaginationEndedText(reason)
+                            scope.launch {
+                                SearchSession.borrowPaginationEnded = true
+                                SearchSession.borrowFallbackNotice = notice
+                            }
+                        },
                     )
                     ensureActive()
-                    if (batch.items.isEmpty()) {
-                        SearchSession.endReached = true
-                    } else {
-                        val seen = SearchSession.novels.map { it.id }.toHashSet()
-                        SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
-                        SearchSession.page = batch.nextPage
-                        SearchSession.nextUrl = batch.nextUrl
-                        if (batch.endReached) SearchSession.endReached = true
-                    }
+                    val seen = SearchSession.novels.map { it.id }.toHashSet()
+                    SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
+                    SearchSession.page = batch.nextPage
+                    SearchSession.nextUrl = batch.nextUrl
+                    SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
+                    if (batch.endReached) SearchSession.endReached = true
                 } else {
                     val range = SearchPeriod.range(AppSettings.searchPeriod)
                     val sort = AppSettings.searchSort
@@ -744,6 +790,13 @@ fun SearchScreen(
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
+                        onBorrowPaginationEnded = { reason ->
+                            val notice = borrowPaginationEndedText(reason)
+                            scope.launch {
+                                SearchSession.borrowPaginationEnded = true
+                                SearchSession.borrowFallbackNotice = notice
+                            }
+                        },
                     )
                     ensureActive()
                     val seen = SearchSession.results.map { it.id }.toHashSet()
@@ -754,6 +807,7 @@ fun SearchScreen(
                     SearchSession.results = SearchSession.results + appended
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
+                    SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
                     if (batch.endReached) SearchSession.endReached = true
                 }
             } catch (cancel: CancellationException) {
@@ -795,8 +849,14 @@ fun SearchScreen(
         ContentFilter.visible(SearchSession.results)
     }
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
-    val novels = remember(SearchSession.novels, muteVersion) {
-        SearchSession.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+    val novels = remember(
+        SearchSession.novels,
+        muteVersion,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.showAi,
+    ) {
+        ContentFilter.visibleNovels(SearchSession.novels)
     }
     val wallSource = if (novelCategory) novelTags else tags
     val wallTags = remember(wallSource, muteVersion) { wallSource.filterNot { MuteStore.hiddenTag(it.tag) } }
@@ -812,7 +872,18 @@ fun SearchScreen(
 
     // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
     LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion, loadMoreFailed) {
-        if (shown.isEmpty() && SearchSession.results.isNotEmpty() && !SearchSession.endReached && !loadMoreFailed) loadMore()
+        if (SearchSession.searchType == 0 && shown.isEmpty() && SearchSession.results.isNotEmpty() &&
+            !SearchSession.endReached && !loadMoreFailed
+        ) {
+            loadMore()
+        }
+    }
+    LaunchedEffect(SearchSession.lastQuery, novels.isEmpty(), SearchSession.novels.isEmpty(), muteVersion, loadMoreFailed) {
+        if (SearchSession.searchType == 2 && novels.isEmpty() && SearchSession.novels.isNotEmpty() &&
+            !SearchSession.endReached && !loadMoreFailed
+        ) {
+            loadMore()
+        }
     }
 
     // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
@@ -858,6 +929,8 @@ fun SearchScreen(
         SearchSession.novels.size,
         SearchSession.error,
         SearchSession.searchType,
+        SearchSession.usedBorrow,
+        SearchSession.borrowPaginationEnded,
         SearchSession.borrowFallbackNotice,
         tags.size,
         AuthManager.isLoggedIn,
@@ -874,6 +947,8 @@ fun SearchScreen(
             SearchSession.novels.size,
             SearchSession.error,
             SearchSession.searchType,
+            SearchSession.usedBorrow,
+            SearchSession.borrowPaginationEnded,
             SearchSession.borrowFallbackNotice,
             tags.size,
             AuthManager.isLoggedIn,
@@ -1165,7 +1240,8 @@ fun SearchScreen(
                     SearchSession.searchType == 2 -> {
                         val novelEndText = when {
                             sortMode == 0 && AuthManager.isLoggedIn -> when {
-                                AuthManager.isPremium -> "已加载全部热度结果"
+                                SearchSession.borrowPaginationEnded -> "借号会话已失效 · 重新搜索可继续查看完整热度"
+                                AuthManager.isPremium || SearchSession.usedBorrow -> "已加载全部热度结果"
                                 !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热门小说前 30 条"
                                 else -> "热门小说前 30 条已加载完 · 会员可看全部"
                             }
@@ -1174,10 +1250,29 @@ fun SearchScreen(
                             else -> "没有更多小说了"
                         }
                         if (novels.isEmpty()) {
-                            Box(
+                            Column(
                                 modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                StateCard(text = "没有找到相关小说")
+                                StateCard(
+                                    text = if (SearchSession.novels.isNotEmpty()) {
+                                        "本页作品已被当前设置过滤"
+                                    } else {
+                                        "没有找到相关小说"
+                                    },
+                                )
+                                if (!SearchSession.endReached) {
+                                    FlatTextButton(
+                                        text = if (loadingMore) {
+                                            "继续查找中…"
+                                        } else if (loadMoreFailed) {
+                                            "加载失败，点此重试"
+                                        } else {
+                                            "继续往后找"
+                                        },
+                                        onClick = { loadMore() },
+                                    )
+                                }
                             }
                         } else {
                             LazyColumn(
@@ -1248,7 +1343,8 @@ fun SearchScreen(
                             !AuthManager.isLoggedIn -> "到底啦"
                             sortMode == 1 -> "已按最新排序加载到底"
                             sortMode == 2 -> "已按最早排序加载到底"
-                            AuthManager.isPremium -> "已加载全部热度结果"
+                            SearchSession.borrowPaginationEnded -> "借号会话已失效 · 重新搜索可继续查看完整热度"
+                            AuthManager.isPremium || SearchSession.usedBorrow -> "已加载全部热度结果"
                             !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热度前 30 条"
                             else -> "热度前 30 条已加载完 · 会员可看全部"
                         }

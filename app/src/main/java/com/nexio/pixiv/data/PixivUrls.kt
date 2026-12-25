@@ -131,6 +131,39 @@ internal object PixivUrls {
     }
 
     /**
+     * 插画首屏共享缓存（跨客户端 L1）的 Key 参数表：顺序与 PixShaft 的 `SearchIllustRepo` 一致，
+     * 覆盖发往 `/v1/search/illust` 的所有实际参数（含 `bookmark_num_min` 与 `search_ai_type=0`）。
+     */
+    internal fun illustCacheParams(
+        query: String,
+        sort: String,
+        startDate: String?,
+        endDate: String?,
+        minBookmarks: Int = 0,
+    ): List<Pair<String, Any?>> {
+        val (word, target) = illustSearchParams(query)
+        return listOf(
+            "word" to word,
+            "sort" to sort,
+            "start_date" to startDate,
+            "end_date" to endDate,
+            "search_target" to target,
+            "bookmark_num_min" to minBookmarks.takeIf { it > 0 },
+            "bookmark_num_max" to null,
+            "tool" to null,
+            "lang" to null,
+            "search_ai_type" to 0,
+            "include_potential_violation_works" to null,
+            "ratio" to null,
+            "content_type" to null,
+            "width_min" to null,
+            "width_max" to null,
+            "height_min" to null,
+            "height_max" to null,
+        )
+    }
+
+    /**
      * 小说搜索在 app-api 的 `word` 与 `search_target`：
      * - `#标签` 走 `exact_match_for_tags`（标签完全一致）；
      * - 普通关键词走 `partial_match_for_tags`（官方 App 默认，标签部分一致 + 同义词展开）。
@@ -203,10 +236,22 @@ internal object PixivUrls {
             "&search_target=$target&filter=for_android"
     }
 
-    fun popularPreview(query: String): String {
-        val (word, target) = appSearchWord(query)
+    /**
+     * 插画热门预览（搜索借号降级 / 非会员热门首屏）：前 30 条。
+     * 与 [appSearch] 用同一套 `search_target`（普通关键词不传，配合 merge_plain_keyword_results=true），
+     * 并保留时间区间与译名标签展开。
+     */
+    fun popularPreview(
+        query: String,
+        startDate: String? = null,
+        endDate: String? = null,
+    ): String {
+        val (word, target) = illustSearchParams(query)
+        val targetPart = if (target != null) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(word)}" +
-            "&search_target=$target&filter=for_android"
+            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "&merge_plain_keyword_results=true&search_ai_type=0" +
+            dateRange("start_date", "end_date", startDate, endDate)
     }
 
     /**
@@ -223,7 +268,7 @@ internal object PixivUrls {
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
             "$targetPart&filter=for_android&include_translated_tag_results=true" +
-            "&merge_plain_keyword_results=true" +
+            "&merge_plain_keyword_results=true&search_ai_type=0" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 
@@ -266,8 +311,9 @@ internal object PixivUrls {
         isPremium: Boolean,
         startDate: String? = null,
         endDate: String? = null,
+        minBookmarks: Int = 0,
     ): String? {
-        if (sort == 0 && !isPremium && page == 1) return popularPreview(query)
+        if (sort == 0 && !isPremium && page == 1) return popularPreview(query, startDate, endDate)
         if (sort == 0 && !isPremium) return null
         val order = when (sort) {
             0 -> "popular_desc"
@@ -275,11 +321,13 @@ internal object PixivUrls {
             else -> "date_asc"
         }
         val offset = (page - 1) * 30
+        val offsetPart = if (offset > 0) "&offset=$offset" else ""
         val (word, target) = illustSearchParams(query)
         val targetPart = if (target != null) "&search_target=$target" else ""
+        val bookmarkPart = if (isPremium && minBookmarks > 0) "&bookmark_num_min=$minBookmarks" else ""
         return "$APP_API_BASE/v1/search/illust?word=${encode(word)}&sort=$order" +
-            "$targetPart&filter=for_android&include_translated_tag_results=true" +
-            "&merge_plain_keyword_results=true&offset=$offset" +
+            "$targetPart$bookmarkPart&filter=for_android&include_translated_tag_results=true" +
+            "&merge_plain_keyword_results=true&search_ai_type=0$offsetPart" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 
@@ -306,11 +354,12 @@ internal object PixivUrls {
             else -> "date_asc"
         }
         val offset = (page - 1) * 30
+        val offsetPart = if (offset > 0) "&offset=$offset" else ""
         val (word, target) = novelSearchParams(query)
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/novel?word=${encode(word)}&sort=$order" +
             "$targetPart&filter=for_android&include_translated_tag_results=true" +
-            "&merge_plain_keyword_results=true&offset=$offset" +
+            "&merge_plain_keyword_results=true&search_ai_type=0$offsetPart" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 

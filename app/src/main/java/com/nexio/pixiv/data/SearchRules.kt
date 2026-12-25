@@ -33,6 +33,33 @@ internal object SearchRules {
         return requiredTags.all { it.lowercase() in own }
     }
 
+    /** 小说混合搜索（关键词 + #标签）的本机标签过滤：大小写无关，全部命中才保留。 */
+    fun matchesNovel(
+        novel: Novel,
+        requiredTags: List<String> = emptyList(),
+    ): Boolean {
+        if (requiredTags.isEmpty()) return true
+        val own = novel.tags.map { it.lowercase() }.toSet()
+        return requiredTags.all { it.lowercase() in own }
+    }
+
+    /** 把一页里达标且没见过的小说追加进 out（保持页内顺序），返回实际新增条数。 */
+    fun appendFilteredNovels(
+        out: MutableList<Novel>,
+        seen: MutableSet<Long>,
+        batch: List<Novel>,
+        requiredTags: List<String> = emptyList(),
+    ): Int {
+        var added = 0
+        batch.forEach { item ->
+            if (matchesNovel(item, requiredTags) && seen.add(item.id)) {
+                out.add(item)
+                added += 1
+            }
+        }
+        return added
+    }
+
     /** 实际翻页预算：无门槛只取 1 页；有门槛或标签筛选时限制在 1..10（requested 可超 10，会被压回）。 */
     fun pageBudget(minBookmarks: Int, minViews: Int, requested: Int, hasTagFilter: Boolean = false): Int =
         if (minBookmarks > 0 || minViews > 0 || hasTagFilter) requested.coerceIn(1, 10) else 1

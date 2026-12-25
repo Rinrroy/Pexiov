@@ -20,6 +20,10 @@ internal object PixShaftRelay {
     const val PLACEHOLDER_CLIENT_ID = "pexiov-relay"
     const val PLACEHOLDER_CLIENT_SECRET = "pexiov-relay"
 
+    /** 是否已打包真实借号凭据；缺凭据的开发构建不应拿占位值直打生产 pixshaft.com 撞 401。 */
+    val hasEmbeddedBorrowCredentials: Boolean
+        get() = BuildConfig.PIXSHAFT_CLIENT_ID.isNotBlank() && BuildConfig.PIXSHAFT_CLIENT_SECRET.isNotBlank()
+
     /** 借号凭据：优先用打包进 BuildConfig 的真实凭据。 */
     val borrowClientId: String
         get() = BuildConfig.PIXSHAFT_CLIENT_ID.ifBlank { PLACEHOLDER_CLIENT_ID }

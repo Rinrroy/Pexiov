@@ -120,10 +120,11 @@ internal object PremiumBorrowManager {
         }
     }
 
-    /** 借号接口直连 pixshaft.com（凭据随包内嵌，已与作者确认）；缺凭据时退回 VPS 中转。 */
+    /** 借号接口直连 pixshaft.com（凭据随包内嵌，已与作者确认）；缺凭据时返回 null 自动降级回热门预览。 */
     @Synchronized
     private fun borrowClient(): PixShaftBorrowClient? {
         val ctx = appContext ?: return null
+        if (!PixShaftRelay.hasEmbeddedBorrowCredentials) return null
         clientInstance?.let { current ->
             if (!current.isClosed) return current
         }
