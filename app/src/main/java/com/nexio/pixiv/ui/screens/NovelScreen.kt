@@ -57,8 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.basiccomponent.BasicComponent
-import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
@@ -70,6 +68,8 @@ import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
@@ -79,6 +79,8 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
@@ -472,34 +474,37 @@ fun NovelScreen(
                         },
                         endAction = { backdropAlpha, shadowAlpha ->
                             val liked = NovelFavorites.contains(shown.id)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        val nowLiked = NovelFavorites.toggle(shown)
-                                        toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
-                                    },
-                                    backdrop = backdrop,
-                                    icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                                    contentDescription = if (liked) t("取消喜欢") else t("喜欢"),
-                                    iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
-                                    performHapticFeedback = false,
-                                    iconSize = 22.dp,
-                                    backdropAlpha = backdropAlpha,
-                                    shadowAlpha = shadowAlpha,
-                                )
-                                IconButton(
-                                    onClick = { showMore = true },
-                                    backdrop = backdrop,
-                                    icon = NexioIcons.More,
-                                    contentDescription = t("更多"),
-                                    performHapticFeedback = false,
-                                    iconSize = 22.dp,
-                                    backdropAlpha = backdropAlpha,
-                                    shadowAlpha = shadowAlpha,
-                                )
+                            // 喜欢与更多两颗玻璃钮挨得近（6dp < 融球距离），关掉这一组的融球，避免两颗粘成一颗
+                            GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            val nowLiked = NovelFavorites.toggle(shown)
+                                            toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
+                                        },
+                                        backdrop = backdrop,
+                                        icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                                        contentDescription = if (liked) t("取消喜欢") else t("喜欢"),
+                                        iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
+                                        performHapticFeedback = false,
+                                        iconSize = 22.dp,
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                    IconButton(
+                                        onClick = { showMore = true },
+                                        backdrop = backdrop,
+                                        icon = NexioIcons.More,
+                                        contentDescription = t("更多"),
+                                        performHapticFeedback = false,
+                                        iconSize = 22.dp,
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                }
                             }
                         },
                     )

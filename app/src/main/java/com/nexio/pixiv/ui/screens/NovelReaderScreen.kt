@@ -347,6 +347,10 @@ internal fun NovelReaderScreen(
     var cacheReady by remember(novel.id, language, rules, lines) { mutableStateOf(false) }
     val translating = translateJob != null
     val hasTranslation = progress.done > 0 || progress.complete || progress.issues.isNotEmpty()
+    // 「看译文 / 双语对照」的选择是跨书记住的；这本书没有译文时（还没翻、也没有缓存）仍按原文显示，
+    // 底栏「翻译」钮也只有真的在翻或真的在显示译文时才高亮。
+    val showingTranslation = translationMode != NovelTranslationMode.OFF && hasTranslation
+    val displayMode = if (hasTranslation) translationMode else NovelTranslationMode.OFF
     LaunchedEffect(shown.titleTranslation) {
         if (translatedTitle.isNullOrBlank() && shown.titleTranslation.isNotBlank()) {
             translatedTitle = shown.titleTranslation
@@ -400,11 +404,11 @@ internal fun NovelReaderScreen(
     DisposableEffect(novel.id, language) {
         onDispose { titleJob?.cancel() }
     }
-    val displayLines = remember(lines, progress, translationMode) {
-        displayNovelLines(lines, progress.lines, translationMode)
+    val displayLines = remember(lines, progress, displayMode) {
+        displayNovelLines(lines, progress.lines, displayMode)
     }
-    val headingTitle = remember(shown.title, translatedTitle, translationMode) {
-        resolveReaderHeadingTitle(shown.title, translatedTitle, translationMode)
+    val headingTitle = remember(shown.title, translatedTitle, displayMode) {
+        resolveReaderHeadingTitle(shown.title, translatedTitle, displayMode)
     }
 
     fun toast(message: String) {
@@ -451,8 +455,8 @@ internal fun NovelReaderScreen(
     }
 
     // 已有译文或进入译文/双语模式时，缺标题译文就补一条（官方译文优先，其次 AI）。
-    LaunchedEffect(translationMode, shown.title, translatedTitle) {
-        if (translationMode == NovelTranslationMode.OFF) return@LaunchedEffect
+    LaunchedEffect(displayMode, shown.title, translatedTitle) {
+        if (displayMode == NovelTranslationMode.OFF) return@LaunchedEffect
         if (!translatedTitle.isNullOrBlank()) return@LaunchedEffect
         if (!isTranslatableProse(shown.title) || !AiSettings.isReady()) return@LaunchedEffect
         val engine = AiSettings.snapshot()
@@ -1992,7 +1996,7 @@ internal fun NovelReaderScreen(
                     ReaderToolGlass(
                         icon = NexioIcons.Translate,
                         label = t("翻译"),
-                        active = translationMode != NovelTranslationMode.OFF || translating,
+                        active = translating || showingTranslation,
                         backdrop = contentBackdrop,
                         compact = compact,
                     ) {
