@@ -70,9 +70,11 @@ fun DetailPageBackdrop(
     headerBlur: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     /** overlay 槽是否渲染折叠顶栏；false 时 headerOverlay 直接顶到状态栏、不随滚动折叠。 */
     overlayTopBar: Boolean = true,
+    /** 内容采样层录制分辨率比例（只有玻璃控件采样它，1 以下省采样层绘制面积；上屏内容不受影响）。 */
+    contentBackdropScale: Float = 1f,
     overlay: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
 ) {
-    val contentBackdrop = rememberLayerBackdrop()
+    val contentBackdrop = rememberLayerBackdrop(recordScale = contentBackdropScale)
     val scrollBehavior = com.haooz.nexioui.topappbar.rememberSharedScrollBehavior()
     val noneTier = AppMaterialSettings.isNoneTier()
     val mustRecord = rememberDocumentMustRecord(scrollBehavior, extraMustRecord)
