@@ -19,6 +19,8 @@ data class NovelSearchPage(
     val nextPage: Int,
     val endReached: Boolean,
     val nextUrl: String? = null,
+    /** 本次结果是否通过借号会话（实时借号或共享缓存命中）拉取。 */
+    val borrowed: Boolean = false,
 )
 
 /** 正文内嵌图（`textEmbeddedImages` / `illusts` 里解析出的图片地址）。 */
@@ -69,6 +71,10 @@ data class Novel(
     val nextNovelTitle: String = "",
     /** 详情明确说明本话已是系列最新（`seriesNavData` 带 `next: null`）。 */
     val seriesLatest: Boolean = false,
+    /** 年龄分级：0 全年龄、1 R-18、2 R-18G（app-api `x_restrict` / 网页 `xRestrict`）。 */
+    val xRestrict: Int = 0,
+    /** AI 生成标记：1 非 AI、2 AI 生成（app-api `novel_ai_type` / 网页 `aiType`）。 */
+    val aiType: Int = 0,
 ) {
     internal val seriesRef: SeriesRef?
         get() = seriesId?.takeIf { it > 0 }?.let { SeriesRef(it, seriesTitle.orEmpty(), novel = true) }
@@ -93,6 +99,8 @@ data class Novel(
             nextNovelId = nextNovelId ?: preview.nextNovelId,
             nextNovelTitle = nextNovelTitle.ifBlank { preview.nextNovelTitle },
             seriesLatest = seriesLatest || preview.seriesLatest,
+            xRestrict = maxOf(xRestrict, preview.xRestrict),
+            aiType = aiType.takeIf { it > 0 } ?: preview.aiType,
         )
     }
 
@@ -198,6 +206,10 @@ internal object NovelParsers {
             characterCount = textCount,
             readingTime = obj.int("readingTime"),
             viewCount = obj.int("total_view").takeIf { it > 0 } ?: obj.int("view_count").takeIf { it > 0 } ?: obj.int("viewCount"),
+            xRestrict = obj.int("x_restrict").takeIf { it > 0 } ?: obj.int("xRestrict"),
+            aiType = obj.int("novel_ai_type").takeIf { it > 0 }
+                ?: obj.int("ai_type").takeIf { it > 0 }
+                ?: obj.int("aiType"),
         )
     }
 
@@ -288,6 +300,10 @@ internal object NovelParsers {
             content = obj.string("text"),
             isOriginal = obj.get("isOriginal")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false,
             embeddedImages = parseEmbeddedImages(obj),
+            xRestrict = obj.int("xRestrict").takeIf { it > 0 } ?: obj.int("x_restrict"),
+            aiType = obj.int("aiType").takeIf { it > 0 }
+                ?: obj.int("novel_ai_type").takeIf { it > 0 }
+                ?: obj.int("ai_type"),
         )
     }
 
@@ -310,6 +326,8 @@ internal object NovelParsers {
             nextNovelId = web.nextNovelId ?: app.nextNovelId,
             nextNovelTitle = web.nextNovelTitle.ifBlank { app.nextNovelTitle },
             seriesLatest = web.seriesLatest || app.seriesLatest,
+            xRestrict = maxOf(web.xRestrict, app.xRestrict),
+            aiType = web.aiType.takeIf { it > 0 } ?: app.aiType,
         )
     }
 
@@ -369,6 +387,10 @@ internal object NovelParsers {
             seriesId = obj.long("seriesId").takeIf { it > 0 },
             seriesTitle = obj.string("seriesTitle").takeIf { it.isNotBlank() },
             seriesOrder = obj.int("seriesOrder").takeIf { it > 0 },
+            xRestrict = obj.int("xRestrict").takeIf { it > 0 } ?: obj.int("x_restrict"),
+            aiType = obj.int("aiType").takeIf { it > 0 }
+                ?: obj.int("novel_ai_type").takeIf { it > 0 }
+                ?: obj.int("ai_type"),
         )
     }
 
@@ -408,6 +430,10 @@ internal object NovelParsers {
                 seriesOrder = obj.int("seriesContentOrder").takeIf { it > 0 },
                 characterCount = obj.int("textCount"),
                 readingTime = obj.int("readingTime"),
+                xRestrict = obj.int("xRestrict").takeIf { it > 0 } ?: obj.int("x_restrict"),
+                aiType = obj.int("aiType").takeIf { it > 0 }
+                    ?: obj.int("novel_ai_type").takeIf { it > 0 }
+                    ?: obj.int("ai_type"),
             )
         }
     }

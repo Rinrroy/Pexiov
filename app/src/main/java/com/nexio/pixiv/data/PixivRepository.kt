@@ -4,6 +4,7 @@ import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.BorrowedSessionState
 import ceui.pixiv.nana7mi.session.FallbackReason
+import ceui.pixiv.nana7mi.session.PaginationEndReason
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import ceui.pixiv.nana7mi.session.PixivSearchSorts
 import ceui.pixiv.nana7mi.session.SearchCacheKind
@@ -13,20 +14,27 @@ import ceui.pixiv.nana7mi.session.executeNextPage
 import ceui.pixiv.nana7mi.session.firstPageHooks
 import ceui.pixiv.nana7mi.session.nextPageHooks
 import com.google.gson.JsonObject
+import java.io.IOException
 import java.time.LocalDate
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * 走 pixiv 网页版 / app-api 接口。
@@ -267,20 +275,15 @@ class PixivRepository(
         return ""
     }
 
-    /** 插画标签：登录走 app-api 热度搜索（非会员拿 popular-preview 前 30）；没登录退回按最新。 */
+    /** 插画标签：登录直接走 popular-preview 拿前 30 条选封面（不触发 /v1/user/detail 会员刷新，避免并发限流）；没登录退回按最新。 */
     private suspend fun illustPopularCover(tag: String): String {
-        if (AuthManager.isLoggedIn) {
+        val token = AuthManager.accessToken()
+        if (!token.isNullOrBlank()) {
             val popular = runCatching {
-                // target 给 30（刚好一页）：热度第一若是 R-18 被过滤掉，还要能从这一页里挑出下一条
-                searchFiltered(
-                    query = SearchQuery.tagToken(tag),
-                    startPage = 1,
-                    sort = 0,
-                    minBookmarks = 0,
-                    minViews = 0,
-                    target = 30,
-                    pageBudget = 1,
-                ).items.firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
+                fetchAppSearchBatch(PixivUrls.popularPreview(SearchQuery.tagToken(tag)), "Bearer $token")
+                    .items
+                    .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
+                    ?.coverUrl.orEmpty()
             }.getOrDefault("")
             if (popular.isNotEmpty()) return popular
         }
@@ -294,13 +297,13 @@ class PixivRepository(
             ?.let { body ->
                 runCatching {
                     NovelParsers.parseAppNovels(body).items
-                        .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }?.coverUrl.orEmpty()
+                        .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
                 }.getOrNull()
             }
             .orEmpty()
         if (popular.isNotEmpty()) return popular
         return searchNovels(SearchQuery.tagToken(tag), 1)
-            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }?.coverUrl.orEmpty()
+            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
     }
 
     /** 插画与小说的同名标签封面各存各的；R-18 开关不同选出来的封面也不同，缓存键跟着分。 */
@@ -373,33 +376,64 @@ class PixivRepository(
     ): List<Illust> = searchBatch(query, page, sort, startDate, endDate).items
 
     /**
-     * 带鉴权的 app-api 请求：非 2xx 一律抛 [PixivAppHttpException]（含错误体），
-     * 借号库才能识别 Pixiv HTTP 400 OAuth 过期并自动刷新重放一次。
+     * 可响应协程取消的 app-api GET：取消时立即中止底层 OkHttp Call（避免占死借号库进程级串行租约）；
+     * 非 2xx 一律抛 [PixivAppHttpException]（含错误体），供借号库识别 Pixiv HTTP 400 OAuth 过期并自动刷新重放一次。
      */
-    private fun fetchAppSearchBatch(url: String, authorizationHeader: String): RecommendBatch {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-            .header("Authorization", authorizationHeader)
-            .build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw PixivAppHttpException(response.code, body)
-            return PixivParsers.parseAppSearchBatch(body)
+    private suspend fun executeAppGet(url: String, authorizationHeader: String): String =
+        suspendCancellableCoroutine { cont ->
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+                .header("Accept-Language", "zh-CN")
+                .header("Authorization", authorizationHeader)
+                .build()
+            val call = client.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        response.use { resp ->
+                            val body = try {
+                                resp.body?.string().orEmpty()
+                            } catch (io: IOException) {
+                                if (cont.isActive) cont.resumeWithException(io)
+                                return
+                            }
+                            if (!resp.isSuccessful) {
+                                if (cont.isActive) {
+                                    cont.resumeWithException(PixivAppHttpException(resp.code, body))
+                                }
+                                return
+                            }
+                            if (cont.isActive) cont.resume(body)
+                        }
+                    }
+                },
+            )
         }
-    }
+
+    /** 带鉴权的 app-api 插画搜索请求：支持取消与 OAuth 过期识别。 */
+    private suspend fun fetchAppSearchBatch(url: String, authorizationHeader: String): RecommendBatch =
+        PixivParsers.parseAppSearchBatch(executeAppGet(url, authorizationHeader))
 
     /**
-     * 借号失败（额度用完 / 没抢到号 / 网络异常）时的无缝降级：
-     * 用自己的 token 请求 popular-preview（前 30 条）；连自己的 token 都拿不到就退回网页搜索。
+     * 借号失败（额度用完 / 没抢到号 / 账号续期失败）时的降级：
+     * 用自己的 token 请求 popular-preview（保留时间区间）；未登录才退回网页搜索。
      */
-    private suspend fun borrowFallbackBatch(query: String): RecommendBatch {
+    private suspend fun borrowFallbackBatch(
+        query: String,
+        startDate: String?,
+        endDate: String?,
+    ): RecommendBatch {
         val token = AuthManager.accessToken()
-        if (token.isNullOrBlank()) return RecommendBatch(searchWeb(query, 1), null)
-        return runCatching {
-            fetchAppSearchBatch(PixivUrls.popularPreview(query), "Bearer $token")
-        }.getOrElse { RecommendBatch(searchWeb(query, 1), null) }
+        if (token.isNullOrBlank()) {
+            return RecommendBatch(searchWeb(query, 1, sort = 1, startDate, endDate), null)
+        }
+        return fetchAppSearchBatch(PixivUrls.popularPreview(query, startDate, endDate), "Bearer $token")
     }
 
     /**
@@ -413,6 +447,8 @@ class PixivRepository(
         startDate: String? = null,
         endDate: String? = null,
         nextUrl: String? = null,
+        minBookmarks: Int = 0,
+        confirmedPremium: Boolean? = null,
     ): RecommendBatch = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken()
             ?: return@withContext RecommendBatch(searchWeb(query, page, sort, startDate, endDate), null)
@@ -420,27 +456,16 @@ class PixivRepository(
             nextUrl
         } else {
             // 热度翻页前必须拿到新鲜的会员状态。未知时保守停在 popular-preview，避免把日期序伪装成热度。
-            val premium = if (sort == 0 && page == 1) {
+            val premium = confirmedPremium ?: if (sort == 0 && page == 1) {
                 AuthManager.refreshPremiumStatus().getOrNull()
                     ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
             } else {
                 AuthManager.isPremium
             }
-            PixivUrls.appSearch(query, page, sort, premium, startDate, endDate)
+            PixivUrls.appSearch(query, page, sort, premium, startDate, endDate, minBookmarks)
                 ?: return@withContext RecommendBatch(emptyList(), null)
         }
-        val builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-            .header("Authorization", "Bearer $token")
-        client.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                if (page > 1) return@withContext RecommendBatch(emptyList(), null)
-                error("搜索失败 HTTP ${response.code}")
-            }
-            PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
-        }
+        fetchAppSearchBatch(url, "Bearer $token")
     }
 
     /**
@@ -464,6 +489,8 @@ class PixivRepository(
         borrowTelemetry: BorrowTelemetryFlow? = null,
         /** 借号失败降级时回调（额度用完等），UI 用于给一句轻提示；不影响搜索结果。 */
         onBorrowFallback: ((FallbackReason) -> Unit)? = null,
+        /** 借号翻页途中会话失效（续期失败 / 缓存游标延迟借号被拒）收尾时回调，供 UI 更新尾部提示。 */
+        onBorrowPaginationEnded: ((PaginationEndReason) -> Unit)? = null,
         /** 主动刷新当前结果时跳过共享搜索缓存，直接发起实时请求。 */
         bypassCache: Boolean = false,
     ): SearchBatch = withContext(Dispatchers.IO) {
@@ -475,7 +502,16 @@ class PixivRepository(
             endDate = endDate,
             today = LocalDate.now(),
         )
-        // 首页 search() 会强制刷新会员状态。后续页复用这一份已确认结果，避免每页重复请求账号详情。
+        // 快照本轮 requesterUid 与会员状态，避免在途切号/登出或每页重复请求 /v1/user/detail。
+        val requesterUid = AuthManager.userId
+        val loggedIn = AuthManager.isLoggedIn && requesterUid > 0L
+        val isFirstPage = startPage == 1 && startNextUrl == null
+        val ownPremium = if (loggedIn && sort == 0 && isFirstPage) {
+            AuthManager.refreshPremiumStatus().getOrNull()
+                ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
+        } else {
+            AuthManager.isPremium
+        }
         val out = mutableListOf<Illust>()
         val seen = HashSet<Long>()
         var page = startPage
@@ -485,9 +521,20 @@ class PixivRepository(
         // 混合输入（关键词 + #标签）：服务端按关键词搜，标签在本机逐条过滤。
         val parsed = SearchQuery.parse(query)
         val requiredTags = if (parsed.isMixed) parsed.tags else emptyList()
-        // 会员热度走响应 next_url 链；非会员/日期序仍按页码翻页。每轮现读，首轮刷新后才准。
+        // 借号前置条件：本人登录、有 UID、按热门排序、非本人会员，且这次搜索带了借号会话（后台封面抓取不带）。
+        val canBorrow = borrowSession != null && loggedIn && sort == 0 && !ownPremium
+        // 会员 / 借号热度搜索已把 bookmark_num_min 交给服务端过滤，不再为了 minBookmarks 客户端连扫 6 页；
+        // 借号模式下若仍需本机浏览量/混合标签补页，也把单次自动翻页上限压在 3 页以内，避免放大翻页扣费与号池负载。
+        val serverBookmarkFilter = loggedIn && sort == 0 && (ownPremium || canBorrow)
+        val effectiveMinBookmarksForBudget = if (serverBookmarkFilter) 0 else minBookmarks
+        val requestedBudget = if (canBorrow) minOf(pageBudget, 3) else pageBudget
+        val budget = SearchRules.pageBudget(
+            effectiveMinBookmarksForBudget,
+            minViews,
+            requestedBudget,
+            requiredTags.isNotEmpty(),
+        )
         var followCursor = false
-        val budget = SearchRules.pageBudget(minBookmarks, minViews, pageBudget, requiredTags.isNotEmpty())
         // 「仅显示 R-18」：对齐网页端 mode=r18，带登录态 Web Cookie 直接向网页搜索要 R-18 结果，
         // 否则 app-api 先给混合结果、本地过滤后常见整页被滤空。
         if (AppSettings.r18Only && AuthManager.isLoggedIn) {
@@ -520,41 +567,58 @@ class PixivRepository(
                 return@withContext SearchBatch(items = r18Out, nextPage = r18Page, endReached = r18End, nextUrl = null)
             }
         }
-        // 借号前置条件：本人登录、有 UID、按热门排序，且这次搜索带了借号会话（后台封面抓取不带）。
-        val canBorrow = borrowSession != null && AuthManager.isLoggedIn && AuthManager.userId > 0L && sort == 0
+        var borrowedActive = false
         while (used < budget) {
             // 筛选时一次要翻好几页，页间稍作停顿，避免连续请求触发限流。
             if (used > 0) kotlinx.coroutines.delay(120)
-            val firstPage = page == startPage && cursor == null
-            val result = when {
-                canBorrow && firstPage -> {
-                    // 首页：先确认自己的会员状态；本人是会员就用自己的 token 走 popular_desc，绝不借号。
-                    val ownPremium = AuthManager.refreshPremiumStatus().getOrNull()
-                        ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
-                    if (ownPremium) {
-                        searchBatch(query, page, sort, startDate, endDate, cursor)
-                    } else {
-                        borrowFirstPage(
+            val firstPage = page == startPage && cursor == null && startPage == 1
+            val result = try {
+                when {
+                    canBorrow && firstPage -> borrowFirstPage(
+                        session = borrowSession!!,
+                        telemetry = borrowTelemetry,
+                        requesterUid = requesterUid,
+                        query = query,
+                        startDate = startDate,
+                        endDate = endDate,
+                        minBookmarks = minBookmarks,
+                        cacheMaxAgeMs = cacheMaxAgeMs,
+                        bypassCache = bypassCache,
+                        onBorrowFallback = onBorrowFallback,
+                    )
+                    canBorrow && cursor != null -> {
+                        // 翻页：复用同一份借号会话（不重复扣额度）；非官方游标直接收尾，别把 token 发出去。
+                        if (!SearchCacheProtocol.isSafePixivNextUrl(cursor)) {
+                            end = true
+                            break
+                        }
+                        borrowNextPage(
                             session = borrowSession!!,
                             telemetry = borrowTelemetry,
-                            query = query,
-                            startDate = startDate,
-                            endDate = endDate,
+                            requesterUid = requesterUid,
+                            cursor = cursor,
                             cacheMaxAgeMs = cacheMaxAgeMs,
-                            bypassCache = bypassCache,
-                            onBorrowFallback = onBorrowFallback,
+                            onBorrowPaginationEnded = onBorrowPaginationEnded,
                         )
                     }
+                    else -> searchBatch(
+                        query = query,
+                        page = page,
+                        sort = sort,
+                        startDate = startDate,
+                        endDate = endDate,
+                        nextUrl = cursor,
+                        minBookmarks = minBookmarks,
+                        confirmedPremium = if (sort == 0) ownPremium else null,
+                    )
                 }
-                canBorrow && cursor != null && !AuthManager.isPremium -> {
-                    // 翻页：复用同一份借号会话（不重复扣额度）；非官方游标直接收尾，别把 token 发出去。
-                    if (!SearchCacheProtocol.isSafePixivNextUrl(cursor)) {
-                        end = true
-                        break
-                    }
-                    borrowNextPage(borrowSession!!, borrowTelemetry, cursor, cacheMaxAgeMs)
-                }
-                else -> searchBatch(query, page, sort, startDate, endDate, cursor)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                // 自动多页筛选途中如果已经攒到结果，保留已有结果并留住 cursor 供后续继续翻页；
+                // 首请求失败或至今颗粒无收则把异常正常抛出，让 UI 展示错误或「加载失败，点此重试」。
+                if (used > 0 && out.isNotEmpty()) break
+                throw error
             }
             val batch = result.items
             if (batch.isEmpty()) {
@@ -567,11 +631,11 @@ class PixivRepository(
             page += 1
             used += 1
             // 借号会话处于 Active / CachedCursor 时，翻页继续跟随 next_url；降级回预览后停在 30 条。
-            val borrowedActive = borrowSession != null && (
+            borrowedActive = borrowSession != null && (
                 borrowSession.state is BorrowedSessionState.Active ||
                     borrowSession.state is BorrowedSessionState.CachedCursor
                 )
-            followCursor = AuthManager.isLoggedIn && sort == 0 && (AuthManager.isPremium || borrowedActive)
+            followCursor = loggedIn && sort == 0 && (ownPremium || borrowedActive)
             if (followCursor) {
                 val next = result.nextUrl
                 cursor = next?.takeIf { SearchCacheProtocol.isSafePixivNextUrl(it) }
@@ -579,123 +643,108 @@ class PixivRepository(
             } else {
                 // app-api 30 条一页、网页 36 条一页，不足 20 视为最后一页
                 if (SearchRules.isLastPage(batch.size)) end = true
-                if (sort == 0 && AuthManager.isLoggedIn) end = true
+                if (sort == 0 && loggedIn) end = true
             }
             if (end || out.size >= target) break
         }
-        SearchBatch(items = out, nextPage = page, endReached = end, nextUrl = if (followCursor) cursor else null)
+        SearchBatch(
+            items = out,
+            nextPage = page,
+            endReached = end,
+            nextUrl = if (followCursor) cursor else null,
+            borrowed = borrowedActive,
+        )
     }
 
-    /** 借号首页：用借来的会员号请求真正的 popular_desc 搜索；借不到 / 额度用完 / 请求失败都无缝降级回热门预览。 */
+    /** 借号首页：用借来的会员号请求真正的 popular_desc 搜索；借不到 / 额度用完 / 续期失败由 SDK 走 fallback 降级热门预览。 */
     private suspend fun borrowFirstPage(
         session: BorrowedSession<PixShaftAccountPayload>,
         telemetry: BorrowTelemetryFlow?,
+        requesterUid: Long,
         query: String,
         startDate: String?,
         endDate: String?,
+        minBookmarks: Int,
         cacheMaxAgeMs: Long,
         bypassCache: Boolean,
         onBorrowFallback: ((FallbackReason) -> Unit)?,
     ): RecommendBatch {
-        val url = PixivUrls.appSearch(query, 1, sort = 0, isPremium = true, startDate, endDate)
-            ?: return borrowFallbackBatch(query)
-        val (word, searchTarget) = PixivUrls.illustSearchParams(query)
+        val url = PixivUrls.appSearch(query, 1, sort = 0, isPremium = true, startDate, endDate, minBookmarks)
+            ?: return borrowFallbackBatch(query, startDate, endDate)
         val cacheKey = SearchCacheProtocol.firstPageKey(
             kind = SearchCacheKind.ILLUST,
-            params = listOf(
-                "word" to word,
-                "sort" to PixivSearchSorts.POPULAR_DESC,
-                "start_date" to startDate,
-                "end_date" to endDate,
-                "search_target" to searchTarget,
-                // Pexiov 在客户端本地过滤 AI，上游请求为全量结果（等价 search_ai_type=0），
-                // 显式带上 0 可直接命中共享缓存里的全量热度结果。
-                "search_ai_type" to 0,
+            params = PixivUrls.illustCacheParams(
+                query = query,
+                sort = PixivSearchSorts.POPULAR_DESC,
+                startDate = startDate,
+                endDate = endDate,
+                minBookmarks = minBookmarks,
             ),
         )
-        return try {
-            session.executeFirstPage<PixShaftAccountPayload, RecommendBatch> {
-                requesterUid(AuthManager.userId)
-                bypassCache(bypassCache)
-                cache(
-                    PremiumBorrowManager.searchCache(
-                        kind = SearchCacheKind.ILLUST,
-                        key = cacheKey,
-                        maxAgeMs = cacheMaxAgeMs,
-                        parsePage = PixivParsers::parseCachedAppSearchBatch,
-                    ),
-                )
-                hooks(telemetry.firstPageHooks())
-                request { access ->
-                    fetchAppSearchBatch(url, access.authorizationHeader())
-                }
-                fallback { reason ->
-                    onBorrowFallback?.invoke(reason)
-                    borrowFallbackBatch(query)
-                }
+        return session.executeFirstPage<PixShaftAccountPayload, RecommendBatch> {
+            requesterUid(requesterUid)
+            bypassCache(bypassCache)
+            cache(
+                PremiumBorrowManager.searchCache(
+                    kind = SearchCacheKind.ILLUST,
+                    key = cacheKey,
+                    maxAgeMs = cacheMaxAgeMs,
+                    parsePage = PixivParsers::parseCachedAppSearchBatch,
+                ),
+            )
+            hooks(telemetry.firstPageHooks())
+            request { access ->
+                fetchAppSearchBatch(url, access.authorizationHeader())
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // 借号会话抛出非 OAuth 异常（如网络中断）：同样降级回热门预览，不让搜索报错。
-            borrowFallbackBatch(query)
+            fallback { reason ->
+                onBorrowFallback?.invoke(reason)
+                borrowFallbackBatch(query, startDate, endDate)
+            }
         }
     }
 
-    /** 借号翻页：复用同一份 BorrowedSession 的游标；会话已降级 / 已丢失时优雅收尾（返回空批）。 */
+    /** 借号翻页：复用同一份 BorrowedSession 的游标；会话失效走 endPagination，网络 / 上游临时错误正常上抛以便重试。 */
     private suspend fun borrowNextPage(
         session: BorrowedSession<PixShaftAccountPayload>,
         telemetry: BorrowTelemetryFlow?,
+        requesterUid: Long,
         cursor: String,
         cacheMaxAgeMs: Long,
+        onBorrowPaginationEnded: ((PaginationEndReason) -> Unit)?,
     ): RecommendBatch {
         val empty = RecommendBatch(emptyList(), null)
         val cacheKey = SearchCacheProtocol.nextPageKey(SearchCacheKind.ILLUST, cursor)
-        return try {
-            session.executeNextPage<PixShaftAccountPayload, RecommendBatch> {
-                requesterUid(AuthManager.userId)
-                cache(
-                    PremiumBorrowManager.searchCache(
-                        kind = SearchCacheKind.ILLUST,
-                        key = cacheKey,
-                        maxAgeMs = cacheMaxAgeMs,
-                        parsePage = PixivParsers::parseCachedAppSearchBatch,
-                    ),
-                )
-                hooks(telemetry.nextPageHooks())
-                directRequest { empty }
-                endPagination { empty }
-                request { access -> fetchAppSearchBatch(cursor, access.authorizationHeader()) }
+        return session.executeNextPage<PixShaftAccountPayload, RecommendBatch> {
+            requesterUid(requesterUid)
+            cache(
+                PremiumBorrowManager.searchCache(
+                    kind = SearchCacheKind.ILLUST,
+                    key = cacheKey,
+                    maxAgeMs = cacheMaxAgeMs,
+                    parsePage = PixivParsers::parseCachedAppSearchBatch,
+                ),
+            )
+            hooks(telemetry.nextPageHooks())
+            directRequest { empty }
+            endPagination { reason ->
+                onBorrowPaginationEnded?.invoke(reason)
+                empty
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            empty
+            request { access -> fetchAppSearchBatch(cursor, access.authorizationHeader()) }
         }
     }
 
     // ── 小说搜索：排序 / 时间范围 / 借号热度（与插画搜索同一套借号与共享缓存规则） ──
 
-    /** 带鉴权的 app-api 小说搜索请求：非 2xx 抛 [PixivAppHttpException]（借号库才能识别 OAuth 过期重放）。 */
-    private fun fetchAppNovelBatch(url: String, authorizationHeader: String): NovelBatch {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-            .header("Authorization", authorizationHeader)
-            .build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw PixivAppHttpException(response.code, body)
-            return NovelParsers.parseAppNovels(body)
-        }
-    }
+    /** 带鉴权的 app-api 小说搜索请求：支持取消，非 2xx 抛 [PixivAppHttpException]（借号库识别 OAuth 过期重放）。 */
+    private suspend fun fetchAppNovelBatch(url: String, authorizationHeader: String): NovelBatch =
+        NovelParsers.parseAppNovels(executeAppGet(url, authorizationHeader))
 
     /**
      * 默认档（关键词）首页空结果时，去掉 `search_target` 按关键词语义重发一次（对齐 PixShaft 的 title_fallback）；
-     * 其余情况原样返回第一段结果。
+     * 其余情况原样返回第一段结果。异常直接上抛，交给 SDK 的重试 / OAuth 刷新机制处理。
      */
-    private fun fetchNovelWithTitleFallback(
+    private suspend fun fetchNovelWithTitleFallback(
         query: String,
         authorizationHeader: String,
         buildUrl: (includeSearchTarget: Boolean) -> String?,
@@ -705,11 +754,11 @@ class PixivRepository(
         if (first.items.isNotEmpty() || !PixivUrls.novelTitleFallback(query)) return first
         val retryUrl = buildUrl(false)
         if (retryUrl.isNullOrBlank() || retryUrl == url) return first
-        return runCatching { fetchAppNovelBatch(retryUrl, authorizationHeader) }.getOrDefault(first)
+        return fetchAppNovelBatch(retryUrl, authorizationHeader)
     }
 
     /** 小说热门预览（非会员首屏 / 借号降级）：自己的 token 拉前 30 条；首页空结果同样走关键词兜底。 */
-    private fun fetchNovelPreviewBatch(
+    private suspend fun fetchNovelPreviewBatch(
         query: String,
         startDate: String?,
         endDate: String?,
@@ -718,20 +767,13 @@ class PixivRepository(
         PixivUrls.novelPopularPreview(query, startDate, endDate, includeTarget)
     }
 
-    /** 借号失败（额度用完 / 没抢到号 / 请求失败）的降级：先试热门预览，连预览都不行再退回网页小说搜索（日期序）。 */
+    /** 借号失败（额度用完 / 没抢到号 / 续期失败）的降级：登录后走热门预览；未登录才退回网页小说搜索（日期序）。 */
     private suspend fun novelPreviewFallback(query: String, startDate: String?, endDate: String?): NovelBatch {
         val token = AuthManager.accessToken()
-        val preview = if (token.isNullOrBlank()) {
-            null
-        } else {
-            runCatching { fetchNovelPreviewBatch(query, startDate, endDate, "Bearer $token") }
-                .getOrNull()
-                ?.takeIf { it.items.isNotEmpty() }
+        if (token.isNullOrBlank()) {
+            return NovelBatch(webNovelItems(query, page = 1, sort = 1, startDate, endDate), null)
         }
-        if (preview != null) return preview
-        return runCatching {
-            NovelBatch(webNovelItems(query, page = 1, sort = 1, startDate, endDate), null)
-        }.getOrDefault(NovelBatch(emptyList(), null))
+        return fetchNovelPreviewBatch(query, startDate, endDate, "Bearer $token")
     }
 
     /** 网页小说搜索一页：未登录（或没有 token）时的路径，order 随 [sort] 切。 */
@@ -745,27 +787,58 @@ class PixivRepository(
         NovelParsers.parseSearch(webGet(PixivUrls.novelSearch(query, page, sort, startDate, endDate)))
     }
 
-    /** 未登录（没有 token）时的网页小说搜索：按页码翻页，不足 20 条视为最后一页。 */
+    /** 未登录（没有 token）时的网页小说搜索：按页码翻页，不足 20 条视为最后一页；混合输入时在本机过滤 `#标签`。 */
     private suspend fun webNovelPage(
         query: String,
         page: Int,
         sort: Int,
         startDate: String?,
         endDate: String?,
+        requiredTags: List<String>,
     ): NovelSearchPage {
-        val items = webNovelItems(query, page, sort, startDate, endDate)
+        val out = mutableListOf<Novel>()
+        val seen = HashSet<Long>()
+        var currentPage = page
+        var used = 0
+        var end = false
+        val budget = if (requiredTags.isNotEmpty()) 4 else 1
+        while (used < budget) {
+            if (used > 0) kotlinx.coroutines.delay(120)
+            val raw = try {
+                webNovelItems(query, currentPage, sort, startDate, endDate)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (used > 0 && out.isNotEmpty()) break
+                throw error
+            }
+            if (raw.isEmpty()) {
+                end = true
+                break
+            }
+            SearchRules.appendFilteredNovels(out, seen, raw, requiredTags)
+            currentPage += 1
+            used += 1
+            if (SearchRules.isLastPage(raw.size)) {
+                end = true
+                break
+            }
+            if (out.size >= 10) break
+        }
         return NovelSearchPage(
-            items = items,
-            nextPage = page + 1,
-            endReached = SearchRules.isLastPage(items.size),
+            items = out,
+            nextPage = currentPage,
+            endReached = end,
             nextUrl = null,
+            borrowed = false,
         )
     }
 
-    /** 借号首页（小说）：借来的会员号请求 popular_desc；借不到 / 额度用完 / 请求失败都无缝降级热门预览。 */
+    /** 借号首页（小说）：借来的会员号请求 popular_desc；借不到 / 额度用完 / 续期失败由 SDK 走 fallback 降级热门预览。 */
     private suspend fun borrowFirstPageNovel(
         session: BorrowedSession<PixShaftAccountPayload>,
         telemetry: BorrowTelemetryFlow?,
+        requesterUid: Long,
         query: String,
         startDate: String?,
         endDate: String?,
@@ -777,79 +850,71 @@ class PixivRepository(
             kind = SearchCacheKind.NOVEL,
             params = PixivUrls.novelCacheParams(query, PixivSearchSorts.POPULAR_DESC, startDate, endDate),
         )
-        return try {
-            session.executeFirstPage<PixShaftAccountPayload, NovelBatch> {
-                requesterUid(AuthManager.userId)
-                bypassCache(bypassCache)
-                cache(
-                    PremiumBorrowManager.searchCache(
-                        kind = SearchCacheKind.NOVEL,
-                        key = cacheKey,
-                        maxAgeMs = cacheMaxAgeMs,
-                        parsePage = NovelParsers::parseCachedAppNovelBatch,
-                    ),
-                )
-                hooks(telemetry.firstPageHooks())
-                request { access ->
-                    fetchNovelWithTitleFallback(query, access.authorizationHeader()) { includeTarget ->
-                        PixivUrls.appNovelSearch(
-                            query = query,
-                            page = 1,
-                            sort = 0,
-                            isPremium = true,
-                            startDate = startDate,
-                            endDate = endDate,
-                            includeSearchTarget = includeTarget,
-                        )
-                    }
-                }
-                fallback { reason ->
-                    onBorrowFallback?.invoke(reason)
-                    novelPreviewFallback(query, startDate, endDate)
+        return session.executeFirstPage<PixShaftAccountPayload, NovelBatch> {
+            requesterUid(requesterUid)
+            bypassCache(bypassCache)
+            cache(
+                PremiumBorrowManager.searchCache(
+                    kind = SearchCacheKind.NOVEL,
+                    key = cacheKey,
+                    maxAgeMs = cacheMaxAgeMs,
+                    parsePage = NovelParsers::parseCachedAppNovelBatch,
+                ),
+            )
+            hooks(telemetry.firstPageHooks())
+            request { access ->
+                fetchNovelWithTitleFallback(query, access.authorizationHeader()) { includeTarget ->
+                    PixivUrls.appNovelSearch(
+                        query = query,
+                        page = 1,
+                        sort = 0,
+                        isPremium = true,
+                        startDate = startDate,
+                        endDate = endDate,
+                        includeSearchTarget = includeTarget,
+                    )
                 }
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // 借号会话抛出非 OAuth 异常（如网络中断）：同样降级热门预览，不让搜索报错。
-            novelPreviewFallback(query, startDate, endDate)
+            fallback { reason ->
+                onBorrowFallback?.invoke(reason)
+                novelPreviewFallback(query, startDate, endDate)
+            }
         }
     }
 
-    /** 借号翻页（小说）：复用同一份 BorrowedSession 的游标；会话已降级 / 已丢失时优雅收尾（返回空批）。 */
+    /** 借号翻页（小说）：复用同一份 BorrowedSession 的游标；会话失效走 endPagination，网络 / 上游临时错误正常上抛以便重试。 */
     private suspend fun borrowNextPageNovel(
         session: BorrowedSession<PixShaftAccountPayload>,
         telemetry: BorrowTelemetryFlow?,
+        requesterUid: Long,
         cursor: String,
         cacheMaxAgeMs: Long,
+        onBorrowPaginationEnded: ((PaginationEndReason) -> Unit)?,
     ): NovelBatch {
         val empty = NovelBatch(emptyList(), null)
         val cacheKey = SearchCacheProtocol.nextPageKey(SearchCacheKind.NOVEL, cursor)
-        return try {
-            session.executeNextPage<PixShaftAccountPayload, NovelBatch> {
-                requesterUid(AuthManager.userId)
-                cache(
-                    PremiumBorrowManager.searchCache(
-                        kind = SearchCacheKind.NOVEL,
-                        key = cacheKey,
-                        maxAgeMs = cacheMaxAgeMs,
-                        parsePage = NovelParsers::parseCachedAppNovelBatch,
-                    ),
-                )
-                hooks(telemetry.nextPageHooks())
-                directRequest { empty }
-                endPagination { empty }
-                request { access -> fetchAppNovelBatch(cursor, access.authorizationHeader()) }
+        return session.executeNextPage<PixShaftAccountPayload, NovelBatch> {
+            requesterUid(requesterUid)
+            cache(
+                PremiumBorrowManager.searchCache(
+                    kind = SearchCacheKind.NOVEL,
+                    key = cacheKey,
+                    maxAgeMs = cacheMaxAgeMs,
+                    parsePage = NovelParsers::parseCachedAppNovelBatch,
+                ),
+            )
+            hooks(telemetry.nextPageHooks())
+            directRequest { empty }
+            endPagination { reason ->
+                onBorrowPaginationEnded?.invoke(reason)
+                empty
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            empty
+            request { access -> fetchAppNovelBatch(cursor, access.authorizationHeader()) }
         }
     }
 
     /**
-     * 小说搜索（带排序 / 时间范围 / 借号热度）。
+     * 小说搜索（带排序 / 时间范围 / 借号热度 / 混合 `#标签` 本机过滤）。
      *
      * - 未登录：走网页小说搜索（匿名只有日期序），按 [page] 翻页；
      * - 已登录：走 app-api `/v1/search/novel`，翻页一律跟随响应里的 `next_url`；
@@ -870,6 +935,8 @@ class PixivRepository(
         borrowTelemetry: BorrowTelemetryFlow? = null,
         /** 借号失败降级时回调（额度用完等），UI 用于给一句轻提示；不影响搜索结果。 */
         onBorrowFallback: ((FallbackReason) -> Unit)? = null,
+        /** 借号翻页途中会话失效收尾时回调，供 UI 更新尾部提示。 */
+        onBorrowPaginationEnded: ((PaginationEndReason) -> Unit)? = null,
         /** 主动刷新当前结果时跳过共享搜索缓存，直接发起实时请求。 */
         bypassCache: Boolean = false,
     ): NovelSearchPage = withContext(Dispatchers.IO) {
@@ -892,8 +959,11 @@ class PixivRepository(
                 )
             }
         }
+
+        val parsed = SearchQuery.parse(query)
+        val requiredTags = if (parsed.isMixed) parsed.tags else emptyList()
         val token = AuthManager.accessToken()
-            ?: return@withContext webNovelPage(query, page, sort, startDate, endDate)
+            ?: return@withContext webNovelPage(query, page, sort, startDate, endDate, requiredTags)
         // 同一轮搜索（含翻页）复用同一份缓存有效期分档
         val cacheMaxAgeMs = SearchCacheProtocol.maxAgeMsFor(
             sortType = PixivSearchSorts.POPULAR_DESC,
@@ -901,89 +971,142 @@ class PixivRepository(
             endDate = endDate,
             today = LocalDate.now(),
         )
+        val requesterUid = AuthManager.userId
+        val loggedIn = AuthManager.isLoggedIn && requesterUid > 0L
         // 只接受 app-api 自家游标，避免把 token 发到外部域名
-        val cursor = startNextUrl?.takeIf { SearchCacheProtocol.isSafePixivNextUrl(it) }
-        val canBorrow = sort == 0 && borrowSession != null && AuthManager.isLoggedIn && AuthManager.userId > 0L
+        var cursor = startNextUrl?.takeIf { SearchCacheProtocol.isSafePixivNextUrl(it) }
+        val isFirstPage = cursor == null && page == 1
+        val ownPremium = if (loggedIn && sort == 0 && isFirstPage) {
+            AuthManager.refreshPremiumStatus().getOrNull()
+                ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
+        } else {
+            AuthManager.isPremium
+        }
+        val canBorrow = sort == 0 && borrowSession != null && loggedIn && !ownPremium
+        val out = mutableListOf<Novel>()
+        val seen = HashSet<Long>()
+        var currentPage = page
+        var used = 0
+        var end = false
         var followCursor = false
-        val batch = if (sort == 0) {
-            when {
-                cursor != null -> {
-                    if (AuthManager.isPremium) {
-                        // 会员热度翻页：直接跟随上一页的 next_url
-                        followCursor = true
-                        runCatching { fetchAppNovelBatch(cursor, "Bearer $token") }
-                            .getOrDefault(NovelBatch(emptyList(), null))
-                    } else if (canBorrow) {
-                        // 翻页复用同一份借号会话（不重复扣额度）；会话已失效时返回空批收尾
-                        followCursor = true
-                        borrowNextPageNovel(borrowSession, borrowTelemetry, cursor, cacheMaxAgeMs)
-                    } else {
-                        NovelBatch(emptyList(), null)
+        var borrowedActive = false
+        val budget = if (requiredTags.isNotEmpty()) {
+            if (canBorrow) 3 else 4
+        } else {
+            1
+        }
+        while (used < budget) {
+            if (used > 0) kotlinx.coroutines.delay(120)
+            val batch = try {
+                if (sort == 0) {
+                    val activeCursor = cursor
+                    when {
+                        activeCursor != null -> {
+                            if (ownPremium) {
+                                // 会员热度翻页：直接跟随上一页的 next_url
+                                followCursor = true
+                                fetchAppNovelBatch(activeCursor, "Bearer $token")
+                            } else if (canBorrow) {
+                                // 翻页复用同一份借号会话（不重复扣额度）；会话已失效时返回空批收尾
+                                followCursor = true
+                                borrowNextPageNovel(
+                                    session = borrowSession!!,
+                                    telemetry = borrowTelemetry,
+                                    requesterUid = requesterUid,
+                                    cursor = activeCursor,
+                                    cacheMaxAgeMs = cacheMaxAgeMs,
+                                    onBorrowPaginationEnded = onBorrowPaginationEnded,
+                                )
+                            } else {
+                                NovelBatch(emptyList(), null)
+                            }
+                        }
+                        else -> {
+                            if (ownPremium) {
+                                followCursor = true
+                                fetchNovelWithTitleFallback(query, "Bearer $token") { includeTarget ->
+                                    PixivUrls.appNovelSearch(
+                                        query = query,
+                                        page = 1,
+                                        sort = 0,
+                                        isPremium = true,
+                                        startDate = startDate,
+                                        endDate = endDate,
+                                        includeSearchTarget = includeTarget,
+                                    )
+                                }
+                            } else if (canBorrow) {
+                                val borrowed = borrowFirstPageNovel(
+                                    session = borrowSession!!,
+                                    telemetry = borrowTelemetry,
+                                    requesterUid = requesterUid,
+                                    query = query,
+                                    startDate = startDate,
+                                    endDate = endDate,
+                                    cacheMaxAgeMs = cacheMaxAgeMs,
+                                    bypassCache = bypassCache,
+                                    onBorrowFallback = onBorrowFallback,
+                                )
+                                // 借号会话处于 Active / CachedCursor 时继续跟随 next_url；降级回预览后停在 30 条
+                                borrowedActive = borrowSession.state is BorrowedSessionState.Active ||
+                                    borrowSession.state is BorrowedSessionState.CachedCursor
+                                followCursor = borrowedActive
+                                borrowed
+                            } else {
+                                novelPreviewFallback(query, startDate, endDate)
+                            }
+                        }
                     }
-                }
-                else -> {
-                    // 首页：先确认自己的会员状态；本人是会员就用自己的 token 走 popular_desc，绝不借号
-                    val ownPremium = AuthManager.refreshPremiumStatus().getOrNull()
-                        ?: AuthManager.isPremium.takeIf { AuthManager.premiumKnown } ?: false
-                    if (ownPremium) {
-                        followCursor = true
+                } else {
+                    followCursor = true
+                    val activeCursor = cursor
+                    if (activeCursor != null) {
+                        fetchAppNovelBatch(activeCursor, "Bearer $token")
+                    } else {
                         fetchNovelWithTitleFallback(query, "Bearer $token") { includeTarget ->
                             PixivUrls.appNovelSearch(
                                 query = query,
-                                page = 1,
-                                sort = 0,
-                                isPremium = true,
+                                page = currentPage,
+                                sort = sort,
+                                isPremium = ownPremium,
                                 startDate = startDate,
                                 endDate = endDate,
                                 includeSearchTarget = includeTarget,
                             )
                         }
-                    } else if (canBorrow) {
-                        val borrowed = borrowFirstPageNovel(
-                            session = borrowSession,
-                            telemetry = borrowTelemetry,
-                            query = query,
-                            startDate = startDate,
-                            endDate = endDate,
-                            cacheMaxAgeMs = cacheMaxAgeMs,
-                            bypassCache = bypassCache,
-                            onBorrowFallback = onBorrowFallback,
-                        )
-                        // 借号会话处于 Active / CachedCursor 时继续跟随 next_url；降级回预览后停在 30 条
-                        val session = borrowSession!!
-                        followCursor = session.state is BorrowedSessionState.Active ||
-                            session.state is BorrowedSessionState.CachedCursor
-                        borrowed
-                    } else {
-                        novelPreviewFallback(query, startDate, endDate)
                     }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (used > 0 && out.isNotEmpty()) break
+                throw error
             }
-        } else {
-            followCursor = true
-            if (cursor != null) {
-                runCatching { fetchAppNovelBatch(cursor, "Bearer $token") }
-                    .getOrDefault(NovelBatch(emptyList(), null))
-            } else {
-                fetchNovelWithTitleFallback(query, "Bearer $token") { includeTarget ->
-                    PixivUrls.appNovelSearch(
-                        query = query,
-                        page = page,
-                        sort = sort,
-                        isPremium = AuthManager.isPremium,
-                        startDate = startDate,
-                        endDate = endDate,
-                        includeSearchTarget = includeTarget,
-                    )
-                }
+            if (canBorrow) {
+                borrowedActive = borrowSession!!.state is BorrowedSessionState.Active ||
+                    borrowSession.state is BorrowedSessionState.CachedCursor
             }
+            if (batch.items.isEmpty()) {
+                end = true
+                break
+            }
+            SearchRules.appendFilteredNovels(out, seen, batch.items, requiredTags)
+            currentPage += 1
+            used += 1
+            val next = batch.nextUrl?.takeIf { followCursor && SearchCacheProtocol.isSafePixivNextUrl(it) }
+            cursor = next
+            if (!followCursor || next.isNullOrBlank()) {
+                end = true
+                break
+            }
+            if (out.size >= 10) break
         }
-        val next = batch.nextUrl?.takeIf { followCursor && SearchCacheProtocol.isSafePixivNextUrl(it) }
         NovelSearchPage(
-            items = batch.items,
-            nextPage = page + 1,
-            endReached = batch.items.isEmpty() || !followCursor || next.isNullOrBlank(),
-            nextUrl = next,
+            items = out,
+            nextPage = currentPage,
+            endReached = end || !followCursor || cursor.isNullOrBlank(),
+            nextUrl = if (followCursor) cursor else null,
+            borrowed = borrowedActive,
         )
     }
 
@@ -1399,7 +1522,7 @@ class PixivRepository(
                 if (novel) {
                     val cover = runCatching {
                         searchNovels(SearchQuery.tagToken(tag), 1)
-                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOfTags(it.tags)) }
+                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
                     }.getOrNull()
                     RecommendedTag(
                         tag = tag,

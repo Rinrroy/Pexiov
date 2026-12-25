@@ -161,6 +161,8 @@ data class SearchBatch(
     val nextPage: Int,
     val endReached: Boolean,
     val nextUrl: String? = null,
+    /** 本次结果是否通过借号会话（实时借号或共享缓存命中）拉取。 */
+    val borrowed: Boolean = false,
 )
 
 /** 推荐标签：标签名 + 代表缩略图 + 该标签热度最高作品的收藏数。 */

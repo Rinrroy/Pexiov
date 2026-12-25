@@ -326,4 +326,24 @@ class NovelTest {
         """.trimIndent()
         assertTrue(!requireNotNull(NovelParsers.parseDetail(oldBody)).seriesLatest)
     }
+
+    @Test
+    fun parseAppNovels_reads_x_restrict_and_ai_type_for_content_filter() {
+        val body = """
+            {"novels":[
+              {"id":301,"title":"r18","x_restrict":1,"novel_ai_type":2,"tags":[{"name":"原创"}],
+               "text_length":1000,"user":{"id":"1","name":"a"},"total_bookmarks":10},
+              {"id":302,"title":"tag-r18g","x_restrict":0,"novel_ai_type":1,"tags":[{"name":"R-18G"}],
+               "text_length":1000,"user":{"id":"2","name":"b"},"total_bookmarks":20}
+            ],"next_url":"https://app-api.pixiv.net/v1/search/novel?word=test&offset=30"}
+        """.trimIndent()
+        val batch = requireNotNull(NovelParsers.parseCachedAppNovelBatch(body))
+        assertEquals(2, batch.items.size)
+        assertEquals(1, batch.items[0].xRestrict)
+        assertEquals(2, batch.items[0].aiType)
+        assertEquals(1, ContentFilter.ratingOf(batch.items[0]))
+        assertEquals(0, batch.items[1].xRestrict)
+        assertEquals(1, batch.items[1].aiType)
+        assertEquals(2, ContentFilter.ratingOf(batch.items[1]))
+    }
 }

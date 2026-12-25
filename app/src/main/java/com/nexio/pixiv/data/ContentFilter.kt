@@ -23,8 +23,17 @@ object ContentFilter {
      */
     fun r18OnlyAllows(rating: Int): Boolean = !AppSettings.r18Only || rating >= 1
 
-    /** 小说没有 xRestrict，只按标签判断分级后套用「仅显示 R-18」开关。 */
+    /** 小说只按标签 / xRestrict 判断分级后套用「仅显示 R-18」开关（供只有标签的场景用）。 */
     fun novelAllowed(tags: List<String>): Boolean = r18OnlyAllows(ratingOfTags(tags))
+
+    fun visible(novel: Novel): Boolean {
+        if (MuteStore.hidden(novel.id, novel.userId, novel.tags, novel = true)) return false
+        if (novel.aiType == 2 && !AppSettings.showAi) return false
+        val rating = ratingOf(novel)
+        if (!ratingAllowed(rating)) return false
+        if (!r18OnlyAllows(rating)) return false
+        return true
+    }
 
     /** 当前 R-18 / R-18G 开关下，这个分级允不允许显示。 */
     fun ratingAllowed(rating: Int): Boolean {
@@ -42,7 +51,13 @@ object ContentFilter {
         return ratingOfTags(illust.tags)
     }
 
-    /** 小说没有 xRestrict，只能靠标签兜底。 */
+    /** 小说分级：优先用接口给的 x_restrict / xRestrict；缺失（0）时退回标签兜底。 */
+    fun ratingOf(novel: Novel): Int {
+        if (novel.xRestrict > 0) return novel.xRestrict
+        return ratingOfTags(novel.tags)
+    }
+
+    /** 仅基于标签的分级兜底（无 xRestrict 时使用）。 */
     fun ratingOfTags(tags: List<String>): Int {
         if (tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
         if (tags.any { it.equals("R-18", ignoreCase = true) }) return 1
@@ -51,4 +66,6 @@ object ContentFilter {
 
     // 分级和 AI 都允许显示时，本地屏蔽仍然生效。
     fun visible(list: List<Illust>): List<Illust> = list.filter { visible(it) }
+
+    fun visibleNovels(list: List<Novel>): List<Novel> = list.filter { visible(it) }
 }

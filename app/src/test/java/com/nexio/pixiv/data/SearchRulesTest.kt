@@ -135,4 +135,32 @@ class SearchRulesTest {
         assertFalse(SearchRules.isLastPage(30))
         assertFalse(SearchRules.isLastPage(36))
     }
+
+    @Test
+    fun appendFilteredNovels_matches_required_tags_case_insensitively_and_dedupes() {
+        fun novel(id: Long, tags: List<String>) = Novel(
+            id = id,
+            title = "n$id",
+            userName = "u",
+            userId = 1L,
+            description = "",
+            tags = tags,
+            textCount = 1000,
+            bookmarkCount = 10,
+            coverUrl = "",
+            createDate = "",
+        )
+        val out = mutableListOf<Novel>()
+        val seen = HashSet<Long>()
+        val page = listOf(
+            novel(1L, listOf("猫", "百合")),
+            novel(2L, listOf("猫")),
+            novel(3L, listOf("猫", "百合", "Original")),
+            novel(1L, listOf("猫", "百合")),
+        )
+        assertEquals(2, SearchRules.appendFilteredNovels(out, seen, page, listOf("猫", "百合")))
+        assertEquals(listOf(1L, 3L), out.map { it.id })
+        assertTrue(SearchRules.matchesNovel(novel(4L, listOf("Original")), listOf("original")))
+        assertFalse(SearchRules.matchesNovel(novel(4L, listOf("猫")), listOf("猫", "百合")))
+    }
 }

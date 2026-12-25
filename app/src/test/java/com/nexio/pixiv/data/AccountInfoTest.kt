@@ -37,4 +37,38 @@ class AccountInfoTest {
         assertNull(read("""{"mail_address":"b@example.org"}""", old).verified)
         assertEquals("", read("{}").email)
     }
+
+    @Test
+    fun readsPremiumFromUserDetailProfileInsteadOfStaleCache() {
+        val previousPremium = read("""{"account":"demo","is_premium":true}""")
+        val detail = JsonParser.parseString(
+            """{"user":{"id":42,"account":"demo"},"profile":{"is_premium":false}}""",
+        ).asJsonObject
+        assertEquals(false, AccountInfo.readDetailPremium(detail))
+        val updated = AccountInfo.read(
+            user = detail.getAsJsonObject("user"),
+            expiresAt = 456L,
+            method = "web",
+            previous = previousPremium,
+            profile = detail.getAsJsonObject("profile"),
+        )
+        assertEquals(false, updated.premium)
+
+        // 响应缺少 is_premium 时，readDetailPremium 返回 null，不能把旧缓存冒充本次刷新结果
+        val missing = JsonParser.parseString("""{"user":{"id":42,"account":"demo"},"profile":{}}""").asJsonObject
+        assertNull(AccountInfo.readDetailPremium(missing))
+    }
+
+    @Test
+    fun readDetailPremiumSupportsWrappedResponseAndUserFallback() {
+        val wrapped = JsonParser.parseString(
+            """{"response":{"user":{"id":42},"profile":{"is_premium":true}}}""",
+        ).asJsonObject
+        assertEquals(true, AccountInfo.readDetailPremium(wrapped))
+
+        val userOnly = JsonParser.parseString(
+            """{"user":{"id":42,"is_premium":false}}""",
+        ).asJsonObject
+        assertEquals(false, AccountInfo.readDetailPremium(userOnly))
+    }
 }
