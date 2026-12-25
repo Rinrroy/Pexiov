@@ -92,23 +92,12 @@ data class Illust(
         return base.replaceFirst(pageSuffix, "_p${index}_")
     }
 
-    // 地址只依赖不可变的 thumbUrl。按需计算，不进 Gson 缓存，也不随 copy 传给新作品。
-    @Transient
-    @Volatile
-    private var cachedMasterUrl: String? = null
-
-    @Transient
-    @Volatile
-    private var cachedCoverUrl: String? = null
-
     /**
      * 列表 / 缩略条用的等比小图：540 长边由服务端缩放，不做裁切。
      * 接口给的 `thumbUrl` 多半是方形裁切版（`_p0_square1200`），直接拿来当封面会把画面切掉。
      */
     val coverUrl: String
-        get() = cachedCoverUrl ?: masterUrl.ifEmpty { thumbUrl }
-            .replace("/img-master/", "/c/540x540_70/img-master/")
-            .also { cachedCoverUrl = it }
+        get() = masterUrl.ifEmpty { thumbUrl }.replace("/img-master/", "/c/540x540_70/img-master/")
 
     /** 所有页的地址（单页作品只有一个元素）。 */
     val pageUrls: List<String>
@@ -134,20 +123,15 @@ data class Illust(
      */
     val masterUrl: String
         get() {
-            cachedMasterUrl?.let { return it }
-            val first = thumbUrl.indexOf('/')
-            val second = if (first >= 0) thumbUrl.indexOf('/', first + 1) else -1
-            val crop = if (second >= 0) thumbUrl.indexOf('/', second + 1) else -1
-            val end = if (crop >= 0 && thumbUrl.startsWith("/c/", crop)) thumbUrl.indexOf('/', crop + 3) else -1
-            val noCrop = if (end >= 0 && thumbUrl.indexOf('x', crop + 3) in (crop + 3) until end) {
-                thumbUrl.removeRange(crop, end)
+            val parts = thumbUrl.split("/")
+            val noCrop = if (parts.size > 5 && parts[3] == "c" && parts[4].contains("x")) {
+                (parts.subList(0, 3) + parts.subList(5, parts.size)).joinToString("/")
             } else {
                 thumbUrl
             }
             return noCrop
                 .replace("/custom-thumb/", "/img-master/")
                 .replace(croppedSuffix, "_master1200$2")
-                .also { cachedMasterUrl = it }
         }
 }
 

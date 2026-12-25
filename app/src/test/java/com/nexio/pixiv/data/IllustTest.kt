@@ -53,19 +53,6 @@ class IllustTest {
     }
 
     @Test
-    fun cachedUrlsAreNotCopiedOrSerialized() {
-        val art = illustWithUrl("https://host/c/240x480/img-master/1_p0_square1200.jpg")
-        val before = AppJson.gson.toJson(art)
-        assertEquals("https://host/img-master/1_p0_master1200.jpg", art.masterUrl)
-        assertEquals("https://host/c/540x540_70/img-master/1_p0_master1200.jpg", art.coverUrl)
-        assertEquals(before, AppJson.gson.toJson(art))
-        val copy = art.copy(thumbUrl = "https://host/custom-thumb/2_p0_custom1200.png")
-        assertEquals("https://host/img-master/2_p0_master1200.png", copy.masterUrl)
-        assertEquals("https://host/c/540x540_70/img-master/2_p0_master1200.png", copy.coverUrl)
-        assertEquals(art.coverUrl, AppJson.gson.fromJson(before, Illust::class.java).coverUrl)
-    }
-
-    @Test
     fun pageUrl_replaces_page_index_and_keeps_suffix() {
         val thumb = "https://i.pximg.net/c/540x540/img-master/img/2026/12/15/00/00/00/123456_p0_master1200.jpg"
         val illust = illustWithUrl(thumb)
