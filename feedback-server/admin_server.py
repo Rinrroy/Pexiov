@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import threading
 import time
@@ -20,6 +21,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", os.path.join(BASE, "feedback.db"))
+ATTACH_DIR = os.environ.get(
+    "PEXIOV_FEEDBACK_ATTACH_DIR",
+    os.path.join(os.path.dirname(DB_PATH), "attachments"),
+)
 TOKEN_PATH = os.environ.get("PEXIOV_ADMIN_TOKEN_FILE", os.path.join(BASE, "admin_token"))
 HOST = os.environ.get("PEXIOV_ADMIN_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PEXIOV_ADMIN_PORT", "8012"))
@@ -781,7 +786,7 @@ async function loadFeedback() {
         if (!confirm('删除 ' + r.id + '？')) return;
         try { await api('/api/feedback/delete', { method: 'POST', body: { id: r.id } }); loadFeedback(); } catch (e) { alert(e.message); }
       }});
-      list.append(el('div', { class: 'card' },
+      const card = el('div', { class: 'card' },
         el('div', { class: 'row' },
           el('span', { class: 'pill' + (r.type === 'bug' ? ' tag-bug' : ''), text: r.type === 'bug' ? 'Bug 反馈' : '功能建议' }),
           el('strong', { text: r.id }),
@@ -790,9 +795,36 @@ async function loadFeedback() {
           el('span', { class: 'muted', text: r.email || '' })
         ),
         r.title ? el('div', { class: 'title', text: r.title }) : null,
-        el('pre', { class: 'body', text: r.content }),
-        el('div', { class: 'row', style: 'margin-top:8px' }, st, note, ver, save, del)
-      ));
+        el('pre', { class: 'body', text: r.content })
+      );
+      const atts = Array.isArray(r.attachments) ? r.attachments : [];
+      if (atts.length) {
+        const attRow = el('div', { class: 'row', style: 'margin-top:8px' });
+        atts.forEach((a, idx) => {
+          const kindLabel = a.kind === 'image' ? '图片' : (a.kind === 'archive' ? '压缩包' : '文件');
+          const sizeLabel = a.size >= 1024 * 1024 ? (a.size / 1024 / 1024).toFixed(1) + 'MB' : Math.ceil(a.size / 1024) + 'KB';
+          attRow.append(el('button', {
+            text: '⬇ ' + kindLabel + ' · ' + a.name + ' · ' + sizeLabel,
+            onclick: async () => {
+              try {
+                const res = await fetch(API_BASE + '/api/feedback/attachment?id=' + encodeURIComponent(r.id) + '&index=' + idx, {
+                  headers: { 'X-Admin-Token': token }, cache: 'no-store'
+                });
+                if (res.status === 401) { showLogin('令牌不对或已失效'); return; }
+                if (!res.ok) throw new Error('下载失败');
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url; link.download = a.name || 'attachment'; link.click();
+                URL.revokeObjectURL(url);
+              } catch (e) { alert(e.message); }
+            }
+          }));
+        });
+        card.append(attRow);
+      }
+      card.append(el('div', { class: 'row', style: 'margin-top:8px' }, st, note, ver, save, del));
+      list.append(card);
     });
   } catch (e) {}
 }
@@ -1077,6 +1109,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.handle_feedback_list(parsed.query)
             return
+        if path == "/api/feedback/attachment":
+            if not self.authorized():
+                self.error(401, "令牌不对")
+                return
+            self.handle_attachment_download(parsed.query)
+            return
         if path == "/api/roadmap":
             if not self.authorized():
                 self.error(401, "令牌不对")
@@ -1176,8 +1214,68 @@ class Handler(BaseHTTPRequestHandler):
                 item["timeline"] = json.loads(item.get("timeline") or "[]")
             except Exception:
                 item["timeline"] = []
+            try:
+                atts = json.loads(item.get("attachments") or "[]")
+            except Exception:
+                atts = []
+            # 存储路径不外露给前端，下载走 /api/feedback/attachment
+            item["attachments"] = [
+                {
+                    "name": str(a.get("name") or ""),
+                    "mime": str(a.get("mime") or ""),
+                    "kind": str(a.get("kind") or ""),
+                    "size": int(a.get("size") or 0),
+                }
+                for a in atts
+                if isinstance(a, dict)
+            ]
             records.append(item)
         self.send_json(200, {"records": records})
+
+    def handle_attachment_download(self, query: str) -> None:
+        q = urllib.parse.parse_qs(query)
+        row_id = (q.get("id") or [""])[-1].strip()
+        try:
+            index = int((q.get("index") or ["-1"])[-1])
+        except ValueError:
+            index = -1
+        if not row_id or index < 0:
+            self.error(400, "缺少附件参数")
+            return
+        with connect() as conn:
+            row = conn.execute("SELECT attachments FROM feedback WHERE id = ?", (row_id,)).fetchone()
+        if row is None:
+            self.error(404, "找不到这条反馈")
+            return
+        try:
+            atts = json.loads(row["attachments"] or "[]")
+        except Exception:
+            atts = []
+        if index >= len(atts) or not isinstance(atts[index], dict):
+            self.error(404, "找不到这个附件")
+            return
+        item = atts[index]
+        stored = str(item.get("stored") or "")
+        root = os.path.realpath(ATTACH_DIR)
+        target = os.path.realpath(os.path.join(root, stored)) if stored else ""
+        if not target or not target.startswith(root + os.sep) or not os.path.isfile(target):
+            self.error(404, "附件文件已丢失")
+            return
+        try:
+            with open(target, "rb") as fh:
+                body = fh.read()
+        except OSError:
+            self.error(500, "读取附件失败")
+            return
+        name = str(item.get("name") or "attachment")
+        mime = str(item.get("mime") or "application/octet-stream")
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(name))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def handle_feedback_update(self, data: dict) -> None:
         row_id = str(data.get("id") or "").strip()
@@ -1210,6 +1308,9 @@ class Handler(BaseHTTPRequestHandler):
         if cur.rowcount == 0:
             self.error(404, "找不到这条反馈")
             return
+        folder = os.path.join(ATTACH_DIR, row_id)
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
         self.send_json(200, {"ok": True})
 
     def handle_roadmap_list(self) -> None:

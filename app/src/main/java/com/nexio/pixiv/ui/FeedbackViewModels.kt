@@ -64,9 +64,9 @@ internal class FeedbackFormViewModel : ViewModel() {
             val mime = resolver.getType(uri).orEmpty()
             if (displayName.isBlank()) displayName = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
             val kind = FeedbackAttachments.kindOf(mime, displayName)
-                ?: throw IllegalArgumentException("只支持图片和压缩包（zip / 7z / rar 等）喵")
+                ?: throw IllegalArgumentException("读取不到这个文件的类型喵，换一张图片或其他文件试试")
             val maxBytes = FeedbackAttachments.maxBytes(kind)
-            val tooBig = if (kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "压缩包太大了喵，单个最多 15MB"
+            val tooBig = if (kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "文件太大了喵，单个最多 15MB"
             if (sizeHint > maxBytes) throw IllegalArgumentException(tooBig)
             FeedbackAttachments.validate(attachments, 1, sizeHint.coerceAtLeast(0))?.let { throw IllegalArgumentException(it) }
             val stream = resolver.openInputStream(uri) ?: throw IllegalStateException("读取附件失败喵")
@@ -86,7 +86,7 @@ internal class FeedbackFormViewModel : ViewModel() {
             if (bytes.isEmpty()) throw IllegalArgumentException("附件是空的喵")
             FeedbackAttachments.validate(attachments, 1, bytes.size.toLong())?.let { throw IllegalArgumentException(it) }
             val attachment = FeedbackDraftAttachment(
-                name = displayName.ifBlank { if (kind == FeedbackAttachments.KIND_IMAGE) "image" else "archive" },
+                name = displayName.ifBlank { if (kind == FeedbackAttachments.KIND_IMAGE) "image" else "file" },
                 mime = mime,
                 kind = kind,
                 bytes = bytes,

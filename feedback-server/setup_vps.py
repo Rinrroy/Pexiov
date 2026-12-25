@@ -16,8 +16,8 @@ else:
         "        proxy_set_header Host $host;\n"
         "        proxy_set_header X-Real-IP $remote_addr;\n"
         "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
-        "        proxy_read_timeout 20s;\n"
-        "        client_max_body_size 32k;\n"
+        "        proxy_read_timeout 60s;\n"
+        "        client_max_body_size 40m;\n"
         "    }\n\n"
     )
     anchor = "    location / {\n"

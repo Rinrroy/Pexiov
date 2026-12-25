@@ -101,9 +101,23 @@ def cmd_list(args: argparse.Namespace) -> None:
 def cmd_show(args: argparse.Namespace) -> None:
     with connect() as conn:
         row = conn.execute("SELECT * FROM feedback WHERE id = ?", (args.id,)).fetchone()
+        columns = {item[1] for item in conn.execute("PRAGMA table_info(feedback)").fetchall()}
     if row is None:
         die("找不到这条反馈")
     print_feedback_row(row)
+    if "attachments" in columns:
+        try:
+            attachments = json.loads(row["attachments"] or "[]")
+        except Exception:
+            attachments = []
+        if attachments:
+            print("    附件:")
+            for index, item in enumerate(attachments):
+                print(
+                    f'      [{index}] {item.get("name") or "attachment"} '
+                    f'({item.get("kind") or "file"}, {item.get("size") or 0} bytes) '
+                    f'→ {item.get("stored") or ""}'
+                )
     print(f'    设备: {row["device_id"]}  {row["platform"]} {row["os_version"]}  {row["locale"]}')
     print(f'    更新: {row["updated_at"]}')
     try:

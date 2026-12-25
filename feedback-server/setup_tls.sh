@@ -43,7 +43,7 @@ server {
     ssl_certificate_key /opt/pexiov-feedback/tls/server.key;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    client_max_body_size 32k;
+    client_max_body_size 40m;
 
     location /api/feedback {
         proxy_pass http://127.0.0.1:8011;
@@ -51,7 +51,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_read_timeout 20s;
+        proxy_read_timeout 60s;
     }
 
     location / {

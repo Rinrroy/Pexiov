@@ -17,15 +17,17 @@ class FeedbackAttachmentsTest {
         assertEquals("archive", FeedbackAttachments.kindOf(null, "backup.7z"))
         assertEquals("archive", FeedbackAttachments.kindOf("application/octet-stream", "data.RAR"))
         assertEquals("archive", FeedbackAttachments.kindOf(null, "log.tar.gz"))
-        assertNull(FeedbackAttachments.kindOf("text/plain", "notes.txt"))
-        assertNull(FeedbackAttachments.kindOf("application/pdf", "doc.pdf"))
-        assertNull(FeedbackAttachments.kindOf(null, "noext"))
+        assertEquals("file", FeedbackAttachments.kindOf("text/plain", "notes.txt"))
+        assertEquals("file", FeedbackAttachments.kindOf("application/pdf", "doc.pdf"))
+        assertEquals("file", FeedbackAttachments.kindOf(null, "noext"))
+        assertNull(FeedbackAttachments.kindOf(null, ""))
     }
 
     @Test
     fun maxBytes_differs_by_kind() {
         assertEquals(6 * 1024 * 1024, FeedbackAttachments.maxBytes("image"))
         assertEquals(15 * 1024 * 1024, FeedbackAttachments.maxBytes("archive"))
+        assertEquals(15 * 1024 * 1024, FeedbackAttachments.maxBytes("file"))
     }
 
     @Test

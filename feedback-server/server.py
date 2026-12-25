@@ -17,9 +17,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -36,7 +38,32 @@ MAX_TITLE = 80
 MAX_CONTENT = 2000
 MAX_EMAIL = 120
 MAX_BODY = 16 * 1024
+# 反馈可带最多 5 个附件（JSON base64），上限 20MB 原始字节 ≈ 27MB base64
+MAX_SUBMIT_BODY = 32 * 1024 * 1024
 MIN_CONTENT = 5
+ATTACH_DIR = os.environ.get(
+    "PEXIOV_FEEDBACK_ATTACH_DIR",
+    os.path.join(os.path.dirname(DB_PATH), "attachments"),
+)
+MAX_ATTACHMENTS = 5
+MAX_IMAGE_BYTES = 6 * 1024 * 1024
+MAX_FILE_BYTES = 15 * 1024 * 1024
+MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024
+ATTACHMENT_KINDS = ("image", "archive", "file")
+IMAGE_EXTS = {"jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif"}
+ARCHIVE_EXTS = {"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz"}
+ARCHIVE_MIMES = {
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/x-7z-compressed",
+    "application/x-rar-compressed",
+    "application/vnd.rar",
+    "application/gzip",
+    "application/x-gzip",
+    "application/x-tar",
+    "application/x-bzip2",
+    "application/x-xz",
+}
 
 # 与 app 端 FeedbackStage 的压缩关系保持一致
 STATUS_LABELS = {
@@ -96,8 +123,64 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def safe_attach_name(raw: str) -> str:
+    cleaned = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(raw or ""))
+    cleaned = cleaned.strip("._-")
+    return (cleaned or "attachment")[:80]
+
+
+def attachment_kind(mime: str, name: str) -> str:
+    m = (mime or "").lower().split(";")[0].strip()
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if m.startswith("image/") or ext in IMAGE_EXTS:
+        return "image"
+    if m in ARCHIVE_MIMES or ext in ARCHIVE_EXTS:
+        return "archive"
+    return "file"
+
+
+def parse_attachments(raw: object) -> tuple[list[dict], str | None]:
+    """校验并解码 attachments：返回 (附件列表, 错误文案)。列表项含 name/mime/kind/size/bytes。"""
+    if raw is None:
+        return [], None
+    if not isinstance(raw, list):
+        return [], "附件格式不对喵"
+    if len(raw) > MAX_ATTACHMENTS:
+        return [], f"最多只能附带 {MAX_ATTACHMENTS} 个附件喵"
+    out: list[dict] = []
+    total = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            return [], "附件格式不对喵"
+        name = safe_attach_name(str(item.get("name") or ""))
+        mime = str(item.get("mime") or "application/octet-stream").strip()[:100] or "application/octet-stream"
+        kind = str(item.get("kind") or "").strip().lower()
+        if kind not in ATTACHMENT_KINDS:
+            kind = attachment_kind(mime, name)
+        data = item.get("data")
+        if not isinstance(data, str) or not data:
+            return [], "附件是空的喵：" + name
+        try:
+            raw_bytes = base64.b64decode(data, validate=True)
+        except Exception:
+            return [], "附件内容无法解码喵：" + name
+        if not raw_bytes:
+            return [], "附件是空的喵：" + name
+        limit = MAX_IMAGE_BYTES if kind == "image" else MAX_FILE_BYTES
+        if len(raw_bytes) > limit:
+            if kind == "image":
+                return [], "图片太大了喵，单张最多 6MB"
+            return [], "文件太大了喵，单个最多 15MB"
+        total += len(raw_bytes)
+        if total > MAX_TOTAL_ATTACHMENT_BYTES:
+            return [], "附件加起来太大了喵（最多 20MB）"
+        out.append({"name": name, "mime": mime, "kind": kind, "size": len(raw_bytes), "bytes": raw_bytes})
+    return out, None
+
+
 def init_db() -> None:
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    os.makedirs(ATTACH_DIR, exist_ok=True)
     with connect() as conn:
         conn.executescript(
             """
@@ -117,6 +200,7 @@ def init_db() -> None:
                 status_note TEXT NOT NULL DEFAULT '',
                 version TEXT NOT NULL DEFAULT '',
                 timeline TEXT NOT NULL DEFAULT '[]',
+                attachments TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -175,6 +259,9 @@ def init_db() -> None:
             );
             """
         )
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(feedback)").fetchall()}
+        if "attachments" not in columns:
+            conn.execute("ALTER TABLE feedback ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
 
 
 def new_id(prefix: str = "PX-") -> str:
@@ -192,6 +279,20 @@ def feedback_public(row: sqlite3.Row) -> dict:
         timeline = json.loads(row["timeline"] or "[]")
     except Exception:
         timeline = []
+    try:
+        attachments = json.loads(row["attachments"] or "[]")
+    except Exception:
+        attachments = []
+    public_attachments = [
+        {
+            "name": str(a.get("name") or ""),
+            "mime": str(a.get("mime") or ""),
+            "kind": str(a.get("kind") or ""),
+            "size": int(a.get("size") or 0),
+        }
+        for a in attachments
+        if isinstance(a, dict)
+    ]
     return {
         "id": row["id"],
         "type": row["type"],
@@ -204,6 +305,7 @@ def feedback_public(row: sqlite3.Row) -> dict:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "timeline": timeline,
+        "attachments": public_attachments,
     }
 
 
@@ -332,12 +434,12 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, code: int, message: str) -> None:
         self.send_json(code, {"error": message})
 
-    def read_json(self) -> dict | None:
+    def read_json(self, max_bytes: int = MAX_BODY) -> dict | None:
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return None
-        if length <= 0 or length > MAX_BODY:
+        if length <= 0 or length > max_bytes:
             return None
         raw = self.rfile.read(length)
         try:
@@ -400,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- 具体接口 ----
 
     def handle_submit(self) -> None:
-        data = self.read_json()
+        data = self.read_json(MAX_SUBMIT_BODY)
         if data is None:
             self.error(400, "请求格式不对喵")
             return
@@ -420,12 +522,33 @@ class Handler(BaseHTTPRequestHandler):
         if email and not EMAIL_RE.match(email):
             self.error(400, "邮箱格式看起来不对喵")
             return
+        attachments, attach_error = parse_attachments(data.get("attachments"))
+        if attach_error:
+            self.error(400, attach_error)
+            return
         limited = check_rate(device_id)
         if limited:
             self.error(429, limited)
             return
         row_id = new_id()
         stamp = now_iso()
+        stored: list[dict] = []
+        if attachments:
+            folder = os.path.join(ATTACH_DIR, row_id)
+            os.makedirs(folder, exist_ok=True)
+            for index, item in enumerate(attachments):
+                filename = f"{index}_{item['name']}"
+                with open(os.path.join(folder, filename), "wb") as fh:
+                    fh.write(item["bytes"])
+                stored.append(
+                    {
+                        "name": item["name"],
+                        "mime": item["mime"],
+                        "kind": item["kind"],
+                        "size": item["size"],
+                        "stored": f"{row_id}/{filename}",
+                    }
+                )
         fields = {
             "app_version": str(data.get("app_version") or "").strip()[:40],
             "platform": str(data.get("platform") or "").strip()[:40],
@@ -437,15 +560,19 @@ class Handler(BaseHTTPRequestHandler):
             conn.execute(
                 """INSERT INTO feedback
                    (id, device_id, type, title, content, email, app_version, platform,
-                    os_version, device_model, locale, status, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                    os_version, device_model, locale, status, attachments, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)""",
                 (
                     row_id, device_id, kind, title, content, email,
                     fields["app_version"], fields["platform"], fields["os_version"],
-                    fields["device_model"], fields["locale"], stamp, stamp,
+                    fields["device_model"], fields["locale"],
+                    json.dumps(stored, ensure_ascii=False), stamp, stamp,
                 ),
             )
-        print(f"feedback submitted: {row_id} type={kind} len={len(content)}", flush=True)
+        print(
+            f"feedback submitted: {row_id} type={kind} len={len(content)} attachments={len(stored)}",
+            flush=True,
+        )
         self.send_json(201, {"id": row_id})
 
     def handle_mine(self) -> None:
@@ -494,6 +621,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.error(409, "这条反馈已经在处理中了，删不掉喵")
                 return
             conn.execute("DELETE FROM feedback WHERE id = ?", (row_id,))
+        folder = os.path.join(ATTACH_DIR, row_id)
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
         print(f"feedback deleted: {row_id}", flush=True)
         self.send_json(200, {"ok": True})
 

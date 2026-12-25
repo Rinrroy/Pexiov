@@ -78,7 +78,7 @@ internal fun FeedbackScreen(
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val submitted = vm.submittedId != null
-    // 附件选择：图片走系统相册多选，压缩包（zip / 7z / rar 等）走文件选择器
+    // 附件选择：图片走系统相册多选，其他文件（压缩包 / 日志等任意文件）走文件选择器
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(FeedbackClient.MAX_ATTACHMENTS),
     ) { uris ->
@@ -276,7 +276,7 @@ private fun FeedbackForm(
     )
 }
 
-/** 反馈附件区：添加图片 / 添加压缩包按钮 + 已选附件列表（可逐个移除）。 */
+/** 反馈附件区：添加图片 / 添加文件按钮 + 已选附件列表（可逐个移除）。 */
 @Composable
 private fun FeedbackAttachmentSection(
     vm: FeedbackFormViewModel,
@@ -304,7 +304,7 @@ private fun FeedbackAttachmentSection(
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
             FlatTextButton(
-                text = t("添加压缩包"),
+                text = t("添加文件"),
                 onClick = onPickArchive,
                 enabled = !full && !vm.submitting,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -314,7 +314,7 @@ private fun FeedbackAttachmentSection(
             AttachmentRow(item = item, onRemove = { vm.removeAttachment(index) })
         }
         NexioText(
-            text = t("图片最多 6MB，压缩包（zip / 7z / rar 等）最多 15MB，合计最多 20MB 喵"),
+            text = t("图片最多 6MB，其他文件最多 15MB，合计最多 20MB 喵"),
             style = NexioTheme.textStyles.footnote2,
             color = theme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
@@ -325,7 +325,11 @@ private fun FeedbackAttachmentSection(
 @Composable
 private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
     val theme = NexioTheme.colorScheme
-    val kindLabel = if (item.kind == FeedbackAttachments.KIND_IMAGE) t("图片") else t("压缩包")
+    val kindLabel = when (item.kind) {
+        FeedbackAttachments.KIND_IMAGE -> t("图片")
+        FeedbackAttachments.KIND_ARCHIVE -> t("压缩包")
+        else -> t("文件")
+    }
     val sizeLabel = if (item.bytes.size >= 1024 * 1024) {
         "%.1f MB".format(java.util.Locale.ROOT, item.bytes.size / (1024f * 1024f))
     } else {

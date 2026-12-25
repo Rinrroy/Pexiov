@@ -39,7 +39,7 @@ data class FeedbackAttachmentInfo(
     val size: Int,
 )
 
-/** 待提交的附件：内存里的原始字节；[kind] 为 `image` 或 `archive`。 */
+/** 待提交的附件：内存里的原始字节；[kind] 为 `image`、`archive` 或 `file`。 */
 data class FeedbackDraftAttachment(
     val name: String,
     val mime: String,
@@ -51,6 +51,7 @@ data class FeedbackDraftAttachment(
 internal object FeedbackAttachments {
     const val KIND_IMAGE = "image"
     const val KIND_ARCHIVE = "archive"
+    const val KIND_FILE = "file"
 
     const val MAX_COUNT = 5
     const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
@@ -74,12 +75,13 @@ internal object FeedbackAttachments {
 
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
 
-    /** 按 MIME 与扩展名判断附件类型；不认识的返回 null。 */
+    /** 按 MIME 与扩展名判断附件类型；图片 / 压缩包之外都归到普通文件，完全没有线索才返回 null。 */
     fun kindOf(mime: String?, name: String): String? {
         val m = mime?.lowercase()?.substringBefore(';')?.trim().orEmpty()
         val ext = extension(name)
         if (m.startsWith("image/") || ext in imageExts) return KIND_IMAGE
         if (m in archiveMimes || ext in archiveExts) return KIND_ARCHIVE
+        if (m.isNotEmpty() || ext.isNotEmpty() || name.isNotBlank()) return KIND_FILE
         return null
     }
 
@@ -206,7 +208,7 @@ object FeedbackClient {
                 if (a.bytes.isEmpty()) throw IllegalArgumentException(I18n.t("附件是空的喵：") + a.name)
                 if (a.bytes.size > FeedbackAttachments.maxBytes(a.kind)) {
                     throw IllegalArgumentException(
-                        I18n.t(if (a.kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "压缩包太大了喵，单个最多 15MB"),
+                        I18n.t(if (a.kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "文件太大了喵，单个最多 15MB"),
                     )
                 }
             }
