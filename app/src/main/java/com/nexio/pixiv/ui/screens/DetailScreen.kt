@@ -936,17 +936,26 @@ private fun ArtworkPage(
             cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
         } else null
     }
+    // 卡片封面（540 等比小图）：列表卡片用 Coil 加载的就是这个地址，动画期间多半命中内存/磁盘缓存，
+    // 形变中途先拿它占住主图区（大小/比例一致），落定后再切原图。CardCache 已无人写入，这里直接走 Coil。
+    val coverModel = remember(detail.masterUrl, detail.coverUrl, detail.thumbUrl, page) {
+        if (page == 0) {
+            if (AppSettings.masterImage) detail.masterUrl else detail.coverUrl
+        } else {
+            detail.pageUrl(page, thumb = true)
+        }
+    }
 
     if (detail.isUgoira) {
         if (ready) {
             UgoiraPlayer(illust = detail, modifier = artworkModifier)
         } else {
-            ArtworkCover(detail = detail, cover = cover, modifier = artworkModifier)
+            ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = artworkModifier)
         }
     } else if (!ready) {
         // 形变/推入动画期间不发起原图请求与解码，先用已缓存的卡片封面占位，
         // 等动画落定后再切换 Coil 加载原图，避免把首帧预算分给解码。
-        ArtworkCover(detail = detail, cover = cover, modifier = artworkModifier)
+        ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = artworkModifier)
     } else {
         AsyncImage(
             model = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) },
@@ -973,12 +982,20 @@ private fun ArtworkPage(
 private fun ArtworkCover(
     detail: Illust,
     cover: BitmapPainter?,
+    coverModel: String?,
     modifier: Modifier,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (cover != null) {
             Image(
                 painter = cover,
+                contentDescription = detail.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (!coverModel.isNullOrBlank()) {
+            AsyncImage(
+                model = coverModel,
                 contentDescription = detail.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
