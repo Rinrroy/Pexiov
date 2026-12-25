@@ -955,24 +955,26 @@ private fun ArtworkPage(
         // 等动画落定后再切换 Coil 加载原图，避免把首帧预算分给解码。
         ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = artworkModifier)
     } else {
-        AsyncImage(
-            model = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) },
-            placeholder = cover,
-            error = cover,
-            contentDescription = detail.title,
-            contentScale = ContentScale.Fit,
-            modifier = artworkModifier,
-            onSuccess = { state ->
-                val drawable = state.result.drawable
-                val w = drawable.intrinsicWidth
-                val h = drawable.intrinsicHeight
-                if (w > 0 && h > 0) {
-                    val loaded = w.toFloat() / h
-                    if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
-                }
-                onArtworkLoaded()
-            },
-        )
+        // 底层垫着封面占位，原图加载完成前/失败时透明，避免落定切原图瞬间图片消失闪一下
+        Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+            ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) },
+                contentDescription = detail.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { state ->
+                    val drawable = state.result.drawable
+                    val w = drawable.intrinsicWidth
+                    val h = drawable.intrinsicHeight
+                    if (w > 0 && h > 0) {
+                        val loaded = w.toFloat() / h
+                        if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
+                    }
+                    onArtworkLoaded()
+                },
+            )
+        }
     }
 }
 

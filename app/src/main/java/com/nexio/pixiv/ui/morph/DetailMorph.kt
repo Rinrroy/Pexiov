@@ -228,7 +228,10 @@ class MorphSourceBounds(
     fun register(illustId: Long) {
         val current = rect ?: return
         pinned = true
-        if (snapshot.frozen == null) {
+        // 预热位图可能已过期（内容在预热之后又变过，比如卡片图片刚加载完/信息栏颜色过渡结束）：
+        // 过期就不能拿来当形变源，否则一镜到底会先贴出旧图再跳新图（闪一下）。
+        if (snapshot.frozen == null || frozenVersion != recordVersion) {
+            if (snapshot.frozen != null) snapshot = TransitionLayerSnapshot(layer)
             scope?.launch { snapshot.freezeSource() }
         }
         DetailHeroRegistry.put(illustId, current, cornerRadiusDp, layerKey, inOverlay, snapshot)
