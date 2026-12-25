@@ -398,8 +398,6 @@ private fun DetailContent(
     DetailPageBackdrop(
         recordKey = listOf(detail, MuteStore.version),
         extraMustRecord = backdropMustRecord,
-        // 玻璃（顶栏 \/ 底部操作栏）采半分辨率底图：本身有模糊，观感无差，采样层录制和采样面积降到 1/4
-        contentBackdropScale = 0.5f,
         content = { scrollBehavior, _ ->
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
