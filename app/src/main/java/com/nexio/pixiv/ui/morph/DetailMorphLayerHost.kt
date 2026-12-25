@@ -14,6 +14,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,14 +35,12 @@ import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
-import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
 @Stable
@@ -93,9 +92,6 @@ class DetailMorphHostState internal constructor(
     }
 }
 
-/** overlayBackdrop 的录制分辨率比例（采样层不需要满分辨率，玻璃采样时本就模糊）。 */
-private const val OverlayBackdropRecordScale = 0.5f
-
 private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, DetailMorphHostState>> { mutableMapOf() }
 
 /** 取（或创建）某层的形变宿主状态。 */
@@ -139,21 +135,8 @@ fun DetailMorphLayerHost(
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
-    /**
-     * 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。
-     *
-     * @param overlayBackdrop 形变动画期间逐帧记录「本层实时内容 + 形变浮层」的采样层：
-     *   画在浮层之上的玻璃件在 [morphActive] 为 true 时改采样它，玻璃材质才不会因主内容采样层停更而退成实色
-     * @param morphActive 本层当前是否有形变会话（进入 / 详情展开 / 退场中）
-     */
-    overlay: @Composable BoxScope.(overlayBackdrop: GlassBackdrop, morphActive: Boolean) -> Unit = { _, _ -> },
-    /** [overlay] 里的玻璃件是否采样 overlayBackdrop；没有玻璃浮层的宿主（页面栈各层）保持 false，形变中不额外录层。 */
-    recordOverlayBackdrop: Boolean = false,
-    /**
-     * 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。
-     * 主界面传入 `{ !morphDockHidden }`：底栏让位完成后不再录，省掉动画后半程的整屏录层。
-     */
-    overlayRecordWhile: () -> Boolean = { true },
+    /** 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。 */
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -166,37 +149,7 @@ fun DetailMorphLayerHost(
     val sessions = coordinator.sessions
     // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
-    // 形变浮层之上的玻璃件（主界面底栏）在形变期间采样 overlayBackdrop：
-    // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层（liveLayer），主内容采样层 contentBackdrop
-    // 平时不再刷新，浮层上的玻璃采样它就会退成实色（丢材质）；这里把「实时背景 + 形变浮层」一起录进
-    // overlayBackdrop 供浮层上的玻璃采样。只在形变动画（进入 / 退场）进行中逐帧录，空闲时直接画内容、不多录层。
-    // 半分辨率录制（recordScale = 0.5）：浮层上的玻璃在形变期间本身处于模糊 / 淡出中，采样半分辨率底图观感无差，
-    // 整屏录层的填充量降到 1/4，显著降低动画期间 GPU 负担。
-    val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
-    val morphAnimating: () -> Boolean = remember(coordinator) {
-        {
-            val list = coordinator.sessions
-            var active = false
-            for (i in list.indices) {
-                val session = list[i]
-                if (session.exiting) {
-                    active = true
-                    break
-                }
-                val morph = session.morph
-                if (morph == null || morph.animating.value) {
-                    active = true
-                    break
-                }
-            }
-            active
-        }
-    }
-    val overlayMustRecord: () -> Boolean = remember(morphAnimating, overlayRecordWhile) {
-        { morphAnimating() && overlayRecordWhile() }
-    }
-    val morphActive = coordinator.hasSessions
-    val layerBody: @Composable () -> Unit = {
+    Box(Modifier.fillMaxSize()) {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
         LiveMirroredMorphBackdrop(
             shrink = { coordinator.backdropScale() },
@@ -236,21 +189,8 @@ fun DetailMorphLayerHost(
                 }
             }
         }
-    }
-    Box(Modifier.fillMaxSize()) {
-        if (recordOverlayBackdrop) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(overlayBackdrop, mustRecord = overlayMustRecord),
-            ) {
-                layerBody()
-            }
-        } else {
-            layerBody()
-        }
         // 宿主级浮层画在所有形变会话之上（主界面底栏让位 / 浮回动画）
-        overlay(overlayBackdrop, morphActive)
+        overlay()
     }
 }
 
@@ -307,6 +247,14 @@ private fun DetailMorphSessionOverlay(
     val settled = remember(transition) {
         derivedStateOf { !transition.animating.value && transition.state.value.progress >= 1f }
     }
+    // 进入动画进度 < 0.1 时详情内容整体完全透明（MorphOverlayPage 的 contentAlpha 从 0.1 起才淡入），
+    // 不必在点击后的第一帧就组合 / 布局 / 首次绘制整页详情（实测那会让首帧耗时多 ~100ms）。
+    // 延迟到进度过 0.1 再组合详情内容：首帧只画卡片快照放大，点击响应立刻可见，内容仍按原曲线淡入。
+    var composeDetail by remember(session.id) { mutableStateOf(false) }
+    LaunchedEffect(session.id) {
+        snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
+        composeDetail = true
+    }
 
     MorphOverlayPage(
         morph = transition,
@@ -322,11 +270,13 @@ private fun DetailMorphSessionOverlay(
             LocalDetailMorphActive provides localMorphActive,
         ) {
             Box(Modifier.fillMaxSize()) {
-                detailContent(
-                    payload.page,
-                    { transition.close() },
-                    { settled.value },
-                )
+                if (composeDetail) {
+                    detailContent(
+                        payload.page,
+                        { transition.close() },
+                        { settled.value },
+                    )
+                }
             }
         }
     }

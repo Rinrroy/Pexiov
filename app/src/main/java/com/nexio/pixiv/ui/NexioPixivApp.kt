@@ -1120,14 +1120,9 @@ private fun NexioPixivAppContent(
                         // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
                         // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
                         // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
-                        // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
-                        recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
-                        // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
-                        overlayRecordWhile = { !morphDockHidden },
-                        overlay = { overlayBackdrop, morphActive ->
-                            // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
-                            // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
-                            val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
+                        // 底栏直接采样主内容采样层 contentBackdrop：不做逐帧实时录层（形变中该层保留形变前最后一帧，
+                        // 玻璃照样有模糊 / 折射材质，零额外录层开销）。
+                        overlay = {
                             // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
                             // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
                             // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
@@ -1147,7 +1142,7 @@ private fun NexioPixivAppContent(
                                                 selectedIndex = tab,
                                                 onSelect = ::selectTab,
                                                 onSearch = { push(Page.Search) },
-                                                backdrop = dockBackdrop,
+                                                backdrop = contentBackdrop,
                                                 dockProgress = dockProgress,
                                                 dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                 dockScale = dockScale,
@@ -1171,7 +1166,7 @@ private fun NexioPixivAppContent(
                                                     items = HomeTab.entries.map { it.navigationItem() },
                                                     selectedIndex = tab,
                                                     onSelect = ::selectTab,
-                                                    backdrop = dockBackdrop,
+                                                    backdrop = contentBackdrop,
                                                     dockBoundsKey = HomeDockBoundsKey,
                                                 )
                                             }
@@ -1182,7 +1177,7 @@ private fun NexioPixivAppContent(
                                             visible = activeEditBar.visible,
                                             actions = activeEditBar.actions,
                                             onAction = { index -> activeEditBar.onAction(index) },
-                                            backdrop = dockBackdrop,
+                                            backdrop = contentBackdrop,
                                             modifier = Modifier.align(Alignment.BottomCenter),
                                         )
                                     }
