@@ -90,6 +90,7 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Favorites
@@ -224,6 +225,8 @@ fun DetailScreen(
     onOpenDetail: (Illust) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
+    /** 顶栏搜索入口：压一页搜索页在详情之上，返回时回到详情。 */
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
     recordHistory: Boolean = true,
 ) {
@@ -245,6 +248,7 @@ fun DetailScreen(
             onOpenDetail = onOpenDetail,
             onOpenUser = onOpenUser,
             onOpenTag = onOpenTag,
+            onOpenSearch = onOpenSearch,
             recordHistory = recordHistory,
         )
     }
@@ -262,6 +266,7 @@ private fun DetailContent(
     onOpenDetail: (Illust) -> Unit,
     onOpenUser: (Long) -> Unit,
     onOpenTag: (String) -> Unit,
+    onOpenSearch: () -> Unit,
     recordHistory: Boolean,
 ) {
     val scope = rememberCoroutineScope()
@@ -320,6 +325,7 @@ private fun DetailContent(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visible(recommendations).distinctBy { it.id }
@@ -329,6 +335,7 @@ private fun DetailContent(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visible(otherWorks).distinctBy { it.id }
@@ -683,13 +690,33 @@ private fun DetailContent(
                         )
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
-                        BookmarkTopBarButton(
-                            detail = detail,
-                            favorites = favorites,
-                            backdrop = backdrop,
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+                        // 搜索与收藏两颗玻璃钮挨得近（6dp < 融球距离），关掉这一组的融球避免粘成一颗
+                        com.haooz.softglass.melt.GlassMeltGroup(
+                            config = com.haooz.softglass.melt.GlassMeltConfig(enabled = false),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                IconButton(
+                                    onClick = onOpenSearch,
+                                    backdrop = backdrop,
+                                    icon = NexioIcons.Basic.Search,
+                                    contentDescription = t("搜索"),
+                                    performHapticFeedback = false,
+                                    iconSize = 22.dp,
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                                BookmarkTopBarButton(
+                                    detail = detail,
+                                    favorites = favorites,
+                                    backdrop = backdrop,
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                            }
+                        }
                     },
                 )
             }
@@ -814,6 +841,7 @@ private fun DetailLifecycleEffects(
     LaunchedEffect(detail.id, ready) {
         if (ready && !analyticsLogged) {
             analyticsLogged = true
+            com.nexio.pixiv.data.FeatureLog.trace("详情", "open", "type=${detail.type} id=${detail.id}")
             Analytics.log(
                 "detail_view",
                 mapOf(
@@ -1146,7 +1174,7 @@ private fun BookmarkTopBarButton(
                 suppressClick = false
             } else {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                favorites.toggle(detail)
+                favorites.quickBookmark(detail)
             }
         },
         backdrop = backdrop,

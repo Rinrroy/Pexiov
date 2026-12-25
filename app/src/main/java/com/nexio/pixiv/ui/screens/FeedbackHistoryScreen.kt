@@ -46,6 +46,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.FeedbackHistoryViewModel
@@ -230,6 +231,20 @@ private fun FeedbackHistoryCard(
                 style = NexioTheme.textStyles.body2,
                 color = theme.onSurfaceVariant,
                 maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (record.attachments.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            val summary = record.attachments.joinToString("、") { info ->
+                val kind = if (info.kind == FeedbackAttachments.KIND_IMAGE) t("图片") else t("压缩包")
+                "$kind ${info.name}"
+            }
+            NexioText(
+                text = "${t("附件")}：$summary",
+                style = NexioTheme.textStyles.footnote2,
+                color = theme.onSurfaceVariant,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

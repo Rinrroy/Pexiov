@@ -17,6 +17,25 @@ import okio.BufferedSink
 
 internal enum class BookmarkVisibility(val value: String) { PUBLIC("public"), PRIVATE("private") }
 
+/**
+ * 点按收藏按钮（卡片星标 / 详情顶栏星标）时的快捷动作。
+ * 长按始终是「编辑公开 / 私密与标签」，不受这里影响。
+ */
+internal object BookmarkQuick {
+    /** 默认：本地星标开关；登录后收藏时同步到 pixiv 公开收藏。 */
+    const val DEFAULT = 0
+    /** 点按即收藏为公开收藏（已私密则改为公开，保留标签）。 */
+    const val PUBLIC = 1
+    /** 点按即收藏为私密收藏（已公开则改为私密，保留标签）。 */
+    const val PRIVATE = 2
+    /** 点按即取消收藏：移除本地星标，登录时同时删掉 pixiv 上的这条收藏。 */
+    const val REMOVE = 3
+
+    val all = listOf(DEFAULT, PUBLIC, PRIVATE, REMOVE)
+
+    fun normalize(value: Int): Int = if (value in all) value else DEFAULT
+}
+
 internal data class BookmarkSelection(val visibility: BookmarkVisibility, val tags: Set<String>) {
     val valid get() = tags.all { tag -> tag.isNotBlank() && tag.none { it.isWhitespace() || it.isISOControl() } }
 }

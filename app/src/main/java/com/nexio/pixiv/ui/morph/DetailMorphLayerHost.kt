@@ -41,6 +41,10 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** 形变进入后多久还没跨过 0.1 进度就判定为「卡住」（毫秒）。 */
+private const val MorphStallTimeoutMs = 1000L
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
 @Stable
@@ -135,6 +139,8 @@ fun DetailMorphLayerHost(
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
+    /** 形变浮层迟迟没有推进（进度卡在 0）时的兜底：会话被强制收掉，页面改走普通页面栈打开。 */
+    onMorphStalled: (Page.Detail) -> Unit = {},
     /** 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。 */
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
@@ -185,6 +191,7 @@ fun DetailMorphLayerHost(
                         onForwardBack = onForwardBack,
                         screenCornerRadius = screenCornerRadius,
                         detailContent = detailContent,
+                        onMorphStalled = onMorphStalled,
                     )
                 }
             }
@@ -202,6 +209,7 @@ private fun DetailMorphSessionOverlay(
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
+    onMorphStalled: (Page.Detail) -> Unit,
 ) {
     val payload = session.payload
     val source = payload.source
@@ -252,8 +260,18 @@ private fun DetailMorphSessionOverlay(
     // 延迟到进度过 0.1 再组合详情内容：首帧只画卡片快照放大，点击响应立刻可见，内容仍按原曲线淡入。
     var composeDetail by remember(session.id) { mutableStateOf(false) }
     LaunchedEffect(session.id) {
-        snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
+        val reached = withTimeoutOrNull(MorphStallTimeoutMs) {
+            snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
+            true
+        } == true
         composeDetail = true
+        if (!reached) {
+            // 形变迟迟没有推进（进度停在 0：卡片几何异常 / 自动放行信号没来等）：
+            // 不把用户卡在「一张冻在屏幕上、点不开的缩略图」上——强制收掉这个会话，
+            // 交回页面栈按普通转场打开详情。
+            coordinator.onExitFinished(session)
+            onMorphStalled(payload.page)
+        }
     }
 
     MorphOverlayPage(

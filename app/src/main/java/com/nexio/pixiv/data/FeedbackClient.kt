@@ -31,6 +31,78 @@ data class FeedbackTimelineEntry(
     val at: String,
 )
 
+/** 反馈附件元数据（图片或压缩包）。 */
+data class FeedbackAttachmentInfo(
+    val name: String,
+    val mime: String,
+    val kind: String,
+    val size: Int,
+)
+
+/** 待提交的附件：内存里的原始字节；[kind] 为 `image` 或 `archive`。 */
+data class FeedbackDraftAttachment(
+    val name: String,
+    val mime: String,
+    val kind: String,
+    val bytes: ByteArray,
+)
+
+/** 反馈附件规则（纯逻辑，可 JVM 单测）：分类、大小上限、文件名清洗。 */
+internal object FeedbackAttachments {
+    const val KIND_IMAGE = "image"
+    const val KIND_ARCHIVE = "archive"
+
+    const val MAX_COUNT = 5
+    const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
+    const val MAX_ARCHIVE_BYTES = 15 * 1024 * 1024
+    const val MAX_TOTAL_BYTES = 20 * 1024 * 1024
+
+    private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif")
+    private val archiveExts = setOf("zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz")
+    private val archiveMimes = setOf(
+        "application/zip",
+        "application/x-zip-compressed",
+        "application/x-7z-compressed",
+        "application/x-rar-compressed",
+        "application/vnd.rar",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-tar",
+        "application/x-bzip2",
+        "application/x-xz",
+    )
+
+    fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
+
+    /** 按 MIME 与扩展名判断附件类型；不认识的返回 null。 */
+    fun kindOf(mime: String?, name: String): String? {
+        val m = mime?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+        val ext = extension(name)
+        if (m.startsWith("image/") || ext in imageExts) return KIND_IMAGE
+        if (m in archiveMimes || ext in archiveExts) return KIND_ARCHIVE
+        return null
+    }
+
+    fun maxBytes(kind: String): Int = if (kind == KIND_IMAGE) MAX_IMAGE_BYTES else MAX_ARCHIVE_BYTES
+
+    /** 超出限制时返回提示文案，否则 null。 */
+    fun validate(existing: List<FeedbackDraftAttachment>, incomingCount: Int, incomingBytes: Long): String? {
+        if (existing.size + incomingCount > MAX_COUNT) return "最多只能附带 $MAX_COUNT 个附件喵"
+        if (incomingBytes > MAX_TOTAL_BYTES) return "附件加起来太大了喵（最多 20MB）"
+        val total = existing.sumOf { it.bytes.size.toLong() } + incomingBytes
+        if (total > MAX_TOTAL_BYTES) return "附件加起来太大了喵（最多 20MB）"
+        return null
+    }
+
+    /** 服务端文件名只留安全的字母数字和 . _ - 和中文，长度压到 80 以内。 */
+    fun safeName(raw: String): String {
+        val cleaned = raw.map { ch ->
+            if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') ch else '_'
+        }.joinToString("").trim('.', '_')
+        return (cleaned.ifBlank { "attachment" }).take(80)
+    }
+}
+
 /** 一条反馈（不含 device_id / email）。 */
 data class FeedbackRecord(
     val id: String,
@@ -43,6 +115,7 @@ data class FeedbackRecord(
     val createdAt: String,
     val updatedAt: String,
     val timeline: List<FeedbackTimelineEntry>,
+    val attachments: List<FeedbackAttachmentInfo> = emptyList(),
 )
 
 /** 一条对外开发进度。 */
@@ -80,6 +153,12 @@ object FeedbackClient {
     const val MAX_CONTENT_LENGTH = 2000
     const val MAX_EMAIL_LENGTH = 120
 
+    /** 与服务端保持一致：最多 5 个附件，单张图片 6MB、单个压缩包 15MB、合计 20MB。 */
+    const val MAX_ATTACHMENTS = FeedbackAttachments.MAX_COUNT
+    const val MAX_IMAGE_BYTES = FeedbackAttachments.MAX_IMAGE_BYTES
+    const val MAX_ARCHIVE_BYTES = FeedbackAttachments.MAX_ARCHIVE_BYTES
+    const val MAX_TOTAL_ATTACHMENT_BYTES = FeedbackAttachments.MAX_TOTAL_BYTES
+
     /** 开发进度分页大小：首屏 10 条，触底继续追加。 */
     const val ROADMAP_PAGE_SIZE = 10
 
@@ -103,12 +182,13 @@ object FeedbackClient {
             .joinToString(" · ")
     }
 
-    /** 提交一条反馈，成功返回服务端单号。 */
+    /** 提交一条反馈，成功返回服务端单号。[attachments] 为可选图片 / 压缩包（走 JSON base64 一并上传）。 */
     suspend fun submit(
         kind: FeedbackKind,
         title: String,
         content: String,
         email: String = "",
+        attachments: List<FeedbackDraftAttachment> = emptyList(),
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = content.trim()
@@ -116,6 +196,19 @@ object FeedbackClient {
             val mail = email.trim()
             if (mail.isNotEmpty() && !EMAIL_PATTERN.matches(mail)) {
                 throw IllegalArgumentException(I18n.t("邮箱格式看起来不对喵"))
+            }
+            FeedbackAttachments.validate(
+                existing = emptyList(),
+                incomingCount = attachments.size,
+                incomingBytes = attachments.sumOf { it.bytes.size.toLong() },
+            )?.let { throw IllegalArgumentException(it) }
+            attachments.forEach { a ->
+                if (a.bytes.isEmpty()) throw IllegalArgumentException(I18n.t("附件是空的喵：") + a.name)
+                if (a.bytes.size > FeedbackAttachments.maxBytes(a.kind)) {
+                    throw IllegalArgumentException(
+                        I18n.t(if (a.kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "压缩包太大了喵，单个最多 15MB"),
+                    )
+                }
             }
             val payload = JsonObject().apply {
                 addProperty("device_id", deviceId())
@@ -128,6 +221,20 @@ object FeedbackClient {
                 addProperty("os_version", Build.VERSION.RELEASE.orEmpty())
                 addProperty("device_model", Build.MODEL.orEmpty())
                 addProperty("locale", I18n.locale.toLanguageTag())
+                if (attachments.isNotEmpty()) {
+                    val array = com.google.gson.JsonArray()
+                    attachments.forEach { a ->
+                        array.add(
+                            JsonObject().apply {
+                                addProperty("name", FeedbackAttachments.safeName(a.name))
+                                addProperty("mime", a.mime.ifBlank { "application/octet-stream" })
+                                addProperty("kind", a.kind)
+                                addProperty("data", java.util.Base64.getEncoder().encodeToString(a.bytes))
+                            },
+                        )
+                    }
+                    add("attachments", array)
+                }
             }
             val request = Request.Builder()
                 .url(BASE_URL)
@@ -233,6 +340,16 @@ object FeedbackClient {
                 )
             }
         }.orEmpty()
+        val attachments = get("attachments")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { item ->
+            item.takeIf { it.isJsonObject }?.asJsonObject?.let { obj ->
+                FeedbackAttachmentInfo(
+                    name = obj.stringOrEmpty("name"),
+                    mime = obj.stringOrEmpty("mime"),
+                    kind = obj.stringOrEmpty("kind"),
+                    size = obj.get("size")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() } ?: 0,
+                )
+            }
+        }.orEmpty()
         return FeedbackRecord(
             id = stringOrEmpty("id"),
             kind = FeedbackKind.fromWire(stringOrEmpty("type")),
@@ -244,6 +361,7 @@ object FeedbackClient {
             createdAt = stringOrEmpty("created_at"),
             updatedAt = stringOrEmpty("updated_at"),
             timeline = timeline,
+            attachments = attachments,
         )
     }
 

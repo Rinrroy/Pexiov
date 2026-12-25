@@ -86,6 +86,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -464,6 +465,19 @@ fun SearchScreen(
                 "range" to AppSettings.searchPeriod,
             ),
         )
+        FeatureLog.trace(
+            "搜索",
+            "submit",
+            "kind=${when {
+                wantNovel -> "novel"
+                wantUser -> "user"
+                else -> "illust"
+            }} type=${when {
+                parsed.isTagOnly -> "tag"
+                parsed.isMixed -> "mixed"
+                else -> "keyword"
+            }} sort=${AppSettings.searchSort} range=${AppSettings.searchPeriod}",
+        )
         loading = true
         SearchSession.searched = true
         SearchSession.page = 1
@@ -791,12 +805,12 @@ fun SearchScreen(
     }
 
     val muteVersion = MuteStore.version
-    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
         ContentFilter.visible(SearchSession.results)
     }
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
-    val novels = remember(SearchSession.novels, muteVersion) {
-        SearchSession.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+    val novels = remember(SearchSession.novels, muteVersion, AppSettings.r18Only, AppSettings.r18Enabled, AppSettings.r18gEnabled) {
+        SearchSession.novels.filter { ContentFilter.novelAllowed(it.tags) && !MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
     }
     val wallSource = if (novelCategory) novelTags else tags
     val wallTags = remember(wallSource, muteVersion) { wallSource.filterNot { MuteStore.hiddenTag(it.tag) } }
@@ -1234,6 +1248,14 @@ fun SearchScreen(
                                 else -> "没有找到相关作品"
                             },
                         )
+                        if (AppSettings.r18Only) {
+                            NexioText(
+                                text = "当前开着「仅显示 R-18」，点右上角筛选可关掉喵",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
                         if (!SearchSession.endReached) {
                             FlatTextButton(
                                 text = if (loadingMore) "继续查找中…" else if (loadMoreFailed) "加载失败，点此重试" else "继续往后找",
@@ -1556,6 +1578,20 @@ fun SearchScreen(
                                     backdrop = backdrop,
                                     sortMode = sortMode,
                                     novelMode = novelCategory,
+                                    r18Only = AppSettings.r18Only,
+                                    onR18Only = { value ->
+                                        showFilter = false
+                                        if (!AuthManager.isLoggedIn) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                I18n.t("登录后才能只看 R-18 喵"),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        } else {
+                                            AppSettings.updateR18Only(value)
+                                            rerunSearch()
+                                        }
+                                    },
                                     onShowChange = { showFilter = it },
                                     onSort = { value ->
                                         showFilter = false
@@ -1612,6 +1648,9 @@ private fun SearchFilterMenu(
     sortMode: Int,
     /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
     novelMode: Boolean = false,
+    /** 仅显示 R-18 快捷开关（全局记住，列表和搜索里只留下 R-18）。 */
+    r18Only: Boolean = false,
+    onR18Only: (Boolean) -> Unit = {},
     onShowChange: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
@@ -1631,6 +1670,18 @@ private fun SearchFilterMenu(
                     summary = "每台设备 5 小时 5 次",
                     selected = sortMode == 0,
                     onClick = { onSort(0) },
+                ),
+            )
+            add(
+                DropdownItem(
+                    text = "仅显示 R-18",
+                    summary = when {
+                        !AuthManager.isLoggedIn -> "登录后才能用"
+                        r18Only -> "已开启 · 只留下 R-18"
+                        else -> "关"
+                    },
+                    selected = r18Only,
+                    onClick = { onR18Only(!r18Only) },
                 ),
             )
             if (AuthManager.isLoggedIn && !novelMode) {

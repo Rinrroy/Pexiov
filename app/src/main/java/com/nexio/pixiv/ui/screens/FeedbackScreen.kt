@@ -1,6 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,7 +52,9 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackClient
+import com.nexio.pixiv.data.FeedbackDraftAttachment
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.FeedbackFormViewModel
@@ -72,6 +78,25 @@ internal fun FeedbackScreen(
     val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val submitted = vm.submittedId != null
+    // 附件选择：图片走系统相册多选，压缩包（zip / 7z / rar 等）走文件选择器
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(FeedbackClient.MAX_ATTACHMENTS),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                uris.forEach { uri ->
+                    vm.addAttachment(context, uri)?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }
+    }
+    val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                vm.addAttachment(context, uri)?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
 
     NexioSubPage(
         title = t("应用内反馈"),
@@ -158,6 +183,12 @@ internal fun FeedbackScreen(
                 FeedbackForm(
                     vm = vm,
                     onOpenHistory = onOpenHistory,
+                    onPickImages = {
+                        imagePicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    onPickArchive = { archivePicker.launch(arrayOf("*/*")) },
                 )
             }
         }
@@ -165,7 +196,12 @@ internal fun FeedbackScreen(
 }
 
 @Composable
-private fun FeedbackForm(vm: FeedbackFormViewModel, onOpenHistory: () -> Unit) {
+private fun FeedbackForm(
+    vm: FeedbackFormViewModel,
+    onOpenHistory: () -> Unit,
+    onPickImages: () -> Unit,
+    onPickArchive: () -> Unit,
+) {
     val theme = NexioTheme.colorScheme
     val placeholder = remember {
         t("请详细描述您遇到的问题：") + "\n" +
@@ -204,6 +240,8 @@ private fun FeedbackForm(vm: FeedbackFormViewModel, onOpenHistory: () -> Unit) {
             .padding(end = 8.dp),
     )
     Spacer(Modifier.height(2.dp))
+    FeedbackAttachmentSection(vm = vm, onPickImages = onPickImages, onPickArchive = onPickArchive)
+    Spacer(Modifier.height(2.dp))
     TextField(
         value = vm.email,
         onValueChange = {
@@ -236,6 +274,86 @@ private fun FeedbackForm(vm: FeedbackFormViewModel, onOpenHistory: () -> Unit) {
         color = theme.onSurfaceVariant,
         modifier = Modifier.padding(start = 8.dp),
     )
+}
+
+/** 反馈附件区：添加图片 / 添加压缩包按钮 + 已选附件列表（可逐个移除）。 */
+@Composable
+private fun FeedbackAttachmentSection(
+    vm: FeedbackFormViewModel,
+    onPickImages: () -> Unit,
+    onPickArchive: () -> Unit,
+) {
+    val theme = NexioTheme.colorScheme
+    val full = vm.attachments.size >= FeedbackClient.MAX_ATTACHMENTS
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NexioText(
+                text = t("附件") + " ${vm.attachments.size}/${FeedbackClient.MAX_ATTACHMENTS}",
+                style = NexioTheme.textStyles.footnote1,
+                color = theme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+            FlatTextButton(
+                text = t("添加图片"),
+                onClick = onPickImages,
+                enabled = !full && !vm.submitting,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+            FlatTextButton(
+                text = t("添加压缩包"),
+                onClick = onPickArchive,
+                enabled = !full && !vm.submitting,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+        vm.attachments.forEachIndexed { index, item ->
+            AttachmentRow(item = item, onRemove = { vm.removeAttachment(index) })
+        }
+        NexioText(
+            text = t("图片最多 6MB，压缩包（zip / 7z / rar 等）最多 15MB，合计最多 20MB 喵"),
+            style = NexioTheme.textStyles.footnote2,
+            color = theme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
+    val theme = NexioTheme.colorScheme
+    val kindLabel = if (item.kind == FeedbackAttachments.KIND_IMAGE) t("图片") else t("压缩包")
+    val sizeLabel = if (item.bytes.size >= 1024 * 1024) {
+        "%.1f MB".format(java.util.Locale.ROOT, item.bytes.size / (1024f * 1024f))
+    } else {
+        "${(item.bytes.size + 1023) / 1024} KB"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(theme.secondaryContainer)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NexioText(
+            text = "$kindLabel · ${item.name} · $sizeLabel",
+            style = NexioTheme.textStyles.footnote1,
+            color = theme.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        FlatTextButton(
+            text = t("移除"),
+            onClick = onRemove,
+            colors = ButtonDefaults.textButtonColors(textColor = theme.error),
+        )
+    }
 }
 
 @Composable

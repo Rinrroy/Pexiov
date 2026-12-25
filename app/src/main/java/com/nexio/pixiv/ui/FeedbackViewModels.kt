@@ -1,17 +1,26 @@
 package com.nexio.pixiv.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.Analytics
+import com.nexio.pixiv.data.FeatureLog
+import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackClient
+import com.nexio.pixiv.data.FeedbackDraftAttachment
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.RoadmapRecord
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 应用内反馈表单：类型、标题、内容、邮箱、提交状态。随页面出栈由 [PageViewModelScope] 一起清掉。 */
 internal class FeedbackFormViewModel : ViewModel() {
@@ -29,7 +38,71 @@ internal class FeedbackFormViewModel : ViewModel() {
     var submittedId by mutableStateOf<String?>(null)
         private set
 
+    /** 待提交的附件（图片 / 压缩包）。 */
+    var attachments by mutableStateOf<List<FeedbackDraftAttachment>>(emptyList())
+        private set
+
     val canSubmit: Boolean get() = content.trim().length >= 5 && !submitting
+
+    /**
+     * 从系统选择器拿到的 Uri 读成附件：读文件名 / MIME / 字节，按类型与大小上限校验后加入列表。
+     * 成功返回 null，失败返回一句可直接 Toast 的提示。
+     */
+    suspend fun addAttachment(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val resolver = context.contentResolver
+            var displayName = ""
+            var sizeHint = -1L
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIdx >= 0) displayName = c.getString(nameIdx).orEmpty()
+                    val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx >= 0 && !c.isNull(sizeIdx)) sizeHint = c.getLong(sizeIdx)
+                }
+            }
+            val mime = resolver.getType(uri).orEmpty()
+            if (displayName.isBlank()) displayName = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+            val kind = FeedbackAttachments.kindOf(mime, displayName)
+                ?: throw IllegalArgumentException("只支持图片和压缩包（zip / 7z / rar 等）喵")
+            val maxBytes = FeedbackAttachments.maxBytes(kind)
+            val tooBig = if (kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "压缩包太大了喵，单个最多 15MB"
+            if (sizeHint > maxBytes) throw IllegalArgumentException(tooBig)
+            FeedbackAttachments.validate(attachments, 1, sizeHint.coerceAtLeast(0))?.let { throw IllegalArgumentException(it) }
+            val stream = resolver.openInputStream(uri) ?: throw IllegalStateException("读取附件失败喵")
+            val bytes = stream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > maxBytes) throw IllegalArgumentException(tooBig)
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+            if (bytes.isEmpty()) throw IllegalArgumentException("附件是空的喵")
+            FeedbackAttachments.validate(attachments, 1, bytes.size.toLong())?.let { throw IllegalArgumentException(it) }
+            val attachment = FeedbackDraftAttachment(
+                name = displayName.ifBlank { if (kind == FeedbackAttachments.KIND_IMAGE) "image" else "archive" },
+                mime = mime,
+                kind = kind,
+                bytes = bytes,
+            )
+            withContext(Dispatchers.Main.immediate) { attachments = attachments + attachment }
+            null
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() } ?: "读取附件失败喵"
+        }
+    }
+
+    fun removeAttachment(index: Int) {
+        if (index in attachments.indices) attachments = attachments.filterIndexed { i, _ -> i != index }
+    }
 
     /** 邮箱留空视为「不填」，只有填了才校验格式。 */
     fun validateEmail(): Boolean {
@@ -41,7 +114,9 @@ internal class FeedbackFormViewModel : ViewModel() {
     suspend fun submit(): Result<String> {
         if (!canSubmit) return Result.failure(IllegalArgumentException(I18n.t("反馈内容太短了喵，至少写 5 个字")))
         submitting = true
-        val result = FeedbackClient.submit(kind = kind, title = title, content = content, email = email)
+        val sent = attachments
+        FeatureLog.trace("反馈", "submit", "kind=${kind.wire} attachments=${sent.size}")
+        val result = FeedbackClient.submit(kind = kind, title = title, content = content, email = email, attachments = sent)
         submitting = false
         result.onSuccess { id ->
             submittedId = id.ifBlank { "—" }
@@ -56,6 +131,7 @@ internal class FeedbackFormViewModel : ViewModel() {
         content = ""
         email = ""
         emailError = false
+        attachments = emptyList()
         submittedId = null
     }
 

@@ -15,8 +15,28 @@ import com.nexio.pixiv.WebViewActivity
  */
 object ExternalOpen {
 
-    /** 返回 true 表示交给了浏览器，false 表示退到了系统 WebView。 */
+    /**
+     * 应用内网页容器打开器（由 Compose 层注入，压一页 WebBrowser）。
+     * 未注入时退回外部浏览器，行为与旧版一致。
+     */
+    @Volatile
+    var inAppOpener: ((String) -> Boolean)? = null
+
+    /**
+     * 打开一个网页链接：
+     * - pixiv 及关联网站（FANBOX / BOOTH / pixivision 等）且不是登录 / 支付等敏感页面 → 应用内网页容器；
+     * - 敏感页面（登录、注册、支付、订购）与其它网站 → 外部浏览器；
+     * - 不支持的协议 → 返回 false。
+     */
     fun open(context: Context, url: String): Boolean {
+        when (WebBrowserPolicy.decide(url)) {
+            WebBrowserPolicy.Decision.BLOCKED -> return false
+            WebBrowserPolicy.Decision.IN_APP -> {
+                val opened = inAppOpener?.let { runCatching { it(url) }.getOrDefault(false) } == true
+                if (opened) return true
+            }
+            WebBrowserPolicy.Decision.EXTERNAL -> Unit
+        }
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         if (browser(context, uri)) return true
         return runCatching {

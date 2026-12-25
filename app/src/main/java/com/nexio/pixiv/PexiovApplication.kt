@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.nexio.pixiv.data.AppHttp
+import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.PixivRepository
 import okhttp3.Call
@@ -14,6 +15,8 @@ class PexiovApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         AppHttp.init(this)
         PremiumBorrowManager.init(this)
+        FeatureLog.install(this)
+        FeatureLog.trace("应用", "cold_start", "v${BuildConfig.VERSION_NAME}")
     }
 
     // Coil 会缓存 Call.Factory，每次真正发起下载时再选择客户端。

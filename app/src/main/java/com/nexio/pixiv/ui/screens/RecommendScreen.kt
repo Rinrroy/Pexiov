@@ -120,7 +120,7 @@ fun RecommendScreen(
         return
     }
 
-    val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+    val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
         ContentFilter.visible(viewModel.items)
     }
     val shownManga = remember(
@@ -128,6 +128,7 @@ fun RecommendScreen(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visible(viewModel.mangaItems)
@@ -137,9 +138,10 @@ fun RecommendScreen(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
-        viewModel.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        viewModel.novels.filter { ContentFilter.novelAllowed(it.tags) && !MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
     }
 
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant

@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,11 +34,16 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.icon.NexioIcons
@@ -158,6 +166,10 @@ internal fun AboutScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            FeatureLogRecordingCard()
+
+            Spacer(Modifier.height(12.dp))
+
             val thanksBody: @Composable () -> Unit = {
                 Column {
                     val arrowRotation by animateFloatAsState(
@@ -243,6 +255,126 @@ internal fun AboutScreen(
                 .statusBarsPadding()
                 .padding(start = 12.dp, top = 4.dp),
         )
+    }
+}
+
+/** 功能日志录制卡片（移植自 NexioSchedule）：开始/结束录制 + 分享成品，日志只存本机。 */
+@Composable
+private fun FeatureLogRecordingCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var recording by remember { mutableStateOf(com.nexio.pixiv.data.FeatureLog.isRecording) }
+    var canShare by remember { mutableStateOf(com.nexio.pixiv.data.FeatureLog.hasReadyRecording) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.nexio.pixiv.data.FeatureLog.ensureRecovered(context)
+        }
+        recording = com.nexio.pixiv.data.FeatureLog.isRecording
+        canShare = com.nexio.pixiv.data.FeatureLog.hasReadyRecording
+        elapsedSec = (com.nexio.pixiv.data.FeatureLog.recordingElapsedMs() / 1000L).toInt()
+    }
+    // 录制中每秒刷新倒计时；到 30 分钟自动结束并点亮分享
+    LaunchedEffect(recording) {
+        if (!recording) return@LaunchedEffect
+        while (recording) {
+            com.nexio.pixiv.data.FeatureLog.ensureRecordingNotExpired()
+            recording = com.nexio.pixiv.data.FeatureLog.isRecording
+            canShare = com.nexio.pixiv.data.FeatureLog.hasReadyRecording
+            elapsedSec = (com.nexio.pixiv.data.FeatureLog.recordingElapsedMs() / 1000L).toInt()
+            if (!com.nexio.pixiv.data.FeatureLog.isRecording) break
+            delay(1000)
+        }
+        canShare = com.nexio.pixiv.data.FeatureLog.hasReadyRecording
+    }
+    val remainSec = ((com.nexio.pixiv.data.FeatureLog.MAX_RECORD_MS / 1000L) - elapsedSec).coerceAtLeast(0)
+    val mm = remainSec / 60
+    val ss = remainSec % 60
+    val status = when {
+        recording -> t("录制中… 剩余") + " ${mm}:${ss.toString().padStart(2, '0')}\n" +
+            t("正在记入日志，崩溃/被杀自动结束")
+        canShare -> when (com.nexio.pixiv.data.FeatureLog.readyReason) {
+            "crash" -> t("检测到崩溃，日志已自动保存，可直接分享")
+            "process_killed" -> t("上次进程被杀，已自动结束录制，可分享")
+            "timeout_30min" -> t("录制已达 30 分钟上限，可分享")
+            else -> t("录制已结束，可分享给开发者")
+        }
+        else -> t("点击开始录制后请复现问题，结束后点分享。") + "\n" +
+            t("日志仅存本机，需你主动分享才会离开设备")
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            NexioText(
+                text = t("功能日志录制"),
+                style = NexioTheme.textStyles.headline2,
+                color = NexioTheme.colorScheme.onSurface,
+            )
+            NexioText(
+                text = status,
+                style = NexioTheme.textStyles.footnote1,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlatTextButton(
+                    text = if (recording) t("结束录制") else t("开始录制"),
+                    onClick = {
+                        if (busy) return@FlatTextButton
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        busy = true
+                        scope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                if (com.nexio.pixiv.data.FeatureLog.isRecording) {
+                                    com.nexio.pixiv.data.FeatureLog.stopRecording(context, "manual")
+                                } else {
+                                    com.nexio.pixiv.data.FeatureLog.startRecording(context)
+                                }
+                            }
+                            busy = false
+                            recording = com.nexio.pixiv.data.FeatureLog.isRecording
+                            canShare = com.nexio.pixiv.data.FeatureLog.hasReadyRecording
+                            elapsedSec = (com.nexio.pixiv.data.FeatureLog.recordingElapsedMs() / 1000L).toInt()
+                            val msg = when {
+                                ok && recording -> t("已开始录制，最长 30 分钟")
+                                ok && !recording -> t("录制已结束，可分享")
+                                !ok && recording -> t("录制已在进行")
+                                else -> t("操作失败，请重试")
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !busy,
+                    colors = if (recording) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                FlatTextButton(
+                    text = t("分享"),
+                    onClick = {
+                        if (!canShare || busy) return@FlatTextButton
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        busy = true
+                        scope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.nexio.pixiv.data.FeatureLog.shareReadyRecording(context)
+                            }
+                            busy = false
+                            Toast.makeText(
+                                context,
+                                if (ok) t("已打开分享，请把日志发给开发者") else t("没有可分享的日志"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    enabled = canShare && !busy,
+                    colors = if (canShare) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 

@@ -125,7 +125,7 @@ fun UserScreen(
     val shownNovels = if (muted) {
         emptyList()
     } else {
-        novels.filterNot { MuteStore.hidden(it.id, userId, it.tags, novel = true) }
+        novels.filter { ContentFilter.novelAllowed(it.tags) && !MuteStore.hidden(it.id, userId, it.tags, novel = true) }
     }
     val anyLoading = if (tab == 1) novelsLoading else loading
     val anyMore = if (tab == 1) novelsLoadingMore else loadingMore

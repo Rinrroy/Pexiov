@@ -24,6 +24,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -148,6 +149,7 @@ import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
+import com.nexio.pixiv.ui.screens.WebBrowserScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
 import com.nexio.pixiv.ui.screens.feedTabs
@@ -414,7 +416,21 @@ sealed interface Page {
     data object Search : Page {
         override val key get() = "search"
     }
+
+    /** 应用内网页容器：FANBOX、BOOTH、pixiv 网页版等 pixiv 关联网站留在应用内打开。 */
+    data class WebBrowser(
+        val url: String,
+        val title: String = "",
+        /** 每次打开唯一：同一地址开两次也能各自成页，不撞 routeKey。 */
+        val id: Long = nextWebBrowserId(),
+    ) : Page {
+        override val key get() = "webbrowser-$id"
+    }
 }
+
+private val webBrowserIds = java.util.concurrent.atomic.AtomicLong(0L)
+
+private fun nextWebBrowserId(): Long = webBrowserIds.incrementAndGet()
 
 @Composable
 fun NexioPixivApp(
@@ -591,6 +607,7 @@ private fun NexioPixivAppContent(
             fun selectTab(index: Int) {
                 if (index !in HomeTab.entries.indices) return
                 if (index == tab && !pagerState.isAnimating) return
+                com.nexio.pixiv.data.FeatureLog.trace("主页", "tab", index.toString())
                 requestedTab = index
                 tab = index
                 tabJob?.cancel()
@@ -651,15 +668,16 @@ private fun NexioPixivAppContent(
 
             fun push(page: Page) {
                 direction = NavStackDirection.Push
+                com.nexio.pixiv.data.FeatureLog.trace("页面", "push", page.key)
                 if (page is Page.Detail) {
                     // 一镜到底（库的形变浮层）：源卡片点击时登记了根坐标矩形；
                     // 取不到（外链直达、浏览历史、系列章节等）照常压栈走库的滑动转场
                     val source = DetailHeroRegistry.take(page.illust.id)
                     if (source != null) {
                         val host = morphHosts[source.layerKey]
-                        if (host != null) {
-                            // 有源卡片就走形变浮层；快照仍在录或有未退出会话（同源续开由协调器接管）时吞掉本次点击
-                            host.open(page, source)
+                        if (host != null && host.open(page, source)) {
+                            // 有源卡片就走形变浮层；同源重复点击 / 有会话挡住时 open 返回 false，
+                            // 这时不能把点击吞掉：落到下面按普通页面栈转场打开详情。
                             return
                         }
                     }
@@ -667,10 +685,33 @@ private fun NexioPixivAppContent(
                 stack.add(page)
             }
 
+            /** 形变卡住（1 秒还没推进）时的兜底：会话已强制收掉，详情改走普通页面栈打开。 */
+            val openStalledDetail: (Page.Detail) -> Unit = { stalled ->
+                direction = NavStackDirection.Push
+                stack.add(stalled)
+            }
+
+            // 内置网页容器：pixiv 关联网站（FANBOX / BOOTH / pixiv 网页版等，非登录支付页面）
+            // 统一交给 ExternalOpen → 压一页 WebBrowser 在应用内打开，不再跳外部浏览器。
+            DisposableEffect(Unit) {
+                val opener: (String) -> Boolean = { url ->
+                    direction = NavStackDirection.Push
+                    stack.add(Page.WebBrowser(url))
+                    true
+                }
+                com.nexio.pixiv.data.ExternalOpen.inAppOpener = opener
+                onDispose {
+                    if (com.nexio.pixiv.data.ExternalOpen.inAppOpener === opener) {
+                        com.nexio.pixiv.data.ExternalOpen.inAppOpener = null
+                    }
+                }
+            }
+
             fun pop() {
                 if (stack.isEmpty()) return
                 direction = NavStackDirection.Pop
                 val removed = stack.removeAt(stack.lastIndex)
+                com.nexio.pixiv.data.FeatureLog.trace("页面", "pop", removed.key)
                 // 只清会话、不从表里删宿主：rememberDetailMorphHost 把宿主对象记在记忆里，
                 // 表项被删掉后不会重新登记，之后所有详情都只能走滑动转场（一镜到底失效）。
                 morphHosts[removed.key]?.clear()
@@ -716,6 +757,7 @@ private fun NexioPixivAppContent(
                         },
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
+                        onOpenSearch = { push(Page.Search) },
                         // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
                         onOpenTag = { tag ->
                             com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
@@ -1117,6 +1159,7 @@ private fun NexioPixivAppContent(
                         onForwardBack = { pop() },
                         screenCornerRadius = morphScreenCorner,
                         detailContent = detailPageContent,
+                        onMorphStalled = openStalledDetail,
                         // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
                         // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
                         // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
@@ -1344,6 +1387,7 @@ private fun NexioPixivAppContent(
                         onForwardBack = { pop() },
                         screenCornerRadius = morphScreenCorner,
                         detailContent = detailPageContent,
+                        onMorphStalled = openStalledDetail,
                     ) {
                     PageViewModelScope(layerKey) {
                         Box(
@@ -1358,6 +1402,11 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
+                                is Page.WebBrowser -> WebBrowserScreen(
+                                    url = page.url,
+                                    title = page.title,
+                                    onBack = { pop() },
+                                )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },

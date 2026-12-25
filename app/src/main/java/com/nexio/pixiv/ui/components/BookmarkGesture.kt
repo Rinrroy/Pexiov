@@ -20,5 +20,5 @@ internal fun Modifier.bookmarkGesture(store: FavoritesStore, work: Illust): Modi
     onLongClickLabel = t("选择公开或私密，编辑收藏标签"),
     hapticFeedbackEnabled = AppSettings.haptic,
     onLongClick = { store.edit(work) },
-    onClick = { store.toggle(work) },
+    onClick = { store.quickBookmark(work) },
 )

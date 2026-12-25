@@ -28,6 +28,7 @@ import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.BookmarkQuick
 import com.nexio.pixiv.data.CacheStore
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.HomeTab
@@ -283,11 +284,13 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         recordKey = listOf(
             AppSettings.r18Enabled,
             AppSettings.r18gEnabled,
+            AppSettings.r18Only,
             AppSettings.showAi,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
+            AppSettings.bookmarkQuickAction,
         ),
-    ) { _ ->
+    ) { backdrop ->
         SettingsGroup(title = t("内容过滤")) {
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
@@ -310,6 +313,14 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
+                checked = AppSettings.r18Only,
+                onCheckedChange = { AppSettings.updateR18Only(it) },
+                title = t("仅显示 R-18"),
+                summary = t("列表和搜索结果里只留下 R-18 作品喵"),
+                enabled = AuthManager.isLoggedIn,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
                 checked = AppSettings.showAi,
                 onCheckedChange = {
                     AppSettings.updateShowAi(it)
@@ -319,6 +330,26 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 title = t("AI 作品"),
                 summary = t("关掉就把 AI 生成的家伙筛掉"),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = t("收藏按钮")) {
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = BookmarkQuick.all.map { value ->
+                            DropdownItem(
+                                text = bookmarkQuickLabel(value),
+                                selected = AppSettings.bookmarkQuickAction == value,
+                                onClick = { AppSettings.updateBookmarkQuickAction(value) },
+                            )
+                        },
+                    ),
+                ),
+                title = t("点按收藏按钮的快捷动作"),
+                summary = bookmarkQuickLabel(AppSettings.bookmarkQuickAction),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
         SettingsGroup(title = t("浏览")) {
@@ -495,7 +526,25 @@ internal fun LinkSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
+        SettingsGroup(title = t("应用内网页")) {
+            ArrowPreference(
+                title = t("打开 FANBOX 网页版"),
+                summary = t("FANBOX、BOOTH、pixiv 网页版留在应用里看；登录和支付会交回浏览器喵"),
+                onClick = {
+                    ExternalOpen.open(context, "https://www.fanbox.cc/")
+                },
+                modifier = Modifier.preferenceClip(RowPosition.Single),
+            )
+        }
     }
+}
+
+/** 收藏按钮快捷动作的显示名。 */
+internal fun bookmarkQuickLabel(value: Int): String = when (value) {
+    BookmarkQuick.PUBLIC -> t("点按直接收藏为公开")
+    BookmarkQuick.PRIVATE -> t("点按直接收藏为私密")
+    BookmarkQuick.REMOVE -> t("点按直接取消收藏")
+    else -> t("默认（点按切换星标）")
 }
 
 /** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */

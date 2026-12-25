@@ -106,6 +106,114 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
+     * 点按收藏按钮：按设置里的「快捷收藏方式」执行。
+     * 默认走原来的 [toggle]；也可设为公开收藏 / 私密收藏 / 取消收藏。
+     */
+    fun quickBookmark(illust: Illust) {
+        FeatureLog.trace("收藏", "quick", "action=${AppSettings.bookmarkQuickAction} id=${illust.id}")
+        when (AppSettings.bookmarkQuickAction) {
+            BookmarkQuick.PUBLIC -> saveWithVisibility(illust, BookmarkVisibility.PUBLIC)
+            BookmarkQuick.PRIVATE -> saveWithVisibility(illust, BookmarkVisibility.PRIVATE)
+            BookmarkQuick.REMOVE -> removeBookmark(illust)
+            else -> toggle(illust)
+        }
+    }
+
+    /** 收藏为指定可见性：未收藏就加上；已有收藏但可见性不同就改过来，保留已有标签。 */
+    private fun saveWithVisibility(illust: Illust, visibility: BookmarkVisibility) {
+        if (illust.id <= 0 || editor != null) return
+        val owner = BookmarkApi.owner
+        resetAccount(owner)
+        if (syncing(illust.id)) {
+            notify("这幅作品正在同步喵")
+            return
+        }
+        if (!contains(illust.id)) saveDevice(listOf(illust) + device)
+        Analytics.log("bookmark_add")
+        if (owner <= 0) {
+            notify(if (visibility == BookmarkVisibility.PUBLIC) "已存到本地，登录后会同步公开收藏" else "已存到本地，登录后会同步私密收藏")
+            return
+        }
+        rememberUnconfirmed(unconfirmed + "$owner/${illust.id}")
+        revision++
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            var mayHaveChanged = false
+            try {
+                val saved = BookmarkApi.detail(owner, illust.id).saved
+                val target = saved?.copy(visibility = visibility) ?: BookmarkSelection(visibility, emptySet())
+                if (saved != target) {
+                    mayHaveChanged = true
+                    BookmarkApi.change(owner, illust.id, saved, target)
+                }
+                if (owner == BookmarkApi.owner) {
+                    rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
+                    if (visibility != BookmarkVisibility.PUBLIC) dropCopy(owner, illust.id)
+                    when {
+                        saved == null && visibility == BookmarkVisibility.PUBLIC -> notify("已收藏为公开收藏")
+                        saved == null -> notify("已收藏为私密收藏")
+                        saved.visibility == visibility -> notify("已经在收藏里了喵")
+                        visibility == BookmarkVisibility.PUBLIC -> notify("已改为公开收藏")
+                        else -> notify("已改为私密收藏")
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (owner == BookmarkApi.owner && contains(illust.id)) {
+                    notify("已存到本地，pixiv 同步未确认，可在本地星标重试")
+                }
+            } finally {
+                if (pending[illust.id] === coroutineContext[Job]) {
+                    pending.remove(illust.id)
+                    if (mayHaveChanged) accountRevision++
+                    revision++
+                }
+            }
+        }
+        pending[illust.id] = job
+        job.start()
+    }
+
+    /** 取消收藏：移除本地星标，登录时同时删掉 pixiv 上的这条收藏。 */
+    private fun removeBookmark(illust: Illust) {
+        if (illust.id <= 0 || editor != null) return
+        val owner = BookmarkApi.owner
+        resetAccount(owner)
+        if (syncing(illust.id)) {
+            notify("这幅作品正在同步喵")
+            return
+        }
+        removeLocal(owner, illust.id)
+        Analytics.log("bookmark_remove")
+        if (owner <= 0) return
+        rememberUnconfirmed(unconfirmed + "$owner/${illust.id}")
+        revision++
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val saved = BookmarkApi.detail(owner, illust.id).saved
+                if (saved != null) BookmarkApi.change(owner, illust.id, saved, null)
+                if (owner == BookmarkApi.owner) {
+                    rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
+                    dropCopy(owner, illust.id)
+                    notify("已取消收藏")
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (owner == BookmarkApi.owner) notify("pixiv 收藏没能取消，星标已移除")
+            } finally {
+                if (pending[illust.id] === coroutineContext[Job]) {
+                    pending.remove(illust.id)
+                    accountRevision++
+                    revision++
+                }
+            }
+        }
+        pending[illust.id] = job
+        job.start()
+    }
+
+    /**
      * 批量本地收藏：一次写存档，登录后逐条后台同步 pixiv（不逐条弹 Toast）。
      * 已经在本地星标或正在同步的跳过；返回本次真正新增的条数。
      */

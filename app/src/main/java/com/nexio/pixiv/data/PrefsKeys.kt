@@ -31,6 +31,13 @@ object PrefsKeys {
     const val NOVEL_FAVORITES = "novel_favorites"
     /** 桌面小组件缓存：上次成功拿到的日榜第一。 */
     const val FILE_WIDGET = "widget_ranking"
+    /** 功能日志录制：录制状态 / 成品文件指针（跟崩溃日志共用一套状态）。 */
+    const val FILE_FEATURE_LOG = "feature_log_prefs"
+    const val FEATURE_RECORDING_ACTIVE = "recording_active"
+    const val FEATURE_RECORDING_FILE = "recording_file"
+    const val FEATURE_RECORDING_STARTED = "recording_started"
+    const val FEATURE_READY_FILE = "ready_file"
+    const val FEATURE_READY_REASON = "ready_reason"
 
     // ── widget_ranking ────────────────────────────────────────
     const val WIDGET_ILLUST_ID = "illust_id"
@@ -73,6 +80,10 @@ object PrefsKeys {
     const val MASTER_IMAGE = "master_image"
     const val HAPTIC = "haptic"
     const val R18_ENABLED = "r18_enabled"
+    /** 仅显示 R-18：列表与搜索结果只留下 R-18 作品。 */
+    const val R18_ONLY = "r18_only"
+    /** 点按收藏按钮的快捷动作：0 默认切换星标 / 1 公开收藏 / 2 私密收藏 / 3 取消收藏。 */
+    const val BOOKMARK_QUICK_ACTION = "bookmark_quick_action"
     const val GRID_COLUMNS = "grid_columns"
     const val GRID_ROW_SCALE = "grid_row_scale"
     /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */
