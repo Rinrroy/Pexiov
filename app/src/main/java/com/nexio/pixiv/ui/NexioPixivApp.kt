@@ -124,6 +124,7 @@ import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
 import com.nexio.pixiv.ui.screens.FeedbackHubScreen
 import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
 import com.nexio.pixiv.ui.screens.FeedbackScreen
+import com.nexio.pixiv.ui.screens.FeatureLogScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
@@ -411,6 +412,11 @@ sealed interface Page {
     /** 开发进度：公开的功能与修复条目。 */
     data object FeedbackRoadmap : Page {
         override val key get() = "feedback-roadmap"
+    }
+
+    /** 功能日志录制：独立页面，入口在问题反馈里。 */
+    data object FeatureLog : Page {
+        override val key get() = "feature-log"
     }
 
     data object Search : Page {
@@ -1650,7 +1656,9 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     onOpenFeedback = { push(Page.FeedbackForm) },
                                     onOpenRoadmap = { push(Page.FeedbackRoadmap) },
+                                    onOpenFeatureLog = { push(Page.FeatureLog) },
                                 )
+                                Page.FeatureLog -> FeatureLogScreen(onBack = { pop() })
                                 Page.FeedbackForm -> FeedbackScreen(
                                     onBack = { pop() },
                                     onOpenHistory = { push(Page.FeedbackHistory) },

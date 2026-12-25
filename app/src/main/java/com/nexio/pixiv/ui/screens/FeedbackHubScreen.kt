@@ -18,6 +18,7 @@ internal fun FeedbackHubScreen(
     onBack: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenRoadmap: () -> Unit,
+    onOpenFeatureLog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -60,6 +61,14 @@ internal fun FeedbackHubScreen(
                     title = t("查看开发进度"),
                     summary = t("新功能开发与问题修复的进展喵"),
                     onClick = onOpenRoadmap,
+                    modifier = Modifier.preferenceClip(RowPosition.Single),
+                )
+            }
+            SettingsGroup(title = t("日志录制")) {
+                ArrowPreference(
+                    title = t("功能日志录制"),
+                    summary = t("复现问题前开始录制，结束后分享给开发者喵"),
+                    onClick = onOpenFeatureLog,
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
             }
