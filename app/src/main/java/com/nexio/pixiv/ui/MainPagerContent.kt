@@ -44,6 +44,10 @@ internal fun MainPagerContent(
     favoritesEditBar: EditBarHost? = null,
     /** 排行页编辑底栏宿主：排行页长按多选同样上报这里，由主界面底栏槽位绘制。 */
     rankingEditBar: EditBarHost? = null,
+    /** 推荐页编辑底栏宿主：推荐页长按多选上报这里，由主界面底栏槽位绘制。 */
+    recommendEditBar: EditBarHost? = null,
+    /** 动态页编辑底栏宿主：动态页长按多选上报这里，由主界面底栏槽位绘制。 */
+    feedEditBar: EditBarHost? = null,
 ) {
     HorizontalPageSwitch(
         state = pageState,
@@ -65,6 +69,7 @@ internal fun MainPagerContent(
                 },
                 favorites = favorites,
                 onOpenNovel = { onPush(Page.Novel(it)) },
+                editBar = recommendEditBar,
             )
             HomeTab.RANKING -> RankingScreen(
                 viewModel = rankingViewModel,
@@ -87,6 +92,7 @@ internal fun MainPagerContent(
                 onOpenLogin = { onPush(Page.Login) },
                 onOpenNovel = { onPush(Page.Novel(it)) },
                 onOpenSeries = { onPush(Page.Series(it)) },
+                editBar = feedEditBar,
             )
             HomeTab.FAVORITES -> FavoritesScreen(
                 onOpenPrivate = { onPush(Page.Detail(it, recordHistory = false)) },

@@ -58,13 +58,18 @@ import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.FollowButton
+import com.nexio.pixiv.ui.components.IllustEditBottomBar
+import com.nexio.pixiv.ui.components.IllustEditHeader
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TranslatePill
+import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
+import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -81,6 +86,8 @@ fun UserScreen(
     onOpenDetail: (Illust) -> Unit,
     onOpenNovel: (Novel) -> Unit = {},
     onOpenLogin: () -> Unit = {},
+    /** 收藏仓库：长按多选编辑底栏的「收藏」动作用；null 时收藏置灰。 */
+    favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -125,6 +132,13 @@ fun UserScreen(
     val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
     val itemCount = if (tab == 1) shownNovels.size else shownWorks.size
 
+    // 多选编辑态（与星标 / 排行同一套编辑底栏）：长按插画·漫画卡片进入，点按切换选中；页面内自绘编辑底栏。
+    val selection = rememberIllustMultiSelectState()
+    // 切「插画 / 小说」分段时退出编辑，避免选中集混到另一份列表里
+    LaunchedEffect(tab) { if (selection.editing) selection.exit() }
+    val selectedWorks = remember(selection.selectedIds, shownWorks) { selection.selectedFrom(shownWorks) }
+    val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
+
     // 切分页回到顶部
     LaunchedEffect(tab) {
         gridState.scrollToItem(0)
@@ -144,133 +158,161 @@ fun UserScreen(
 
     DetailPageBackdrop(
         modifier = modifier,
-        recordKey = listOf(tab, shownWorks.size, shownNovels.size, loadingMore, novelsLoadingMore),
+        recordKey = listOf(
+            tab,
+            shownWorks.size,
+            shownNovels.size,
+            loadingMore,
+            novelsLoadingMore,
+            selection.editing,
+            selection.selectedIds.size,
+        ),
         content = { scrollBehavior, _ ->
             val topPadding = subPageTopPadding(hasSmallTitle = false)
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             val columns = if (rememberIsPhoneLandscape()) 4 else 2
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
-                state = gridState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(gridState, scrollBehavior)
-                    .collapsibleTopInset(scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = topPadding,
-                    bottom = 24.dp,
-                ),
-                verticalItemSpacing = 10.dp,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "author", span = StaggeredGridItemSpan.FullLine) {
-                    UserProfileCard(
-                        userId = userId,
-                        profile = profile,
-                        worksCount = if (viewModel.totalWorks > 0) viewModel.totalWorks else works.size + novels.size,
-                        onOpenLogin = onOpenLogin,
-                    )
-                }
-
-                // 「插画 / 小说」分段：资料卡下面，跟着列表一起滚（同排行页日期行）
-                if (hasNovels) {
-                    item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                        GlassMeltGroup(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            config = GlassMeltConfig(enabled = false),
-                        ) {
-                            SegmentedControl(
-                                options = listOf("插画", "小说"),
-                                selectedIndex = tab.coerceIn(0, 1),
-                                onSelect = { viewModel.selectTab(it) },
-                                backdrop = tabsBackdrop,
-                                surfaceAlpha = 0f,
-                                selectOnPress = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-
-                if (anyLoading && itemCount == 0) {
-                    item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { LoadingNote() }
-                    }
-                }
-
-                error?.let { message ->
-                    item(key = "error", span = StaggeredGridItemSpan.FullLine) {
-                        NexioText(
-                            text = message,
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (selection.editing) {
+                    // 编辑态固定编辑头：与资料卡同一顶距口径（状态栏 + 折叠顶栏），替换资料卡 / 分段
+                    Box(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
+                        IllustEditHeader(
+                            count = selectedWorks.size,
+                            allSelected = selection.allSelected(shownWorks),
+                            onCancel = selection::exit,
+                            onToggleAll = { selection.toggleAll(shownWorks) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columns),
+                    state = gridState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .scrollEdge(gridState, scrollBehavior)
+                        .collapsibleTopInset(scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        // 编辑态顶部固定编辑头已占位，列表只留 10dp 顶距；底部给编辑底栏让位
+                        top = if (selection.editing) 10.dp else topPadding,
+                        bottom = if (selection.editing) bottomBarContentPadding() else 24.dp,
+                    ),
+                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // 编辑态由顶部固定编辑头接管，资料卡让位，列表直接从作品开始
+                    if (!selection.editing) item(key = "author", span = StaggeredGridItemSpan.FullLine) {
+                        UserProfileCard(
+                            userId = userId,
+                            profile = profile,
+                            worksCount = if (viewModel.totalWorks > 0) viewModel.totalWorks else works.size + novels.size,
+                            onOpenLogin = onOpenLogin,
+                        )
+                    }
 
-                if (!anyLoading && itemCount == 0 && error == null) {
-                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioText(
-                                text = when {
-                                    muted -> "已在本机屏蔽这位画师"
-                                    (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> "作品已被当前设置过滤"
-                                    AuthManager.isLoggedIn -> if (tab == 1) "这位画师还没有公开的小说" else "这位画师还没有公开的插画作品"
-                                    else -> "登录后才能拉取画师的作品列表"
-                                },
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (!muted && !AuthManager.isLoggedIn) {
-                                FlatTextButton(
-                                    text = "去登录",
-                                    onClick = onOpenLogin,
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    // 「插画 / 小说」分段：资料卡下面，跟着列表一起滚（同排行页日期行）
+                    if (hasNovels && !selection.editing) {
+                        item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                            GlassMeltGroup(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                config = GlassMeltConfig(enabled = false),
+                            ) {
+                                SegmentedControl(
+                                    options = listOf("插画", "小说"),
+                                    selectedIndex = tab.coerceIn(0, 1),
+                                    onSelect = { viewModel.selectTab(it) },
+                                    backdrop = tabsBackdrop,
+                                    surfaceAlpha = 0f,
+                                    selectOnPress = true,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                     }
-                }
 
-                if (tab == 1) {
-                    // 小说：NovelCard 占满整行
-                    items(
-                        count = shownNovels.size,
-                        key = { index -> "n-${shownNovels[index].id}" },
-                        span = { StaggeredGridItemSpan.FullLine },
-                    ) { index ->
-                        val novel = shownNovels[index]
-                        NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                    if (anyLoading && itemCount == 0) {
+                        item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { LoadingNote() }
+                        }
                     }
-                } else {
-                    // 插画 / 漫画：两列瀑布流
-                    items(
-                        count = shownWorks.size,
-                        key = { index -> "i-${shownWorks[index].id}" },
-                    ) { index ->
-                        val illust = shownWorks[index]
-                        IllustTile(
-                            illust = illust,
-                            onClick = { onOpenDetail(illust) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
 
-                if (itemCount > 0) {
-                    item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
-                        UserListTail(
-                            loadingMore = anyMore,
-                            endReached = allEnd,
-                            endText = if (tab == 1) "小说都在这儿了喵" else "作品都在这儿了喵",
-                            moreText = if (tab == 1) "继续上滑看更早的小说喵" else "继续上滑看更早的作品喵",
-                        )
+                    error?.let { message ->
+                        item(key = "error", span = StaggeredGridItemSpan.FullLine) {
+                            NexioText(
+                                text = message,
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (!anyLoading && itemCount == 0 && error == null) {
+                        item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NexioText(
+                                    text = when {
+                                        muted -> "已在本机屏蔽这位画师"
+                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> "作品已被当前设置过滤"
+                                        AuthManager.isLoggedIn -> if (tab == 1) "这位画师还没有公开的小说" else "这位画师还没有公开的插画作品"
+                                        else -> "登录后才能拉取画师的作品列表"
+                                    },
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (!muted && !AuthManager.isLoggedIn) {
+                                    FlatTextButton(
+                                        text = "去登录",
+                                        onClick = onOpenLogin,
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (tab == 1) {
+                        // 小说：NovelCard 占满整行
+                        items(
+                            count = shownNovels.size,
+                            key = { index -> "n-${shownNovels[index].id}" },
+                            span = { StaggeredGridItemSpan.FullLine },
+                        ) { index ->
+                            val novel = shownNovels[index]
+                            NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                        }
+                    } else {
+                        // 插画 / 漫画：两列瀑布流
+                        items(
+                            count = shownWorks.size,
+                            key = { index -> "i-${shownWorks[index].id}" },
+                        ) { index ->
+                            val illust = shownWorks[index]
+                            IllustTile(
+                                illust = illust,
+                                onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                selectionMode = selection.editing,
+                                selected = illust.id in selection.selectedIds,
+                                onLongClick = { selection.onLongPress(illust) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    if (itemCount > 0) {
+                        item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
+                            UserListTail(
+                                loadingMore = anyMore,
+                                endReached = allEnd,
+                                endText = if (tab == 1) "小说都在这儿了喵" else "作品都在这儿了喵",
+                                moreText = if (tab == 1) "继续上滑看更早的小说喵" else "继续上滑看更早的作品喵",
+                            )
+                        }
                     }
                 }
             }
@@ -325,7 +367,13 @@ fun UserScreen(
                     },
                 )
             }
-
+            // 多选编辑底栏：画在内容采样层之外，采页面内容层；返回键由 IllustEditBottomBar 接管先退出编辑
+            IllustEditBottomBar(
+                selection = selection,
+                actionSet = actionSet,
+                backdrop = backdrop,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         },
     )
 }

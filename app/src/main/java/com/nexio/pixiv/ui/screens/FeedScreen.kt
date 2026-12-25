@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,14 +71,22 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.MainHeaderMetrics
+import com.nexio.pixiv.ui.components.EditBarHost
+import com.nexio.pixiv.ui.components.HomeIllustEditHeader
 import com.nexio.pixiv.ui.components.IllustCard
+import com.nexio.pixiv.ui.components.IllustMultiSelectState
+import com.nexio.pixiv.ui.components.IllustSelectedScrim
+import com.nexio.pixiv.ui.components.IllustSelectionCheck
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
+import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.bookmarkGesture
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
+import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -112,6 +121,8 @@ internal fun FeedScreen(
     onOpenLogin: () -> Unit,
     onOpenNovel: (Novel) -> Unit = {},
     onOpenSeries: (SeriesRef) -> Unit = {},
+    /** 动态页编辑底栏宿主（主界面底栏槽位统一绘制玻璃编辑底栏）。 */
+    editBar: EditBarHost? = null,
 ) {
     val owner = FollowFeed.owner
     val color = NexioTheme.colorScheme.onSurfaceVariant
@@ -264,118 +275,157 @@ internal fun FeedScreen(
             }
         }
 
-        Box(Modifier.fillMaxSize().background(surface)) {
-            PullToRefresh(
-                isRefreshing = when (tab) {
-                    0 -> viewModel.refreshing
-                    1 -> shelfBusy
-                    2 -> viewModel.mypixivRefreshing
-                    3 -> viewModel.newRefreshing
-                    else -> false
-                },
-                onRefresh = {
-                    when (tab) {
-                        0 -> viewModel.refresh()
-                        1 -> scope.launch { SeriesStore.checkUpdates() }
-                        2 -> viewModel.refreshMypixiv()
-                        3 -> viewModel.refreshNew()
-                        else -> Unit
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-                pullToRefreshState = rememberPullToRefreshState(),
-                contentPadding = homePadding(scrollBehavior, extraTop = headerExtra),
-                color = color,
-                refreshTexts = listOf(
-                    feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
-                    feedText("松手刷新", "放開以重新整理", "Release to refresh", "離して更新"),
-                    feedText("刷新中…", "重新整理中…", "Refreshing…", "更新中…"),
-                    feedText("刷新完成", "重新整理完成", "Refreshed", "更新完了"),
-                ),
-                refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color),
-            ) {
-                if (columns <= 1) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEdge(listState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = homePadding(scrollBehavior, 16.dp, bottom, extraTop = listTopExtra),
-                        verticalArrangement = Arrangement.spacedBy(listItemGap),
-                        horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
-                    ) {
-                        // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
-                        item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
-                        feedItems(
-                            emit = LazyEmit(list = this),
-                            tab = tab,
-                            columns = columns,
-                            viewModel = viewModel,
-                            favorites = favorites,
-                            entries = entries,
-                            failure = failure,
-                            next = next,
-                            shelfRows = shelfRows,
-                            shelfBusy = shelfBusy,
-                            shelfIssues = shelfIssues,
-                            mypixivWorks = mypixivWorks,
-                            mypixivNovels = mypixivNovels,
-                            mypixivSub = mypixivSub,
-                            mypixivLoading = mypixivLoading,
-                            mypixivLoadingMore = mypixivLoadingMore,
-                            mypixivEnd = mypixivEnd,
-                            mypixivEmpty = mypixivEmpty,
-                            newWorks = newWorks,
-                            newNovels = newNovels,
-                            newSub = newSub,
-                            onOpenDetail = onOpenDetail,
-                            onOpenUser = onOpenUser,
-                            onOpenNovel = onOpenNovel,
-                            onOpenSeries = onOpenSeries,
-                        )
-                    }
-                } else {
-                    LazyVerticalStaggeredGrid(
-                        columns = StaggeredGridCells.Fixed(columns),
-                        state = gridState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEdge(gridState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = homePadding(scrollBehavior, 16.dp, bottom, extraTop = gridTopExtra),
-                        verticalItemSpacing = 10.dp,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
-                        item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
-                        feedItems(
-                            emit = LazyEmit(grid = this),
-                            tab = tab,
-                            columns = columns,
-                            viewModel = viewModel,
-                            favorites = favorites,
-                            entries = entries,
-                            failure = failure,
-                            next = next,
-                            shelfRows = shelfRows,
-                            shelfBusy = shelfBusy,
-                            shelfIssues = shelfIssues,
-                            mypixivWorks = mypixivWorks,
-                            mypixivNovels = mypixivNovels,
-                            mypixivSub = mypixivSub,
-                            mypixivLoading = mypixivLoading,
-                            mypixivLoadingMore = mypixivLoadingMore,
-                            mypixivEnd = mypixivEnd,
-                            mypixivEmpty = mypixivEmpty,
-                            newWorks = newWorks,
-                            newNovels = newNovels,
-                            newSub = newSub,
-                            onOpenDetail = onOpenDetail,
-                            onOpenUser = onOpenUser,
-                            onOpenNovel = onOpenNovel,
-                            onOpenSeries = onOpenSeries,
-                        )
+        // 多选编辑态（与星标 / 排行同一套编辑底栏）：长按关注者 / 好P友 / 最新的插画·漫画卡片进入（追更架、小说不参与）。
+        val selection = rememberIllustMultiSelectState()
+        // 切主标签或二级分页时退出编辑，避免选中集混到另一份列表里
+        LaunchedEffect(tab, mypixivSub, newSub) { if (selection.editing) selection.exit() }
+        BackHandler(enabled = selection.editing) { selection.exit() }
+        val feedWorks = remember(entries) { entries.map { it.work } }
+        val selectableWorks = when (tab) {
+            0 -> feedWorks
+            2 -> if (mypixivSub == 0) mypixivWorks else emptyList()
+            3 -> if (newSub == 0) newWorks else emptyList()
+            else -> emptyList()
+        }
+        val selectedWorks = remember(selection.selectedIds, selectableWorks) { selection.selectedFrom(selectableWorks) }
+        val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
+        ReportIllustEditBar(editBar, selection, actionSet)
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (selection.editing) {
+                HomeIllustEditHeader(
+                    scrollBehavior = scrollBehavior,
+                    count = selectedWorks.size,
+                    allSelected = selection.allSelected(selectableWorks),
+                    onCancel = selection::exit,
+                    onToggleAll = { selection.toggleAll(selectableWorks) },
+                    extraTop = headerExtra,
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().background(surface)) {
+                PullToRefresh(
+                    isRefreshing = when (tab) {
+                        0 -> viewModel.refreshing
+                        1 -> shelfBusy
+                        2 -> viewModel.mypixivRefreshing
+                        3 -> viewModel.newRefreshing
+                        else -> false
+                    },
+                    onRefresh = {
+                        when (tab) {
+                            0 -> viewModel.refresh()
+                            1 -> scope.launch { SeriesStore.checkUpdates() }
+                            2 -> viewModel.refreshMypixiv()
+                            3 -> viewModel.refreshNew()
+                            else -> Unit
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    pullToRefreshState = rememberPullToRefreshState(),
+                    contentPadding = homePadding(scrollBehavior, extraTop = headerExtra),
+                    color = color,
+                    refreshTexts = listOf(
+                        feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
+                        feedText("松手刷新", "放開以重新整理", "Release to refresh", "離して更新"),
+                        feedText("刷新中…", "重新整理中…", "Refreshing…", "更新中…"),
+                        feedText("刷新完成", "重新整理完成", "Refreshed", "更新完了"),
+                    ),
+                    refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color),
+                ) {
+                    if (columns <= 1) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scrollEdge(listState, scrollBehavior)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = if (selection.editing) {
+                                // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
+                                PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottom)
+                            } else {
+                                homePadding(scrollBehavior, 16.dp, bottom, extraTop = listTopExtra)
+                            },
+                            verticalArrangement = Arrangement.spacedBy(listItemGap),
+                            horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
+                        ) {
+                            // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
+                            item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
+                            feedItems(
+                                emit = LazyEmit(list = this),
+                                tab = tab,
+                                columns = columns,
+                                viewModel = viewModel,
+                                favorites = favorites,
+                                selection = selection,
+                                entries = entries,
+                                failure = failure,
+                                next = next,
+                                shelfRows = shelfRows,
+                                shelfBusy = shelfBusy,
+                                shelfIssues = shelfIssues,
+                                mypixivWorks = mypixivWorks,
+                                mypixivNovels = mypixivNovels,
+                                mypixivSub = mypixivSub,
+                                mypixivLoading = mypixivLoading,
+                                mypixivLoadingMore = mypixivLoadingMore,
+                                mypixivEnd = mypixivEnd,
+                                mypixivEmpty = mypixivEmpty,
+                                newWorks = newWorks,
+                                newNovels = newNovels,
+                                newSub = newSub,
+                                onOpenDetail = onOpenDetail,
+                                onOpenUser = onOpenUser,
+                                onOpenNovel = onOpenNovel,
+                                onOpenSeries = onOpenSeries,
+                            )
+                        }
+                    } else {
+                        LazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Fixed(columns),
+                            state = gridState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scrollEdge(gridState, scrollBehavior)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            contentPadding = if (selection.editing) {
+                                // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
+                                PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottom)
+                            } else {
+                                homePadding(scrollBehavior, 16.dp, bottom, extraTop = gridTopExtra)
+                            },
+                            verticalItemSpacing = 10.dp,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
+                            item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
+                            feedItems(
+                                emit = LazyEmit(grid = this),
+                                tab = tab,
+                                columns = columns,
+                                viewModel = viewModel,
+                                favorites = favorites,
+                                selection = selection,
+                                entries = entries,
+                                failure = failure,
+                                next = next,
+                                shelfRows = shelfRows,
+                                shelfBusy = shelfBusy,
+                                shelfIssues = shelfIssues,
+                                mypixivWorks = mypixivWorks,
+                                mypixivNovels = mypixivNovels,
+                                mypixivSub = mypixivSub,
+                                mypixivLoading = mypixivLoading,
+                                mypixivLoadingMore = mypixivLoadingMore,
+                                mypixivEnd = mypixivEnd,
+                                mypixivEmpty = mypixivEmpty,
+                                newWorks = newWorks,
+                                newNovels = newNovels,
+                                newSub = newSub,
+                                onOpenDetail = onOpenDetail,
+                                onOpenUser = onOpenUser,
+                                onOpenNovel = onOpenNovel,
+                                onOpenSeries = onOpenSeries,
+                            )
+                        }
                     }
                 }
             }
@@ -390,6 +440,7 @@ private fun feedItems(
     columns: Int,
     viewModel: FeedViewModel,
     favorites: FavoritesStore,
+    selection: IllustMultiSelectState,
     entries: List<FeedEntry>,
     failure: Int?,
     next: Int?,
@@ -417,10 +468,27 @@ private fun feedItems(
                 emit.item(key = "retry-first", fullSpan = true) { FeedRetry(viewModel::retry) }
             }
             emit.items(entries, key = { it.work.id }) { entry ->
+                val work = entry.work
                 if (columns <= 1) {
-                    FeedCard(entry, favorites, onOpenDetail, onOpenUser)
+                    FeedCard(
+                        entry = entry,
+                        favorites = favorites,
+                        onOpenDetail = onOpenDetail,
+                        onOpenUser = onOpenUser,
+                        selectionMode = selection.editing,
+                        selected = work.id in selection.selectedIds,
+                        onToggle = { selection.toggle(work.id) },
+                        onLongClick = { selection.onLongPress(work) },
+                    )
                 } else {
-                    IllustTile(illust = entry.work, favorites = favorites, onClick = { onOpenDetail(entry.work) })
+                    IllustTile(
+                        illust = work,
+                        favorites = favorites,
+                        onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                        selectionMode = selection.editing,
+                        selected = work.id in selection.selectedIds,
+                        onLongClick = { selection.onLongPress(work) },
+                    )
                 }
             }
             if (failure != 0) {
@@ -458,9 +526,23 @@ private fun feedItems(
             if (mypixivSub == 0) {
                 emit.items(mypixivWorks, key = { it.id }) { work ->
                     if (columns <= 1) {
-                        IllustCard(illust = work, onClick = { onOpenDetail(work) })
+                        IllustCard(
+                            illust = work,
+                            favorites = favorites,
+                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            selectionMode = selection.editing,
+                            selected = work.id in selection.selectedIds,
+                            onLongClick = { selection.onLongPress(work) },
+                        )
                     } else {
-                        IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
+                        IllustTile(
+                            illust = work,
+                            favorites = favorites,
+                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            selectionMode = selection.editing,
+                            selected = work.id in selection.selectedIds,
+                            onLongClick = { selection.onLongPress(work) },
+                        )
                     }
                 }
             } else {
@@ -483,9 +565,23 @@ private fun feedItems(
             if (newSub == 0) {
                 emit.items(newWorks, key = { it.id }) { work ->
                     if (columns <= 1) {
-                        IllustCard(illust = work, onClick = { onOpenDetail(work) })
+                        IllustCard(
+                            illust = work,
+                            favorites = favorites,
+                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            selectionMode = selection.editing,
+                            selected = work.id in selection.selectedIds,
+                            onLongClick = { selection.onLongPress(work) },
+                        )
                     } else {
-                        IllustTile(illust = work, favorites = favorites, onClick = { onOpenDetail(work) })
+                        IllustTile(
+                            illust = work,
+                            favorites = favorites,
+                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            selectionMode = selection.editing,
+                            selected = work.id in selection.selectedIds,
+                            onLongClick = { selection.onLongPress(work) },
+                        )
                     }
                 }
             } else {
@@ -660,7 +756,16 @@ private fun FeedRetry(onClick: () -> Unit) {
 }
 
 @Composable
-private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: (Illust) -> Unit, onOpenUser: (Long) -> Unit) {
+private fun FeedCard(
+    entry: FeedEntry,
+    favorites: FavoritesStore,
+    onOpenDetail: (Illust) -> Unit,
+    onOpenUser: (Long) -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggle: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+) {
     val work = entry.work
     val morphBounds = rememberMorphSourceBounds()
     val colors = NexioTheme.colorScheme
@@ -673,80 +778,98 @@ private fun FeedCard(entry: FeedEntry, favorites: FavoritesStore, onOpenDetail: 
     }
     val starred = favorites.contains(work.id)
     val ratio = if (work.width > 0 && work.height > 0) (work.width.toFloat() / work.height).coerceIn(0.6f, 3f) else 1f
-    Card(
-        modifier = Modifier
-            .widthIn(max = 600.dp)
-            .fillMaxWidth()
-            .hiddenWhileMorphSource(work.id)
-            .morphSourceBounds(morphBounds),
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        Column {
-            Row(modifier = Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+        Card(
+            // 整卡点击：编辑态切换选中，平时进详情并登记形变源；长按进入多选编辑
+            onClick = {
+                if (selectionMode) {
+                    onToggle()
+                } else {
+                    morphBounds.register(work.id)
+                    onOpenDetail(work)
+                }
+            },
+            onLongPress = onLongClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .hiddenWhileMorphSource(work.id)
+                .morphSourceBounds(morphBounds),
+            insideMargin = PaddingValues(0.dp),
+        ) {
+            Column {
                 Row(
-                    modifier = Modifier.weight(1f).clickable { onOpenUser(work.userId) }.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = work.userName.take(work.userName.offsetByCodePoints(0, 1)),
-                            style = NexioTheme.textStyles.body1,
-                            color = colors.onPrimaryContainer,
-                        )
-                        if (entry.avatarUrl.isNotEmpty()) {
-                            AsyncImage(entry.avatarUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Row(
+                        modifier = Modifier.weight(1f)
+                            .clickable { if (selectionMode) onToggle() else onOpenUser(work.userId) }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NexioText(
+                                text = work.userName.take(work.userName.offsetByCodePoints(0, 1)),
+                                style = NexioTheme.textStyles.body1,
+                                color = colors.onPrimaryContainer,
+                            )
+                            if (entry.avatarUrl.isNotEmpty()) {
+                                AsyncImage(entry.avatarUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            NexioText(work.userName, style = NexioTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (date.isNotEmpty()) {
+                                NexioText(date, style = NexioTheme.textStyles.footnote2, color = colors.onSurfaceVariant, maxLines = 1)
+                            }
                         }
                     }
-                    Column(Modifier.weight(1f)) {
-                        NexioText(work.userName, style = NexioTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (date.isNotEmpty()) {
-                            NexioText(date, style = NexioTheme.textStyles.footnote2, color = colors.onSurfaceVariant, maxLines = 1)
-                        }
+                    if (selectionMode) {
+                        // 编辑态把收藏星标换成勾选圈
+                        IllustSelectionCheck(selected = selected, modifier = Modifier.padding(end = 12.dp))
+                    } else {
+                        Icon(
+                            imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                            contentDescription = I18n.t(if (starred) "取消星标" else "加星标"),
+                            modifier = Modifier.size(48.dp).clip(CircleShape).bookmarkGesture(favorites, work).padding(12.dp),
+                            tint = if (starred) colors.primary else colors.onSurfaceVariant,
+                        )
                     }
                 }
-                Icon(
-                    imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                    contentDescription = I18n.t(if (starred) "取消星标" else "加星标"),
-                    modifier = Modifier.size(48.dp).clip(CircleShape).bookmarkGesture(favorites, work).padding(12.dp),
-                    tint = if (starred) colors.primary else colors.onSurfaceVariant,
-                )
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        morphBounds.register(work.id)
-                        onOpenDetail(work)
-                    },
-            ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(colors.onSurfaceVariant.copy(alpha = 0.06f))) {
-                    AsyncImage(
-                        model = if (AppSettings.masterImage) work.masterUrl else work.coverUrl,
-                        contentDescription = work.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
+                Column(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(colors.onSurfaceVariant.copy(alpha = 0.06f))) {
+                        AsyncImage(
+                            model = if (AppSettings.masterImage) work.masterUrl else work.coverUrl,
+                            contentDescription = work.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
+                        work.pageLabel?.let { label ->
+                            NexioText(
+                                text = label,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color.Black.copy(0.5f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    NexioText(
+                        text = work.title.ifBlank { "ID ${work.id}" },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        style = NexioTheme.textStyles.body1,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    work.pageLabel?.let { label ->
-                        NexioText(
-                            text = label,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color.Black.copy(0.5f), CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = NexioTheme.textStyles.footnote2,
-                            color = Color.White,
-                        )
-                    }
                 }
-                NexioText(
-                    text = work.title.ifBlank { "ID ${work.id}" },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    style = NexioTheme.textStyles.body1,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
+        IllustSelectedScrim(selected = selectionMode && selected)
     }
 }
 

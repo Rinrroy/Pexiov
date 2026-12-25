@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,9 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,17 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.cardexpand.CardExpand
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -57,7 +49,6 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
-import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -70,16 +61,20 @@ import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarAction
 import com.nexio.pixiv.ui.components.EditBarHost
+import com.nexio.pixiv.ui.components.HomeIllustEditHeader
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingCaption
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TileSkeleton
 import com.nexio.pixiv.ui.components.TopBarDateRow
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
+import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,68 +116,16 @@ fun RankingScreen(
     val loading = viewModel.shownLoading
     val gridState = rememberLazyStaggeredGridState()
     // 多选编辑态（与收藏页同一套编辑底栏）：长按卡片进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
-    val context = LocalContext.current
-    var editing by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
-    fun exitEdit() {
-        editing = false
-        selectedIds = emptySet()
-    }
-    fun toggle(id: Long) {
-        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-    }
-    DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
-    // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走
-    BackHandler(enabled = editing) { exitEdit() }
+    val selection = rememberIllustMultiSelectState()
     // 切排行模式 / 日期 / 特色榜（列表整体换了一份）时退出编辑，避免选中集混到另一份列表里
-    LaunchedEffect(viewModel.mode, viewModel.date, featured, viewModel.featuredFilter) { if (editing) exitEdit() }
-    val selectedWorks = remember(selectedIds, shown) { shown.filter { it.id in selectedIds } }
-    // 收藏：本地一次写盘 + 登录后逐条后台同步 pixiv（FavoritesStore.favoriteBatch 静默同步）
-    fun favoriteSelected() {
-        if (selectedWorks.isEmpty()) return
-        val store = favorites ?: return
-        val added = store.favoriteBatch(selectedWorks)
-        val message = if (added > 0) "${t("已加入星标")} $added" else t("所选作品已在星标中")
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        exitEdit()
+    LaunchedEffect(viewModel.mode, viewModel.date, featured, viewModel.featuredFilter) {
+        if (selection.editing) selection.exit()
     }
-    // 下载：选中的作品整页入队（动图走 GIF 任务），已入队的页自动去重。
-    fun downloadSelected() {
-        if (selectedWorks.isEmpty()) return
-        var added = 0
-        selectedWorks.forEach { work ->
-            added += if (work.isUgoira) {
-                DownloadQueue.enqueueUgoiraGif(work)
-            } else {
-                DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
-            }
-        }
-        val message = when {
-            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-            added == 0 -> t("所选页已在下载记录中")
-            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
-            else -> "${t("已加入下载队列")} · $added ${t("页")}"
-        }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-    // 上报编辑底栏：显隐 + 动作；点击分发器每次重组实时覆盖最新闭包（同收藏页，避免缓存旧选中集）。
-    val actionsEnabled = selectedWorks.isNotEmpty()
-    val editActions = remember(actionsEnabled, favorites) {
-        listOf(
-            EditBarAction(t("收藏"), NexioIcons.Favorites, actionsEnabled && favorites != null),
-            EditBarAction(t("下载"), NexioIcons.Download, actionsEnabled),
-        )
-    }
-    SideEffect {
-        editBar?.visible = editing
-        editBar?.actions = editActions
-        editBar?.onAction = { index ->
-            when (index) {
-                0 -> favoriteSelected()
-                1 -> downloadSelected()
-            }
-        }
-    }
+    val selectedWorks = remember(selection.selectedIds, shown) { selection.selectedFrom(shown) }
+    val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
+    ReportIllustEditBar(editBar, selection, actionSet)
+    // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走（ReportIllustEditBar 只上报，返回键由页面接管）
+    BackHandler(enabled = selection.editing) { selection.exit() }
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
     val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         when {
@@ -238,58 +181,17 @@ fun RankingScreen(
 
     val bottomPadding = bottomBarContentPadding()
 
-    val listOnOpen: (Illust) -> Unit = { illust ->
-        if (editing) toggle(illust.id) else onOpenDetail(illust)
-    }
-    val listOnLongPress: (Illust) -> Unit = { illust ->
-        if (!editing) {
-            editing = true
-            selectedIds = setOf(illust.id)
-        } else {
-            toggle(illust.id)
-        }
-    }
+    val listOnOpen: (Illust) -> Unit = { illust -> selection.onTap(illust) { onOpenDetail(illust) } }
+    val listOnLongPress: (Illust) -> Unit = { illust -> selection.onLongPress(illust) }
     Column(modifier = modifier.fillMaxSize()) {
-        if (editing) {
-            val editHeaderPadding = homePadding(
-                scrollBehavior,
-                16.dp,
-                bottomBarContentPadding(),
-                extraTop = MainHeaderMetrics.SingleRowContentExtra,
+        if (selection.editing) {
+            HomeIllustEditHeader(
+                scrollBehavior = scrollBehavior,
+                count = selectedWorks.size,
+                allSelected = selection.allSelected(shown),
+                onCancel = selection::exit,
+                onToggleAll = { selection.toggleAll(shown) },
             )
-            val layoutDirection = LocalLayoutDirection.current
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val left = editHeaderPadding.calculateLeftPadding(layoutDirection).roundToPx()
-                        val top = editHeaderPadding.calculateTopPadding().roundToPx()
-                        val width = constraints.maxWidth
-                        val placeable = measurable.measure(
-                            constraints.copy(
-                                minWidth = 0,
-                                maxWidth = (width - left * 2).coerceAtLeast(0),
-                            ),
-                        )
-                        layout(width, placeable.height + top) {
-                            placeable.place(left, top)
-                        }
-                    },
-            ) {
-                BookmarkEditHeader(
-                    count = selectedWorks.size,
-                    allSelected = shown.isNotEmpty() && selectedWorks.size == shown.size,
-                    busy = false,
-                    onCancel = ::exitEdit,
-                    onToggleAll = {
-                        selectedIds = if (shown.isNotEmpty() && selectedWorks.size == shown.size) {
-                            emptySet()
-                        } else {
-                            shown.mapTo(HashSet()) { it.id }
-                        }
-                    },
-                )
-            }
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -319,7 +221,7 @@ fun RankingScreen(
                         .fillMaxSize()
                         .scrollEdge(listState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = if (editing) {
+                    contentPadding = if (selection.editing) {
                         // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                         PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                     } else {
@@ -336,14 +238,14 @@ fun RankingScreen(
                         emit = LazyEmit(list = this),
                         viewModel = viewModel,
                         header = header,
-                        showHeader = !editing,
+                        showHeader = !selection.editing,
                         featured = featured,
                         shown = shown,
                         artists = shownArtists,
                         loading = loading,
                         columns = columns,
-                        selectionMode = editing,
-                        selectedIds = selectedIds,
+                        selectionMode = selection.editing,
+                        selectedIds = selection.selectedIds,
                         onLongPress = listOnLongPress,
                         onOpenDetail = listOnOpen,
                         onOpenUser = onOpenUser,
@@ -361,7 +263,7 @@ fun RankingScreen(
                         .fillMaxSize()
                         .scrollEdge(gridState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = if (editing) {
+                    contentPadding = if (selection.editing) {
                         // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                         PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                     } else {
@@ -379,14 +281,14 @@ fun RankingScreen(
                         emit = LazyEmit(grid = this),
                         viewModel = viewModel,
                         header = header,
-                        showHeader = !editing,
+                        showHeader = !selection.editing,
                         featured = featured,
                         shown = shown,
                         artists = shownArtists,
                         loading = loading,
                         columns = columns,
-                        selectionMode = editing,
-                        selectedIds = selectedIds,
+                        selectionMode = selection.editing,
+                        selectedIds = selection.selectedIds,
                         onLongPress = listOnLongPress,
                         onOpenDetail = listOnOpen,
                         onOpenUser = onOpenUser,

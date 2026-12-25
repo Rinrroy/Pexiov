@@ -969,8 +969,10 @@ private fun NexioPixivAppContent(
                     // 收藏页编辑底栏宿主：收藏页上报显隐 / 动作，这里在底栏槽位与主页底栏同层绘制
                     // （共用 contentBackdrop，材质与层级都和主页底栏一致，也不会被列表卡片盖住）
                     val favoritesEditBar = rememberEditBarHost()
-                    // 排行页编辑底栏宿主：排行页长按多选同样上报到这里，按当前页签取用对应的编辑底栏
+                    // 排行 / 推荐 / 动态页编辑底栏宿主：各页长按多选上报到这里，按当前页签取用对应的编辑底栏
                     val rankingEditBar = rememberEditBarHost()
+                    val recommendEditBar = rememberEditBarHost()
+                    val feedEditBar = rememberEditBarHost()
                     val morphCoordinator = mainMorphHost.coordinator
                     // 一镜到底（插画缩放到详情）的底栏让位：
                     // - 进入：被点开的卡片与底栏重叠（卡片压在底栏位置上、放大时会从底栏后面穿过）→
@@ -1075,10 +1077,17 @@ private fun NexioPixivAppContent(
                     // 编辑态下原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出；
                     // 回来时同一曲线放大 + 延迟 100ms 由糊到清；编辑底栏同时从下方升起、由糊到清。
                     val activeEditBar: EditBarHost? = when (activeTab) {
-                        HomeTab.FAVORITES -> favoritesEditBar
+                        HomeTab.RECOMMEND -> recommendEditBar
                         HomeTab.RANKING -> rankingEditBar
+                        HomeTab.FEED -> feedEditBar
+                        HomeTab.FAVORITES -> favoritesEditBar
                         else -> null
                     }
+                    // 进出编辑态时补录主内容采样层（列表顶距 / 编辑头变了），编辑底栏玻璃采到的才是当前帧
+                    com.nexio.pixiv.ui.components.ResampleOnChange(
+                        topBarResampleEpoch,
+                        { activeEditBar?.visible == true },
+                    )
                     val homeDockTarget = activeEditBar?.visible == true
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
@@ -1123,7 +1132,10 @@ private fun NexioPixivAppContent(
                             if (!isTablet && !dateSheetOpen) {
                                 val editBarUp = activeEditBar?.visible == true
                                 val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
-                                Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                                Box(
+                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
                                     if (!originalDockGone) {
                                         if (isPhoneLandscape) {
                                             // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
@@ -1280,6 +1292,8 @@ private fun NexioPixivAppContent(
                                                 },
                                                 favoritesEditBar = favoritesEditBar,
                                                 rankingEditBar = rankingEditBar,
+                                                recommendEditBar = recommendEditBar,
+                                                feedEditBar = feedEditBar,
                                                 onLogout = { AuthManager.logout() },
                                                 syncing = syncing,
                                                 onSyncFavorites = {
@@ -1574,6 +1588,7 @@ private fun NexioPixivAppContent(
                                         onOpenDetail = { push(Page.Detail(it)) },
                                         onOpenNovel = { push(Page.Novel(it)) },
                                         onOpenLogin = { push(Page.Login) },
+                                        favorites = favorites,
                                     )
                                 }
                                 Page.Shiro -> ShiroScreen(onBack = { pop() })

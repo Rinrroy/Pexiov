@@ -1,0 +1,340 @@
+package com.nexio.pixiv.ui.components
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.card.CardDefaults
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
+import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.MainHeaderMetrics
+import com.nexio.pixiv.ui.screens.homePadding
+import kotlin.math.roundToInt
+
+/*
+ * 列表多选编辑态（星标 / 排行 / 推荐 / 动态 / 搜索 / 作者主页共用）：
+ * - 长按任意作品卡片进入编辑态并选中当前作品；编辑态点按切换选中，不再进详情；
+ * - 页顶固定编辑头：取消 / 已选 N 项 / 全选；
+ * - 底部浮出玻璃编辑底栏：收藏（本地一次写盘 + 登录后后台同步 pixiv）/ 下载（整页入队）；
+ * - 返回键先退出编辑；切换列表数据源（分页 / 模式 / 排序等）时由页面主动 exit()。
+ */
+
+/** 多选编辑态：是否在编辑 + 当前选中的作品 id 集。 */
+@Stable
+class IllustMultiSelectState {
+    var editing by mutableStateOf(false)
+        private set
+    var selectedIds by mutableStateOf(emptySet<Long>())
+        private set
+
+    /** 长按：未在编辑态则进入编辑并选中当前作品；已在编辑态则切换选中。 */
+    fun onLongPress(work: Illust) {
+        if (!editing) {
+            editing = true
+            selectedIds = setOf(work.id)
+        } else {
+            toggle(work.id)
+        }
+    }
+
+    /** 点按：编辑态切换选中；平时放行 [open]（进详情等）。 */
+    fun onTap(work: Illust, open: () -> Unit) {
+        if (editing) toggle(work.id) else open()
+    }
+
+    fun toggle(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun exit() {
+        editing = false
+        selectedIds = emptySet()
+    }
+
+    /** 当前列表里被选中的作品（列表变化后过期的 id 自动忽略）。 */
+    fun selectedFrom(visible: List<Illust>): List<Illust> = visible.filter { it.id in selectedIds }
+
+    fun allSelected(visible: List<Illust>): Boolean =
+        visible.isNotEmpty() && visible.all { it.id in selectedIds }
+
+    fun toggleAll(visible: List<Illust>) {
+        selectedIds = if (allSelected(visible)) {
+            emptySet()
+        } else {
+            visible.mapTo(HashSet()) { it.id }
+        }
+    }
+}
+
+@Composable
+fun rememberIllustMultiSelectState(): IllustMultiSelectState = remember { IllustMultiSelectState() }
+
+/** 多选编辑底栏的动作集：动作展示列表 + 点击分发（保持最新选中集闭包）。 */
+@Immutable
+class IllustEditActionSet(
+    val actions: List<EditBarAction>,
+    val onAction: (Int) -> Unit,
+)
+
+/**
+ * 通用多选编辑动作：收藏 / 下载（排行 / 推荐 / 动态 / 搜索 / 作者主页共用）。
+ *
+ * @param selectedWorks 当前选中的作品
+ * @param favorites 收藏仓库；null 时「收藏」置灰
+ * @param onFavorited 收藏完成后的回调（退出编辑态）
+ */
+@Composable
+fun rememberIllustEditActionSet(
+    selectedWorks: List<Illust>,
+    favorites: FavoritesStore?,
+    onFavorited: () -> Unit = {},
+): IllustEditActionSet {
+    val context = LocalContext.current
+    val enabled = selectedWorks.isNotEmpty()
+    val actions = remember(enabled, favorites) {
+        listOf(
+            EditBarAction(t("收藏"), NexioIcons.Favorites, enabled && favorites != null),
+            EditBarAction(t("下载"), NexioIcons.Download, enabled),
+        )
+    }
+    // 点击分发器每次用最新闭包：EditBarHost.onAction 是普通 var，绝不能缓存进入编辑那一刻的旧选中集
+    val latestWorks by rememberUpdatedState(selectedWorks)
+    val latestFavorites by rememberUpdatedState(favorites)
+    val latestOnFavorited by rememberUpdatedState(onFavorited)
+    val onAction: (Int) -> Unit = remember(context) {
+        fun favorite(works: List<Illust>, store: FavoritesStore?) {
+            if (store == null) return
+            val added = store.favoriteBatch(works)
+            val message = if (added > 0) "${t("已加入星标")} $added" else t("所选作品已在星标中")
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            latestOnFavorited()
+        }
+        fun download(works: List<Illust>) {
+            var added = 0
+            works.forEach { work ->
+                added += if (work.isUgoira) {
+                    DownloadQueue.enqueueUgoiraGif(work)
+                } else {
+                    DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
+                }
+            }
+            val message = when {
+                DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
+                added == 0 -> t("所选页已在下载记录中")
+                DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
+                else -> "${t("已加入下载队列")} · $added ${t("页")}"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+        { index ->
+            val works = latestWorks
+            if (works.isNotEmpty()) {
+                when (index) {
+                    0 -> favorite(works, latestFavorites)
+                    1 -> download(works)
+                }
+            }
+        }
+    }
+    return remember(actions, onAction) { IllustEditActionSet(actions, onAction) }
+}
+
+/**
+ * 主页分页用：把编辑态与动作上报到主界面底栏槽位的编辑底栏宿主 [editBar]
+ * （由主界面统一绘制玻璃编辑底栏，与星标 / 排行一致）。
+ */
+@Composable
+fun ReportIllustEditBar(
+    editBar: EditBarHost?,
+    selection: IllustMultiSelectState,
+    actionSet: IllustEditActionSet,
+) {
+    DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
+    SideEffect {
+        editBar?.visible = selection.editing
+        editBar?.actions = actionSet.actions
+        editBar?.onAction = actionSet.onAction
+    }
+}
+
+/**
+ * 二级页用：页内自绘编辑底栏（采样页面内容层 [backdrop]），并接管返回键先退出编辑。
+ * 必须常驻组合，显隐交给 [IllustMultiSelectState.editing]（退场动画跑完才撤下）。
+ */
+@Composable
+fun IllustEditBottomBar(
+    selection: IllustMultiSelectState,
+    actionSet: IllustEditActionSet,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler(enabled = selection.editing) { selection.exit() }
+    PexiovEditBottomBar(
+        visible = selection.editing,
+        actions = actionSet.actions,
+        onAction = actionSet.onAction,
+        backdrop = backdrop,
+        modifier = modifier,
+    )
+}
+
+/** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */
+@Composable
+fun IllustEditHeader(
+    count: Int,
+    allSelected: Boolean,
+    onCancel: () -> Unit,
+    onToggleAll: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FlatTextButton(text = t("取消"), onClick = onCancel, enabled = !busy)
+        NexioText(
+            text = "${t("已选")} $count ${t("项")}",
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        FlatTextButton(
+            text = t(if (allSelected) "取消全选" else "全选"),
+            onClick = onToggleAll,
+            enabled = !busy,
+        )
+    }
+}
+
+/**
+ * 主页分页顶部固定编辑头（排行 / 推荐 / 动态）：按 [homePadding] 口径（状态栏 + 折叠顶栏 + 16dp + [extraTop]）
+ * 定位到标题栏下方，与列表顶距同源；编辑态列表 contentPadding 改 `top = 10.dp`，不要再叠一份顶栏高度。
+ */
+@Composable
+fun HomeIllustEditHeader(
+    scrollBehavior: SharedScrollBehavior,
+    count: Int,
+    allSelected: Boolean,
+    onCancel: () -> Unit,
+    onToggleAll: () -> Unit,
+    extraTop: Dp = MainHeaderMetrics.SingleRowContentExtra,
+    busy: Boolean = false,
+) {
+    val padding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding(), extraTop = extraTop)
+    val layoutDirection = LocalLayoutDirection.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val left = padding.calculateLeftPadding(layoutDirection).roundToPx()
+                val top = padding.calculateTopPadding().roundToPx()
+                val width = constraints.maxWidth
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = 0,
+                        maxWidth = (width - left * 2).coerceAtLeast(0),
+                    ),
+                )
+                layout(width, placeable.height + top) {
+                    placeable.place(left, top)
+                }
+            },
+    ) {
+        IllustEditHeader(
+            count = count,
+            allSelected = allSelected,
+            onCancel = onCancel,
+            onToggleAll = onToggleAll,
+            busy = busy,
+        )
+    }
+}
+
+/** 多选编辑态的勾选圈：选中为主色实心 + 对勾，未选中为黑底白边圆（与瀑布流卡片同款）。 */
+@Composable
+fun IllustSelectionCheck(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    iconSize: Dp = 14.dp,
+) {
+    val accent = NexioTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (selected) accent else Color.Black.copy(alpha = 0.34f))
+            .then(
+                if (selected) {
+                    Modifier
+                } else {
+                    Modifier.border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = NexioIcons.Basic.Check,
+                contentDescription = t("已选"),
+                tint = NexioTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+/** 多选编辑态选中的压暗 + 主色描边（在卡片内容的 Box 里贴着整卡画，未选中不画）。 */
+@Composable
+fun BoxScope.IllustSelectedScrim(selected: Boolean) {
+    if (!selected) return
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
+    Box(
+        Modifier
+            .matchParentSize()
+            .border(2.5.dp, NexioTheme.colorScheme.primary, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
+    )
+}

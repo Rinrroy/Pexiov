@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,19 +28,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.Filter
-import com.haooz.nexioui.icon.extended.Refresh
-import com.nexio.pixiv.ui.components.landscapeColumns
-import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.data.AppSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,15 +43,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Download
+import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
@@ -73,6 +69,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
 import com.nexio.pixiv.data.BookmarkPage
@@ -89,10 +86,13 @@ import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.ui.components.EditBarAction
 import com.nexio.pixiv.ui.components.EditBarHost
+import com.nexio.pixiv.ui.components.IllustEditHeader
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.landscapeColumns
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -297,10 +297,9 @@ fun FavoritesScreen(
             ) {
                 if (editing) {
                     // 编辑态头部：取消 / 已选计数 / 全选，替换「插画 / 小说」分段（避免编辑中途切类型）
-                    BookmarkEditHeader(
+                    IllustEditHeader(
                         count = selectedWorks.size,
                         allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size,
-                        busy = busy,
                         onCancel = ::exitEdit,
                         onToggleAll = {
                             selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
@@ -309,6 +308,7 @@ fun FavoritesScreen(
                                 visible.mapTo(HashSet()) { it.id }
                             }
                         },
+                        busy = busy,
                     )
                 } else {
                     FavoritesKindSwitch(
@@ -589,36 +589,6 @@ private fun FavoritesNovelPane(
                 }
             }
         }
-    }
-}
-
-/** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */
-@Composable
-internal fun BookmarkEditHeader(
-    count: Int,
-    allSelected: Boolean,
-    busy: Boolean,
-    onCancel: () -> Unit,
-    onToggleAll: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FlatTextButton(text = t("取消"), onClick = onCancel, enabled = !busy)
-        NexioText(
-            text = "${t("已选")} $count ${t("项")}",
-            style = NexioTheme.textStyles.footnote1,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        FlatTextButton(
-            text = t(if (allSelected) "取消全选" else "全选"),
-            onClick = onToggleAll,
-            enabled = !busy,
-        )
     }
 }
 
