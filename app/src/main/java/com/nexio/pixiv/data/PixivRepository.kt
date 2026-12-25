@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.BorrowedSessionState
 import ceui.pixiv.nana7mi.session.FallbackReason
@@ -9,6 +10,8 @@ import ceui.pixiv.nana7mi.session.SearchCacheKind
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import ceui.pixiv.nana7mi.session.executeFirstPage
 import ceui.pixiv.nana7mi.session.executeNextPage
+import ceui.pixiv.nana7mi.session.firstPageHooks
+import ceui.pixiv.nana7mi.session.nextPageHooks
 import com.google.gson.JsonObject
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -457,6 +460,8 @@ class PixivRepository(
         startNextUrl: String? = null,
         /** 本次搜索的借号会话：只有 SearchScreen 主动发起的插画热度搜索才传，标签封面等后台抓取保持 null。 */
         borrowSession: BorrowedSession<PixShaftAccountPayload>? = null,
+        /** 本次搜索的借号遥测流：随 borrowSession 在首屏与翻页间复用，null 时不上报。 */
+        borrowTelemetry: BorrowTelemetryFlow? = null,
         /** 借号失败降级时回调（额度用完等），UI 用于给一句轻提示；不影响搜索结果。 */
         onBorrowFallback: ((FallbackReason) -> Unit)? = null,
         /** 主动刷新当前结果时跳过共享搜索缓存，直接发起实时请求。 */
@@ -499,6 +504,7 @@ class PixivRepository(
                     } else {
                         borrowFirstPage(
                             session = borrowSession!!,
+                            telemetry = borrowTelemetry,
                             query = query,
                             startDate = startDate,
                             endDate = endDate,
@@ -514,7 +520,7 @@ class PixivRepository(
                         end = true
                         break
                     }
-                    borrowNextPage(borrowSession!!, cursor, cacheMaxAgeMs)
+                    borrowNextPage(borrowSession!!, borrowTelemetry, cursor, cacheMaxAgeMs)
                 }
                 else -> searchBatch(query, page, sort, startDate, endDate, cursor)
             }
@@ -551,6 +557,7 @@ class PixivRepository(
     /** 借号首页：用借来的会员号请求真正的 popular_desc 搜索；借不到 / 额度用完 / 请求失败都无缝降级回热门预览。 */
     private suspend fun borrowFirstPage(
         session: BorrowedSession<PixShaftAccountPayload>,
+        telemetry: BorrowTelemetryFlow?,
         query: String,
         startDate: String?,
         endDate: String?,
@@ -586,6 +593,7 @@ class PixivRepository(
                         parsePage = PixivParsers::parseCachedAppSearchBatch,
                     ),
                 )
+                hooks(telemetry.firstPageHooks())
                 request { access ->
                     fetchAppSearchBatch(url, access.authorizationHeader())
                 }
@@ -605,6 +613,7 @@ class PixivRepository(
     /** 借号翻页：复用同一份 BorrowedSession 的游标；会话已降级 / 已丢失时优雅收尾（返回空批）。 */
     private suspend fun borrowNextPage(
         session: BorrowedSession<PixShaftAccountPayload>,
+        telemetry: BorrowTelemetryFlow?,
         cursor: String,
         cacheMaxAgeMs: Long,
     ): RecommendBatch {
@@ -621,6 +630,7 @@ class PixivRepository(
                         parsePage = PixivParsers::parseCachedAppSearchBatch,
                     ),
                 )
+                hooks(telemetry.nextPageHooks())
                 directRequest { empty }
                 endPagination { empty }
                 request { access -> fetchAppSearchBatch(cursor, access.authorizationHeader()) }

@@ -2,6 +2,8 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import ceui.pixiv.nana7mi.session.BorrowSource
+import ceui.pixiv.nana7mi.session.BorrowTelemetryErrorClassifier
+import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedPageCache
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
@@ -126,10 +128,13 @@ internal object PremiumBorrowManager {
             if (!current.isClosed) return current
         }
         val variant = if (BuildConfig.DEBUG) "debug" else "release"
+        val versionName = if (BuildConfig.DEBUG) "${BuildConfig.VERSION_NAME}-debug" else BuildConfig.VERSION_NAME
         return PixShaftBorrowClient.create {
             clientId = PixShaftRelay.borrowClientId
             clientSecret = PixShaftRelay.borrowClientSecret
             borrowSource = BorrowSource.variant("pexiov", variant)
+            appVersion = versionName
+            appChannel = variant
             baseUrl = PixShaftRelay.borrowBaseUrl
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
             // 直连 pixshaft.com 用系统 CA；退回中转时走同一张自签 CA（network_security_config 已信任）
@@ -139,11 +144,31 @@ internal object PremiumBorrowManager {
                 httpStatus = { (it as? PixivAppHttpException)?.statusCode },
                 errorBody = { (it as? PixivAppHttpException)?.errorBody },
             )
+            telemetryErrorClassifier = this@PremiumBorrowManager.telemetryErrorClassifier
         }.also { clientInstance = it }
     }
 
+    internal val telemetryErrorClassifier: BorrowTelemetryErrorClassifier =
+        BorrowTelemetryErrorClassifier.create(
+            httpStatus = { (it as? PixivAppHttpException)?.statusCode },
+        )
+
     /** 每次新搜索创建一份隔离的会话：翻页复用同一份，取消 / 重置时随搜索一起丢弃。 */
     suspend fun newSession(): BorrowedSession<PixShaftAccountPayload>? = borrowClient()?.newSession()
+
+    /** 为单次热度搜索打开一条借号流程遥测：首屏与后续翻页共用同一 flowId，批量异步上报。 */
+    fun beginTelemetryFlow(
+        requesterUid: Long,
+        contentType: SearchCacheKind,
+        query: String,
+    ): BorrowTelemetryFlow? {
+        if (requesterUid <= 0L) return null
+        return borrowClient()?.beginTelemetryFlow(
+            requesterUid = requesterUid,
+            contentType = contentType,
+            query = query,
+        )
+    }
 
     suspend fun queryQuota(uid: Long): PixShaftQuotaResult? {
         if (uid <= 0L) return null

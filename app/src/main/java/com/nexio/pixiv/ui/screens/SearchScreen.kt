@@ -49,9 +49,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import ceui.pixiv.nana7mi.session.AcquireResult
+import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.FallbackReason
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
+import ceui.pixiv.nana7mi.session.SearchCacheKind
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -91,6 +93,7 @@ import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtist
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivUrls
 import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.RecommendedTag
@@ -185,6 +188,9 @@ internal object SearchSession {
     /** 当前这次插画热度搜索绑定的借号会话；每次新搜索重建，翻页复用，取消 / 重置时清空。 */
     var borrowSession: BorrowedSession<PixShaftAccountPayload>? = null
 
+    /** 当前这次插画热度搜索绑定的借号遥测流；与 borrowSession 同生命周期。 */
+    var borrowTelemetry: BorrowTelemetryFlow? = null
+
     /** 借号没成功（额度用完 / 没抢到号等）降级回热门预览时的轻提示。 */
     var borrowFallbackNotice by mutableStateOf<String?>(null)
 
@@ -200,6 +206,7 @@ internal object SearchSession {
         nextUrl = null
         endReached = false
         borrowSession = null
+        borrowTelemetry = null
         borrowFallbackNotice = null
     }
 }
@@ -406,6 +413,7 @@ fun SearchScreen(
         SearchSession.error = null
         // 新搜索一律重建借号会话；降级提示也清掉
         SearchSession.borrowSession = null
+        SearchSession.borrowTelemetry = null
         SearchSession.borrowFallbackNotice = null
         // 单个 #标签 时顺手拉一下标签词条；关键词或多标签没有对应词条
         tagInfo = null
@@ -531,7 +539,17 @@ fun SearchScreen(
                 } else {
                     null
                 }
+                val activeBorrowTelemetry = if (activeBorrowSession != null) {
+                    PremiumBorrowManager.beginTelemetryFlow(
+                        requesterUid = AuthManager.userId,
+                        contentType = SearchCacheKind.ILLUST,
+                        query = PixivUrls.illustSearchParams(w).first,
+                    )
+                } else {
+                    null
+                }
                 SearchSession.borrowSession = activeBorrowSession
+                SearchSession.borrowTelemetry = activeBorrowTelemetry
                 runCatching {
                     repository.searchFiltered(
                         query = w,
@@ -542,6 +560,7 @@ fun SearchScreen(
                         startDate = range?.first,
                         endDate = range?.second,
                         borrowSession = activeBorrowSession,
+                        borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
                             val notice = borrowFallbackText(reason)
                             scope.launch { SearchSession.borrowFallbackNotice = notice }
@@ -676,8 +695,9 @@ fun SearchScreen(
                         startDate = range?.first,
                         endDate = range?.second,
                         startNextUrl = SearchSession.nextUrl,
-                        // 翻页复用同一次搜索的借号会话，不重复扣额度
+                        // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
+                        borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
                     )
                     ensureActive()
                     val seen = SearchSession.results.map { it.id }.toHashSet()
