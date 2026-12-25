@@ -12,6 +12,17 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.133",
+        date = "2026-12-25",
+        changes = listOf(
+            "反馈附件升级：除了图片，现在也能添加任意文件（压缩包、日志等，单个最大 15MB，合计最多 20MB）；服务端会保存附件，管理后台可直接下载查看。",
+            "登录页内置网页的浏览器标识改用本机真实型号和系统版本，登录 Google 账号时不再被识别成 Pixel 8。",
+            "修复从图片详情返回后底栏玻璃材质消失的问题：一镜到底返回时底栏重新跟随缩回进度浮回，恢复模糊与折射材质。",
+            "升级 NexioUI 至 0.2.2：修复搜索筛选菜单里二级选项展开时位置错位、没有对齐被点行的问题。",
+            "移除「仅显示 R-18」开关：该功能在推荐与搜索中无法稳定工作，已从设置和搜索筛选里移除；R-18 / R-18G 内容过滤和 R-18 排行不受影响。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.132",
         date = "2026-12-25",
         changes = listOf(
