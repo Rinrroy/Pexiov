@@ -43,6 +43,26 @@ class GifEncoderTest {
     }
 
     @Test
+    fun reusingBuffersPreservesFramesAcrossDictionaryResets() {
+        val random = java.util.Random(753)
+        val palette = IntArray(256) { i ->
+            (0xff shl 24) or ((i and 7) shl 21) or (((i shr 3) and 7) shl 13) or ((i shr 6) shl 6)
+        }
+        val noise = IntArray(256 * 128) { palette[random.nextInt(palette.size)] }
+        val solid = IntArray(noise.size) { 0xff010203.toInt() }
+        val frames = listOf(noise, solid, noise)
+        val out = ByteArrayOutputStream()
+        GifEncoder(256, 128, out).use { encoder ->
+            frames.forEach { encoder.addFrame(it, 50) }
+        }
+        val decoded = decode(out.toByteArray())
+        assertEquals(3, decoded.size)
+        frames.forEachIndexed { i, expected ->
+            assertTrue("第 $i 帧解码后应与原图相同", expected.contentEquals(decoded[i].argb))
+        }
+    }
+
+    @Test
     fun manyColorsAndTinyDelaysStillProduceFrames() {
         val w = 32
         val h = 24
@@ -164,6 +184,7 @@ class GifEncoderTest {
             while (c >= clear) c = prefix[c]
             return c
         }
+        val stack = IntArray(4096)
         var prev = -1
         while (true) {
             val code = readCode()
@@ -175,7 +196,6 @@ class GifEncoderTest {
             }
             if (code == eoi) break
             var cur = code
-            val stack = IntArray(4096)
             var sp = 0
             if (cur >= next) {
                 check(cur == next) { "非法码 $cur ≥ $next" }

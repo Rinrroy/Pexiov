@@ -72,14 +72,15 @@ internal class GifEncoder(
         // 局部色表：256 * 3 字节
         for (i in 0 until 256) {
             val color = if (i < palette.size) palette[i] else 0
-            out.write((color shr 16) and 0xFF)
-            out.write((color shr 8) and 0xFF)
-            out.write(color and 0xFF)
+            colorTable[i * 3] = (color shr 16).toByte()
+            colorTable[i * 3 + 1] = (color shr 8).toByte()
+            colorTable[i * 3 + 2] = color.toByte()
         }
+        out.write(colorTable)
 
         // LZW 数据
         out.write(8) // 最小码长：256 色 = 8 bit
-        val lzw = LzwBlockWriter(out, 8)
+        val lzw = LzwBlockWriter(out, 8, dictionary)
         lzw.compress(indices)
         lzw.finish()
         out.write(0) // 块结束符
@@ -107,11 +108,41 @@ internal class GifEncoder(
 
     // ── 调色板：中位切分 ─────────────────────────────────────────────
 
+    // 同一动图帧尺寸固定；直方图和索引只在当前编码器内复用，避免逐帧分配大数组。
+    private val count = IntArray(1 shl 15)
+    private val sumR = LongArray(count.size)
+    private val sumG = LongArray(count.size)
+    private val sumB = LongArray(count.size)
+    private val lookup = IntArray(count.size)
+    private val keys = IntArray(count.size)
+    private val offsets = IntArray(32)
+    private val indices by lazy(LazyThreadSafetyMode.NONE) { ByteArray(width * height) }
+    private val colorTable = ByteArray(256 * 3)
+    private val dictionary = IntArray(1 shl 13)
+
+    // 每个通道只有 32 种值。按原序分桶，保留同色时的顺序和中位切分的边界。
+    // 此时还没建立颜色索引，借用 lookup 做排序缓冲。
+    private fun sortByChannel(start: Int, end: Int, shift: Int) {
+        offsets.fill(0)
+        for (i in start until end) offsets[(keys[i] shr shift) and 31]++
+        var next = 0
+        for (i in offsets.indices) {
+            val size = offsets[i]
+            offsets[i] = next
+            next += size
+        }
+        for (i in start until end) {
+            val key = keys[i]
+            lookup[offsets[(key shr shift) and 31]++] = key
+        }
+        lookup.copyInto(keys, destinationOffset = start, endIndex = end - start)
+    }
+
     private fun quantize(pixels: IntArray): IntArray {
-        val count = IntArray(1 shl 15)
-        val sumR = LongArray(1 shl 15)
-        val sumG = LongArray(1 shl 15)
-        val sumB = LongArray(1 shl 15)
+        count.fill(0)
+        sumR.fill(0)
+        sumG.fill(0)
+        sumB.fill(0)
         for (p in pixels) {
             val r = (p shr 16) and 0xFF
             val g = (p shr 8) and 0xFF
@@ -122,18 +153,23 @@ internal class GifEncoder(
             sumG[key] += g.toLong()
             sumB[key] += b.toLong()
         }
-        val keys = ArrayList<Int>(1024)
-        for (key in 0 until (1 shl 15)) if (count[key] > 0) keys.add(key)
-        if (keys.isEmpty()) return intArrayOf(0)
+        var keyCount = 0
+        for (key in count.indices) if (count[key] > 0) keys[keyCount++] = key
+        if (keyCount == 0) return intArrayOf(0)
 
-        data class Box(val keys: List<Int>, val rMin: Int, val rMax: Int, val gMin: Int, val gMax: Int, val bMin: Int, val bMax: Int, val total: Long) {
-            val range: Int get() = maxOf(rMax - rMin, gMax - gMin, bMax - bMin)
-        }
+        // 每个盒子独占 keys 中一个左闭右开的区间。切分只会重排这个区间。
+        class Box(val start: Int, val end: Int, val range: Int, val shift: Int, val total: Long)
 
-        fun makeBox(list: List<Int>): Box {
-            var rMin = 31; var rMax = 0; var gMin = 31; var gMax = 0; var bMin = 31; var bMax = 0
+        fun makeBox(start: Int, end: Int): Box {
+            var rMin = 31
+            var rMax = 0
+            var gMin = 31
+            var gMax = 0
+            var bMin = 31
+            var bMax = 0
             var total = 0L
-            for (k in list) {
+            for (i in start until end) {
+                val k = keys[i]
                 val r = (k shr 10) and 31
                 val g = (k shr 5) and 31
                 val b = k and 31
@@ -145,56 +181,58 @@ internal class GifEncoder(
                 if (b > bMax) bMax = b
                 total += count[k]
             }
-            return Box(list, rMin, rMax, gMin, gMax, bMin, bMax, total)
+            val range = maxOf(rMax - rMin, gMax - gMin, bMax - bMin)
+            val shift = when (range) {
+                rMax - rMin -> 10
+                gMax - gMin -> 5
+                else -> 0
+            }
+            return Box(start, end, range, shift, total)
         }
 
-        val boxes = ArrayList<Box>()
-        boxes.add(makeBox(keys))
+        val boxes = ArrayList<Box>(minOf(keyCount, 256))
+        boxes.add(makeBox(0, keyCount))
         while (boxes.size < 256) {
             // 挑「色域范围最广」的盒子先切（平涂多的图会优先把细节分出来）
             var pick = -1
             var best = 0
             for (i in boxes.indices) {
                 val box = boxes[i]
-                if (box.keys.size > 1 && box.range > best) {
+                if (box.range > best) {
                     best = box.range
                     pick = i
                 }
             }
             if (pick < 0) break
             val box = boxes.removeAt(pick)
-            val channel = when (box.range) {
-                box.rMax - box.rMin -> 0
-                box.gMax - box.gMin -> 1
-                else -> 2
-            }
-            val sorted = box.keys.sortedBy { k ->
-                when (channel) {
-                    0 -> (k shr 10) and 31
-                    1 -> (k shr 5) and 31
-                    else -> k and 31
-                }
-            }
-            // 按像素数量找中位，尽量让两边的「面积」相近
+            sortByChannel(box.start, box.end, box.shift)
+            // 保留原来的切分规则：首项不单独触发中位切分，没有内部切点时才从首项后切开。
             val half = box.total / 2
             var acc = 0L
-            var split = 1
-            for (i in sorted.indices) {
-                acc += count[sorted[i]]
-                if (acc >= half && i in 1 until sorted.lastIndex) {
+            var split = box.start + 1
+            for (i in box.start until box.end - 1) {
+                acc += count[keys[i]]
+                if (acc >= half && i > box.start) {
                     split = i + 1
                     break
                 }
             }
-            boxes.add(makeBox(sorted.subList(0, split)))
-            boxes.add(makeBox(sorted.subList(split, sorted.size)))
+            boxes.add(makeBox(box.start, split))
+            boxes.add(makeBox(split, box.end))
         }
 
         val palette = IntArray(boxes.size)
         for (i in boxes.indices) {
             val box = boxes[i]
-            var r = 0L; var g = 0L; var b = 0L
-            for (k in box.keys) { r += sumR[k]; g += sumG[k]; b += sumB[k] }
+            var r = 0L
+            var g = 0L
+            var b = 0L
+            for (j in box.start until box.end) {
+                val k = keys[j]
+                r += sumR[k]
+                g += sumG[k]
+                b += sumB[k]
+            }
             val total = box.total.coerceAtLeast(1)
             val cr = (r / total).toInt().coerceIn(0, 255)
             val cg = (g / total).toInt().coerceIn(0, 255)
@@ -206,9 +244,8 @@ internal class GifEncoder(
 
     /** 5 bit 颜色空间 → 最近调色板项，映射表只算一次。 */
     private fun mapToIndices(pixels: IntArray, palette: IntArray): ByteArray {
-        val lookup = IntArray(1 shl 15) { -1 }
-        val done = BooleanArray(1 shl 15)
-        val indices = ByteArray(pixels.size)
+        lookup.fill(-1)
+        val result = indices
         val size = palette.size
         for (i in pixels.indices) {
             val p = pixels[i]
@@ -216,60 +253,64 @@ internal class GifEncoder(
             val g = (p shr 8) and 0xFF
             val b = p and 0xFF
             val key = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
-            if (!done[key]) {
+            if (lookup[key] == -1) {
                 var best = 0
-                var bestDist = Long.MAX_VALUE
+                var bestDist = Int.MAX_VALUE
                 for (j in 0 until size) {
                     val c = palette[j]
                     val dr = r - ((c shr 16) and 0xFF)
                     val dg = g - ((c shr 8) and 0xFF)
                     val db = b - (c and 0xFF)
-                    val dist = dr.toLong() * dr + dg.toLong() * dg + db.toLong() * db
+                    val dist = dr * dr + dg * dg + db * db
                     if (dist < bestDist) {
                         bestDist = dist
                         best = j
+                        if (dist == 0) break
                     }
                 }
                 lookup[key] = best
-                done[key] = true
             }
-            indices[i] = lookup[key].toByte()
+            result[i] = lookup[key].toByte()
         }
-        return indices
+        return result
     }
 
     /** GIF 的 LZW 输出：9→12 bit 变长码，LSB 优先，数据切成 ≤255 字节的子块。 */
-    private class LzwBlockWriter(private val out: OutputStream, private val minCodeSize: Int) {
+    private class LzwBlockWriter(private val out: OutputStream, private val minCodeSize: Int, private val dict: IntArray) {
         private val clearCode = 1 shl minCodeSize
         private val eoiCode = clearCode + 1
         private var codeSize = minCodeSize + 1
         private var nextCode = eoiCode + 1
-        private val dict = HashMap<Int, Int>(1 shl 13)
         private val block = ByteArray(255)
         private var blockLen = 0
         private var bitBuffer = 0
         private var bitCount = 0
 
         fun compress(indices: ByteArray) {
+            dict.fill(0)
             emit(clearCode)
             if (indices.isEmpty()) return
             var prefix = indices[0].toInt() and 0xFF
             for (i in 1 until indices.size) {
                 val k = indices[i].toInt() and 0xFF
                 val key = (prefix shl 8) or k
-                val existing = dict[key]
-                if (existing != null) {
-                    prefix = existing
+                // 20 位键 + 12 位字典码；码从 258 开始，0 可作空槽。最多用 3838 / 8192 槽。
+                var slot = (key * -1640531527) ushr 19
+                while (dict[slot] != 0 && (dict[slot] ushr 12) != key) {
+                    slot = (slot + 1) and dict.lastIndex
+                }
+                if (dict[slot] != 0) {
+                    prefix = dict[slot] and 0xFFF
                 } else {
                     emit(prefix)
                     if (nextCode < 4096) {
-                        dict[key] = nextCode
+                        dict[slot] = (key shl 12) or nextCode
                         nextCode++
                         // 解码方的表比编码方慢一项：编码方的下一个可用码超过 2^codeSize 才升位宽
                         if (nextCode > (1 shl codeSize) && codeSize < 12) codeSize++
                     } else {
                         emit(clearCode)
-                        dict.clear()
+                        dict.fill(0)
                         codeSize = minCodeSize + 1
                         nextCode = eoiCode + 1
                     }
