@@ -124,6 +124,8 @@ import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
 import com.nexio.pixiv.ui.screens.FeedbackHubScreen
 import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
 import com.nexio.pixiv.ui.screens.FeedbackScreen
+import com.nexio.pixiv.ui.screens.FanboxPostScreen
+import com.nexio.pixiv.ui.screens.FanboxScreen
 import com.nexio.pixiv.ui.screens.FeatureLogScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
@@ -150,7 +152,6 @@ import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
-import com.nexio.pixiv.ui.screens.WebBrowserScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
 import com.nexio.pixiv.ui.screens.feedTabs
@@ -423,20 +424,16 @@ sealed interface Page {
         override val key get() = "search"
     }
 
-    /** 应用内网页容器：FANBOX、BOOTH、pixiv 网页版等 pixiv 关联网站留在应用内打开。 */
-    data class WebBrowser(
-        val url: String,
-        val title: String = "",
-        /** 每次打开唯一：同一地址开两次也能各自成页，不撞 routeKey。 */
-        val id: Long = nextWebBrowserId(),
-    ) : Page {
-        override val key get() = "webbrowser-$id"
+    /** FANBOX 原生页面：创作者主页 + 投稿列表；[creatorId] 为空时显示输入框。 */
+    data class Fanbox(val creatorId: String = "") : Page {
+        override val key get() = "fanbox-${creatorId.ifBlank { "home" }}"
+    }
+
+    /** FANBOX 投稿详情原生页面。 */
+    data class FanboxPost(val postId: String, val title: String = "") : Page {
+        override val key get() = "fanbox-post-$postId"
     }
 }
-
-private val webBrowserIds = java.util.concurrent.atomic.AtomicLong(0L)
-
-private fun nextWebBrowserId(): Long = webBrowserIds.incrementAndGet()
 
 @Composable
 fun NexioPixivApp(
@@ -697,18 +694,28 @@ private fun NexioPixivAppContent(
                 stack.add(stalled)
             }
 
-            // 内置网页容器：pixiv 关联网站（FANBOX / BOOTH / pixiv 网页版等，非登录支付页面）
-            // 统一交给 ExternalOpen → 压一页 WebBrowser 在应用内打开，不再跳外部浏览器。
+            // FANBOX 链接（fanbox.cc/@creator、fanbox.cc/@creator/posts/123）走应用内的原生 FANBOX 页面，
+            // 不再用通用内嵌网页容器；其它关联网站仍交给外部浏览器。
             DisposableEffect(Unit) {
                 val opener: (String) -> Boolean = { url ->
-                    direction = NavStackDirection.Push
-                    stack.add(Page.WebBrowser(url))
-                    true
+                    when (val link = com.nexio.pixiv.data.FanboxLink.parse(url)) {
+                        is com.nexio.pixiv.data.FanboxLink.Post -> {
+                            direction = NavStackDirection.Push
+                            stack.add(Page.FanboxPost(link.postId))
+                            true
+                        }
+                        is com.nexio.pixiv.data.FanboxLink.Creator -> {
+                            direction = NavStackDirection.Push
+                            stack.add(Page.Fanbox(link.creatorId))
+                            true
+                        }
+                        null -> false
+                    }
                 }
-                com.nexio.pixiv.data.ExternalOpen.inAppOpener = opener
+                com.nexio.pixiv.data.ExternalOpen.fanboxOpener = opener
                 onDispose {
-                    if (com.nexio.pixiv.data.ExternalOpen.inAppOpener === opener) {
-                        com.nexio.pixiv.data.ExternalOpen.inAppOpener = null
+                    if (com.nexio.pixiv.data.ExternalOpen.fanboxOpener === opener) {
+                        com.nexio.pixiv.data.ExternalOpen.fanboxOpener = null
                     }
                 }
             }
@@ -806,6 +813,14 @@ private fun NexioPixivAppContent(
                             Page.WidgetSettings(autoPin = raw.contains("add=1")),
                         )
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
+                    }
+                    return@LaunchedEffect
+                }
+                com.nexio.pixiv.data.FanboxLink.parse(raw)?.let { fanboxLink ->
+                    resetStack()
+                    when (fanboxLink) {
+                        is com.nexio.pixiv.data.FanboxLink.Post -> push(Page.FanboxPost(fanboxLink.postId))
+                        is com.nexio.pixiv.data.FanboxLink.Creator -> push(Page.Fanbox(fanboxLink.creatorId))
                     }
                     return@LaunchedEffect
                 }
@@ -1408,10 +1423,16 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
-                                is Page.WebBrowser -> WebBrowserScreen(
-                                    url = page.url,
-                                    title = page.title,
+                                is Page.Fanbox -> FanboxScreen(
                                     onBack = { pop() },
+                                    initialCreatorId = page.creatorId,
+                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                )
+                                is Page.FanboxPost -> FanboxPostScreen(
+                                    postId = page.postId,
+                                    initialTitle = page.title,
+                                    onBack = { pop() },
+                                    onOpenCreator = { push(Page.Fanbox(it)) },
                                 )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
@@ -1624,7 +1645,10 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     onOpenCache = { push(Page.Cache) },
                                 )
-                                Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
+                                Page.LinkSettings -> LinkSettingsScreen(
+                                    onBack = { pop() },
+                                    onOpenFanbox = { push(Page.Fanbox()) },
+                                )
                                 Page.PrivacySettings -> PrivacySettingsScreen(
                                     onBack = { pop() },
                                     onOpenPolicy = { push(Page.PrivacyPolicy) },

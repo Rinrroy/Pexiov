@@ -495,7 +495,7 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
 
 /** 外部链接与跳转：划词菜单、响应外链与默认打开设置。 */
 @Composable
-internal fun LinkSettingsScreen(onBack: () -> Unit) {
+internal fun LinkSettingsScreen(onBack: () -> Unit, onOpenFanbox: () -> Unit = {}) {
     val context = LocalContext.current
     SettingsSubScaffold(
         title = t("外部链接与跳转"),
@@ -514,7 +514,7 @@ internal fun LinkSettingsScreen(onBack: () -> Unit) {
                 checked = AppSettings.linkHandleExternal,
                 onCheckedChange = { AppSettings.updateLinkHandleExternal(it) },
                 title = t("响应外部 pixiv 链接"),
-                summary = t("从浏览器点到 pixiv、pixiv.me、pixivision 的链接，直接钻进应用里打开喵"),
+                summary = t("从浏览器点到 pixiv、FANBOX、pixiv.me、pixivision 的链接，直接钻进应用里打开喵"),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
@@ -526,13 +526,11 @@ internal fun LinkSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("应用内网页")) {
+        SettingsGroup(title = t("FANBOX")) {
             ArrowPreference(
-                title = t("打开 FANBOX 网页版"),
-                summary = t("FANBOX、BOOTH、pixiv 网页版留在应用里看；登录和支付会交回浏览器喵"),
-                onClick = {
-                    ExternalOpen.open(context, "https://www.fanbox.cc/")
-                },
+                title = t("打开 FANBOX"),
+                summary = t("原生页面看 FANBOX 创作者的投稿和正文，图片文字都在应用里读喵"),
+                onClick = onOpenFanbox,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
