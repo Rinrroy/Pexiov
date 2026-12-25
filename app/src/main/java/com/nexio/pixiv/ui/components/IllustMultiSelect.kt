@@ -189,9 +189,12 @@ fun ReportIllustEditBar(
     selection: IllustMultiSelectState,
     actionSet: IllustEditActionSet,
 ) {
+    // 在组合期读 editing：否则只有 SideEffect 里读，本组件可能被跳过（参数没变时）而漏掉 visible 更新，
+    // 退出编辑后原底栏不恢复 / 编辑底栏卡住。读进组合后 editing 一变这里必重组，SideEffect 必重跑。
+    val visible = selection.editing
     DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
     SideEffect {
-        editBar?.visible = selection.editing
+        editBar?.visible = visible
         editBar?.actions = actionSet.actions
         editBar?.onAction = actionSet.onAction
     }
@@ -327,14 +330,18 @@ fun IllustSelectionCheck(
     }
 }
 
-/** 多选编辑态选中的压暗 + 主色描边（在卡片内容的 Box 里贴着整卡画，未选中不画）。 */
+/**
+ * 多选编辑态选中的压暗 + 主色描边（贴着整卡画，未选中不画）。
+ * 压暗要按卡片同款连续圆角裁剪，否则遮罩是直角方块、会盖出卡片圆角外。
+ */
 @Composable
-fun BoxScope.IllustSelectedScrim(selected: Boolean) {
+fun BoxScope.IllustSelectedScrim(selected: Boolean, cornerRadius: Dp = CardDefaults.CornerRadius) {
     if (!selected) return
-    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
+    val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = 0.28f)))
     Box(
         Modifier
             .matchParentSize()
-            .border(2.5.dp, NexioTheme.colorScheme.primary, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
+            .border(2.5.dp, NexioTheme.colorScheme.primary, shape),
     )
 }

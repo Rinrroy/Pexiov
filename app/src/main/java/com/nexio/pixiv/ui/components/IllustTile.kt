@@ -58,7 +58,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
@@ -365,9 +364,7 @@ fun IllustTile(
 
             // 多选编辑态：选中压暗 + 主色描边 + 左上角勾选圈（与收藏星标同位，进编辑态即替换）
             if (selectionMode) {
-                if (selected) {
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
-                }
+                IllustSelectedScrim(selected = selected)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -386,13 +383,6 @@ fun IllustTile(
                             modifier = Modifier.size(if (dense) 13.dp else 14.dp),
                         )
                     }
-                }
-                if (selected) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .border(2.5.dp, accent, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
-                    )
                 }
             }
         }

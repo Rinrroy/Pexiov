@@ -41,7 +41,7 @@ val LandscapeBarHeight: Dp = BottomBarHeight * LandscapeContentScale
 val LandscapeBarBottomGap: Dp = 6.dp
 
 /** 手机横屏底栏左右边距。 */
-private val LandscapeBarHorizontalPadding = 16.dp
+internal val LandscapeBarHorizontalPadding = 16.dp
 
 /** 横屏每个页签的设计宽度（缩放前）：横排「图标+文字」需要更宽，96dp × 0.78 ≈ 75dp 视觉。 */
 internal val LandscapeTabWidth = 96.dp

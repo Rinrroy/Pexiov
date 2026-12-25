@@ -199,8 +199,12 @@ fun PexiovEditBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         if (landscape) {
-            // 横屏：与横屏底栏同款 ScaledByDensity(0.78)，胶囊定宽 = 项数 × 横屏页签宽
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // 横屏：与横屏底栏同款 ScaledByDensity(0.78)，胶囊定宽 = 项数 × 横屏页签宽，
+            // 位置也和横屏导航胶囊一致——贴左下角（同 LandscapeBarHorizontalPadding）
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = LandscapeBarHorizontalPadding),
+                contentAlignment = Alignment.BottomStart,
+            ) {
                 ScaledByDensity(scale = LandscapeContentScale) {
                     EditBarPill(
                         backdrop = backdrop,
