@@ -93,6 +93,7 @@ import com.nexio.pixiv.ui.components.PexiovLandscapeBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
 import com.nexio.pixiv.ui.components.dockFadeBlur
+import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
@@ -968,6 +969,8 @@ private fun NexioPixivAppContent(
                     // 收藏页编辑底栏宿主：收藏页上报显隐 / 动作，这里在底栏槽位与主页底栏同层绘制
                     // （共用 contentBackdrop，材质与层级都和主页底栏一致，也不会被列表卡片盖住）
                     val favoritesEditBar = rememberEditBarHost()
+                    // 排行页编辑底栏宿主：排行页长按多选同样上报到这里，按当前页签取用对应的编辑底栏
+                    val rankingEditBar = rememberEditBarHost()
                     val morphCoordinator = mainMorphHost.coordinator
                     // 一镜到底（插画缩放到详情）的底栏让位：
                     // - 进入：被点开的卡片与底栏重叠（卡片压在底栏位置上、放大时会从底栏后面穿过）→
@@ -1071,7 +1074,12 @@ private fun NexioPixivAppContent(
                     // 原底栏 ↔ 编辑底栏 交替联动（MGAide 同一组 dock 参数）：
                     // 编辑态下原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出；
                     // 回来时同一曲线放大 + 延迟 100ms 由糊到清；编辑底栏同时从下方升起、由糊到清。
-                    val homeDockTarget = activeTab == HomeTab.FAVORITES && favoritesEditBar.visible
+                    val activeEditBar: EditBarHost? = when (activeTab) {
+                        HomeTab.FAVORITES -> favoritesEditBar
+                        HomeTab.RANKING -> rankingEditBar
+                        else -> null
+                    }
+                    val homeDockTarget = activeEditBar?.visible == true
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
                         transitionSpec = { tween(durationMillis = 400, easing = DockMotionEasing) },
@@ -1100,6 +1108,68 @@ private fun NexioPixivAppContent(
                         onForwardBack = { pop() },
                         screenCornerRadius = morphScreenCorner,
                         detailContent = detailPageContent,
+                        // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
+                        // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
+                        // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
+                        overlay = {
+                            // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
+                            // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
+                            // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
+                            // 主界面有详情形变会话（一镜到底）时原底栏进入按卡片是否压底栏 400 / 100ms 让位、返回跟随缩放进度恢复。
+                            if (!isTablet && !dateSheetOpen) {
+                                val editBarUp = activeEditBar?.visible == true
+                                val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
+                                Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                                    if (!originalDockGone) {
+                                        if (isPhoneLandscape) {
+                                            // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
+                                            PexiovLandscapeBar(
+                                                items = HomeTab.entries.map { it.navigationItem() },
+                                                selectedIndex = tab,
+                                                onSelect = ::selectTab,
+                                                onSearch = { push(Page.Search) },
+                                                backdrop = contentBackdrop,
+                                                dockProgress = dockProgress,
+                                                dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                dockScale = dockScale,
+                                                dockBoundsKey = HomeDockBoundsKey,
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .dockFadeBlur(
+                                                        progress = dockProgress,
+                                                        blurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                        scale = dockScale,
+                                                        originY = 1f,
+                                                    )
+                                                    .navigationBarsPadding()
+                                                    .padding(bottom = 8.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                PexiovBottomBar(
+                                                    items = HomeTab.entries.map { it.navigationItem() },
+                                                    selectedIndex = tab,
+                                                    onSelect = ::selectTab,
+                                                    backdrop = contentBackdrop,
+                                                    dockBoundsKey = HomeDockBoundsKey,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (activeEditBar != null) {
+                                        PexiovEditBottomBar(
+                                            visible = activeEditBar.visible,
+                                            actions = activeEditBar.actions,
+                                            onAction = { index -> activeEditBar.onAction(index) },
+                                            backdrop = contentBackdrop,
+                                            modifier = Modifier.align(Alignment.BottomCenter),
+                                        )
+                                    }
+                                }
+                            }
+                        },
                     ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Scaffold(
@@ -1139,65 +1209,6 @@ private fun NexioPixivAppContent(
                                         headerContent = mainHeaderContent,
                                         headerHeight = mainHeaderHeight(headerRows),
                                     )
-                                }
-                            },
-                            bottomBar = {
-                                // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
-                                // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
-                                // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
-                                // 主界面有详情形变会话（一镜到底）时原底栏进入按卡片是否压底栏 400 / 100ms 让位、返回跟随缩放进度恢复。
-                                if (!isTablet && !dateSheetOpen) {
-                                    val editBarUp = activeTab == HomeTab.FAVORITES && favoritesEditBar.visible
-                                    val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
-                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                                        if (!originalDockGone) {
-                                            if (isPhoneLandscape) {
-                                                // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
-                                                PexiovLandscapeBar(
-                                                    items = HomeTab.entries.map { it.navigationItem() },
-                                                    selectedIndex = tab,
-                                                    onSelect = ::selectTab,
-                                                    onSearch = { push(Page.Search) },
-                                                    backdrop = contentBackdrop,
-                                                    dockProgress = dockProgress,
-                                                    dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                    dockScale = dockScale,
-                                                    dockBoundsKey = HomeDockBoundsKey,
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .dockFadeBlur(
-                                                            progress = dockProgress,
-                                                            blurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                            scale = dockScale,
-                                                            originY = 1f,
-                                                        )
-                                                        .navigationBarsPadding()
-                                                        .padding(bottom = 8.dp),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    PexiovBottomBar(
-                                                        items = HomeTab.entries.map { it.navigationItem() },
-                                                        selectedIndex = tab,
-                                                        onSelect = ::selectTab,
-                                                        backdrop = contentBackdrop,
-                                                        dockBoundsKey = HomeDockBoundsKey,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (activeTab == HomeTab.FAVORITES) {
-                                            PexiovEditBottomBar(
-                                                visible = favoritesEditBar.visible,
-                                                actions = favoritesEditBar.actions,
-                                                onAction = { index -> favoritesEditBar.onAction(index) },
-                                                backdrop = contentBackdrop,
-                                                modifier = Modifier.align(Alignment.BottomCenter),
-                                            )
-                                        }
-                                    }
                                 }
                             },
                         ) { _ ->
@@ -1264,6 +1275,7 @@ private fun NexioPixivAppContent(
                                                     if (page in HomeTab.entries.indices) tab = page
                                                 },
                                                 favoritesEditBar = favoritesEditBar,
+                                                rankingEditBar = rankingEditBar,
                                                 onLogout = { AuthManager.logout() },
                                                 syncing = syncing,
                                                 onSyncFavorites = {

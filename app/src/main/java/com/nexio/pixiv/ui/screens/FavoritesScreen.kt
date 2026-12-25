@@ -594,7 +594,7 @@ private fun FavoritesNovelPane(
 
 /** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */
 @Composable
-private fun BookmarkEditHeader(
+internal fun BookmarkEditHeader(
     count: Int,
     allSelected: Boolean,
     busy: Boolean,

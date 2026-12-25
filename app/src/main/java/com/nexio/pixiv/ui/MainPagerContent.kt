@@ -42,6 +42,8 @@ internal fun MainPagerContent(
     onUserDragEnd: (Int) -> Unit = {},
     /** 收藏页编辑底栏宿主：收藏页上报显隐 / 动作，主界面底栏槽位负责绘制。 */
     favoritesEditBar: EditBarHost? = null,
+    /** 排行页编辑底栏宿主：排行页长按多选同样上报这里，由主界面底栏槽位绘制。 */
+    rankingEditBar: EditBarHost? = null,
 ) {
     HorizontalPageSwitch(
         state = pageState,
@@ -74,6 +76,7 @@ internal fun MainPagerContent(
                 favorites = favorites,
                 onOpenUser = { onPush(Page.User(it)) },
                 onOpenBrowseSettings = { onPush(Page.BrowseSettings) },
+                editBar = rankingEditBar,
             )
             HomeTab.FEED -> FeedScreen(
                 viewModel = feedViewModel,

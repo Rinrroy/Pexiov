@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -24,13 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
@@ -63,6 +69,12 @@ fun IllustCard(
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     /** 一镜到底从缩略图（而不是整张卡片）起手：详情页的「相关推荐」用。 */
     morphFromThumb: Boolean = false,
+    /** 多选编辑态：点击切换选中而不进入详情，左上角换成勾选圈，不显示收藏星标。 */
+    selectionMode: Boolean = false,
+    /** 多选编辑态下本卡是否已选中（压暗 + 主色描边）。 */
+    selected: Boolean = false,
+    /** 长按回调（排行页长按进入编辑态）。 */
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
 ) {
     // 一镜到底源：记住自身矩形，点击时登记给详情页形变
@@ -72,27 +84,70 @@ fun IllustCard(
     } else {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     }
+    val accent = NexioTheme.colorScheme.primary
     Card(
         onClick = {
-            morphBounds.register(illust.id)
+            // 编辑态点击只是切换选中，不进入详情，也不登记形变源
+            if (!selectionMode) morphBounds.register(illust.id)
             onClick()
         },
+        onLongPress = onLongClick,
         modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
     ) {
-        IllustCardBody(
-            illust = illust,
-            showRank = showRank,
-            showBookmarks = showBookmarks,
-            favorites = favorites,
-            thumbMorphModifier = if (morphFromThumb) {
-                Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
-            } else {
-                Modifier
-            },
-        )
+        Box(Modifier.fillMaxWidth()) {
+            IllustCardBody(
+                illust = illust,
+                showRank = showRank,
+                showBookmarks = showBookmarks,
+                // 多选编辑态让位给勾选圈，不渲染收藏钮
+                favorites = if (selectionMode) null else favorites,
+                thumbMorphModifier = if (morphFromThumb) {
+                    Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+                } else {
+                    Modifier
+                },
+            )
+            // 多选编辑态：选中压暗 + 主色描边 + 左上角勾选圈（与瀑布流卡片同款）
+            if (selectionMode) {
+                if (selected) {
+                    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f)))
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) accent else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f))
+                        .then(
+                            if (selected) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), CircleShape)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = NexioIcons.Basic.Check,
+                            contentDescription = com.nexio.pixiv.data.I18n.t("已选"),
+                            tint = NexioTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                if (selected) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .border(2.5.dp, accent, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
+                    )
+                }
+            }
+        }
     }
 }
 

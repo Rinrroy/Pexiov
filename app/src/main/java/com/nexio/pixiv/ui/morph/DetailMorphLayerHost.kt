@@ -1,13 +1,14 @@
 package com.nexio.pixiv.ui.morph
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -19,8 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
+import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT_CARD
 import com.haooz.nexioui.motion.MorphOverlayPage
 import com.haooz.nexioui.motion.MorphSourceKey
@@ -132,6 +133,8 @@ fun DetailMorphLayerHost(
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
+    /** 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。 */
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -185,6 +188,8 @@ fun DetailMorphLayerHost(
                 }
             }
         }
+        // 宿主级浮层画在所有形变会话之上（主界面底栏让位 / 浮回动画）
+        overlay()
     }
 }
 
