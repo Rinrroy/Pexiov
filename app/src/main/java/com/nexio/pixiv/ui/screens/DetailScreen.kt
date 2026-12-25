@@ -53,13 +53,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -73,8 +79,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
@@ -713,18 +722,78 @@ private fun DetailContent(
 
             // 底部操作栏：底色铺到屏幕底边（否则内容会从栏下沿漏出来），
             // 圆钮采内容层（在 overlay 里，安全）；主按钮粘滞「查看大图 ↔ 回顶」。
-            DetailBottomBar(
-                detail = detail,
-                pagerState = pagerState,
-                gridState = gridState,
-                backdrop = backdrop,
-                onNotice = ::showSaveNotice,
-                onOpenDownloads = onOpenDownloads,
-                onOpenViewer = onOpenViewer,
+            // 转场动画期间整栏固化成一帧位图（见 TransitionFrozenBar）：玻璃模糊 / 运行时着色器逐帧重绘太贵，
+            // 而转场期间栏内容静态不变，贴图与实时渲染像素一致；落定后恢复真实控件（可点、玻璃实时采样）。
+            TransitionFrozenBar(
+                contentReady = contentReady,
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            ) {
+                DetailBottomBar(
+                    detail = detail,
+                    pagerState = pagerState,
+                    gridState = gridState,
+                    backdrop = backdrop,
+                    onNotice = ::showSaveNotice,
+                    onOpenDownloads = onOpenDownloads,
+                    onOpenViewer = onOpenViewer,
+                )
+            }
         },
     )
+}
+
+/**
+ * 转场（一镜到底 / 页面推入）动画期间把底部操作栏的渲染结果固化成一帧位图：
+ * - 未落定且位图未就绪：录进 [GraphicsLayer] 并直接画（录层 → 下一帧栅格化）；
+ * - 未落定且位图就绪：只画位图（单次贴图，不再逐帧跑玻璃着色器 / 模糊）；
+ * - 落定后：直接画实时内容并释放位图。
+ *
+ * 位图按栏自身尺寸（整宽 × 栏高）栅格化，等尺寸贴回原位，观感与实时渲染一致。
+ */
+@Composable
+private fun TransitionFrozenBar(
+    contentReady: State<Boolean>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val ready = contentReady.value
+    val layer = rememberGraphicsLayer()
+    // 以 contentReady 实例为 key：同一详情页复用同一个 State，换作品（新 State）时位图自然失效重录
+    var frozen by remember(contentReady) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(contentReady, ready) {
+        if (ready) {
+            frozen = null
+            return@LaunchedEffect
+        }
+        // 等两帧：第一帧 draw 把操作栏录进 layer，之后再栅格化
+        withFrameNanos { }
+        withFrameNanos { }
+        if (frozen == null) {
+            frozen = runCatching { layer.toImageBitmap() }.getOrNull()
+        }
+    }
+    Box(
+        modifier = modifier.drawWithContent {
+            val bitmap = frozen
+            when {
+                ready -> drawContent()
+                bitmap != null -> drawImage(
+                    image = bitmap,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(bitmap.width, bitmap.height),
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Low,
+                )
+                else -> {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                }
+            }
+        },
+    ) {
+        content()
+    }
 }
 
 

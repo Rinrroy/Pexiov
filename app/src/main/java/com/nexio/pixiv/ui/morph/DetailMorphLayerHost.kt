@@ -93,6 +93,9 @@ class DetailMorphHostState internal constructor(
     }
 }
 
+/** overlayBackdrop 的录制分辨率比例（采样层不需要满分辨率，玻璃采样时本就模糊）。 */
+private const val OverlayBackdropRecordScale = 0.5f
+
 private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, DetailMorphHostState>> { mutableMapOf() }
 
 /** 取（或创建）某层的形变宿主状态。 */
@@ -146,6 +149,11 @@ fun DetailMorphLayerHost(
     overlay: @Composable BoxScope.(overlayBackdrop: GlassBackdrop, morphActive: Boolean) -> Unit = { _, _ -> },
     /** [overlay] 里的玻璃件是否采样 overlayBackdrop；没有玻璃浮层的宿主（页面栈各层）保持 false，形变中不额外录层。 */
     recordOverlayBackdrop: Boolean = false,
+    /**
+     * 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。
+     * 主界面传入 `{ !morphDockHidden }`：底栏让位完成后不再录，省掉动画后半程的整屏录层。
+     */
+    overlayRecordWhile: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -162,7 +170,9 @@ fun DetailMorphLayerHost(
     // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层（liveLayer），主内容采样层 contentBackdrop
     // 平时不再刷新，浮层上的玻璃采样它就会退成实色（丢材质）；这里把「实时背景 + 形变浮层」一起录进
     // overlayBackdrop 供浮层上的玻璃采样。只在形变动画（进入 / 退场）进行中逐帧录，空闲时直接画内容、不多录层。
-    val overlayBackdrop = rememberLayerBackdrop()
+    // 半分辨率录制（recordScale = 0.5）：浮层上的玻璃在形变期间本身处于模糊 / 淡出中，采样半分辨率底图观感无差，
+    // 整屏录层的填充量降到 1/4，显著降低动画期间 GPU 负担。
+    val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
     val morphAnimating: () -> Boolean = remember(coordinator) {
         {
             val list = coordinator.sessions
@@ -182,7 +192,9 @@ fun DetailMorphLayerHost(
             active
         }
     }
-    val overlayMustRecord: () -> Boolean = remember(morphAnimating) { { morphAnimating() } }
+    val overlayMustRecord: () -> Boolean = remember(morphAnimating, overlayRecordWhile) {
+        { morphAnimating() && overlayRecordWhile() }
+    }
     val morphActive = coordinator.hasSessions
     val layerBody: @Composable () -> Unit = {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）

@@ -1120,7 +1120,10 @@ private fun NexioPixivAppContent(
                         // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
                         // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
                         // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
-                        recordOverlayBackdrop = true,
+                        // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
+                        recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
+                        // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
+                        overlayRecordWhile = { !morphDockHidden },
                         overlay = { overlayBackdrop, morphActive ->
                             // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
                             // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
