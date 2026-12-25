@@ -1,11 +1,13 @@
 package com.nexio.pixiv.ui.screens
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -79,6 +81,16 @@ fun LoginScreen(
     // 浏览器登录模式：跳到系统浏览器登录，等 pixiv://account/login?code=… 回调换令牌。
     var browserLogin by remember { mutableStateOf(false) }
     val loginUrl = remember { AuthManager.buildLoginUrl() }
+    // 登录 WebView 的 UA 用本机真实型号 / 系统版本（Google 账号会按 UA 识别设备），
+    // Chrome 版本跟系统 WebView 默认 UA 走；以前写死 Pixel 8 会被认成 Pixel 8。
+    val loginUserAgent = remember {
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
+        UserAgents.mobile(
+            model = Build.MODEL.orEmpty(),
+            androidVersion = Build.VERSION.RELEASE.orEmpty(),
+            chromeVersion = UserAgents.chromeVersionFrom(defaultUa) ?: UserAgents.FALLBACK_CHROME_VERSION,
+        )
+    }
     val loadFailed = t("登录页加载失败，请检查网络或代理设置")
     val loadTimeout = t("登录页加载超时，请检查网络或代理设置")
     val noBrowser = t("没有找到可用的浏览器，请改用应用内登录或 Refresh Token 登录喵")
@@ -159,7 +171,7 @@ fun LoginScreen(
                                 setBackgroundColor(surface.toArgb())
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
-                                settings.userAgentString = UserAgents.MOBILE
+                                settings.userAgentString = loginUserAgent
                                 // 登录页要靠 cookie 保持会话：不显式打开的话，部分 ROM 的 WebView 会拒绝第三方 cookie，
                                 // 点完登录又被弹回登录页，看起来就是一直循环。
                                 CookieManager.getInstance().setAcceptCookie(true)
