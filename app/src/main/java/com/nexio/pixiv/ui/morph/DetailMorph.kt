@@ -1,6 +1,8 @@
 package com.nexio.pixiv.ui.morph
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -13,11 +15,13 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.haooz.nexioui.motion.MorphSourceKey
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.freezeSource
 import com.haooz.nexioui.motion.morphSourceExclusions
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 主界面（主内容层）的形变宿主层 key；页面栈层的 key 为对应路由键。 */
@@ -133,23 +137,100 @@ class MorphSourceBounds(
     internal val isInOverlay: Boolean get() = inOverlay
 
     /** 源卡片自己的图层快照：卡片每次绘制都录进 [layer]，形变时直接贴这张单卡快照。 */
-    val snapshot = TransitionLayerSnapshot(layer)
+    var snapshot: TransitionLayerSnapshot = TransitionLayerSnapshot(layer)
+        private set
+
+    /** 最近一次把内容录进 [layer] 的时间（nanoTime）；0 = 还没录过。 */
+    private var lastRecordNanos = 0L
+
+    /** 内容版本：每次重录 +1；与 [frozenVersion] 不同说明 frozen 位图已过期。 */
+    @Volatile
+    internal var recordVersion = 0L
+        private set
+
+    /** [snapshot] 的 frozen 位图对应的内容版本；-1 表示还没冻结过。 */
+    @Volatile
+    internal var frozenVersion = -1L
+        private set
+
+    /** 这个内容版本已经尝试过预热：被淘汰后不立刻反复重冻，等内容再变才重新参与。 */
+    private var attemptedVersion = -1L
+
+    /** 已被点击登记（或登记过）：不再参与预热与淘汰，快照归形变会话使用。 */
+    @Volatile
+    internal var pinned = false
+        private set
 
     var rect: Rect? = null
         private set
 
+    /** 窗口尺寸（px）：判断源卡片是否真的在当前屏内（横页切换里离屏页面也保持组合）。 */
+    private var screenWidth = 0
+    private var screenHeight = 0
+
     fun update(newRect: Rect) {
         rect = newRect
+    }
+
+    internal fun updateScreenSize(width: Int, height: Int) {
+        screenWidth = width
+        screenHeight = height
+    }
+
+    /** 源卡片当前是否落在屏幕可视范围内。 */
+    internal fun isOnScreen(): Boolean {
+        val r = rect ?: return false
+        if (r.width <= 1f || r.height <= 1f || screenWidth <= 0 || screenHeight <= 0) return false
+        return r.right > 0f && r.left < screenWidth && r.bottom > 0f && r.top < screenHeight
+    }
+
+    /** 每次把内容录进 [layer] 后调用：记录内容版本与安静起点。 */
+    internal fun onRecorded() {
+        if (pinned) return
+        recordVersion++
+        lastRecordNanos = System.nanoTime()
+    }
+
+    /** 内容已经连续安静 [quietNanos] 没重绘（图片已加载、颜色过渡结束），可以安全冻结。 */
+    internal fun quietFor(nowNanos: Long, quietNanos: Long): Boolean =
+        !pinned && lastRecordNanos != 0L && nowNanos - lastRecordNanos >= quietNanos
+
+    /** 还没冻过，或内容变过需要重冻；同一内容版本只尝试一次。 */
+    internal fun needsPrewarm(): Boolean =
+        !pinned && (snapshot.frozen == null || frozenVersion != recordVersion) &&
+            attemptedVersion != recordVersion
+
+    /** 在调用线程（主线程）把当前内容光栅化成 frozen 位图。 */
+    internal suspend fun prewarm() {
+        if (pinned || !needsPrewarm()) return
+        val version = recordVersion
+        attemptedVersion = version
+        // 旧快照过期（内容变过）：换一个新的快照对象，旧位图随之释放
+        if (snapshot.frozen != null) snapshot = TransitionLayerSnapshot(layer)
+        snapshot.freezeSource()
+        if (snapshot.frozen != null) frozenVersion = version
+    }
+
+    /** 源卡片离开可视区：丢掉预热位图并允许以后再预热（只给未固定的卡片用）。 */
+    internal fun dropPrewarm() {
+        if (pinned) return
+        if (snapshot.frozen != null) snapshot = TransitionLayerSnapshot(layer)
+        frozenVersion = -1L
+        attemptedVersion = -1L
     }
 
     /**
      * 点击那一刻把当前矩形与单卡快照登记给 [DetailHeroRegistry]。
      * 顺手把图层光栅化成 frozen 位图：源卡片被隐藏后活图层重放会变空白（形变页只剩底色白），
      * 官方形变也是先 `freezeSource()` 再开（见 gallery 的 MorphPhone）。
+     * 之前已经空闲预热过（frozen 已就绪）时直接复用，点击后不用再等冻结。
      */
     fun register(illustId: Long) {
         val current = rect ?: return
-        scope?.launch { snapshot.freezeSource() }
+        pinned = true
+        if (snapshot.frozen == null) {
+            scope?.launch { snapshot.freezeSource() }
+        }
         DetailHeroRegistry.put(illustId, current, cornerRadiusDp, layerKey, inOverlay, snapshot)
     }
 }
@@ -160,9 +241,12 @@ fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
     val inOverlay = LocalInDetailOverlay.current
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
-    return remember(cornerRadiusDp, layerKey, inOverlay, layer, scope) {
+    val windowSize = LocalWindowInfo.current.containerSize
+    val bounds = remember(cornerRadiusDp, layerKey, inOverlay, layer, scope) {
         MorphSourceBounds(cornerRadiusDp, layerKey, inOverlay, layer, scope)
     }
+    bounds.updateScreenSize(windowSize.width, windowSize.height)
+    return bounds
 }
 
 /**
@@ -174,6 +258,18 @@ fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
 fun Modifier.morphSourceBounds(holder: MorphSourceBounds): Modifier {
     // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
     val morphActive = LocalDetailMorphActive.current
+    // 空闲预热：卡片内容稳定后提前把单卡图层冻结成位图，点击时不用在主线程临时光栅化。
+    LaunchedEffect(holder) {
+        while (true) {
+            delay(MorphSnapshotPrewarm.PollMillis)
+            if (holder.pinned) break
+            if (morphActive()) continue
+            MorphSnapshotPrewarm.tick(holder)
+        }
+    }
+    DisposableEffect(holder) {
+        onDispose { MorphSnapshotPrewarm.detach(holder) }
+    }
     return onGloballyPositioned { holder.update(it.boundsInRoot()) }
         .drawWithContent {
             // 形变期间背景内容整体录进库的实时背景层，背景卡片再各录一层是重复开销：
@@ -182,6 +278,7 @@ fun Modifier.morphSourceBounds(holder: MorphSourceBounds): Modifier {
                 drawContent()
             } else {
                 holder.layer.record { this@drawWithContent.drawContent() }
+                holder.onRecorded()
                 drawLayer(holder.layer)
             }
         }
