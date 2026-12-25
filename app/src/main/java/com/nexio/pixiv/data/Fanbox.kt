@@ -11,6 +11,9 @@ import java.net.URLEncoder
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -202,6 +205,12 @@ internal object FanboxUrls {
     fun creatorWebUrl(creatorId: String): String = "$WEB_BASE/@${enc(creatorId)}"
 
     fun tagWebUrl(tag: String): String = "$WEB_BASE/tags/${enc(tag)}"
+
+    /** 创作者的方案列表页（网页端加入会员 / 订阅入口）。 */
+    fun plansWebUrl(creatorId: String): String = "$WEB_BASE/@${enc(creatorId)}/plans"
+
+    /** 某个方案的加入页（网页端完成登录与支付）。 */
+    fun planWebUrl(creatorId: String, planId: String): String = "$WEB_BASE/@${enc(creatorId)}/plans/${enc(planId)}"
 }
 
 /** FANBOX 链接识别：`fanbox.cc/@creator`、`/@creator/posts/123`、`/posts/123`、`/tags/xx`、旧子域。 */
@@ -657,5 +666,88 @@ internal object FanboxApi {
     suspend fun post(postId: String): Result<FanboxPostDetail> = runCatching {
         FanboxParsers.parsePostDetail(get(FanboxUrls.post(postId)))
             ?: error("FANBOX 投稿解析失败喵")
+    }
+}
+
+/**
+ * FANBOX「关注」数据：pixiv 的关注（公开 + 私密）→ 用 `creator.listByIds` 查出开了 FANBOX 的作者，
+ * 再拉每位作者最新投稿合成关注流。官网的站内关注接口要 FANBOX 登录态（匿名 401），这里按 pixiv 关注来算。
+ * 结果内存缓存 10 分钟（登录账号变了自动失效）。
+ */
+internal object FanboxFollowing {
+    private const val CACHE_MS = 10 * 60_000L
+    private var creatorOwner = -1L
+    private var creatorAt = 0L
+    private var creatorCache: List<FanboxCreator> = emptyList()
+    private var feedOwner = -1L
+    private var feedAt = 0L
+    private var feedCache: List<FanboxPost> = emptyList()
+
+    suspend fun creators(force: Boolean = false): List<FanboxCreator> = withContext(Dispatchers.IO) {
+        val uid = AuthManager.userId
+        if (!AuthManager.isLoggedIn || uid <= 0L) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        if (!force && creatorOwner == uid && now - creatorAt < CACHE_MS) return@withContext creatorCache
+        val repository = PixivRepository()
+        val ids = LinkedHashSet<Long>()
+        for (visibility in listOf(FollowVisibility.PUBLIC, FollowVisibility.PRIVATE)) {
+            var offset: Int? = 0
+            var pages = 0
+            while (offset != null && pages < 4) {
+                val page = repository.following(uid, visibility, offset)
+                page.authors.forEach { ids.add(it.user.userId) }
+                offset = page.nextOffset
+                pages += 1
+            }
+        }
+        val found = LinkedHashMap<String, FanboxCreator>()
+        ids.toList().chunked(50).forEach { chunk ->
+            FanboxApi.creatorsByIds(chunk).getOrThrow().forEach { c -> found.putIfAbsent(c.creatorId, c) }
+        }
+        val list = found.values.toList()
+        creatorCache = list
+        creatorOwner = uid
+        creatorAt = now
+        // 关注的作者变了，关注流也作废
+        if (feedOwner != uid || feedCache.isEmpty()) {
+            feedCache = emptyList()
+            feedAt = 0L
+        }
+        list
+    }
+
+    /** 关注作者的最新投稿（每位取最新 4 条，按发布时间倒序）。 */
+    suspend fun feed(force: Boolean = false): List<FanboxPost> = withContext(Dispatchers.IO) {
+        val uid = AuthManager.userId
+        if (!AuthManager.isLoggedIn || uid <= 0L) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        if (!force && feedOwner == uid && now - feedAt < CACHE_MS) return@withContext feedCache
+        val people = creators(force)
+        val out = ArrayList<FanboxPost>()
+        people.chunked(4).forEach { chunk ->
+            val pages = coroutineScope {
+                chunk.map { c ->
+                    async {
+                        runCatching { FanboxApi.creatorPosts(c.creatorId, limit = 4, sort = "newest").getOrNull()?.items }
+                            .getOrNull().orEmpty()
+                    }
+                }.awaitAll()
+            }
+            pages.forEach { out.addAll(it) }
+        }
+        val sorted = out.distinctBy { it.id }.sortedByDescending { post ->
+            runCatching { java.time.OffsetDateTime.parse(post.publishedAt).toInstant().toEpochMilli() }.getOrDefault(0L)
+        }
+        feedCache = sorted
+        feedOwner = uid
+        feedAt = now
+        sorted
+    }
+
+    fun invalidate() {
+        creatorOwner = -1L
+        feedOwner = -1L
+        creatorAt = 0L
+        feedAt = 0L
     }
 }

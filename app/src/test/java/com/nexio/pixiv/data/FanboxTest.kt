@@ -56,6 +56,8 @@ class FanboxTest {
         assertEquals("https://www.fanbox.cc/posts/999", FanboxUrls.postWebUrl("999"))
         assertEquals("https://www.fanbox.cc/@abc", FanboxUrls.creatorWebUrl("abc"))
         assertEquals("https://www.fanbox.cc/tags/%E7%8C%AB", FanboxUrls.tagWebUrl("猫"))
+        assertEquals("https://www.fanbox.cc/@abc/plans", FanboxUrls.plansWebUrl("abc"))
+        assertEquals("https://www.fanbox.cc/@abc/plans/109474", FanboxUrls.planWebUrl("abc", "109474"))
         val ok = "https://api.fanbox.cc/post.listCreator?creatorId=abc&firstId=1"
         assertEquals(ok, FanboxUrls.nextCreatorPage(ok))
         assertNull(FanboxUrls.nextCreatorPage("https://evil.example.com/post.listCreator?x=1"))

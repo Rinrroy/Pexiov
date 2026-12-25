@@ -34,17 +34,13 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.FanboxApi
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxErrors
-import com.nexio.pixiv.data.FollowVisibility
+import com.nexio.pixiv.data.FanboxFollowing
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.rememberLoadingNote
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * FANBOX「我关注的作者」：像官网的「从 pixiv 的已关注用户中搜索」一样，
@@ -60,7 +56,6 @@ internal fun FanboxFollowingScreen(
     val listState = rememberLazyListState()
     val loadingNote = rememberLoadingNote()
     var creators by remember { mutableStateOf<List<FanboxCreator>>(emptyList()) }
-    var scanned by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -68,38 +63,14 @@ internal fun FanboxFollowingScreen(
 
     LaunchedEffect(attempt, loggedIn) {
         creators = emptyList()
-        scanned = 0
         error = null
         if (!loggedIn) {
             loading = false
             return@LaunchedEffect
         }
         loading = true
-        runCatching {
-            withContext(Dispatchers.IO) {
-                val repository = PixivRepository()
-                val ids = LinkedHashSet<Long>()
-                for (visibility in listOf(FollowVisibility.PUBLIC, FollowVisibility.PRIVATE)) {
-                    var offset: Int? = 0
-                    var pages = 0
-                    while (offset != null && pages < 4) {
-                        val page = repository.following(AuthManager.userId, visibility, offset)
-                        page.authors.forEach { ids.add(it.user.userId) }
-                        offset = page.nextOffset
-                        pages += 1
-                    }
-                }
-                val found = LinkedHashMap<String, FanboxCreator>()
-                ids.toList().chunked(50).forEach { chunk ->
-                    FanboxApi.creatorsByIds(chunk).getOrThrow().forEach { c -> found.putIfAbsent(c.creatorId, c) }
-                }
-                ids.size to found.values.toList()
-            }
-        }.fold(
-            onSuccess = { (count, list) ->
-                scanned = count
-                creators = list
-            },
+        runCatching { FanboxFollowing.creators(force = attempt > 0) }.fold(
+            onSuccess = { creators = it },
             onFailure = { error = FanboxErrors.of(it) },
         )
         loading = false
@@ -109,7 +80,7 @@ internal fun FanboxFollowingScreen(
         title = t("我关注的作者"),
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(loggedIn, loading, error, scanned, creators.size),
+        recordKey = listOf(loggedIn, loading, error, creators.size),
     ) { behavior, _, _ ->
         LazyColumn(
             state = listState,
@@ -150,13 +121,6 @@ internal fun FanboxFollowingScreen(
                     }
                 }
                 return@LazyColumn
-            }
-            item(key = "summary") {
-                NexioText(
-                    text = t("pixiv 关注") + " $scanned · " + t("其中") + " ${creators.size} " + t("位开了 FANBOX"),
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (creators.isEmpty()) {
                 item(key = "empty") { StateCard(text = t("你关注的作者里还没有开 FANBOX 的喵")) }

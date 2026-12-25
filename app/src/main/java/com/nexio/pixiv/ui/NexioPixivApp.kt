@@ -1479,6 +1479,7 @@ private fun NexioPixivAppContent(
                                     onOpenFollowing = { push(Page.FanboxFollowing) },
                                     onOpenCreator = { push(Page.FanboxCreator(it)) },
                                     onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                    onOpenLogin = { push(Page.Login) },
                                 )
                                 Page.FanboxFollowing -> FanboxFollowingScreen(
                                     onBack = { pop() },
