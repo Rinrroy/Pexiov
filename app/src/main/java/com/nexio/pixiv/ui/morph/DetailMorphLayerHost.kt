@@ -34,6 +34,9 @@ import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
@@ -133,8 +136,16 @@ fun DetailMorphLayerHost(
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
-    /** 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。 */
-    overlay: @Composable BoxScope.() -> Unit = {},
+    /**
+     * 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。
+     *
+     * @param overlayBackdrop 形变动画期间逐帧记录「本层实时内容 + 形变浮层」的采样层：
+     *   画在浮层之上的玻璃件在 [morphActive] 为 true 时改采样它，玻璃材质才不会因主内容采样层停更而退成实色
+     * @param morphActive 本层当前是否有形变会话（进入 / 详情展开 / 退场中）
+     */
+    overlay: @Composable BoxScope.(overlayBackdrop: GlassBackdrop, morphActive: Boolean) -> Unit = { _, _ -> },
+    /** [overlay] 里的玻璃件是否采样 overlayBackdrop；没有玻璃浮层的宿主（页面栈各层）保持 false，形变中不额外录层。 */
+    recordOverlayBackdrop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -147,8 +158,33 @@ fun DetailMorphLayerHost(
     val sessions = coordinator.sessions
     // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
-
-    Box(Modifier.fillMaxSize()) {
+    // 形变浮层之上的玻璃件（主界面底栏）在形变期间采样 overlayBackdrop：
+    // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层（liveLayer），主内容采样层 contentBackdrop
+    // 平时不再刷新，浮层上的玻璃采样它就会退成实色（丢材质）；这里把「实时背景 + 形变浮层」一起录进
+    // overlayBackdrop 供浮层上的玻璃采样。只在形变动画（进入 / 退场）进行中逐帧录，空闲时直接画内容、不多录层。
+    val overlayBackdrop = rememberLayerBackdrop()
+    val morphAnimating: () -> Boolean = remember(coordinator) {
+        {
+            val list = coordinator.sessions
+            var active = false
+            for (i in list.indices) {
+                val session = list[i]
+                if (session.exiting) {
+                    active = true
+                    break
+                }
+                val morph = session.morph
+                if (morph == null || morph.animating.value) {
+                    active = true
+                    break
+                }
+            }
+            active
+        }
+    }
+    val overlayMustRecord: () -> Boolean = remember(morphAnimating) { { morphAnimating() } }
+    val morphActive = coordinator.hasSessions
+    val layerBody: @Composable () -> Unit = {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
         LiveMirroredMorphBackdrop(
             shrink = { coordinator.backdropScale() },
@@ -188,8 +224,21 @@ fun DetailMorphLayerHost(
                 }
             }
         }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (recordOverlayBackdrop) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(overlayBackdrop, mustRecord = overlayMustRecord),
+            ) {
+                layerBody()
+            }
+        } else {
+            layerBody()
+        }
         // 宿主级浮层画在所有形变会话之上（主界面底栏让位 / 浮回动画）
-        overlay()
+        overlay(overlayBackdrop, morphActive)
     }
 }
 

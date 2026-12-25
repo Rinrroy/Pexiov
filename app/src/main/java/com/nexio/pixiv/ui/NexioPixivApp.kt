@@ -1111,7 +1111,11 @@ private fun NexioPixivAppContent(
                         // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
                         // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
                         // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
-                        overlay = {
+                        recordOverlayBackdrop = true,
+                        overlay = { overlayBackdrop, morphActive ->
+                            // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
+                            // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
+                            val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
                             // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
                             // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
                             // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
@@ -1128,7 +1132,7 @@ private fun NexioPixivAppContent(
                                                 selectedIndex = tab,
                                                 onSelect = ::selectTab,
                                                 onSearch = { push(Page.Search) },
-                                                backdrop = contentBackdrop,
+                                                backdrop = dockBackdrop,
                                                 dockProgress = dockProgress,
                                                 dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                 dockScale = dockScale,
@@ -1152,7 +1156,7 @@ private fun NexioPixivAppContent(
                                                     items = HomeTab.entries.map { it.navigationItem() },
                                                     selectedIndex = tab,
                                                     onSelect = ::selectTab,
-                                                    backdrop = contentBackdrop,
+                                                    backdrop = dockBackdrop,
                                                     dockBoundsKey = HomeDockBoundsKey,
                                                 )
                                             }
@@ -1163,7 +1167,7 @@ private fun NexioPixivAppContent(
                                             visible = activeEditBar.visible,
                                             actions = activeEditBar.actions,
                                             onAction = { index -> activeEditBar.onAction(index) },
-                                            backdrop = contentBackdrop,
+                                            backdrop = dockBackdrop,
                                             modifier = Modifier.align(Alignment.BottomCenter),
                                         )
                                     }
