@@ -16,8 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -293,6 +295,18 @@ private fun DetailMorphSessionOverlay(
         delay(120)
         freezeTimedOut = true
     }
+    // 详情内容在动画起步前就组合出来（此时进度还是 0、contentAlpha=0，画面上还是卡片快照，完全不可见）。
+    // 缩放开场用的 OobeQuartOut 前 100ms 就冲到 ~50% 进度，若在这时组合/布局整页详情会直接掉一两帧、
+    // 放大看起来就是「跳一下」。把这份开销挪到动画开始之前；等详情首帧布局完成（onGloballyPositioned）
+    // 再放行 autoStart，动画第一帧起就只有缩放开销，帧间隔均匀。
+    var composeDetail by remember(session.id) { mutableStateOf(false) }
+    var detailLaidOut by remember(session.id) { mutableStateOf(false) }
+    LaunchedEffect(session.id) { composeDetail = true }
+    LaunchedEffect(composeDetail) {
+        if (!composeDetail) return@LaunchedEffect
+        withFrameNanos { }
+        detailLaidOut = true
+    }
     val transition = rememberMorphTransition(
         cardLeft = source.rect.left,
         cardTop = source.rect.top,
@@ -316,7 +330,8 @@ private fun DetailMorphSessionOverlay(
         predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
         autoStart = true,
         autoStartSignal = {
-            session.started && (freezeTimedOut || payload.snapshot?.frozen != null)
+            session.started && detailLaidOut &&
+                (freezeTimedOut || payload.snapshot?.frozen != null)
         },
         sourceIds = session.sourceIds,
     )
@@ -326,20 +341,14 @@ private fun DetailMorphSessionOverlay(
     val settled = remember(transition) {
         derivedStateOf { !transition.animating.value && transition.state.value.progress >= 1f }
     }
-    // 进入动画进度 < 0.1 时详情内容整体完全透明（MorphOverlayPage 的 contentAlpha 从 0.1 起才淡入），
-    // 不必在点击后的第一帧就组合 / 布局 / 首次绘制整页详情（实测那会让首帧耗时多 ~100ms）。
-    // 延迟到进度过 0.1 再组合详情内容：首帧只画卡片快照放大，点击响应立刻可见，内容仍按原曲线淡入。
-    var composeDetail by remember(session.id) { mutableStateOf(false) }
+    // 看门狗：动画迟迟没有推进（进度停在 0：卡片几何异常 / 自动放行信号没来等）时强制收掉这个会话，
+    // 不把用户卡在「一张冻在屏幕上、点不开的缩略图」上——交回页面栈按普通转场打开详情。
     LaunchedEffect(session.id) {
         val reached = withTimeoutOrNull(MorphStallTimeoutMs) {
             snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
             true
         } == true
-        composeDetail = true
         if (!reached) {
-            // 形变迟迟没有推进（进度停在 0：卡片几何异常 / 自动放行信号没来等）：
-            // 不把用户卡在「一张冻在屏幕上、点不开的缩略图」上——强制收掉这个会话，
-            // 交回页面栈按普通转场打开详情。
             coordinator.onExitFinished(session)
             onMorphStalled(payload.page)
         }
@@ -360,11 +369,17 @@ private fun DetailMorphSessionOverlay(
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (composeDetail) {
-                    detailContent(
-                        payload.page,
-                        { transition.close() },
-                        { settled.value },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
+                    ) {
+                        detailContent(
+                            payload.page,
+                            { transition.close() },
+                            { settled.value },
+                        )
+                    }
                 }
             }
         }

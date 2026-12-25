@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -282,6 +283,10 @@ private fun DetailContent(
     // 避免网络结果在动画中途改写整页状态、触发大范围重组与重新布局。
     LaunchedEffect(viewModel) {
         snapshotFlow { readyState.value }.first { it }
+        // 落定那一帧还要把底栏从冻结位图切回实时玻璃、主图原图贴上来：详情补齐提交与二屏网络请求
+        // 推迟两帧错开，避免全挤在同一帧里掉出一帧长帧（画面会顿一下）。
+        withFrameNanos { }
+        withFrameNanos { }
         viewModel.onTransitionSettled()
         contentReady.value = true
     }
@@ -916,6 +921,7 @@ private fun ArtworkPage(
     onOpenViewer: (Illust, Int, Boolean) -> Unit,
 ) {
     val ready = contentReady.value
+    val context = LocalContext.current
     // 横屏：限高后按原比例缩放（主图宽度 = 限高 × 原比例，居中），竖屏保持铺满宽度
     val artwork = if (maxArtworkHeight != Dp.Unspecified) {
         Modifier
@@ -934,8 +940,9 @@ private fun ArtworkPage(
             cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
         } else null
     }
-    // 卡片封面（540 等比小图）：列表卡片用 Coil 加载的就是这个地址，动画期间多半命中内存/磁盘缓存，
-    // 形变中途先拿它占住主图区（大小/比例一致），落定后再切原图。CardCache 已无人写入，这里直接走 Coil。
+    // 卡片封面（540 等比小图）：列表卡片用 Coil 加载的就是这个地址，动画期间多半命中缓存。
+    // 请求关掉 crossfade（Coil 默认 200ms 渐显，在形变/落定切换时会先白再显出来），
+    // 并要原尺寸解码：与列表卡片解出的图同尺寸，能直接复用内存缓存里的那一张。
     val coverModel = remember(detail.masterUrl, detail.coverUrl, detail.thumbUrl, page) {
         if (page == 0) {
             if (AppSettings.masterImage) detail.masterUrl else detail.coverUrl
@@ -943,23 +950,31 @@ private fun ArtworkPage(
             detail.pageUrl(page, thumb = true)
         }
     }
+    val coverRequest = remember(coverModel, context) {
+        if (coverModel.isBlank()) null else ImageRequest.Builder(context)
+            .data(coverModel)
+            .size(coil.size.Size.ORIGINAL)
+            .crossfade(false)
+            .build()
+    }
+    val masterModel = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) }
+    val masterRequest = remember(masterModel, context) {
+        if (masterModel.isBlank()) null else ImageRequest.Builder(context)
+            .data(masterModel)
+            .crossfade(false)
+            .build()
+    }
 
-    if (detail.isUgoira) {
-        if (ready) {
-            UgoiraPlayer(illust = detail, modifier = artworkModifier)
-        } else {
-            ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = artworkModifier)
-        }
-    } else if (!ready) {
-        // 形变/推入动画期间不发起原图请求与解码，先用已缓存的卡片封面占位，
-        // 等动画落定后再切换 Coil 加载原图，避免把首帧预算分给解码。
-        ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = artworkModifier)
-    } else {
-        // 底层垫着封面占位，原图加载完成前/失败时透明，避免落定切原图瞬间图片消失闪一下
-        Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
-            ArtworkCover(detail = detail, cover = cover, coverModel = coverModel, modifier = Modifier.fillMaxSize())
+    // 结构从组合起就固定（封面垫底 + 原图叠在上面），不按 ready 分支重建：
+    // ready 翻转只做「底栏解冻 / 详情补齐提交」，不再触发主图节点重建与二次加载。
+    Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
+        ArtworkCover(detail = detail, cover = cover, request = coverRequest, modifier = Modifier.fillMaxSize())
+        if (detail.isUgoira) {
+            if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
+        } else if (masterRequest != null) {
+            // 原图从详情内容一出现就开始加载（不是等落定才发请求），落定时已经就绪，没有「切原图」这一步
             AsyncImage(
-                model = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) },
+                model = masterRequest,
                 contentDescription = detail.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
@@ -982,10 +997,13 @@ private fun ArtworkPage(
 private fun ArtworkCover(
     detail: Illust,
     cover: BitmapPainter?,
-    coverModel: String?,
+    request: ImageRequest?,
     modifier: Modifier,
 ) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
         if (cover != null) {
             Image(
                 painter = cover,
@@ -993,9 +1011,9 @@ private fun ArtworkCover(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else if (!coverModel.isNullOrBlank()) {
+        } else if (request != null) {
             AsyncImage(
-                model = coverModel,
+                model = request,
                 contentDescription = detail.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
