@@ -165,6 +165,10 @@ internal object FanboxUrls {
     fun searchCreators(query: String, page: Int = 1): String =
         "$API_BASE/creator.search?q=${enc(query)}&page=$page"
 
+    /** 按 pixiv 用户 ID 批量查 FANBOX 创作者（`creatorUserIds[]=` 才是官网口径，逗号分隔会 400）。 */
+    fun creatorsByIds(userIds: List<Long>): String =
+        "$API_BASE/creator.listByIds?" + userIds.joinToString("&") { "creatorUserIds%5B%5D=$it" }
+
     fun searchTags(query: String): String = "$API_BASE/tag.search?q=${enc(query)}"
 
     fun featuredTags(creatorId: String): String = "$API_BASE/tag.getFeatured?creatorId=${enc(creatorId)}"
@@ -333,6 +337,18 @@ internal object FanboxParsers {
     }
 
     fun parseCreatorSearch(body: String): FanboxCreatorPage? = parseCreators(body)
+
+    /** `creator.listByIds`：`body` 直接是创作者数组（兼容 `{creators:[]}`）。 */
+    fun parseCreatorsByIds(body: String): List<FanboxCreator> {
+        val root = parseObject(body) ?: return emptyList()
+        val raw = root.get("body") ?: return emptyList()
+        val arr = when {
+            raw.isJsonArray -> raw.asJsonArray
+            raw.isJsonObject -> raw.asJsonObject.arr("creators") ?: return emptyList()
+            else -> return emptyList()
+        }
+        return arr.mapNotNull { e -> e.takeIf { it.isJsonObject }?.asJsonObject?.let { parseCreator(it) } }
+    }
 
     fun parseRecommendedCreators(body: String): List<FanboxCreator> = parseCreators(body)?.items.orEmpty()
 
@@ -595,6 +611,11 @@ internal object FanboxApi {
     suspend fun searchCreators(query: String, page: Int = 1): Result<FanboxCreatorPage> = runCatching {
         FanboxParsers.parseCreatorSearch(get(FanboxUrls.searchCreators(query, page)))
             ?: error("FANBOX 创作者搜索解析失败喵")
+    }
+
+    suspend fun creatorsByIds(userIds: List<Long>): Result<List<FanboxCreator>> = runCatching {
+        if (userIds.isEmpty()) emptyList()
+        else FanboxParsers.parseCreatorsByIds(get(FanboxUrls.creatorsByIds(userIds)))
     }
 
     suspend fun searchTags(query: String): Result<List<FanboxTagCount>> = runCatching {

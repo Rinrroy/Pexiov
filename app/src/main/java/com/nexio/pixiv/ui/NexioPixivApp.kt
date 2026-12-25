@@ -125,6 +125,7 @@ import com.nexio.pixiv.ui.screens.FeedbackHubScreen
 import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
 import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FanboxCreatorScreen
+import com.nexio.pixiv.ui.screens.FanboxFollowingScreen
 import com.nexio.pixiv.ui.screens.FanboxHomeScreen
 import com.nexio.pixiv.ui.screens.FanboxPostScreen
 import com.nexio.pixiv.ui.screens.FanboxSearchScreen
@@ -432,6 +433,11 @@ sealed interface Page {
         override val key get() = "fanbox-home"
     }
 
+    /** FANBOX「我关注的作者」：pixiv 关注里开了 FANBOX 的创作者。 */
+    data object FanboxFollowing : Page {
+        override val key get() = "fanbox-following"
+    }
+
     /** FANBOX 创作者主页（官网同款：资料、方案、推荐标签与分页投稿）。 */
     data class FanboxCreator(val creatorId: String) : Page {
         override val key get() = "fanbox-creator-$creatorId"
@@ -610,6 +616,8 @@ private fun NexioPixivAppContent(
             var dateSheetOpen by remember { mutableStateOf(false) }
             // 收藏页可见性分段（本地 / 公开 / 私密）与排行上次普通榜单：分段在标题栏下方，状态提到主界面
             var favoritesSelected by remember { mutableIntStateOf(0) }
+            // 收藏页第二行「插画 / 小说」分段同样提到顶栏头部，两行头部一起被渐进模糊带盖住
+            var favoritesKind by remember { mutableIntStateOf(0) }
             var rankingLastNormalIndex by remember { mutableIntStateOf(0) }
             var requestedTab by remember { mutableStateOf<Int?>(null) }
             var tabJob by remember { mutableStateOf<Job?>(null) }
@@ -980,7 +988,7 @@ private fun NexioPixivAppContent(
                 HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) 1 else 0
                 HomeTab.RANKING -> 1
                 HomeTab.FEED -> if (feedHeaderVisible) (if (feedSubSelected >= 0) 2 else 1) else 0
-                HomeTab.FAVORITES -> 1
+                HomeTab.FAVORITES -> 2
                 HomeTab.PROFILE -> 0
             }
             val mainHeaderContent: (@Composable (GlassBackdrop) -> Unit)? = when (activeTab) {
@@ -1043,12 +1051,22 @@ private fun NexioPixivAppContent(
                     null
                 }
                 HomeTab.FAVORITES -> {
-                    { _ ->
-                        com.nexio.pixiv.ui.screens.BookmarkOptions(
-                            options = favoritesVisibilityOptions(),
-                            index = favoritesSelected,
-                            onSelect = { favoritesSelected = it },
-                        )
+                    { backdrop ->
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MainHeaderMetrics.RowGap),
+                        ) {
+                            com.nexio.pixiv.ui.screens.BookmarkOptions(
+                                options = favoritesVisibilityOptions(),
+                                index = favoritesSelected,
+                                onSelect = { favoritesSelected = it },
+                            )
+                            com.nexio.pixiv.ui.screens.FavoritesKindSegment(
+                                selected = favoritesKind,
+                                onSelect = { favoritesKind = it },
+                                backdrop = backdrop,
+                            )
+                        }
                     }
                 }
                 HomeTab.PROFILE -> null
@@ -1368,6 +1386,8 @@ private fun NexioPixivAppContent(
                                                 rankingViewModel = rankingViewModel,
                                                 favorites = favorites,
                                                 favoritesSelected = favoritesSelected,
+                                                favoritesKind = favoritesKind,
+                                                onFavoritesKindChange = { favoritesKind = it },
                                                 contentBackdrop = contentBackdrop,
                                                 onPush = { push(it) },
                                                 onDateSheetOpen = { dateSheetOpen = it },
@@ -1456,8 +1476,14 @@ private fun NexioPixivAppContent(
                                 Page.FanboxHome -> FanboxHomeScreen(
                                     onBack = { pop() },
                                     onOpenSearch = { push(Page.FanboxSearch()) },
+                                    onOpenFollowing = { push(Page.FanboxFollowing) },
                                     onOpenCreator = { push(Page.FanboxCreator(it)) },
                                     onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                )
+                                Page.FanboxFollowing -> FanboxFollowingScreen(
+                                    onBack = { pop() },
+                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                    onOpenLogin = { push(Page.Login) },
                                 )
                                 is Page.FanboxSearch -> FanboxSearchScreen(
                                     onBack = { pop() },

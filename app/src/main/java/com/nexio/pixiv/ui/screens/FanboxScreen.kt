@@ -53,6 +53,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.FanboxApi
 import com.nexio.pixiv.data.FanboxBlock
@@ -67,7 +68,9 @@ import com.nexio.pixiv.data.FanboxPostDetail
 import com.nexio.pixiv.data.FanboxTag
 import com.nexio.pixiv.data.FanboxTagCount
 import com.nexio.pixiv.data.FanboxUrls
+import com.nexio.pixiv.data.FollowVisibility
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.rememberLoadingNote
@@ -75,13 +78,15 @@ import java.net.URI
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** FANBOX 图片必须带 fanbox.cc 的 Referer 才能加载。 */
 @Composable
-private fun FanboxImage(
+internal fun FanboxImage(
     url: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
@@ -118,7 +123,7 @@ private fun fanboxFeeLabel(feeRequired: Int, restricted: Boolean): String = when
 private fun fanboxFeeLabel(post: FanboxPost): String = fanboxFeeLabel(post.feeRequired, post.isRestricted)
 
 /** 官网创作者分类的中文名（fanbox.cc 的 creator.category.names）。 */
-private fun fanboxCategoryLabel(category: String): String = when (category) {
+internal fun fanboxCategoryLabel(category: String): String = when (category) {
     "illustrations" -> "插画"
     "manga" -> "漫画"
     "novels" -> "小说"
@@ -408,18 +413,18 @@ private fun FanboxPlanCard(plan: FanboxPlan) {
     }
 }
 
-/** 首页搜索入口条：长得像官网顶部的「搜索创作者・标签」框，点开进搜索页。 */
+/** 首页入口卡：搜索 / 我关注的作者。 */
 @Composable
-private fun FanboxSearchEntry(onClick: () -> Unit) {
+private fun FanboxEntryCard(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val theme = NexioTheme.colorScheme
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NexioText(text = "🔍", style = NexioTheme.textStyles.body2)
+    Card(modifier = modifier, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             NexioText(
-                text = t("搜索创作者・标签"),
-                style = NexioTheme.textStyles.body2,
-                color = theme.onSurfaceVariant,
+                text = text,
+                style = NexioTheme.textStyles.footnote1,
+                color = theme.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -433,6 +438,7 @@ private fun FanboxSearchEntry(onClick: () -> Unit) {
 internal fun FanboxHomeScreen(
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenFollowing: () -> Unit,
     onOpenCreator: (String) -> Unit,
     onOpenPost: (String, String) -> Unit,
     modifier: Modifier = Modifier,
@@ -490,7 +496,23 @@ internal fun FanboxHomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "search") { FanboxSearchEntry(onClick = onOpenSearch) }
+            item(key = "entries") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FanboxEntryCard(
+                        text = "🔍 " + t("搜索创作者・标签"),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSearch,
+                    )
+                    FanboxEntryCard(
+                        text = "💛 " + t("我关注的作者"),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenFollowing,
+                    )
+                }
+            }
 
             if (loading && creators.isEmpty()) {
                 item(key = "loading") {

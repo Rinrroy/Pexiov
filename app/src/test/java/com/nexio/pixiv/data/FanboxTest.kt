@@ -246,6 +246,25 @@ class FanboxTest {
     }
 
     @Test
+    fun creatorsByIds_buildsArrayParamsAndParsesBodyArray() {
+        assertEquals(
+            "https://api.fanbox.cc/creator.listByIds?creatorUserIds%5B%5D=1&creatorUserIds%5B%5D=2",
+            FanboxUrls.creatorsByIds(listOf(1L, 2L)),
+        )
+        val list = FanboxParsers.parseCreatorsByIds(
+            """
+            {"body":[{"creatorId":"itsukiyu","user":{"name":"いつきゆう","iconUrl":"https://x/i.jpg"},
+              "category":"illustrations","description":"简介"}]}
+            """.trimIndent(),
+        )
+        assertEquals(1, list.size)
+        assertEquals("itsukiyu", list[0].creatorId)
+        assertEquals("いつきゆう", list[0].name)
+        assertEquals("illustrations", list[0].category)
+        assertTrue(FanboxParsers.parseCreatorsByIds("{}").isEmpty())
+    }
+
+    @Test
     fun errors_mapHttpAndNetworkFailures() {
         assertEquals(
             "FANBOX 拦了这次请求喵（HTTP 403），换个代理节点试试？",

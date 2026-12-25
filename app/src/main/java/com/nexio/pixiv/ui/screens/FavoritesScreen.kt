@@ -65,8 +65,8 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
@@ -140,6 +140,9 @@ fun FavoritesScreen(
     onOpenDetail: (Illust) -> Unit,
     onOpenPrivate: (Illust) -> Unit,
     modifier: Modifier = Modifier,
+    /** 「插画 / 小说」分段状态提到主界面顶栏头部（与可见性分段两行），这里只消费。 */
+    kind: Int = 0,
+    onKindChange: (Int) -> Unit = {},
     onOpenLogin: (() -> Unit)? = null,
     onOpenNovel: (Novel) -> Unit = {},
     /**
@@ -153,7 +156,6 @@ fun FavoritesScreen(
         var tag by remember(selected) { mutableStateOf<String?>(null) }
         var picker by remember(selected) { mutableStateOf(false) }
         var refresh by remember { mutableIntStateOf(0) }
-        var kind by remember(selected) { mutableStateOf(0) }
         val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
         val version = if (visibility != null) favorites.accountRevision else 0L
         val scope = rememberCoroutineScope()
@@ -172,6 +174,8 @@ fun FavoritesScreen(
         BackHandler(enabled = editing) { if (!busy) exitEdit() }
         // 切页签（本地 / 公开 / 私密）时退出编辑，避免选中集混到另一份列表里
         LaunchedEffect(selected) { if (editing) exitEdit() }
+        // 切可见性页签时回到「插画」分类（与之前页内分段 remember(selected) 的口径一致）
+        LaunchedEffect(selected) { if (kind != 0) onKindChange(0) }
         // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
         // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
         val pages = remember(selected, tag, refresh, version) { BookmarkPages<Illust> { it.id } }
@@ -265,38 +269,48 @@ fun FavoritesScreen(
                 }
             }
         }
-        // 「插画 / 小说」分段固定在列表上方（同一组合实例，切换时胶囊滑块有弹簧动画）；
-        // 下面两个列表用 AnimatedContent 做淡入 + 轻微横移切换。
-        val kindBackdrop = rememberLayerBackdrop()
+        // 「插画 / 小说」分段已提到顶栏头部（与可见性分段两行）；两个列表用 AnimatedContent 淡入 + 轻微横移切换。
         // 顶距与列表 contentPadding 同源；折叠顶栏高度在布局期读，滚动时不重组整页。
         val headerPadding = homePadding(
             scrollBehavior,
             16.dp,
             bottomBarContentPadding(),
-            extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.SingleRowContentExtra,
+            extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.DoubleRowContentExtra,
         )
+        // 非编辑态：列表铺满整页（顶栏下两行头部由头部分段绘制），滚到顶栏后面才有渐进模糊；
+        // 编辑态：页顶固定编辑头占掉顶栏高度，列表只留 10dp 顶距（同推荐页）。
+        val listPadding = if (editing) {
+            PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomBarContentPadding())
+        } else {
+            homePadding(
+                scrollBehavior,
+                16.dp,
+                bottomBarContentPadding(),
+                extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.DoubleRowContentExtra,
+            )
+        }
         val layoutDirection = LocalLayoutDirection.current
         Column(modifier = modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val left = headerPadding.calculateLeftPadding(layoutDirection).roundToPx()
-                        val top = headerPadding.calculateTopPadding().roundToPx()
-                        val width = constraints.maxWidth
-                        val placeable = measurable.measure(
-                            constraints.copy(
-                                minWidth = 0,
-                                maxWidth = (width - left * 2).coerceAtLeast(0),
-                            ),
-                        )
-                        layout(width, placeable.height + top) {
-                            placeable.place(left, top)
-                        }
-                    },
-            ) {
-                if (editing) {
-                    // 编辑态头部：取消 / 已选计数 / 全选，替换「插画 / 小说」分段（避免编辑中途切类型）
+            if (editing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val left = headerPadding.calculateLeftPadding(layoutDirection).roundToPx()
+                            val top = headerPadding.calculateTopPadding().roundToPx()
+                            val width = constraints.maxWidth
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = 0,
+                                    maxWidth = (width - left * 2).coerceAtLeast(0),
+                                ),
+                            )
+                            layout(width, placeable.height + top) {
+                                placeable.place(left, top)
+                            }
+                        },
+                ) {
+                    // 编辑态头部：取消 / 已选计数 / 全选
                     IllustEditHeader(
                         count = selectedWorks.size,
                         allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size,
@@ -309,12 +323,6 @@ fun FavoritesScreen(
                             }
                         },
                         busy = busy,
-                    )
-                } else {
-                    FavoritesKindSwitch(
-                        selected = kind,
-                        onSelect = { kind = it },
-                        backdrop = kindBackdrop,
                     )
                 }
             }
@@ -333,6 +341,7 @@ fun FavoritesScreen(
                         owner = owner,
                         visibility = visibility,
                         scrollBehavior = scrollBehavior,
+                        contentPadding = listPadding,
                         onOpenLogin = onOpenLogin,
                         onOpenNovel = onOpenNovel,
                     )
@@ -346,12 +355,7 @@ fun FavoritesScreen(
                             .fillMaxSize()
                             .scrollEdge(grid, scrollBehavior)
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 10.dp,
-                            bottom = bottomBarContentPadding(),
-                        ),
+                        contentPadding = listPadding,
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -471,11 +475,12 @@ fun FavoritesScreen(
     }
 }
 
-/** 收藏页的「插画 / 小说」分段：空采样层当背景，实色胶囊，不会采到自己。 */
+/** 收藏页的「插画 / 小说」分段（画在顶栏头部两行里的第二行，玻璃采顶栏同一份 backdrop）。 */
 @Composable
-private fun FavoritesKindSwitch(selected: Int, onSelect: (Int) -> Unit, backdrop: GlassBackdrop) {
+internal fun FavoritesKindSegment(selected: Int, onSelect: (Int) -> Unit, backdrop: GlassBackdrop) {
+    val surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f
     GlassMeltGroup(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
         config = GlassMeltConfig(enabled = false),
     ) {
         SegmentedControl(
@@ -486,7 +491,7 @@ private fun FavoritesKindSwitch(selected: Int, onSelect: (Int) -> Unit, backdrop
             selectedIndex = selected.coerceIn(0, 1),
             onSelect = onSelect,
             backdrop = backdrop,
-            surfaceAlpha = 0f,
+            surfaceAlpha = surfaceAlpha,
             selectOnPress = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -499,17 +504,13 @@ private fun FavoritesNovelPane(
     owner: Long,
     visibility: BookmarkVisibility?,
     scrollBehavior: SharedScrollBehavior,
+    contentPadding: PaddingValues,
     onOpenLogin: (() -> Unit)?,
     onOpenNovel: (Novel) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    val padding = PaddingValues(
-        start = 16.dp,
-        end = 16.dp,
-        top = 10.dp,
-        bottom = bottomBarContentPadding(),
-    )
+    val padding = contentPadding
     if (visibility == null) {
         val liked = NovelFavorites.items
         LazyColumn(

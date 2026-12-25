@@ -28,6 +28,8 @@ internal fun MainPagerContent(
     rankingViewModel: RankingViewModel,
     favorites: FavoritesStore,
     favoritesSelected: Int,
+    favoritesKind: Int = 0,
+    onFavoritesKindChange: (Int) -> Unit = {},
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
     contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
@@ -100,6 +102,8 @@ internal fun MainPagerContent(
                 favorites = favorites,
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
                 selected = favoritesSelected,
+                kind = favoritesKind,
+                onKindChange = onFavoritesKindChange,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenNovel = { onPush(Page.Novel(it)) },
                 editBar = favoritesEditBar,
