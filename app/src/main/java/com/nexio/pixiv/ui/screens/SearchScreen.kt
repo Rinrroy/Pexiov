@@ -1268,6 +1268,9 @@ fun SearchScreen(
                         val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
                         val endText = when {
                             !AuthManager.isLoggedIn -> "到底啦"
+                            AppSettings.r18Only && sortMode == 1 -> "已按 R-18 · 最新排序加载到底"
+                            AppSettings.r18Only && sortMode == 2 -> "已按 R-18 · 最早排序加载到底"
+                            AppSettings.r18Only -> "已按网页端 R-18 筛选加载到底"
                             sortMode == 1 -> "已按最新排序加载到底"
                             sortMode == 2 -> "已按最早排序加载到底"
                             AuthManager.isPremium -> "已加载全部热度结果"

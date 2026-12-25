@@ -123,6 +123,7 @@ internal fun MainPagerContent(
                 onOpenAbout = { onPush(Page.About) },
                 onOpenCollections = { onPush(Page.Collections) },
                 onOpenHistory = { onPush(Page.History) },
+                onOpenFanbox = { onPush(Page.FanboxHome) },
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
         }

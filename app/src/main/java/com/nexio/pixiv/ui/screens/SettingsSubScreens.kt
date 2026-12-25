@@ -495,7 +495,7 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
 
 /** 外部链接与跳转：划词菜单、响应外链与默认打开设置。 */
 @Composable
-internal fun LinkSettingsScreen(onBack: () -> Unit, onOpenFanbox: () -> Unit = {}) {
+internal fun LinkSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     SettingsSubScaffold(
         title = t("外部链接与跳转"),
@@ -524,14 +524,6 @@ internal fun LinkSettingsScreen(onBack: () -> Unit, onOpenFanbox: () -> Unit = {
                     SystemSettings.openAppLinkSettings(context.applicationContext)
                 },
                 modifier = Modifier.preferenceClip(RowPosition.Last),
-            )
-        }
-        SettingsGroup(title = t("FANBOX")) {
-            ArrowPreference(
-                title = t("打开 FANBOX"),
-                summary = t("原生页面看 FANBOX 创作者的投稿和正文，图片文字都在应用里读喵"),
-                onClick = onOpenFanbox,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
     }

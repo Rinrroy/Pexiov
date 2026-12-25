@@ -124,8 +124,11 @@ import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
 import com.nexio.pixiv.ui.screens.FeedbackHubScreen
 import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
 import com.nexio.pixiv.ui.screens.FeedbackScreen
+import com.nexio.pixiv.ui.screens.FanboxCreatorScreen
+import com.nexio.pixiv.ui.screens.FanboxHomeScreen
 import com.nexio.pixiv.ui.screens.FanboxPostScreen
-import com.nexio.pixiv.ui.screens.FanboxScreen
+import com.nexio.pixiv.ui.screens.FanboxSearchScreen
+import com.nexio.pixiv.ui.screens.FanboxTagScreen
 import com.nexio.pixiv.ui.screens.FeatureLogScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
@@ -424,9 +427,24 @@ sealed interface Page {
         override val key get() = "search"
     }
 
-    /** FANBOX 原生页面：创作者主页 + 投稿列表；[creatorId] 为空时显示输入框。 */
-    data class Fanbox(val creatorId: String = "") : Page {
-        override val key get() = "fanbox-${creatorId.ifBlank { "home" }}"
+    /** FANBOX 原生首页（和官网一样：搜索入口、为您推荐的创作者、来自 FANBOX 的最新消息）。 */
+    data object FanboxHome : Page {
+        override val key get() = "fanbox-home"
+    }
+
+    /** FANBOX 创作者主页（官网同款：资料、方案、推荐标签与分页投稿）。 */
+    data class FanboxCreator(val creatorId: String) : Page {
+        override val key get() = "fanbox-creator-$creatorId"
+    }
+
+    /** FANBOX 搜索（创作者・标签）。 */
+    data class FanboxSearch(val query: String = "") : Page {
+        override val key get() = "fanbox-search-${query.ifBlank { "empty" }}"
+    }
+
+    /** FANBOX 标签投稿列表页。 */
+    data class FanboxTag(val tag: String) : Page {
+        override val key get() = "fanbox-tag-$tag"
     }
 
     /** FANBOX 投稿详情原生页面。 */
@@ -694,8 +712,8 @@ private fun NexioPixivAppContent(
                 stack.add(stalled)
             }
 
-            // FANBOX 链接（fanbox.cc/@creator、fanbox.cc/@creator/posts/123）走应用内的原生 FANBOX 页面，
-            // 不再用通用内嵌网页容器；其它关联网站仍交给外部浏览器。
+            // FANBOX 链接（fanbox.cc/@creator、/@creator/posts/123、/posts/123、/tags/xx、/search?q=）
+            // 走应用内的原生 FANBOX 页面，不再用通用内嵌网页容器；其它关联网站仍交给外部浏览器。
             DisposableEffect(Unit) {
                 val opener: (String) -> Boolean = { url ->
                     when (val link = com.nexio.pixiv.data.FanboxLink.parse(url)) {
@@ -706,7 +724,17 @@ private fun NexioPixivAppContent(
                         }
                         is com.nexio.pixiv.data.FanboxLink.Creator -> {
                             direction = NavStackDirection.Push
-                            stack.add(Page.Fanbox(link.creatorId))
+                            stack.add(Page.FanboxCreator(link.creatorId))
+                            true
+                        }
+                        is com.nexio.pixiv.data.FanboxLink.Tag -> {
+                            direction = NavStackDirection.Push
+                            stack.add(Page.FanboxTag(link.tag))
+                            true
+                        }
+                        is com.nexio.pixiv.data.FanboxLink.Search -> {
+                            direction = NavStackDirection.Push
+                            stack.add(Page.FanboxSearch(link.query))
                             true
                         }
                         null -> false
@@ -820,7 +848,9 @@ private fun NexioPixivAppContent(
                     resetStack()
                     when (fanboxLink) {
                         is com.nexio.pixiv.data.FanboxLink.Post -> push(Page.FanboxPost(fanboxLink.postId))
-                        is com.nexio.pixiv.data.FanboxLink.Creator -> push(Page.Fanbox(fanboxLink.creatorId))
+                        is com.nexio.pixiv.data.FanboxLink.Creator -> push(Page.FanboxCreator(fanboxLink.creatorId))
+                        is com.nexio.pixiv.data.FanboxLink.Tag -> push(Page.FanboxTag(fanboxLink.tag))
+                        is com.nexio.pixiv.data.FanboxLink.Search -> push(Page.FanboxSearch(fanboxLink.query))
                     }
                     return@LaunchedEffect
                 }
@@ -1423,16 +1453,37 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
-                                is Page.Fanbox -> FanboxScreen(
+                                Page.FanboxHome -> FanboxHomeScreen(
                                     onBack = { pop() },
-                                    initialCreatorId = page.creatorId,
+                                    onOpenSearch = { push(Page.FanboxSearch()) },
+                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                )
+                                is Page.FanboxSearch -> FanboxSearchScreen(
+                                    onBack = { pop() },
+                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                    onOpenTag = { push(Page.FanboxTag(it)) },
+                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                    initialQuery = page.query,
+                                )
+                                is Page.FanboxCreator -> FanboxCreatorScreen(
+                                    creatorId = page.creatorId,
+                                    onBack = { pop() },
+                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                    onOpenTag = { push(Page.FanboxTag(it)) },
+                                )
+                                is Page.FanboxTag -> FanboxTagScreen(
+                                    tag = page.tag,
+                                    onBack = { pop() },
                                     onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
                                 )
                                 is Page.FanboxPost -> FanboxPostScreen(
                                     postId = page.postId,
                                     initialTitle = page.title,
                                     onBack = { pop() },
-                                    onOpenCreator = { push(Page.Fanbox(it)) },
+                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                    onOpenTag = { push(Page.FanboxTag(it)) },
+                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
                                 )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
@@ -1645,10 +1696,7 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     onOpenCache = { push(Page.Cache) },
                                 )
-                                Page.LinkSettings -> LinkSettingsScreen(
-                                    onBack = { pop() },
-                                    onOpenFanbox = { push(Page.Fanbox()) },
-                                )
+                                Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
                                 Page.PrivacySettings -> PrivacySettingsScreen(
                                     onBack = { pop() },
                                     onOpenPolicy = { push(Page.PrivacyPolicy) },

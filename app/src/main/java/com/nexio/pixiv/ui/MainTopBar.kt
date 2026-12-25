@@ -59,9 +59,17 @@ internal fun MainTopBar(
     // 糊带盖住「折叠标题栏 + 标题栏下方分段控件区」再加 8dp 淡出段；
     // 展开的大标题多出来的高度不糊（那时内容还在标题栏下方，后面只有页底色）。
     val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + headerHeight + 8.dp
+    // COUI 样式的渐变模糊高度固定 96dp：糊带太矮（如动态页关掉分段、只剩 52dp 标题栏）时
+    // 顶部模糊会弱到看不见。没分段区时把糊带补到「一行分段」的高度，模糊才和带分段时一致；
+    // 多出来的高度在渐变末尾只剩很弱的过渡，不会糊住列表正文。
+    val blurHeight = if (com.nexio.pixiv.ui.glass.AppMaterialSettings.progressiveBlurUseFake() && headerHeight <= 0.dp) {
+        statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + MainHeaderMetrics.SingleRowHeight + 8.dp
+    } else {
+        topBarHeight
+    }
     ProgressiveBlurTopBar(
         backdrop = contentBackdrop,
-        height = topBarHeight,
+        height = blurHeight,
         tintIntensity = 0.2f,
         // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
         resampleKey = resampleEpoch,

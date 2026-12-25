@@ -1,12 +1,12 @@
 package com.nexio.pixiv.data
 
 import com.google.gson.JsonArray
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -16,16 +16,27 @@ import okhttp3.Request
 
 /**
  * FANBOX（pixiv 的粉丝订阅站）原生页面的数据层：公开接口 `api.fanbox.cc`、
- * 纯解析函数（可 JVM 单测）与链接识别。
+ * 纯解析函数（可 JVM 单测）与链接识别。接口结构与官网前端（fanbox.cc）一致。
  */
 
-/** FANBOX 创作者（`creator.get`）。 */
+/** FANBOX 创作者（`creator.get` / 推荐列表 / 搜索结果）。 */
 data class FanboxCreator(
     val creatorId: String,
     val name: String,
     val iconUrl: String,
     val description: String,
     val coverImageUrl: String = "",
+    val category: String = "",
+    val hasAdultContent: Boolean = false,
+    val isStopped: Boolean = false,
+    val profileLinks: List<String> = emptyList(),
+)
+
+/** 创作者搜索 / 推荐列表一页。 */
+data class FanboxCreatorPage(
+    val items: List<FanboxCreator>,
+    val count: Int = items.size,
+    val nextPage: Int? = null,
 )
 
 /** FANBOX 投稿（列表项）。 */
@@ -39,14 +50,24 @@ data class FanboxPost(
     val feeRequired: Int,
     val isRestricted: Boolean,
     val tags: List<String>,
+    val isPinned: Boolean = false,
+    val likeCount: Int = 0,
+    val commentCount: Int = 0,
     val type: String = "",
     val authorName: String = "",
     val authorIconUrl: String = "",
 )
 
+data class FanboxPostRef(
+    val id: String,
+    val title: String,
+    val publishedAt: String = "",
+)
+
 data class FanboxPostPage(
     val items: List<FanboxPost>,
-    val nextUrl: String?,
+    val nextUrl: String? = null,
+    val count: Int = 0,
 )
 
 /** 投稿正文块：段落 / 标题 / 图片 / 文件 / 外链嵌入。 */
@@ -56,6 +77,7 @@ data class FanboxBlock(
     val imageId: String = "",
     val fileId: String = "",
     val url: String = "",
+    val urlEmbedId: String = "",
 )
 
 data class FanboxImage(
@@ -70,6 +92,14 @@ data class FanboxFile(
     val name: String,
     val size: Long = 0,
     val url: String,
+)
+
+/** 正文里的 url-embed：站内投稿引用（fanbox.post）或外部网页卡片（html.card）。 */
+data class FanboxEmbed(
+    val type: String,
+    val postId: String = "",
+    val postTitle: String = "",
+    val url: String = "",
 )
 
 data class FanboxPostDetail(
@@ -87,8 +117,36 @@ data class FanboxPostDetail(
     val blocks: List<FanboxBlock>,
     val images: Map<String, FanboxImage>,
     val files: Map<String, FanboxFile>,
+    val embeds: Map<String, FanboxEmbed> = emptyMap(),
+    val isPinned: Boolean = false,
+    val likeCount: Int = 0,
+    val commentCount: Int = 0,
+    val prevPost: FanboxPostRef? = null,
+    val nextPost: FanboxPostRef? = null,
     val authorName: String = "",
     val authorIconUrl: String = "",
+)
+
+/** FANBOX 方案（`plan.listCreator`）。 */
+data class FanboxPlan(
+    val id: String,
+    val title: String,
+    val fee: Int,
+    val description: String,
+    val coverImageUrl: String = "",
+)
+
+/** 创作者推荐标签（`tag.getFeatured`）。 */
+data class FanboxTag(
+    val tag: String,
+    val count: Int = 0,
+    val coverImageUrl: String = "",
+)
+
+/** 搜索联想 / 标签搜索结果（`tag.search`、`tag.getSuggested`）。 */
+data class FanboxTagCount(
+    val value: String,
+    val count: Int = 0,
 )
 
 /** FANBOX 接口地址（纯函数）。 */
@@ -96,15 +154,41 @@ internal object FanboxUrls {
     const val API_BASE = "https://api.fanbox.cc"
     const val WEB_BASE = "https://www.fanbox.cc"
 
-    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     fun creator(creatorId: String): String = "$API_BASE/creator.get?creatorId=${enc(creatorId)}"
 
-    fun posts(creatorId: String, limit: Int = 20): String =
-        "$API_BASE/post.listCreator?creatorId=${enc(creatorId)}&limit=$limit"
+    fun recommendedCreators(limit: Int = 12): String = "$API_BASE/creator.listRecommended?limit=$limit"
+
+    fun officialPosts(limit: Int = 5): String = "$API_BASE/post.getOfficial?limit=$limit"
+
+    fun searchCreators(query: String, page: Int = 1): String =
+        "$API_BASE/creator.search?q=${enc(query)}&page=$page"
+
+    fun searchTags(query: String): String = "$API_BASE/tag.search?q=${enc(query)}"
+
+    fun featuredTags(creatorId: String): String = "$API_BASE/tag.getFeatured?creatorId=${enc(creatorId)}"
+
+    fun plans(creatorId: String): String = "$API_BASE/plan.listCreator?creatorId=${enc(creatorId)}"
+
+    /** 创作者投稿分页清单（官网同款：先拿 pageUrls，再逐页请求 post.listCreator）。 */
+    fun creatorPostPages(creatorId: String, sort: String = "newest"): String =
+        "$API_BASE/post.paginateCreator?creatorId=${enc(creatorId)}&sort=$sort"
+
+    fun creatorPosts(creatorId: String, limit: Int = 10, sort: String? = null, withPinned: Boolean = false): String {
+        val tail = if (!sort.isNullOrBlank()) "&sort=$sort" else ""
+        val pinned = if (withPinned) "&withPinned=true" else ""
+        return "$API_BASE/post.listCreator?creatorId=${enc(creatorId)}&limit=$limit$tail$pinned"
+    }
+
+    fun taggedPosts(tag: String, limit: Int = 20): String =
+        "$API_BASE/post.listTagged?tag=${enc(tag)}&limit=$limit"
 
     /** 翻页游标只接受 api.fanbox.cc 的投稿列表地址，避免把请求带到别处。 */
-    fun nextPosts(cur: String?): String? =
+    fun nextTagged(cur: String?): String? =
+        cur?.takeIf { it.startsWith("$API_BASE/post.listTagged?") }
+
+    fun nextCreatorPage(cur: String?): String? =
         cur?.takeIf { it.startsWith("$API_BASE/post.listCreator?") }
 
     fun post(postId: String): String = "$API_BASE/post.info?postId=${enc(postId)}"
@@ -112,14 +196,30 @@ internal object FanboxUrls {
     fun postWebUrl(postId: String): String = "$WEB_BASE/posts/${enc(postId)}"
 
     fun creatorWebUrl(creatorId: String): String = "$WEB_BASE/@${enc(creatorId)}"
+
+    fun tagWebUrl(tag: String): String = "$WEB_BASE/tags/${enc(tag)}"
 }
 
-/** FANBOX 链接识别：`fanbox.cc/@creator`、`fanbox.cc/@creator/posts/123`。 */
+/** FANBOX 链接识别：`fanbox.cc/@creator`、`/@creator/posts/123`、`/posts/123`、`/tags/xx`、旧子域。 */
 sealed interface FanboxLink {
     data class Creator(val creatorId: String) : FanboxLink
     data class Post(val creatorId: String, val postId: String) : FanboxLink
+    data class Tag(val tag: String) : FanboxLink
+    data class Search(val query: String) : FanboxLink
 
     companion object {
+        private fun digits(s: String?): String? = s?.takeIf { it.isNotBlank() && it.all { c -> c.isDigit() } }
+
+        private fun decode(s: String): String =
+            runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+
+        private fun queryParam(rawQuery: String?, name: String): String? {
+            if (rawQuery.isNullOrBlank()) return null
+            return rawQuery.split('&').firstOrNull { it.startsWith("$name=") }
+                ?.substringAfter('=')
+                ?.let { decode(it) }
+        }
+
         /** 从任意文本 / URL 里认出 FANBOX 链接；不是 FANBOX 返回 null。 */
         fun parse(raw: String?): FanboxLink? {
             if (raw.isNullOrBlank()) return null
@@ -133,15 +233,28 @@ sealed interface FanboxLink {
             if (host.endsWith(".fanbox.cc")) {
                 val sub = host.removeSuffix(".fanbox.cc")
                 if (sub.isNotEmpty() && sub != "www" && sub != "api") {
-                    val post = segments.getOrNull(1)?.takeIf { segments.getOrNull(0) == "posts" && it.all { c -> c.isDigit() } }
+                    val post = if (segments.getOrNull(0) == "posts") digits(segments.getOrNull(1)) else null
                     return if (post != null) Post(sub, post) else Creator(sub)
                 }
             }
             if (host != "fanbox.cc" && host != "www.fanbox.cc") return null
+            val first = segments.firstOrNull().orEmpty()
+            if (first == "posts") {
+                val postId = digits(segments.getOrNull(1)) ?: return null
+                return Post("", postId)
+            }
+            if (first == "tags") {
+                val tag = decode(segments.getOrNull(1).orEmpty())
+                return tag.takeIf { it.isNotBlank() }?.let { Tag(it) }
+            }
+            if (first == "search") {
+                val q = queryParam(uri.rawQuery, "q")
+                return q?.takeIf { it.isNotBlank() }?.let { Search(it) }
+            }
             val at = segments.firstOrNull()?.takeIf { it.startsWith("@") } ?: return null
             val creatorId = at.removePrefix("@").takeIf { it.isNotBlank() } ?: return null
             if (segments.getOrNull(1) == "posts") {
-                val postId = segments.getOrNull(2)?.takeIf { it.isNotBlank() && it.all { c -> c.isDigit() } }
+                val postId = digits(segments.getOrNull(2))
                 if (postId != null) return Post(creatorId, postId)
             }
             return Creator(creatorId)
@@ -169,69 +282,165 @@ internal object FanboxParsers {
 
     private fun JsonObject.arr(key: String): JsonArray? = get(key)?.takeIf { it.isJsonArray }?.asJsonArray
 
-    /** `body` 可能是对象（新版 `{items, nextUrl}`）也可能是数组（旧版列表）。 */
-    private fun bodyOf(root: JsonObject): JsonElement? = root.get("body")
+    private fun JsonObject.stringList(key: String): List<String> =
+        arr(key)?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString }?.filter { it.isNotBlank() }.orEmpty()
 
-    fun parseCreator(body: String): FanboxCreator? {
-        val root = parseObject(body) ?: return null
-        val b = bodyOf(root)?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-        val user = b.obj("user")
-        val creatorId = b.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() }
-        val name = user?.str("name").orEmpty().ifBlank { b.str("name") }
+    private fun JsonObject.tagList(): List<String> =
+        arr("tags")?.mapNotNull { e ->
+            if (e.isJsonPrimitive) {
+                e.asString
+            } else {
+                e.takeIf { it.isJsonObject }?.asJsonObject?.str("name")?.takeIf { it.isNotBlank() }
+            }
+        }.orEmpty()
+
+    /** `body` 是 `{...}` 时的内层对象。 */
+    private fun bodyObject(root: JsonObject): JsonObject? = root.obj("body")
+
+    private fun parseCreator(o: JsonObject): FanboxCreator? {
+        val user = o.obj("user")
+        val creatorId = o.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() }
+        val name = user?.str("name").orEmpty().ifBlank { o.str("name") }
         if (creatorId.isBlank() && name.isBlank()) return null
         return FanboxCreator(
             creatorId = creatorId,
             name = name.ifBlank { creatorId },
-            iconUrl = user?.str("iconUrl").orEmpty().ifBlank { b.str("iconUrl") },
-            description = b.str("description"),
-            coverImageUrl = b.str("coverImageUrl"),
+            iconUrl = user?.str("iconUrl").orEmpty().ifBlank { o.str("iconUrl") },
+            description = o.str("description"),
+            coverImageUrl = o.str("coverImageUrl"),
+            category = o.str("category"),
+            hasAdultContent = o.bool("hasAdultContent"),
+            isStopped = o.bool("isStopped"),
+            profileLinks = o.stringList("profileLinks"),
         )
     }
 
-    fun parsePostList(body: String): FanboxPostPage? {
+    fun parseCreator(body: String): FanboxCreator? {
         val root = parseObject(body) ?: return null
-        val b = bodyOf(root) ?: return null
-        val itemsArr: JsonArray
-        var next: String? = null
-        when {
-            b.isJsonArray -> itemsArr = b.asJsonArray
-            b.isJsonObject -> {
-                val o = b.asJsonObject
-                itemsArr = o.arr("items") ?: return null
-                next = o.str("nextUrl").takeIf { it.isNotBlank() }
-            }
-            else -> return null
+        val b = bodyObject(root) ?: return null
+        return parseCreator(b)
+    }
+
+    /** `creator.listRecommended` / `creator.search` / `creator.listFollowing`：`body.creators[]`。 */
+    private fun parseCreators(body: String): FanboxCreatorPage? {
+        val root = parseObject(body) ?: return null
+        val b = bodyObject(root) ?: return null
+        val arr = b.arr("creators") ?: return null
+        val items = arr.mapNotNull { e -> e.takeIf { it.isJsonObject }?.asJsonObject?.let { parseCreator(it) } }
+        val count = b.int("count").takeIf { it > 0 } ?: items.size
+        val next = b.int("nextPage").takeIf { it > 0 }
+        return FanboxCreatorPage(items, count, next)
+    }
+
+    fun parseCreatorSearch(body: String): FanboxCreatorPage? = parseCreators(body)
+
+    fun parseRecommendedCreators(body: String): List<FanboxCreator> = parseCreators(body)?.items.orEmpty()
+
+    /** `tag.getFeatured`：`body.featuredTags[]`。 */
+    fun parseFeaturedTags(body: String): List<FanboxTag> {
+        val root = parseObject(body) ?: return emptyList()
+        val arr = bodyObject(root)?.arr("featuredTags") ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val tag = o.str("tag").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            FanboxTag(tag = tag, count = o.int("count"), coverImageUrl = o.str("coverImageUrl"))
         }
-        val items = itemsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject?.let { o -> parsePost(o) } }
-        return FanboxPostPage(items, next)
+    }
+
+    /** `tag.search` / `tag.getSuggested`：`body` 直接是 `[{value,count}]`。 */
+    fun parseTagCounts(body: String): List<FanboxTagCount> {
+        val root = parseObject(body) ?: return emptyList()
+        val arr = root.arr("body") ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val value = o.str("value").ifBlank { o.str("tag") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            FanboxTagCount(value = value, count = o.int("count"))
+        }
+    }
+
+    /** `plan.listCreator`：`body.plans[]`。 */
+    fun parsePlans(body: String): List<FanboxPlan> {
+        val root = parseObject(body) ?: return emptyList()
+        val arr = bodyObject(root)?.arr("plans") ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val id = o.str("id").ifBlank { o.str("planId") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            FanboxPlan(
+                id = id,
+                title = o.str("title").ifBlank { "方案 #$id" },
+                fee = o.int("fee"),
+                description = o.str("description"),
+                coverImageUrl = o.str("coverImageUrl"),
+            )
+        }
+    }
+
+    /** `post.paginateCreator`：`body.pageUrls[]`（只保留 post.listCreator 的自家地址）。 */
+    fun parseCreatorPostPages(body: String): List<String> {
+        val root = parseObject(body) ?: return emptyList()
+        val arr = bodyObject(root)?.arr("pageUrls") ?: return emptyList()
+        return arr.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString?.let { FanboxUrls.nextCreatorPage(it) } }
     }
 
     private fun parsePost(o: JsonObject): FanboxPost? {
         val id = o.str("id").ifBlank { o.str("postId") }
         if (id.isBlank()) return null
         val user = o.obj("user")
-        val tags = o.arr("tags")?.mapNotNull { e ->
-            if (e.isJsonPrimitive) e.asString else e.takeIf { it.isJsonObject }?.asJsonObject?.str("name")?.takeIf { it.isNotBlank() }
-        }.orEmpty()
+        val cover = o.obj("cover")?.str("url").orEmpty().ifBlank { o.str("coverImageUrl") }
         return FanboxPost(
             id = id,
             creatorId = o.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() },
             title = o.str("title").ifBlank { "（无标题）" },
-            coverImageUrl = o.str("coverImageUrl"),
+            coverImageUrl = cover,
             excerpt = o.str("excerpt"),
             publishedAt = o.str("publishedDatetime").ifBlank { o.str("publishedAt") },
             feeRequired = o.int("feeRequired"),
             isRestricted = o.bool("isRestricted"),
-            tags = tags,
+            tags = o.tagList(),
+            isPinned = o.bool("isPinned"),
+            likeCount = o.int("likeCount"),
+            commentCount = o.int("commentCount"),
             type = o.str("type"),
             authorName = user?.str("name").orEmpty(),
             authorIconUrl = user?.str("iconUrl").orEmpty(),
         )
     }
 
+    /**
+     * 投稿列表：`post.listCreator` 是 `body.posts[]`，`post.listTagged` 是 `body.items[]`，
+     * `post.getOfficial` 是 `body.posts[]`；旧版测试数据里的 `body.items` 与 `body[]` 也兼容。
+     */
+    fun parsePostList(body: String): FanboxPostPage? {
+        val root = parseObject(body) ?: return null
+        val b = root.get("body") ?: return null
+        val itemsArr: JsonArray
+        var next: String? = null
+        var count = 0
+        when {
+            b.isJsonArray -> itemsArr = b.asJsonArray
+            b.isJsonObject -> {
+                val o = b.asJsonObject
+                itemsArr = o.arr("posts") ?: o.arr("items") ?: return null
+                next = o.str("nextUrl").takeIf { it.isNotBlank() }
+                count = o.int("count")
+            }
+            else -> return null
+        }
+        val items = itemsArr.mapNotNull { e -> e.takeIf { it.isJsonObject }?.asJsonObject?.let { parsePost(it) } }
+        return FanboxPostPage(items = items, nextUrl = next, count = count.takeIf { it > 0 } ?: items.size)
+    }
+
+    private fun parsePostRef(o: JsonObject?): FanboxPostRef? {
+        if (o == null) return null
+        val id = o.str("id").takeIf { it.isNotBlank() } ?: return null
+        return FanboxPostRef(id = id, title = o.str("title"), publishedAt = o.str("publishedDatetime"))
+    }
+
     fun parsePostDetail(body: String): FanboxPostDetail? {
         val root = parseObject(body) ?: return null
-        val o = bodyOf(root)?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val raw = bodyObject(root) ?: return null
+        // post.info 的正文包在 body.post 里；也兼容直接给投稿对象的数据
+        val o = raw.obj("post") ?: raw
         val id = o.str("id").ifBlank { o.str("postId") }
         if (id.isBlank()) return null
         val user = o.obj("user")
@@ -245,12 +454,13 @@ internal object FanboxParsers {
                 imageId = b.str("imageId"),
                 fileId = b.str("fileId"),
                 url = b.str("url"),
+                urlEmbedId = b.str("urlEmbedId"),
             )
         }
         val images = LinkedHashMap<String, FanboxImage>()
         postBody?.obj("imageMap")?.entrySet()?.forEach { (key, value) ->
             val im = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
-            val url = im.str("originalUrl").ifBlank { im.str("thumbnailUrl") }
+            val url = im.str("originalUrl").ifBlank { im.str("thumbnailUrl").ifBlank { im.str("url") } }
             if (url.isNotBlank()) {
                 images[key] = FanboxImage(key, url, im.int("width"), im.int("height"))
             }
@@ -268,26 +478,56 @@ internal object FanboxParsers {
                 )
             }
         }
-        val tags = o.arr("tags")?.mapNotNull { e ->
-            if (e.isJsonPrimitive) e.asString else e.takeIf { it.isJsonObject }?.asJsonObject?.str("name")?.takeIf { it.isNotBlank() }
-        }.orEmpty()
+        val embeds = LinkedHashMap<String, FanboxEmbed>()
+        postBody?.obj("urlEmbedMap")?.entrySet()?.forEach { (key, value) ->
+            val e = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            embeds[key] = parseEmbed(e)
+        }
+        postBody?.obj("embedMap")?.entrySet()?.forEach { (key, value) ->
+            val e = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            if (key !in embeds) embeds[key] = parseEmbed(e)
+        }
         return FanboxPostDetail(
             id = id,
             creatorId = o.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() },
             title = o.str("title").ifBlank { "（无标题）" },
-            coverImageUrl = o.str("coverImageUrl"),
+            coverImageUrl = o.str("coverImageUrl").ifBlank { o.obj("cover")?.str("url").orEmpty() },
             publishedAt = o.str("publishedDatetime"),
             updatedAt = o.str("updatedDatetime"),
             feeRequired = o.int("feeRequired"),
             isRestricted = o.bool("isRestricted"),
             type = o.str("type"),
-            tags = tags,
+            tags = o.tagList(),
             excerpt = o.str("excerpt"),
             blocks = blocks,
             images = images,
             files = files,
+            embeds = embeds,
+            isPinned = o.bool("isPinned"),
+            likeCount = o.int("likeCount"),
+            commentCount = o.int("commentCount"),
+            prevPost = parsePostRef(o.obj("prevPost")),
+            nextPost = parsePostRef(o.obj("nextPost")),
             authorName = user?.str("name").orEmpty(),
             authorIconUrl = user?.str("iconUrl").orEmpty(),
+        )
+    }
+
+    private fun parseEmbed(o: JsonObject): FanboxEmbed {
+        val type = o.str("type")
+        val postInfo = o.obj("postInfo")
+        val html = o.str("html")
+        var url = ""
+        if (html.isNotBlank()) {
+            val href = Regex("href=\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
+            val src = Regex("src=\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
+            url = (href ?: src).orEmpty().replace("&amp;", "&")
+        }
+        return FanboxEmbed(
+            type = type,
+            postId = postInfo?.str("id").orEmpty(),
+            postTitle = postInfo?.str("title").orEmpty(),
+            url = url,
         )
     }
 }
@@ -304,6 +544,7 @@ internal object FanboxErrors {
                 code == 404 -> "FANBOX 上找不到这个内容喵（HTTP 404）"
                 code == 429 -> "请求太快被 FANBOX 限流了喵（HTTP 429），歇一会儿再来"
                 code in 500..599 -> "FANBOX 那边打喷嚏了喵（HTTP $code），等会儿再试"
+                code == 400 -> "FANBOX 上找不到这个内容喵（HTTP 400），检查下 ID 或链接？"
                 else -> "FANBOX 接口没成功喵（HTTP $code），等会儿再试"
             }
         }
@@ -343,9 +584,53 @@ internal object FanboxApi {
             ?: error("找不到这个 FANBOX 创作者喵")
     }
 
-    suspend fun posts(creatorId: String, nextUrl: String? = null): Result<FanboxPostPage> = runCatching {
-        val url = FanboxUrls.nextPosts(nextUrl) ?: FanboxUrls.posts(creatorId)
-        FanboxParsers.parsePostList(get(url)) ?: error("FANBOX 投稿列表解析失败喵")
+    suspend fun recommendedCreators(limit: Int = 12): Result<List<FanboxCreator>> = runCatching {
+        FanboxParsers.parseRecommendedCreators(get(FanboxUrls.recommendedCreators(limit)))
+    }
+
+    suspend fun officialPosts(limit: Int = 5): Result<List<FanboxPost>> = runCatching {
+        FanboxParsers.parsePostList(get(FanboxUrls.officialPosts(limit)))?.items.orEmpty()
+    }
+
+    suspend fun searchCreators(query: String, page: Int = 1): Result<FanboxCreatorPage> = runCatching {
+        FanboxParsers.parseCreatorSearch(get(FanboxUrls.searchCreators(query, page)))
+            ?: error("FANBOX 创作者搜索解析失败喵")
+    }
+
+    suspend fun searchTags(query: String): Result<List<FanboxTagCount>> = runCatching {
+        FanboxParsers.parseTagCounts(get(FanboxUrls.searchTags(query)))
+    }
+
+    suspend fun featuredTags(creatorId: String): Result<List<FanboxTag>> = runCatching {
+        FanboxParsers.parseFeaturedTags(get(FanboxUrls.featuredTags(creatorId)))
+    }
+
+    suspend fun plans(creatorId: String): Result<List<FanboxPlan>> = runCatching {
+        FanboxParsers.parsePlans(get(FanboxUrls.plans(creatorId)))
+    }
+
+    suspend fun creatorPostPages(creatorId: String, sort: String = "newest"): Result<List<String>> = runCatching {
+        FanboxParsers.parseCreatorPostPages(get(FanboxUrls.creatorPostPages(creatorId, sort)))
+    }
+
+    suspend fun creatorPosts(creatorId: String, limit: Int = 10, sort: String? = null, withPinned: Boolean = false): Result<FanboxPostPage> =
+        runCatching {
+            FanboxParsers.parsePostList(get(FanboxUrls.creatorPosts(creatorId, limit, sort, withPinned)))
+                ?: error("FANBOX 投稿列表解析失败喵")
+        }
+
+    suspend fun postsByUrl(url: String): Result<FanboxPostPage> = runCatching {
+        val safe = FanboxUrls.nextCreatorPage(url) ?: error("FANBOX 投稿列表解析失败喵")
+        FanboxParsers.parsePostList(get(safe)) ?: error("FANBOX 投稿列表解析失败喵")
+    }
+
+    suspend fun taggedPosts(tag: String): Result<FanboxPostPage> = runCatching {
+        FanboxParsers.parsePostList(get(FanboxUrls.taggedPosts(tag))) ?: error("FANBOX 投稿列表解析失败喵")
+    }
+
+    suspend fun taggedNext(nextUrl: String): Result<FanboxPostPage> = runCatching {
+        val safe = FanboxUrls.nextTagged(nextUrl) ?: error("FANBOX 投稿列表解析失败喵")
+        FanboxParsers.parsePostList(get(safe)) ?: error("FANBOX 投稿列表解析失败喵")
     }
 
     suspend fun post(postId: String): Result<FanboxPostDetail> = runCatching {

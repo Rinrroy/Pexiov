@@ -60,6 +60,7 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
     onOpenCollections: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenFanbox: () -> Unit = {},
     onOpenDetail: (com.nexio.pixiv.data.Illust) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -225,6 +226,14 @@ fun SettingsScreen(
                 summary = t("屏蔽过的画师、标签和作品都在这儿喵"),
                 onClick = onOpenMutes,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = t("FANBOX")) {
+            ArrowPreference(
+                title = t("打开 FANBOX"),
+                summary = t("像官网一样看推荐创作者、搜索标签和投稿，全部原生页面喵"),
+                onClick = onOpenFanbox,
+                modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
         SettingsGroup(title = com.nexio.pixiv.data.I18n.t("设置")) {
