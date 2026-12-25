@@ -614,11 +614,10 @@ private fun NexioPixivAppContent(
                 else -> null
             }
             var dateSheetOpen by remember { mutableStateOf(false) }
-            // 收藏页可见性分段（本地 / 公开 / 私密）与排行上次普通榜单：分段在标题栏下方，状态提到主界面
+            // 星标页两行分段（本地 / 公开 / 私密胶囊、插画 / 小说文字标签）是列表首项，
+            // 状态提到主界面：切走再回来不丢、编辑态外置头部也能拿到当前项。
             var favoritesSelected by remember { mutableIntStateOf(0) }
-            // 收藏页第二行「插画 / 小说」分段同样提到顶栏头部，两行头部一起被渐进模糊带盖住
             var favoritesKind by remember { mutableIntStateOf(0) }
-            var rankingLastNormalIndex by remember { mutableIntStateOf(0) }
             var requestedTab by remember { mutableStateOf<Int?>(null) }
             var tabJob by remember { mutableStateOf<Job?>(null) }
             // 手指滑动时跟随 currentPage，底栏和标题读同一份 tab；点按后才主动滚到目标页。
@@ -962,122 +961,6 @@ private fun NexioPixivAppContent(
                 topBarResampleEpoch.intValue++
             }
 
-            // 标题栏下方 4 个一级分段控件：画在顶栏组件内、内容采样层之外，统一采顶层 contentBackdrop。
-            val rankingDirectIndex = MainRankingNormalModes.indexOf(rankingViewModel.mode)
-            val rankingNormalIndex = if (rankingDirectIndex >= 0) {
-                rankingLastNormalIndex = rankingDirectIndex
-                rankingDirectIndex
-            } else {
-                rankingLastNormalIndex
-            }
-            val rankingSegmentIndex =
-                if (rankingViewModel.featured != null) MainRankingNormalModes.size else rankingNormalIndex
-            val feedTabsList = feedTabs()
-            val feedTab = feedViewModel.tab
-            val feedSubSelected = when (feedTab) {
-                2 -> feedViewModel.mypixivTab
-                3 -> feedViewModel.newTab
-                else -> -1
-            }
-            val feedHeaderVisible = FollowFeed.owner > 0L &&
-                FollowFeed.owner == feedViewModel.owner &&
-                feedTabsList.size > 1
-            val headerRows = when (activeTab) {
-                HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) 1 else 0
-                HomeTab.RANKING -> 1
-                HomeTab.FEED -> if (feedHeaderVisible) (if (feedSubSelected >= 0) 2 else 1) else 0
-                HomeTab.FAVORITES -> 2
-                HomeTab.PROFILE -> 0
-            }
-            // 顶栏下方的切换胶囊固定在原位（不随顶栏折叠滑动）：带分段头部的主页签
-            // 改用紧凑顶栏（不显示大标题，恒定 52dp），分段就钉在内容最上面。
-            val compactTitle = activeTab != HomeTab.PROFILE && headerRows > 0
-            val mainHeaderContent: (@Composable (GlassBackdrop) -> Unit)? = when (activeTab) {
-                HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) {
-                    { backdrop ->
-                        MainHeaderSegment(
-                            options = listOf("插画", "漫画", "小说"),
-                            selectedIndex = recommendViewModel.tab,
-                            onSelect = { index ->
-                                if (index != recommendViewModel.tab) {
-                                    recommendViewModel.selectTab(index)
-                                    scope.launch {
-                                        recommendScroll.scrollToItem(0)
-                                        recommendGrid.scrollToItem(0)
-                                    }
-                                }
-                            },
-                            backdrop = backdrop,
-                            selectOnPress = true,
-                        )
-                    }
-                } else {
-                    null
-                }
-                HomeTab.RANKING -> {
-                    { backdrop ->
-                        MainHeaderSegment(
-                            options = MainRankingNormalModes.map { it.label } + "特色榜",
-                            selectedIndex = rankingSegmentIndex,
-                            onSelect = { index ->
-                                if (index == MainRankingNormalModes.size) {
-                                    rankingViewModel.selectFeatured(
-                                        rankingViewModel.featured ?: FeaturedRanking.CONVERSION,
-                                    )
-                                } else {
-                                    rankingViewModel.selectMode(MainRankingNormalModes[index])
-                                }
-                            },
-                            backdrop = backdrop,
-                        )
-                    }
-                }
-                HomeTab.FEED -> if (feedHeaderVisible) {
-                    { backdrop ->
-                        FeedHeaderSegments(
-                            tabs = feedTabsList,
-                            tab = feedTab,
-                            subSelected = feedSubSelected,
-                            onSelectTab = { feedViewModel.selectTab(it) },
-                            onSelectSub = { index ->
-                                when (feedViewModel.tab) {
-                                    2 -> feedViewModel.selectMypixivTab(index)
-                                    3 -> feedViewModel.selectNewTab(index)
-                                }
-                            },
-                            backdrop = backdrop,
-                        )
-                    }
-                } else {
-                    null
-                }
-                HomeTab.FAVORITES -> {
-                    { backdrop ->
-                        androidx.compose.foundation.layout.Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MainHeaderMetrics.RowGap),
-                        ) {
-                            // 本地 / 公开 / 私密：改回胶囊分段（玻璃采顶栏同一份 backdrop）
-                            MainHeaderSegment(
-                                options = favoritesVisibilityOptions(),
-                                selectedIndex = favoritesSelected,
-                                onSelect = { favoritesSelected = it },
-                                backdrop = backdrop,
-                                selectOnPress = true,
-                            )
-                            // 插画 / 小说：改成点击切换的文字标签样式（同原来的本地/公开/私密）
-                            com.nexio.pixiv.ui.screens.BookmarkOptions(
-                                options = com.nexio.pixiv.ui.screens.favoritesKindOptions(),
-                                index = favoritesKind,
-                                onSelect = { favoritesKind = it },
-                                rowHeight = MainHeaderMetrics.RowHeight,
-                            )
-                        }
-                    }
-                }
-                HomeTab.PROFILE -> null
-            }
-
             Box(Modifier.fillMaxSize()) {
                 ProvideDetailMorphHosts(morphHosts) {
                 // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
@@ -1338,9 +1221,6 @@ private fun NexioPixivAppContent(
                                         // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
                                         // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
                                         hideSearchAction = isPhoneLandscape,
-                                        headerContent = mainHeaderContent,
-                                        headerHeight = mainHeaderHeight(headerRows),
-                                        compactTitle = compactTitle,
                                     )
                                 }
                             },
@@ -1394,6 +1274,7 @@ private fun NexioPixivAppContent(
                                                 favorites = favorites,
                                                 favoritesSelected = favoritesSelected,
                                                 favoritesKind = favoritesKind,
+                                                onFavoritesSelectedChange = { favoritesSelected = it },
                                                 onFavoritesKindChange = { favoritesKind = it },
                                                 contentBackdrop = contentBackdrop,
                                                 onPush = { push(it) },

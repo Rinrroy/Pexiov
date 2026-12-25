@@ -50,10 +50,15 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
@@ -70,7 +75,6 @@ import com.nexio.pixiv.data.SeriesLibrary
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.FeedViewModel
-import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.HomeIllustEditHeader
 import com.nexio.pixiv.ui.components.IllustCard
@@ -108,8 +112,8 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
  * - 好P友：按账号口味推荐的用户；
  * - 最新：二级分类「插画·漫画 / 小说」，按最新 id 续页。
  *
- * 分段切换已上移到标题栏组件下方的固定头部区（MainTopBar headerContent），
- * 这里只负责列表内容；切标签时列表不重建，滚动位置由 tab 变化统一回到顶部。
+ * 分段切换（主标签 + 好P友 / 最新的二级分段）是列表首项，随内容一起滚动、滚出屏幕上缘
+ * （同排行页日期行）；切标签回到顶部，列表状态仍由主界面持有。
  */
 @Composable
 internal fun FeedScreen(
@@ -160,26 +164,13 @@ internal fun FeedScreen(
         val surface = NexioTheme.colorScheme.surface
         // 追更列表 / 好P友 / 最新 全关时只剩「关注者」一栏，分段控件就不画了
         val showTabs = feedTabs().size > 1
+        // 分段控件的采样层：永不录制的空层 → 实色玻璃观感，与排行页日期行 / 分段同一套。
+        val tabsBackdrop = rememberLayerBackdrop()
         val bottom = bottomBarContentPadding()
         // 手机横屏（参考 MGAide）：至少 2 列
         val columns = AppSettings.feedColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 2, 4) else it }
         val tab = viewModel.tab
-        // 标题栏下方分段区占掉的高度：好P友 / 最新 会多一行二级分段
-        val headerSubSelected = when (tab) {
-            2 -> viewModel.mypixivTab
-            3 -> viewModel.newTab
-            else -> -1
-        }
-        val headerExtra = when {
-            !showTabs -> 0.dp
-            headerSubSelected >= 0 -> MainHeaderMetrics.DoubleRowContentExtra
-            else -> MainHeaderMetrics.SingleRowContentExtra
-        }
-        // 列表首项前有一个 0 高度锚点项，LazyColumn 的 spacedBy / 瀑布流 verticalItemSpacing
-        // 仍会在锚点与首项之间算一份间距；顶距里先扣掉它，首项实际位置才与另外三个主页一致。
         val listItemGap = if (tab == 0) 14.dp else 10.dp
-        val listTopExtra = (headerExtra - listItemGap).coerceAtLeast(0.dp)
-        val gridTopExtra = (headerExtra - 10.dp).coerceAtLeast(0.dp)
         val listState = viewModel.scroll
         val gridState = rememberLazyStaggeredGridState()
         val scope = rememberCoroutineScope()
@@ -300,7 +291,6 @@ internal fun FeedScreen(
                     allSelected = selection.allSelected(selectableWorks),
                     onCancel = selection::exit,
                     onToggleAll = { selection.toggleAll(selectableWorks) },
-                    extraTop = headerExtra,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(surface)) {
@@ -323,7 +313,7 @@ internal fun FeedScreen(
                     },
                     modifier = Modifier.fillMaxSize(),
                     pullToRefreshState = rememberPullToRefreshState(),
-                    contentPadding = homePadding(scrollBehavior, extraTop = headerExtra),
+                    contentPadding = homePadding(scrollBehavior),
                     color = color,
                     refreshTexts = listOf(
                         feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
@@ -344,13 +334,17 @@ internal fun FeedScreen(
                                 // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                                 PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottom)
                             } else {
-                                homePadding(scrollBehavior, 16.dp, bottom, extraTop = listTopExtra)
+                                homePadding(scrollBehavior, 16.dp, bottom)
                             },
                             verticalArrangement = Arrangement.spacedBy(listItemGap),
                             horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
-                            // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
-                            item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
+                            if (showTabs) {
+                                item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
+                            } else {
+                                // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
+                                item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
+                            }
                             feedItems(
                                 emit = LazyEmit(list = this),
                                 tab = tab,
@@ -392,13 +386,19 @@ internal fun FeedScreen(
                                 // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                                 PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottom)
                             } else {
-                                homePadding(scrollBehavior, 16.dp, bottom, extraTop = gridTopExtra)
+                                homePadding(scrollBehavior, 16.dp, bottom)
                             },
                             verticalItemSpacing = 10.dp,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // 0 高度锚点：避免列表从空变有内容时被尾部项钉住跳到末尾
-                            item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
+                            if (showTabs) {
+                                item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                                }
+                            } else {
+                                // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
+                                item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
+                            }
                             feedItems(
                                 emit = LazyEmit(grid = this),
                                 tab = tab,
@@ -430,6 +430,55 @@ internal fun FeedScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 动态页列表首项的分段切换（NexioUI SegmentedControl 玻璃材质）：
+ * 主标签按设置里开着的动态排；好P友 / 最新 下面再挂一条二级分段（插画·漫画 / 小说）。
+ */
+@Composable
+private fun FeedGlassTabs(
+    viewModel: FeedViewModel,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = feedTabs()
+    val mainIndex = tabs.indexOfFirst { it.first == viewModel.tab }.coerceAtLeast(0)
+    // 主/副两条分段控件挨得近：NexioUI 玻璃会「融球」粘在一起，这里关掉融球保持各自独立
+    GlassMeltGroup(
+        modifier = modifier.fillMaxWidth(),
+        config = GlassMeltConfig(enabled = false),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SegmentedControl(
+                options = tabs.map { it.second },
+                selectedIndex = mainIndex,
+                onSelect = { index -> viewModel.selectTab(tabs.getOrNull(index)?.first ?: 0) },
+                backdrop = backdrop,
+                surfaceAlpha = 0f,
+                selectOnPress = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val subSelected = when (viewModel.tab) {
+                2 -> viewModel.mypixivTab
+                3 -> viewModel.newTab
+                else -> -1
+            }
+            if (subSelected >= 0) {
+                SegmentedControl(
+                    options = listOf("插画·漫画", "小说"),
+                    selectedIndex = subSelected,
+                    onSelect = { index ->
+                        if (viewModel.tab == 2) viewModel.selectMypixivTab(index) else viewModel.selectNewTab(index)
+                    },
+                    backdrop = backdrop,
+                    surfaceAlpha = 0f,
+                    selectOnPress = true,
+                    modifier = Modifier.fillMaxWidth(0.58f),
+                )
             }
         }
     }

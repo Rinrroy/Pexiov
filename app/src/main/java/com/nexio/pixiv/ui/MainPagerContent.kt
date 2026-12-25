@@ -29,6 +29,7 @@ internal fun MainPagerContent(
     favorites: FavoritesStore,
     favoritesSelected: Int,
     favoritesKind: Int = 0,
+    onFavoritesSelectedChange: (Int) -> Unit = {},
     onFavoritesKindChange: (Int) -> Unit = {},
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
     contentBackdrop: GlassBackdrop,
@@ -102,6 +103,7 @@ internal fun MainPagerContent(
                 favorites = favorites,
                 scrollBehavior = scrollBehaviors.getValue(HomeTab.FAVORITES),
                 selected = favoritesSelected,
+                onSelectVisibility = onFavoritesSelectedChange,
                 kind = favoritesKind,
                 onKindChange = onFavoritesKindChange,
                 onOpenDetail = { onPush(Page.Detail(it)) },

@@ -47,7 +47,6 @@ import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.screens.homePadding
 import kotlin.math.roundToInt
 
@@ -263,7 +262,7 @@ fun HomeIllustEditHeader(
     allSelected: Boolean,
     onCancel: () -> Unit,
     onToggleAll: () -> Unit,
-    extraTop: Dp = MainHeaderMetrics.SingleRowContentExtra,
+    extraTop: Dp = 0.dp,
     busy: Boolean = false,
 ) {
     val padding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding(), extraTop = extraTop)

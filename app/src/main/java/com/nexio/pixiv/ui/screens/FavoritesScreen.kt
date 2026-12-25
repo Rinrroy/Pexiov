@@ -60,10 +60,15 @@ import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -135,7 +140,9 @@ fun FavoritesScreen(
     onOpenDetail: (Illust) -> Unit,
     onOpenPrivate: (Illust) -> Unit,
     modifier: Modifier = Modifier,
-    /** 「插画 / 小说」分段状态提到主界面顶栏头部（与可见性分段两行），这里只消费。 */
+    /** 本地 / 公开 / 私密 页签（列表首项胶囊分段）：状态提到主界面，切走再回来不丢。 */
+    onSelectVisibility: (Int) -> Unit = {},
+    /** 「插画 / 小说」页签（列表首项文字标签）：同样提到主界面。 */
     kind: Int = 0,
     onKindChange: (Int) -> Unit = {},
     onOpenLogin: (() -> Unit)? = null,
@@ -264,25 +271,18 @@ fun FavoritesScreen(
                 }
             }
         }
-        // 「插画 / 小说」分段已提到顶栏头部（与可见性分段两行）；两个列表用 AnimatedContent 淡入 + 轻微横移切换。
+        // 两行切换（本地/公开/私密胶囊 + 插画/小说文字标签）是列表首项，随内容一起滚动、滚出屏幕上缘
+        // （同排行页日期行）；两个列表用 AnimatedContent 淡入 + 轻微横移切换。
+        // 切换行的采样层：永不录制的空层 → 实色玻璃观感，与排行页日期行 / 分段同一套。
+        val rowsBackdrop = rememberLayerBackdrop()
         // 顶距与列表 contentPadding 同源；折叠顶栏高度在布局期读，滚动时不重组整页。
-        val headerPadding = homePadding(
-            scrollBehavior,
-            16.dp,
-            bottomBarContentPadding(),
-            extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.DoubleRowContentExtra,
-        )
-        // 非编辑态：列表铺满整页（顶栏下两行头部由头部分段绘制），滚到顶栏后面才有渐进模糊；
+        val headerPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding())
+        // 非编辑态：列表铺满整页，滚到顶栏后面才有渐进模糊；
         // 编辑态：页顶固定编辑头占掉顶栏高度，列表只留 10dp 顶距（同推荐页）。
         val listPadding = if (editing) {
             PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomBarContentPadding())
         } else {
-            homePadding(
-                scrollBehavior,
-                16.dp,
-                bottomBarContentPadding(),
-                extraTop = com.nexio.pixiv.ui.MainHeaderMetrics.DoubleRowContentExtra,
-            )
+            homePadding(scrollBehavior, 16.dp, bottomBarContentPadding())
         }
         val layoutDirection = LocalLayoutDirection.current
         Column(modifier = modifier.fillMaxSize()) {
@@ -337,6 +337,11 @@ fun FavoritesScreen(
                         visibility = visibility,
                         scrollBehavior = scrollBehavior,
                         contentPadding = listPadding,
+                        rowsBackdrop = rowsBackdrop,
+                        selected = selected,
+                        onSelectVisibility = onSelectVisibility,
+                        kind = kind,
+                        onKindChange = onKindChange,
                         onOpenLogin = onOpenLogin,
                         onOpenNovel = onOpenNovel,
                     )
@@ -354,6 +359,17 @@ fun FavoritesScreen(
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (!editing) {
+                            item(key = "switch-rows", span = StaggeredGridItemSpan.FullLine) {
+                                FavoritesSwitchRows(
+                                    selected = selected,
+                                    onSelectVisibility = onSelectVisibility,
+                                    kind = kind,
+                                    onKindChange = onKindChange,
+                                    backdrop = rowsBackdrop,
+                                )
+                            }
+                        }
                         if (visibility != null && owner <= 0) {
                             item(key = "login", span = StaggeredGridItemSpan.FullLine) {
                                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -470,11 +486,48 @@ fun FavoritesScreen(
     }
 }
 
-/** 收藏页的「插画 / 小说」切换选项（顶栏头部第二行，文字标签下划线样式）。 */
+/** 收藏页的「插画 / 小说」切换选项（列表首项第二行，文字标签下划线样式）。 */
 internal fun favoritesKindOptions(): List<String> = listOf(
     bookmarkText("插画", "插畫", "Illustrations", "イラスト"),
     bookmarkText("小说", "小說", "Novels", "小説"),
 )
+
+/**
+ * 收藏页列表首项的两行切换：本地 / 公开 / 私密 胶囊分段 + 插画 / 小说 文字标签。
+ * 跟着列表一起滚，滚到顶栏模糊带下面就和内容一起淡出（同排行页日期行）。
+ */
+@Composable
+private fun FavoritesSwitchRows(
+    selected: Int,
+    onSelectVisibility: (Int) -> Unit,
+    kind: Int,
+    onKindChange: (Int) -> Unit,
+    backdrop: GlassBackdrop,
+) {
+    val options = favoritesVisibilityOptions()
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 关掉融球：两行挨得近，玻璃会粘成一块（排行 / 动态同款处理）
+        GlassMeltGroup(
+            modifier = Modifier.fillMaxWidth(),
+            config = GlassMeltConfig(enabled = false),
+        ) {
+            SegmentedControl(
+                options = options,
+                selectedIndex = selected.coerceIn(0, options.lastIndex),
+                onSelect = onSelectVisibility,
+                backdrop = backdrop,
+                surfaceAlpha = 0f,
+                selectOnPress = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        BookmarkOptions(
+            options = favoritesKindOptions(),
+            index = kind,
+            onSelect = onKindChange,
+        )
+    }
+}
 
 /** 星标页的小说收藏：本地 = 喜欢的小说；公开/私密 = 登录后的 pixiv 小说收藏。 */
 @Composable
@@ -483,12 +536,26 @@ private fun FavoritesNovelPane(
     visibility: BookmarkVisibility?,
     scrollBehavior: SharedScrollBehavior,
     contentPadding: PaddingValues,
+    rowsBackdrop: GlassBackdrop,
+    selected: Int,
+    onSelectVisibility: (Int) -> Unit,
+    kind: Int,
+    onKindChange: (Int) -> Unit,
     onOpenLogin: (() -> Unit)?,
     onOpenNovel: (Novel) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val padding = contentPadding
+    val rows: @Composable () -> Unit = {
+        FavoritesSwitchRows(
+            selected = selected,
+            onSelectVisibility = onSelectVisibility,
+            kind = kind,
+            onKindChange = onKindChange,
+            backdrop = rowsBackdrop,
+        )
+    }
     if (visibility == null) {
         val liked = NovelFavorites.items
         LazyColumn(
@@ -497,6 +564,7 @@ private fun FavoritesNovelPane(
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(key = "switch-rows") { rows() }
             if (liked.isEmpty()) {
                 item(key = "empty") {
                     BookmarkNote(
@@ -527,6 +595,7 @@ private fun FavoritesNovelPane(
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "switch-rows") { rows() }
         if (owner <= 0) {
             item(key = "login") {
                 Card(modifier = Modifier.fillMaxWidth()) {

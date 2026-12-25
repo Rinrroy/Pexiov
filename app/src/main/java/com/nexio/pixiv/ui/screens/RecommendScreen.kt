@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,9 +31,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -40,7 +46,6 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
-import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.HomeIllustEditHeader
@@ -60,6 +65,7 @@ import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
@@ -70,8 +76,8 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
  * 未登录时提示去登录，不请求接口。
  * 下拉刷新走 miuix PullToRefresh 标准动画；首屏未回来时先铺脉冲占位格（高 = 宽 × 2）。
  *
- * 分段切换已上移到标题栏组件下方的固定头部区（MainTopBar headerContent），
- * 这里只负责列表内容；切分类时列表不重建，滚动位置由主界面统一切回顶部。
+ * 分段切换（插画 / 漫画 / 小说）是列表首项，随内容一起滚动、滚出屏幕上缘（同排行页日期行）；
+ * 切分类回到顶部，列表状态仍由主界面持有。
  */
 @Composable
 fun RecommendScreen(
@@ -105,6 +111,17 @@ fun RecommendScreen(
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val tab = viewModel.tab
     val bottomPadding = bottomBarContentPadding()
+    val scope = rememberCoroutineScope()
+    // 列表内分段控件的采样层：永不录制的空层 → 实色玻璃观感，与排行页日期行 / 分段同一套。
+    val tabsBackdrop = rememberLayerBackdrop()
+    val selectTab: (Int) -> Unit = { index ->
+        if (index != tab) {
+            viewModel.selectTab(index)
+            scope.launch {
+                if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
+            }
+        }
+    }
 
     if (!AuthManager.isLoggedIn) {
         Box(
@@ -203,7 +220,7 @@ fun RecommendScreen(
                 onRefresh = { viewModel.refresh() },
                 modifier = Modifier.fillMaxSize(),
                 pullToRefreshState = rememberPullToRefreshState(),
-                contentPadding = homePadding(scrollBehavior, extraTop = MainHeaderMetrics.SingleRowContentExtra),
+                contentPadding = homePadding(scrollBehavior),
                 color = refreshColor,
                 refreshTexts = PullRefreshTexts,
                 refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
@@ -219,15 +236,11 @@ fun RecommendScreen(
                             // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                             PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                         } else {
-                            homePadding(
-                                scrollBehavior,
-                                16.dp,
-                                bottomPadding,
-                                extraTop = MainHeaderMetrics.SingleRowContentExtra,
-                            )
+                            homePadding(scrollBehavior, 16.dp, bottomPadding)
                         },
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
                         if (tab <= 1) {
                             if (error != null && items.isEmpty()) {
                                 item(key = "error") { RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() } }
@@ -293,16 +306,14 @@ fun RecommendScreen(
                             // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                             PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                         } else {
-                            homePadding(
-                                scrollBehavior,
-                                16.dp,
-                                bottomPadding,
-                                extraTop = MainHeaderMetrics.SingleRowContentExtra,
-                            )
+                            homePadding(scrollBehavior, 16.dp, bottomPadding)
                         },
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
+                            RecommendTabsHeader(tab, selectTab, tabsBackdrop)
+                        }
                         if (tab <= 1) {
                             if (error != null && items.isEmpty()) {
                                 item(key = "error", span = StaggeredGridItemSpan.FullLine) {
@@ -375,6 +386,29 @@ fun RecommendScreen(
                 }
             }
         }
+    }
+}
+
+/** 推荐页列表首项的分段切换：插画 / 漫画 / 小说。 */
+@Composable
+private fun RecommendTabsHeader(
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    backdrop: GlassBackdrop,
+) {
+    GlassMeltGroup(
+        modifier = Modifier.fillMaxWidth(),
+        config = GlassMeltConfig(enabled = false),
+    ) {
+        SegmentedControl(
+            options = listOf("插画", "漫画", "小说"),
+            selectedIndex = selectedIndex.coerceIn(0, 2),
+            onSelect = onSelectTab,
+            backdrop = backdrop,
+            surfaceAlpha = 0f,
+            selectOnPress = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

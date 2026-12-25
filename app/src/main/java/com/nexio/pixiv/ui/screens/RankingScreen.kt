@@ -57,7 +57,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.ui.FeaturedRanking
-import com.nexio.pixiv.ui.MainHeaderMetrics
+import com.nexio.pixiv.ui.MainRankingNormalModes
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarAction
 import com.nexio.pixiv.ui.components.EditBarHost
@@ -103,6 +103,11 @@ fun RankingScreen(
     // 手机横屏（参考 MGAide）：至少 3 列
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val featured = viewModel.featured
+    // 主分段（日 / 周 / 月 / 原创 / 特色榜）是列表首项，随内容一起滚出屏幕。
+    // 在 R-18 / 特色榜等非普通榜单时记住上一次的普通榜单下标，分段滑块不乱跳。
+    val directIndex = MainRankingNormalModes.indexOf(viewModel.mode)
+    if (directIndex >= 0) viewModel.lastNormalIndex = directIndex
+    val selectedIndex = if (directIndex >= 0) directIndex else viewModel.lastNormalIndex
     val rawItems = viewModel.shownItems
     val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
         com.nexio.pixiv.data.ContentFilter.visible(rawItems)
@@ -171,6 +176,8 @@ fun RankingScreen(
     val header: @Composable () -> Unit = {
         RankingHeader(
             viewModel = viewModel,
+            normalModes = MainRankingNormalModes,
+            selectedIndex = selectedIndex,
             r18Modes = r18Modes,
             backdrop = chromeBackdrop,
             onDateSheetVisibilityChange = onDateSheetVisibilityChange,
@@ -225,12 +232,7 @@ fun RankingScreen(
                         // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                         PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                     } else {
-                        homePadding(
-                            scrollBehavior,
-                            16.dp,
-                            bottomPadding,
-                            extraTop = MainHeaderMetrics.SingleRowContentExtra,
-                        )
+                        homePadding(scrollBehavior, 16.dp, bottomPadding)
                     },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -267,12 +269,7 @@ fun RankingScreen(
                         // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
                         PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
                     } else {
-                        homePadding(
-                            scrollBehavior,
-                            16.dp,
-                            bottomPadding,
-                            extraTop = MainHeaderMetrics.SingleRowContentExtra,
-                        )
+                        homePadding(scrollBehavior, 16.dp, bottomPadding)
                     },
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -402,6 +399,8 @@ private fun rankingItems(
 @Composable
 private fun RankingHeader(
     viewModel: RankingViewModel,
+    normalModes: List<RankingMode>,
+    selectedIndex: Int,
     r18Modes: List<RankingMode>,
     backdrop: GlassBackdrop,
     onDateSheetVisibilityChange: (Boolean) -> Unit,
@@ -409,6 +408,28 @@ private fun RankingHeader(
 ) {
     val featured = viewModel.featured
     Column {
+        // 主分段（日 / 周 / 月 / 原创 / 特色榜）：列表首项，随内容一起滚出屏幕。
+        // 关掉融球：顶栏右侧的搜索玻璃按钮离分段很近，不关会跟分段粘成一块（推荐 / 动态同款处理）
+        GlassMeltGroup(
+            modifier = Modifier.fillMaxWidth(),
+            config = GlassMeltConfig(enabled = false),
+        ) {
+            SegmentedControl(
+                options = normalModes.map { it.label } + "特色榜",
+                selectedIndex = if (featured != null) normalModes.size else selectedIndex,
+                onSelect = { index ->
+                    if (index == normalModes.size) {
+                        viewModel.selectFeatured(viewModel.featured ?: FeaturedRanking.CONVERSION)
+                    } else {
+                        viewModel.selectMode(normalModes[index])
+                    }
+                },
+                backdrop = backdrop,
+                surfaceAlpha = 0f,
+                selectOnPress = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (featured == null) {
             TopBarDateRow(
                 date = viewModel.date,

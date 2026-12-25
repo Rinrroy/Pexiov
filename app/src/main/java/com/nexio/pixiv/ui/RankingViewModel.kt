@@ -35,6 +35,9 @@ class RankingViewModel(
     var mode by mutableStateOf(RankingMode.DAILY)
         private set
 
+    /** 主分段（列表首项）上一次停的普通榜单下标：R-18 / 特色榜期间滑块仍停在它上面。 */
+    internal var lastNormalIndex by mutableIntStateOf(0)
+
     /** null = 最新一期；否则 YYYYMMDD。 */
     var date by mutableStateOf<String?>(null)
         private set
