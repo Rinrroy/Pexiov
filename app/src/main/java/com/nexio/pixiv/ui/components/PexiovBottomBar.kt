@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -7,9 +8,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -20,6 +25,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import com.nexio.pixiv.ui.morph.BottomDockBounds
 
 /** 底栏高度。 */
 val BottomBarHeight: Dp = 56.dp
@@ -28,7 +34,7 @@ val BottomBarHeight: Dp = 56.dp
 val BottomBarBottomGap: Dp = 8.dp
 
 /** 沿用原四格底栏 84% 的总宽，五项共享同一视觉宽度与手势坐标。 */
-private const val PillWidthFraction = 0.84f
+internal const val PillWidthFraction = 0.84f
 
 /** 当前主界面是否有底栏（平板走侧栏时为 false）；列表底部留白按它算。 */
 val LocalHasBottomBar = staticCompositionLocalOf { true }
@@ -60,9 +66,14 @@ fun PexiovBottomBar(
     horizontal: Boolean = false,
     iconSize: Dp = 24.dp,
     labelFontSize: TextUnit = 11.sp,
+    /** 非空时把胶囊实际占位登记到 [BottomDockBounds]（主界面底栏用，供一镜到底判断卡片是否与底栏重叠）。 */
+    dockBoundsKey: String? = null,
 ) {
     if (items.isEmpty()) return
     val iconTint = NexioTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
+    DisposableEffect(dockBoundsKey) {
+        onDispose { if (dockBoundsKey != null) BottomDockBounds.clear(dockBoundsKey) }
+    }
 
     if (AppMaterialSettings.isLiquidTier()) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -74,7 +85,10 @@ fun PexiovBottomBar(
                 tabsCount = items.size,
                 barHeight = height,
                 sliderHeight = height - 8.dp,
-                modifier = Modifier.width(pillWidth).height(height),
+                modifier = Modifier
+                    .width(pillWidth)
+                    .height(height)
+                    .dockBoundsObserver(dockBoundsKey, fraction = 1f),
             ) {
                 items.forEachIndexed { index, item ->
                     if (horizontal) {
@@ -109,17 +123,40 @@ fun PexiovBottomBar(
             }
         }
     } else {
-        BottomBar(
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            backdrop = backdrop,
-            modifier = modifier,
-            height = height,
-            tabWidthFraction = pillWidthFraction / items.size,
-            iconSize = iconSize,
-            labelFontSize = labelFontSize,
-            horizontalItems = horizontal,
-        )
+        // 库内 BottomBar 的外框铺满整行、胶囊在中间按 pillWidthFraction 居中：
+        // 量外框矩形后按比例算出胶囊矩形再登记。
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .dockBoundsObserver(dockBoundsKey, fraction = pillWidthFraction),
+        ) {
+            BottomBar(
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelect = onSelect,
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                height = height,
+                tabWidthFraction = pillWidthFraction / items.size,
+                iconSize = iconSize,
+                labelFontSize = labelFontSize,
+                horizontalItems = horizontal,
+            )
+        }
+    }
+}
+
+/**
+ * 把本节点的根坐标矩形（或按 [fraction] 居中收窄后的子矩形）登记给 [BottomDockBounds]。
+ * [fraction] = 1 表示节点本身就是可见胶囊（液态档 / 横屏胶囊 / 搜索圆钮）。
+ */
+internal fun Modifier.dockBoundsObserver(key: String?, fraction: Float): Modifier {
+    if (key == null) return this
+    return this.onGloballyPositioned { coords ->
+        val bounds = coords.boundsInRoot()
+        val width = bounds.width * fraction
+        val left = bounds.left + (bounds.width - width) / 2f
+        BottomDockBounds.put(key, Rect(left, bounds.top, left + width, bounds.bottom))
     }
 }

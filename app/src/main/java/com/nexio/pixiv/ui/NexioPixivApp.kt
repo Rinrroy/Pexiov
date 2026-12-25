@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -153,6 +154,7 @@ import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,6 +169,13 @@ internal fun HomeTab.navigationItem(): BottomBarItem {
     }
     return BottomBarItem(icon = icon, label = t(label))
 }
+
+/** 主界面底栏在 [com.nexio.pixiv.ui.morph.BottomDockBounds] 里的登记 key（一镜到底检测卡片是否压到底栏）。 */
+private const val HomeDockBoundsKey = "home_dock"
+
+/** 一镜到底进入时底栏让位时长：卡片压在底栏位置上 → 400ms 完整 dock 过渡；其余位置 → 100ms 快速淡出。 */
+private const val DockOverlapHideMillis = 400
+private const val DockQuickHideMillis = 100
 
 /** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
 private fun previewIllust(id: Long): Illust = Illust(
@@ -960,29 +969,103 @@ private fun NexioPixivAppContent(
                     // （共用 contentBackdrop，材质与层级都和主页底栏一致，也不会被列表卡片盖住）
                     val favoritesEditBar = rememberEditBarHost()
                     val morphCoordinator = mainMorphHost.coordinator
-                    // 详情形变会话（插画一镜到底）进行中：底栏让位进度不再自己另播 400ms 过渡，
-                    // 而是直接跟随形变自身的缩放进度（session.morph.state.progress：0 = 卡片态，1 = 全屏详情）——
-                    // 进入时随卡片放大一起缩小 / 模糊 / 淡出，返回（含手势拖回）时随卡片缩小同一速度浮回来。
-                    val morphDockProgress: () -> Float = remember(morphCoordinator) {
+                    // 一镜到底（插画缩放到详情）的底栏让位：
+                    // - 进入：被点开的卡片与底栏重叠（卡片压在底栏位置上、放大时会从底栏后面穿过）→
+                    //   底栏按 400ms 完整 dock 过渡（缩小 + 模糊 + 淡出）；其余位置点开的卡片不压底栏 →
+                    //   底栏只做 100ms 快速淡出；
+                    // - 返回：直接跟随形变自身的缩放进度（session.morph.state.progress：1 = 全屏详情，0 = 卡片归位），
+                    //   卡片缩回时底栏同一速度浮回来（含预测性返回手势拖动）。
+                    val morphDockEnter by remember(morphCoordinator) {
+                        derivedStateOf {
+                            morphCoordinator.sessions.lastOrNull { !it.exiting }
+                                ?.let { it.id to it.payload.dockOverlap }
+                        }
+                    }
+                    val morphEnterHide = remember(morphCoordinator) { Animatable(0f) }
+                    val morphEnterBlur = remember(morphCoordinator) { Animatable(0f) }
+                    LaunchedEffect(morphDockEnter) {
+                        val entering = morphDockEnter
+                        if (entering == null) {
+                            // 所有会话都在退场（或已清空）：进入动画归零，让退场进度接管
+                            morphEnterHide.snapTo(0f)
+                            morphEnterBlur.snapTo(0f)
+                            return@LaunchedEffect
+                        }
+                        val overlap = entering.second
+                        coroutineScope {
+                            launch {
+                                morphEnterHide.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = if (overlap) DockOverlapHideMillis else DockQuickHideMillis,
+                                        easing = DockMotionEasing,
+                                    ),
+                                )
+                            }
+                            launch {
+                                morphEnterBlur.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = if (overlap) 150 else DockQuickHideMillis,
+                                        easing = LinearEasing,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    // 一镜到底底栏让位进度 / 模糊：
+                    // 有未退场的会话 → 用进入动画（400ms / 100ms）；全部在退场 → 跟随退场形变的缩放进度（1 → 0）。
+                    val morphDockAway: () -> Float = remember(morphCoordinator, morphEnterHide) {
                         {
-                            var away = 0f
                             val sessions = morphCoordinator.sessions
+                            var away = 0f
+                            var hasEntering = false
                             for (i in sessions.indices) {
-                                val progress = sessions[i].morph?.state?.value?.progress ?: 0f
-                                if (progress > away) away = progress
+                                val session = sessions[i]
+                                if (session.exiting) {
+                                    val progress = session.morph?.state?.value?.progress ?: 0f
+                                    if (progress > away) away = progress
+                                } else {
+                                    hasEntering = true
+                                }
+                            }
+                            if (hasEntering) {
+                                // 读取 Animatable 只在绘制期（dockFadeBlur 的 lambda 内），不会重组
+                                val enter = morphEnterHide.value
+                                if (enter > away) away = enter
                             }
                             away.coerceIn(0f, 1f)
                         }
                     }
-                    // 全部形变会话都完全展开（progress ≥ 0.999）且不在退场 → 原底栏彻底撤下（连图层都不画）；
-                    // 一旦开始退场（exiting / 进度回落）立刻回来跟随缩放绘制。
-                    val morphDockHidden by remember(morphCoordinator) {
+                    val morphDockBlur: () -> Float = remember(morphCoordinator, morphEnterBlur) {
+                        {
+                            val sessions = morphCoordinator.sessions
+                            var away = 0f
+                            var hasEntering = false
+                            for (i in sessions.indices) {
+                                val session = sessions[i]
+                                if (session.exiting) {
+                                    val progress = session.morph?.state?.value?.progress ?: 0f
+                                    if (progress > away) away = progress
+                                } else {
+                                    hasEntering = true
+                                }
+                            }
+                            if (hasEntering) {
+                                val blur = morphEnterBlur.value
+                                if (blur > away) away = blur
+                            }
+                            away.coerceIn(0f, 1f)
+                        }
+                    }
+                    // 进入动画跑完（或全部形变会话都不在退场且进入动画完成）→ 原底栏彻底撤下（连图层都不画）；
+                    // 一旦有会话开始退场立刻回来跟随缩放绘制。
+                    val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
                         derivedStateOf {
                             val sessions = morphCoordinator.sessions
-                            sessions.isNotEmpty() && sessions.all { session ->
-                                val progress = session.morph?.state?.value?.progress ?: 0f
-                                !session.exiting && progress >= 0.999f
-                            }
+                            sessions.isNotEmpty() &&
+                                sessions.none { it.exiting } &&
+                                morphEnterHide.value >= 0.999f
                         }
                     }
                     // 原底栏 ↔ 编辑底栏 交替联动（MGAide 同一组 dock 参数）：
@@ -1007,9 +1090,9 @@ private fun NexioPixivAppContent(
                     ) { if (it) 1f else 0f }
                     // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
                     val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
-                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 400ms dock 过渡，一镜到底直接跟随缩放进度，取较大值
-                    val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockProgress()).coerceIn(0f, 1f) }
-                    val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockProgress()).coerceIn(0f, 1f) }
+                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 400ms dock 过渡，一镜到底走进入 400 / 100ms + 退场跟随缩放，取较大值
+                    val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
+                    val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
                     DetailMorphLayerHost(
                         host = mainMorphHost,
@@ -1062,7 +1145,7 @@ private fun NexioPixivAppContent(
                                 // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
                                 // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
                                 // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
-                                // 主界面有详情形变会话（一镜到底）时原底栏跟随形变缩放进度让位 / 恢复。
+                                // 主界面有详情形变会话（一镜到底）时原底栏进入按卡片是否压底栏 400 / 100ms 让位、返回跟随缩放进度恢复。
                                 if (!isTablet && !dateSheetOpen) {
                                     val editBarUp = activeTab == HomeTab.FAVORITES && favoritesEditBar.visible
                                     val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
@@ -1079,6 +1162,7 @@ private fun NexioPixivAppContent(
                                                     dockProgress = dockProgress,
                                                     dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                     dockScale = dockScale,
+                                                    dockBoundsKey = HomeDockBoundsKey,
                                                 )
                                             } else {
                                                 Box(
@@ -1099,6 +1183,7 @@ private fun NexioPixivAppContent(
                                                         selectedIndex = tab,
                                                         onSelect = ::selectTab,
                                                         backdrop = contentBackdrop,
+                                                        dockBoundsKey = HomeDockBoundsKey,
                                                     )
                                                 }
                                             }

@@ -46,6 +46,8 @@ class DetailMorphPayload(
     val source: MorphSource,
     /** 源卡片自身录制的单卡快照（不是整页截图，对齐 NexioSchedule 的 CampusSource.card）。 */
     val snapshot: TransitionLayerSnapshot?,
+    /** 被点开的卡片是否与主界面底栏重叠（是：底栏 400ms 完整退场；否：100ms 快速淡出）。 */
+    val dockOverlap: Boolean = false,
 )
 
 /**
@@ -71,7 +73,12 @@ class DetailMorphHostState internal constructor(
         if (!source.inOverlay && coordinator.hasBlockingSession) return false
         coordinator.open(
             sourceIds = setOf(MorphSourceKey(page.illust.id, layerKey)),
-            payload = DetailMorphPayload(page, source, source.snapshot),
+            payload = DetailMorphPayload(
+                page = page,
+                source = source,
+                snapshot = source.snapshot,
+                dockOverlap = BottomDockBounds.overlaps(source.rect),
+            ),
         )
         return true
     }

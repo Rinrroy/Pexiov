@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.ui.morph.BottomDockBounds
 
 /**
  * 横屏底栏相对竖屏的统一缩放比（与 MGAide 的 LandscapeContentScale 同值）。
@@ -72,8 +74,14 @@ fun PexiovLandscapeBar(
     dockProgress: () -> Float = { 0f },
     dockBlurPx: () -> Float = { 0f },
     dockScale: () -> Float = { 1f },
+    /** 非空时把横屏胶囊与搜索圆钮的占位登记到 BottomDockBounds（一镜到底判断卡片是否压到底栏）。 */
+    dockBoundsKey: String? = null,
 ) {
     if (items.isEmpty()) return
+    val searchBoundsKey = dockBoundsKey?.let { "${it}_search" }
+    DisposableEffect(searchBoundsKey) {
+        onDispose { if (searchBoundsKey != null) BottomDockBounds.clear(searchBoundsKey) }
+    }
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = modifier
@@ -106,12 +114,14 @@ fun PexiovLandscapeBar(
                         iconSize = LandscapeTabIconSize,
                         labelFontSize = LandscapeTabLabelSize,
                         modifier = Modifier.width(LandscapeTabWidth * items.size),
+                        dockBoundsKey = dockBoundsKey,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f),
+                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f)
+                        .dockBoundsObserver(searchBoundsKey, fraction = 1f),
                 ) {
                     IconButton(
                         onClick = onSearch,

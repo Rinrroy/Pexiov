@@ -55,6 +55,34 @@ data class MorphSource(
  * 没有源卡片的跳转（外链直达等）。形变期间源卡片的隐藏 / 点击续开由库的
  * `morphSourceExclusion` + `rememberMorphTransition(sourceIds = …)` 负责。
  */
+/**
+ * 主界面底栏（竖屏胶囊 / 横屏胶囊 + 搜索圆钮）在根坐标里的位置登记表。
+ *
+ * 底栏组件在布局时把自身实际占位写进来（见 PexiovBottomBar / PexiovLandscapeBar 的 dockBoundsKey）；
+ * 卡片被点击时用源卡片矩形与它求交集，判断这张卡片是不是就压在底栏位置上：
+ * - 与底栏重叠的卡片：放大时卡片会从底栏后面穿过去，底栏退场走 400ms 完整 dock 过渡（缩放 + 模糊 + 淡出）；
+ * - 其余位置的卡片：底栏只做 100ms 快速淡出。
+ * 只由主界面底栏写入，材质设置页等处的预览底栏不登记。
+ */
+object BottomDockBounds {
+    private val rects = LinkedHashMap<String, Rect>()
+
+    fun put(key: String, rect: Rect?) {
+        if (rect == null || rect.isEmpty) rects.remove(key) else rects[key] = rect
+    }
+
+    fun clear(key: String) {
+        rects.remove(key)
+    }
+
+    fun clearAll() {
+        rects.clear()
+    }
+
+    /** 矩形是否与当前可见的任一底栏部件（胶囊或搜索圆钮）有面积重叠。 */
+    fun overlaps(rect: Rect): Boolean = rects.values.any { it.overlaps(rect) }
+}
+
 object DetailHeroRegistry {
     private val bounds = HashMap<Long, MorphSource>()
 
