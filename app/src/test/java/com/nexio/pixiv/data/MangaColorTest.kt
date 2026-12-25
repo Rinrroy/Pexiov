@@ -54,6 +54,26 @@ class MangaColorTest {
     }
 
     @Test
+    fun consecutiveBubblesDoNotSharePaperColors() {
+        val w = 200
+        val page = IntArray(w * w) { if (it % w < 100) paper else halo }
+        for (x in listOf(32, 132)) {
+            for (y in 60..70) page.fill(ink, y * w + x, y * w + x + 4)
+        }
+        val detector = MangaInk(page, w, w)
+        for (left in listOf(100, 600, 100)) {
+            val box = MangaBox(left, 250, left + 150, 400)
+            val row = MangaBubble(box, "字", true, false)
+            val output = page.copyOf()
+            val patch = requireNotNull(detector.clean(row, output))
+            val expected = if (left == 100) paper else halo
+            assertEquals(expected, patch.paper)
+            assertEquals(expected, output[65 * w + left / 5 + 12])
+            assertEquals(ink, page[65 * w + left / 5 + 12])
+        }
+    }
+
+    @Test
     fun darkPanelOutsideBubbleIsNeverTreatedAsPaper() {
         val w = 400
         val page = coloredPage()
