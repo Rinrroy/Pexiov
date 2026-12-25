@@ -49,6 +49,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 形变进入后多久还没跨过 0.1 进度就判定为「卡住」（毫秒）。 */
 private const val MorphStallTimeoutMs = 1000L
 
+/**
+ * 浅色主题下形变期间背景压暗上限。
+ *
+ * 库默认 MORPH_BACKGROUND_DIM_LIGHT_CARD = 0.32：点小卡片（多列瀑布流）进入详情时，卡片只占半屏宽，
+ * 周围大片背景被压暗 24%~32% 再被白色详情页盖住，视觉上就是「背景猛地变灰又变白」。
+ * 这里压低到 0.12，保留一点点聚焦感，不再明显发灰（深色主题不经过 lightMax，不受影响）。
+ */
+private const val MorphBackdropDimLightMax = 0.12f
+
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
 @Stable
 class DetailMorphPayload(
@@ -210,7 +219,7 @@ fun DetailMorphLayerHost(
             shrink = { coordinator.backdropScale() },
             blurRadiusPx = { coordinator.backdropBlur() * blurPx },
             backgroundColor = surface,
-            dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MORPH_BACKGROUND_DIM_LIGHT_CARD) },
+            dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MorphBackdropDimLightMax) },
             dimColor = dimColor,
         ) {
             // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：
