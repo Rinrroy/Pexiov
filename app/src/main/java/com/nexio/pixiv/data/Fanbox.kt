@@ -242,10 +242,10 @@ sealed interface FanboxLink {
             if (scheme != "https" && scheme != "http") return null
             val host = uri.host?.lowercase().orEmpty()
             val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
-            // 旧版子域：xxx.fanbox.cc
+            // 旧版子域：xxx.fanbox.cc（downloads / uploads 等资源子域不是创作者）
             if (host.endsWith(".fanbox.cc")) {
                 val sub = host.removeSuffix(".fanbox.cc")
-                if (sub.isNotEmpty() && sub != "www" && sub != "api") {
+                if (sub.isNotEmpty() && sub !in nonCreatorSubdomains) {
                     val post = if (segments.getOrNull(0) == "posts") digits(segments.getOrNull(1)) else null
                     return if (post != null) Post(sub, post) else Creator(sub)
                 }
@@ -266,12 +266,20 @@ sealed interface FanboxLink {
             }
             val at = segments.firstOrNull()?.takeIf { it.startsWith("@") } ?: return null
             val creatorId = at.removePrefix("@").takeIf { it.isNotBlank() } ?: return null
-            if (segments.getOrNull(1) == "posts") {
-                val postId = digits(segments.getOrNull(2))
-                if (postId != null) return Post(creatorId, postId)
+            when (segments.getOrNull(1)) {
+                "posts" -> {
+                    val postId = digits(segments.getOrNull(2))
+                    if (postId != null) return Post(creatorId, postId)
+                }
+                // 方案 / 加入会员页要登录支付，不是站内页面：不识别，交回浏览器
+                "plans" -> return null
             }
             return Creator(creatorId)
         }
+
+        private val nonCreatorSubdomains = setOf(
+            "www", "api", "downloads", "uploads", "static", "assets", "pixiv",
+        )
     }
 }
 

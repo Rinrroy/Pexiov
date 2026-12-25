@@ -696,6 +696,8 @@ private fun NexioPixivAppContent(
             }
 
             fun push(page: Page) {
+                // 同一个页面已在栈顶时不重复压栈（重复 routeKey 会把导航栈卡住）
+                if (stack.lastOrNull()?.key == page.key) return
                 direction = NavStackDirection.Push
                 com.nexio.pixiv.data.FeatureLog.trace("页面", "push", page.key)
                 if (page is Page.Detail) {
@@ -726,23 +728,19 @@ private fun NexioPixivAppContent(
                 val opener: (String) -> Boolean = { url ->
                     when (val link = com.nexio.pixiv.data.FanboxLink.parse(url)) {
                         is com.nexio.pixiv.data.FanboxLink.Post -> {
-                            direction = NavStackDirection.Push
-                            stack.add(Page.FanboxPost(link.postId))
+                            push(Page.FanboxPost(link.postId))
                             true
                         }
                         is com.nexio.pixiv.data.FanboxLink.Creator -> {
-                            direction = NavStackDirection.Push
-                            stack.add(Page.FanboxCreator(link.creatorId))
+                            push(Page.FanboxCreator(link.creatorId))
                             true
                         }
                         is com.nexio.pixiv.data.FanboxLink.Tag -> {
-                            direction = NavStackDirection.Push
-                            stack.add(Page.FanboxTag(link.tag))
+                            push(Page.FanboxTag(link.tag))
                             true
                         }
                         is com.nexio.pixiv.data.FanboxLink.Search -> {
-                            direction = NavStackDirection.Push
-                            stack.add(Page.FanboxSearch(link.query))
+                            push(Page.FanboxSearch(link.query))
                             true
                         }
                         null -> false

@@ -153,6 +153,13 @@ internal fun fanboxCategoryLabel(category: String): String = when (category) {
     else -> ""
 }
 
+/** 外部浏览器打开（不变回应用内原生页）：会员/订阅、资源文件、外链等；找不到浏览器时提示一句。 */
+private fun openFanboxBrowser(context: android.content.Context, url: String) {
+    if (!ExternalOpen.openBrowser(context, url)) {
+        android.widget.Toast.makeText(context, t("没找到可用的浏览器喵"), android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 /** 是要翻的文字才算：太短、纯数字符号或纯链接跳过。 */
 private fun fanboxTranslatable(text: String): Boolean {
     val t = text.trim()
@@ -1038,7 +1045,7 @@ internal fun FanboxCreatorScreen(
                 }
             }
             creator?.let { c ->
-                item(key = "creator") { FanboxCreatorHeader(c = c, onOpenLink = { link -> ExternalOpen.open(context, link) }) }
+                item(key = "creator") { FanboxCreatorHeader(c = c, onOpenLink = { link -> openFanboxBrowser(context, link) }) }
                 if (c.isStopped) {
                     item(key = "stopped") {
                         NexioText(
@@ -1058,14 +1065,14 @@ internal fun FanboxCreatorScreen(
                             SmallTitle(text = t("方案"), modifier = Modifier.weight(1f))
                             FlatTextButton(
                                 text = t("加入会员 / 订阅"),
-                                onClick = { ExternalOpen.open(context, FanboxUrls.plansWebUrl(creatorId)) },
+                                onClick = { openFanboxBrowser(context, FanboxUrls.plansWebUrl(creatorId)) },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                         }
                     }
                     items(plans, key = { "plan-${it.id}" }) { plan ->
                         FanboxPlanCard(plan = plan, onClick = {
-                            ExternalOpen.open(context, FanboxUrls.planWebUrl(creatorId, plan.id))
+                            openFanboxBrowser(context, FanboxUrls.planWebUrl(creatorId, plan.id))
                         })
                     }
                 }
@@ -1392,7 +1399,7 @@ internal fun FanboxPostScreen(
         recordKey = listOf(postId, loading, error, detail?.id),
         endAction = { backdrop, backdropAlpha, shadowAlpha ->
             IconButton(
-                onClick = { ExternalOpen.open(context, FanboxUrls.postWebUrl(postId)) },
+                onClick = { openFanboxBrowser(context, FanboxUrls.postWebUrl(postId)) },
                 backdrop = backdrop,
                 icon = NexioIcons.Link,
                 contentDescription = t("在浏览器打开"),
@@ -1531,7 +1538,7 @@ internal fun FanboxPostScreen(
                                             } else {
                                                 FanboxUrls.postWebUrl(d.id)
                                             }
-                                            ExternalOpen.open(context, url)
+                                            openFanboxBrowser(context, url)
                                         },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                     )
@@ -1552,7 +1559,7 @@ internal fun FanboxPostScreen(
                                 images = d.images,
                                 files = d.files,
                                 embeds = d.embeds,
-                                onClickUrl = { url -> ExternalOpen.open(context, url) },
+                                onClickUrl = { url -> openFanboxBrowser(context, url) },
                                 onOpenPost = onOpenPost,
                             )
                         }

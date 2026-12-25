@@ -58,6 +58,11 @@ class FanboxTest {
         assertEquals("https://www.fanbox.cc/tags/%E7%8C%AB", FanboxUrls.tagWebUrl("猫"))
         assertEquals("https://www.fanbox.cc/@abc/plans", FanboxUrls.plansWebUrl("abc"))
         assertEquals("https://www.fanbox.cc/@abc/plans/109474", FanboxUrls.planWebUrl("abc", "109474"))
+        // 方案 / 资源链接不能被当成原生 FANBOX 页面（会把自己压回同一个原生页）
+        assertNull(FanboxLink.parse("https://www.fanbox.cc/@abc/plans"))
+        assertNull(FanboxLink.parse("https://www.fanbox.cc/@abc/plans/109474"))
+        assertNull(FanboxLink.parse("https://downloads.fanbox.cc/images/post/1/a.jpeg"))
+        assertNull(FanboxLink.parse("https://downloads.fanbox.cc/files/1.zip"))
         val ok = "https://api.fanbox.cc/post.listCreator?creatorId=abc&firstId=1"
         assertEquals(ok, FanboxUrls.nextCreatorPage(ok))
         assertNull(FanboxUrls.nextCreatorPage("https://evil.example.com/post.listCreator?x=1"))
