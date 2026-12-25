@@ -36,9 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +56,9 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ExternalOpen
@@ -477,8 +477,9 @@ internal fun FanboxHomeScreen(
 ) {
     val listState = rememberLazyListState()
     val loadingNote = rememberLoadingNote()
-    val density = LocalDensity.current
-    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    // 列表内分段的采样层：永不录制的空层 → 实色玻璃观感，不会采到自己（同排行 / 推荐页）。
+    val tabsBackdrop = rememberLayerBackdrop()
     var tab by remember { mutableIntStateOf(0) }
     val loggedIn = AuthManager.isLoggedIn && AuthManager.userId > 0L
     // 推荐
@@ -543,20 +544,6 @@ internal fun FanboxHomeScreen(
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(tab, limit, loading, error, creators.size, official.size, endReached, followLoading, followError, followCreators.size, followPosts.size),
-        // 分段是玻璃控件：放在顶栏头部的 headerOverlay（采样层之外）采页面内容层，进列表采样层会自己采自己
-        headerOverlay = { _, backdrop ->
-            Box(modifier = Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }) {
-                SegmentedControl(
-                    options = listOf(t("关注"), t("推荐")),
-                    selectedIndex = tab,
-                    onSelect = { tab = it },
-                    backdrop = backdrop,
-                    surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f,
-                    selectOnPress = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-        },
     ) { behavior, _, _ ->
         LazyColumn(
             state = listState,
@@ -568,11 +555,33 @@ internal fun FanboxHomeScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeightPx.toDp() }),
+                top = subPageTopPadding(hasSmallTitle = false),
                 bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 「关注 / 推荐」放回列表首项：随内容一起滚动、滚出屏幕上缘（同排行页日期行）
+            item(key = "tabs") {
+                GlassMeltGroup(
+                    modifier = Modifier.fillMaxWidth(),
+                    config = GlassMeltConfig(enabled = false),
+                ) {
+                    SegmentedControl(
+                        options = listOf(t("关注"), t("推荐")),
+                        selectedIndex = tab,
+                        onSelect = { index ->
+                            if (index != tab) {
+                                tab = index
+                                scope.launch { listState.scrollToItem(0) }
+                            }
+                        },
+                        backdrop = tabsBackdrop,
+                        surfaceAlpha = 0f,
+                        selectOnPress = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             item(key = "search") {
                 FanboxEntryCard(
                     text = "🔍 " + t("搜索创作者・标签"),
