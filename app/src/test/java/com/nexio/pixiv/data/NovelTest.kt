@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -147,6 +148,34 @@ class NovelTest {
         assertEquals("魔入間詰め", novel.seriesTitle)
         assertEquals("https://app-api.pixiv.net/v1/novel/recommended?offset=30", batch.nextUrl)
         assertTrue(NovelParsers.parseAppNovels("{}").items.isEmpty())
+    }
+
+    @Test
+    fun parseCachedAppNovelBatch_reads_shared_cache_and_rejects_unsafe_next_url() {
+        val body = """
+            {"novels":[
+              {"id":"29923377","title":"新篇","image_urls":{"medium":"https://i.pximg.net/md.jpg"},
+               "user":{"id":"1","name":"アミ"},"tags":[{"name":"猫"}],"text_length":1200,"total_bookmarks":12}
+            ],"next_url":"https://app-api.pixiv.net/v1/search/novel?offset=30"}
+        """.trimIndent()
+        val batch = NovelParsers.parseCachedAppNovelBatch(body)
+        assertNotNull(batch)
+        assertEquals(1, batch!!.items.size)
+        assertEquals(29923377L, batch.items[0].id)
+        assertEquals("https://app-api.pixiv.net/v1/search/novel?offset=30", batch.nextUrl)
+
+        // 外部域名的游标会让借来的 token 被带走：整页视作不可用
+        val external = body.replace(
+            "https://app-api.pixiv.net/v1/search/novel?offset=30",
+            "https://evil.example.com/v1/search/novel?offset=30",
+        )
+        assertNull(NovelParsers.parseCachedAppNovelBatch(external))
+        assertNull(NovelParsers.parseCachedAppNovelBatch("{}"))
+        assertNull(NovelParsers.parseCachedAppNovelBatch("not json"))
+        // 没有 next_url 的最后一页仍然有效
+        val last = NovelParsers.parseCachedAppNovelBatch("""{"novels":[{"id":"1","title":"t"}]}""")
+        assertNotNull(last)
+        assertNull(last!!.nextUrl)
     }
 
     @Test

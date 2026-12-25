@@ -130,6 +130,62 @@ internal object PixivUrls {
         }
     }
 
+    /**
+     * 小说搜索在 app-api 的 `word` 与 `search_target`：
+     * - `#标签` 走 `exact_match_for_tags`（标签完全一致）；
+     * - 普通关键词走 `partial_match_for_tags`（官方 App 默认，标签部分一致 + 同义词展开）。
+     */
+    internal fun novelSearchParams(query: String): Pair<String, String> {
+        val parsed = SearchQuery.parse(query)
+        return if (parsed.isTagOnly) {
+            parsed.tagWord to "exact_match_for_tags"
+        } else {
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "partial_match_for_tags"
+        }
+    }
+
+    /**
+     * 小说默认档（关键词）首页 0 结果时，是否去掉 `search_target` 按关键词语义重发一次。
+     * 对齐 PixShaft 的 `title_fallback` 语义：小说端点不传 `search_target` 时按纯字面关键词匹配，
+     * 能捞回只在标题里出现该词的作品；`#标签` 是用户显式要精确标签，不降级。
+     */
+    internal fun novelTitleFallback(query: String): Boolean = !SearchQuery.parse(query).isTagOnly
+
+    /**
+     * 小说首屏共享缓存（跨客户端 L1）的 Key 参数表：顺序与 PixShaft 的 `SearchNovelRepo` 完全一致，
+     * 才能和其他客户端命中同一份缓存。Pexiov 不发收藏区间 / 题材等筛选，其余参数全为 null（会被跳过）。
+     */
+    internal fun novelCacheParams(
+        query: String,
+        sort: String,
+        startDate: String?,
+        endDate: String?,
+    ): List<Pair<String, Any?>> {
+        val (word, target) = novelSearchParams(query)
+        return listOf(
+            "word" to word,
+            "sort" to sort,
+            "start_date" to startDate,
+            "end_date" to endDate,
+            "search_target" to target,
+            "title_fallback" to novelTitleFallback(query),
+            "bookmark_num_min" to null,
+            "bookmark_num_max" to null,
+            "genre" to null,
+            "lang" to null,
+            "search_ai_type" to 0,
+            "include_potential_violation_works" to null,
+            "is_original_only" to null,
+            "is_replaceable_only" to null,
+            "text_length_min" to null,
+            "text_length_max" to null,
+            "word_count_min" to null,
+            "word_count_max" to null,
+            "reading_time_min" to null,
+            "reading_time_max" to null,
+        )
+    }
+
     /** 网页接口没有独立的关键词模式：关键词走标题/简介（s_tc），`#标签` 走标签完全一致。 */
     private fun webSearchWord(query: String): Pair<String, String> {
         val parsed = SearchQuery.parse(query)
@@ -151,6 +207,24 @@ internal object PixivUrls {
         val (word, target) = appSearchWord(query)
         return "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(word)}" +
             "&search_target=$target&filter=for_android"
+    }
+
+    /**
+     * 小说热门预览（搜索借号降级 / 非会员热门首屏）：前 30 条。
+     * 与 [appNovelSearch] 用同一套 `search_target`，并同样支持时间区间和关键词兜底重发。
+     */
+    fun novelPopularPreview(
+        query: String,
+        startDate: String? = null,
+        endDate: String? = null,
+        includeSearchTarget: Boolean = true,
+    ): String {
+        val (word, target) = novelSearchParams(query)
+        val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
+        return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
+            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "&merge_plain_keyword_results=true" +
+            dateRange("start_date", "end_date", startDate, endDate)
     }
 
     fun searchUsers(query: String): String =
@@ -209,6 +283,37 @@ internal object PixivUrls {
             dateRange("start_date", "end_date", startDate, endDate)
     }
 
+    /**
+     * 小说搜索（app-api）：每页 30 条，`sort` 与 [appSearch] 同义（0 热度 / 1 日期递减 / 2 日期递增）。
+     * 网页接口匿名只有日期序，所以热度与日期递增都走这个端点。
+     * - `sort == 0` 且非会员：第 1 页退到热门预览、后续页返回 null（与插画一致，避免把日期序伪装成热度）；
+     * - [includeSearchTarget] 为 false 用于默认档空结果时去掉 `search_target` 的关键词兜底重发。
+     */
+    fun appNovelSearch(
+        query: String,
+        page: Int,
+        sort: Int,
+        isPremium: Boolean,
+        startDate: String? = null,
+        endDate: String? = null,
+        includeSearchTarget: Boolean = true,
+    ): String? {
+        if (sort == 0 && !isPremium && page == 1) return novelPopularPreview(query, startDate, endDate)
+        if (sort == 0 && !isPremium) return null
+        val order = when (sort) {
+            0 -> "popular_desc"
+            1 -> "date_desc"
+            else -> "date_asc"
+        }
+        val offset = (page - 1) * 30
+        val (word, target) = novelSearchParams(query)
+        val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
+        return "$APP_API_BASE/v1/search/novel?word=${encode(word)}&sort=$order" +
+            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "&merge_plain_keyword_results=true&offset=$offset" +
+            dateRange("start_date", "end_date", startDate, endDate)
+    }
+
     /** `&k1=a&k2=b` 形式的日期区间；两端都缺省时返回空串。 */
     private fun dateRange(startKey: String, endKey: String, start: String?, end: String?): String {
         val builder = StringBuilder()
@@ -240,11 +345,26 @@ internal object PixivUrls {
             dateRange("scd", "ecd", startDate, endDate)
     }
 
-    /** 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。 */
-    fun novelSearch(query: String, page: Int = 1): String {
+    /**
+     * 小说搜索（网页，未登录可用）：每页约 30 条。[sort] 与 [appSearch] 同义，
+     * order 取 `popular_d` / `date_d` / `date`；日期区间用 `scd` / `ecd`。
+     */
+    fun novelSearch(
+        query: String,
+        page: Int = 1,
+        sort: Int = 1,
+        startDate: String? = null,
+        endDate: String? = null,
+    ): String {
         val (word, mode) = webSearchWord(query)
         val q = encode(word)
-        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=date_d&mode=all&p=$page&s_mode=$mode"
+        val order = when (sort) {
+            0 -> "popular_d"
+            1 -> "date_d"
+            else -> "date"
+        }
+        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=$order&mode=all&p=$page&s_mode=$mode" +
+            dateRange("scd", "ecd", startDate, endDate)
     }
 
     /** 小说详情（网页）：正文在 body.content。 */

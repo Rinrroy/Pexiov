@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
@@ -7,6 +8,17 @@ import com.google.gson.JsonParser
 data class NovelBatch(
     val items: List<Novel>,
     val nextUrl: String?,
+)
+
+/**
+ * 小说搜索的一页：`items` 是这一页结果，`nextPage` 是下一次按页码翻页的页码（网页路径），
+ * `nextUrl` 是 app-api 的翻页游标（热度 / 日期序共用，为空表示到底）。
+ */
+data class NovelSearchPage(
+    val items: List<Novel>,
+    val nextPage: Int,
+    val endReached: Boolean,
+    val nextUrl: String? = null,
 )
 
 /** 正文内嵌图（`textEmbeddedImages` / `illusts` 里解析出的图片地址）。 */
@@ -122,6 +134,22 @@ internal object NovelParsers {
         }.distinctBy { it.id }
         return NovelBatch(items, next)
     }
+
+    /**
+     * 共享搜索缓存里的小说页（跨客户端 L1）：同样解析 `novels[]` + `next_url`。
+     * 缺 `novels`、解析失败或 `next_url` 不是 app-api 自家地址时返回 null，SDK 会当作未命中走实时请求，
+     * 避免缓存的游标把借来的 token 带去外部域名。
+     */
+    fun parseCachedAppNovelBatch(body: String): NovelBatch? = runCatching {
+        val root = parseObject(body) ?: return null
+        val array = root.get("novels")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        val next = root.get("next_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        if (!SearchCacheProtocol.isSafePixivNextUrl(next)) return null
+        val items = array.mapNotNull { element ->
+            element.takeIf { it.isJsonObject }?.asJsonObject?.let { parseAppNovel(it) }
+        }.distinctBy { it.id }
+        NovelBatch(items, next)
+    }.getOrNull()
 
     /** app-api 单条小说：字段名有下划线版（text_length/total_bookmarks）也有驼峰版，两种都认。 */
     private fun parseAppNovel(obj: JsonObject): Novel? {

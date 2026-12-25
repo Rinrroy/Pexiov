@@ -474,19 +474,52 @@ fun SearchScreen(
         SearchSession.results = emptyList()
         SearchSession.novels = emptyList()
         jobs.search = scope.launch {
-            // 小说走独立接口，没有排序 / 收藏数筛选
+            // 小说走独立接口：支持排序 / 时间范围 / 借号热度，但还没有收藏数、浏览量筛选
             if (wantNovel) {
-                runCatching { repository.searchNovels(w) }
-                    .onSuccess {
-                        ensureActive()
-                        SearchSession.novels = it.distinctBy { novel -> novel.id }
-                        SearchSession.page = 2
-                        SearchSession.endReached = it.size < 20
-                    }
-                    .onFailure {
-                        ensureActive()
-                        SearchSession.error = ErrorText.of(it)
-                    }
+                val sort = AppSettings.searchSort
+                val range = SearchPeriod.range(AppSettings.searchPeriod)
+                // 只有用户主动发起的小说热度搜索才借号；本人是会员或非热门排序都不借
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                    PremiumBorrowManager.newSession()
+                } else {
+                    null
+                }
+                val activeBorrowTelemetry = if (activeBorrowSession != null) {
+                    PremiumBorrowManager.beginTelemetryFlow(
+                        requesterUid = AuthManager.userId,
+                        contentType = SearchCacheKind.NOVEL,
+                        query = PixivUrls.novelSearchParams(w).first,
+                    )
+                } else {
+                    null
+                }
+                SearchSession.borrowSession = activeBorrowSession
+                SearchSession.borrowTelemetry = activeBorrowTelemetry
+                runCatching {
+                    repository.searchNovelPage(
+                        query = w,
+                        page = 1,
+                        sort = sort,
+                        startDate = range?.first,
+                        endDate = range?.second,
+                        borrowSession = activeBorrowSession,
+                        borrowTelemetry = activeBorrowTelemetry,
+                        onBorrowFallback = { reason ->
+                            val notice = borrowFallbackText(reason)
+                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                        },
+                        bypassCache = bypassCache,
+                    )
+                }.onSuccess { batch ->
+                    ensureActive()
+                    SearchSession.novels = batch.items.distinctBy { novel -> novel.id }
+                    SearchSession.page = batch.nextPage
+                    SearchSession.nextUrl = batch.nextUrl
+                    SearchSession.endReached = batch.endReached
+                }.onFailure {
+                    ensureActive()
+                    SearchSession.error = ErrorText.of(it)
+                }
                 loading = false
                 return@launch
             }
@@ -673,15 +706,28 @@ fun SearchScreen(
         jobs.more = scope.launch {
             try {
                 if (wantNovel) {
-                    val batch = repository.searchNovels(SearchSession.lastQuery, page)
+                    val range = SearchPeriod.range(AppSettings.searchPeriod)
+                    val sort = AppSettings.searchSort
+                    val batch = repository.searchNovelPage(
+                        query = SearchSession.lastQuery,
+                        page = page,
+                        sort = sort,
+                        startDate = range?.first,
+                        endDate = range?.second,
+                        startNextUrl = SearchSession.nextUrl,
+                        // 翻页复用同一次搜索的借号会话与遥测流
+                        borrowSession = if (sort == 0) SearchSession.borrowSession else null,
+                        borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
+                    )
                     ensureActive()
-                    if (batch.isEmpty()) {
+                    if (batch.items.isEmpty()) {
                         SearchSession.endReached = true
                     } else {
                         val seen = SearchSession.novels.map { it.id }.toHashSet()
-                        SearchSession.novels = SearchSession.novels + batch.filter { seen.add(it.id) }
-                        SearchSession.page = page + 1
-                        if (batch.size < 20) SearchSession.endReached = true
+                        SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
+                        SearchSession.page = batch.nextPage
+                        SearchSession.nextUrl = batch.nextUrl
+                        if (batch.endReached) SearchSession.endReached = true
                     }
                 } else {
                     val range = SearchPeriod.range(AppSettings.searchPeriod)
@@ -1117,6 +1163,16 @@ fun SearchScreen(
                     }
 
                     SearchSession.searchType == 2 -> {
+                        val novelEndText = when {
+                            sortMode == 0 && AuthManager.isLoggedIn -> when {
+                                AuthManager.isPremium -> "已加载全部热度结果"
+                                !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热门小说前 30 条"
+                                else -> "热门小说前 30 条已加载完 · 会员可看全部"
+                            }
+                            sortMode == 1 -> "已按最新排序加载到底"
+                            sortMode == 2 -> "已按最早排序加载到底"
+                            else -> "没有更多小说了"
+                        }
                         if (novels.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
@@ -1139,6 +1195,12 @@ fun SearchScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
+                                    item(key = "novel-borrow-limit") { BorrowLimitNote() }
+                                }
+                                SearchSession.borrowFallbackNotice?.let { notice ->
+                                    item(key = "novel-borrow-notice") { BorrowFallbackNotice(notice) }
+                                }
                                 items(novels, key = { "n-${it.id}" }) { novel ->
                                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                                 }
@@ -1146,7 +1208,7 @@ fun SearchScreen(
                                     SearchResultTail(
                                         loadingMore = loadingMore,
                                         endReached = SearchSession.endReached,
-                                        endText = "没有更多小说了",
+                                        endText = novelEndText,
                                         failed = loadMoreFailed,
                                         onLoadMore = { loadMore() },
                                     )
@@ -1493,6 +1555,7 @@ fun SearchScreen(
                                     show = showFilter,
                                     backdrop = backdrop,
                                     sortMode = sortMode,
+                                    novelMode = novelCategory,
                                     onShowChange = { showFilter = it },
                                     onSort = { value ->
                                         showFilter = false
@@ -1547,6 +1610,8 @@ private fun SearchFilterMenu(
     show: Boolean,
     backdrop: GlassBackdrop,
     sortMode: Int,
+    /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
+    novelMode: Boolean = false,
     onShowChange: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
@@ -1568,7 +1633,7 @@ private fun SearchFilterMenu(
                     onClick = { onSort(0) },
                 ),
             )
-            if (AuthManager.isLoggedIn) {
+            if (AuthManager.isLoggedIn && !novelMode) {
                 add(
                     DropdownItem(
                         text = "收藏筛选",

@@ -302,4 +302,124 @@ class PixivUrlsTest {
             PixivUrls.tagCandidates("虚拟主播", "zh"),
         )
     }
+
+    @Test
+    fun novelSearchParams_maps_tag_to_exact_and_keyword_to_partial() {
+        assertEquals("猫 女の子" to "exact_match_for_tags", PixivUrls.novelSearchParams("#猫 #女の子"))
+        assertEquals("猫" to "partial_match_for_tags", PixivUrls.novelSearchParams("猫"))
+        // 混合输入按关键词搜，标签由本机过滤
+        assertEquals("猫" to "partial_match_for_tags", PixivUrls.novelSearchParams("猫 #女の子"))
+        assertTrue(PixivUrls.novelTitleFallback("猫"))
+        assertFalse(PixivUrls.novelTitleFallback("#猫"))
+    }
+
+    @Test
+    fun appNovelSearch_builds_premium_popular_and_date_urls() {
+        val popular = PixivUrls.appNovelSearch("猫", 1, 0, isPremium = true)!!
+        assertTrue(popular.startsWith("https://app-api.pixiv.net/v1/search/novel?"))
+        assertTrue(popular.contains("word=%E7%8C%AB"))
+        assertTrue(popular.contains("sort=popular_desc"))
+        assertTrue(popular.contains("search_target=partial_match_for_tags"))
+        assertTrue(popular.contains("filter=for_android"))
+        assertTrue(popular.contains("include_translated_tag_results=true"))
+        assertTrue(popular.contains("merge_plain_keyword_results=true"))
+        assertTrue(popular.contains("offset=0"))
+
+        val tagPage2 = PixivUrls.appNovelSearch(
+            "#猫",
+            page = 2,
+            sort = 0,
+            isPremium = true,
+            startDate = "2026-02-01",
+            endDate = "2026-02-10",
+        )!!
+        assertTrue(tagPage2.contains("word=%E7%8C%AB&sort=popular_desc"))
+        assertTrue(tagPage2.contains("search_target=exact_match_for_tags"))
+        assertTrue(tagPage2.contains("offset=30"))
+        assertTrue(tagPage2.contains("&start_date=2026-02-01"))
+        assertTrue(tagPage2.contains("&end_date=2026-02-10"))
+
+        val newest = PixivUrls.appNovelSearch("猫", 1, 1, isPremium = false)!!
+        assertTrue(newest.contains("sort=date_desc"))
+        val oldest = PixivUrls.appNovelSearch("猫", 1, 2, isPremium = false)!!
+        assertTrue(oldest.contains("sort=date_asc"))
+
+        // 非会员热度：首页退到热门预览，后续页没有 URL
+        val preview = PixivUrls.appNovelSearch("猫", 1, 0, isPremium = false)!!
+        assertEquals(PixivUrls.novelPopularPreview("猫"), preview)
+        assertNull(PixivUrls.appNovelSearch("猫", 2, 0, isPremium = false))
+
+        // 关键词兜底重发：去掉 search_target
+        val retry = PixivUrls.appNovelSearch("猫", 1, 0, isPremium = true, includeSearchTarget = false)!!
+        assertFalse(retry.contains("search_target="))
+        assertTrue(retry.contains("sort=popular_desc"))
+    }
+
+    @Test
+    fun novelPopularPreview_uses_novel_search_target_and_dates() {
+        val url = PixivUrls.novelPopularPreview("猫", "2026-02-01", "2026-02-10")
+        assertTrue(url.startsWith("https://app-api.pixiv.net/v1/search/popular-preview/novel?"))
+        assertTrue(url.contains("search_target=partial_match_for_tags"))
+        assertTrue(url.contains("&start_date=2026-02-01&end_date=2026-02-10"))
+        assertFalse(url.contains("sort="))
+
+        val tag = PixivUrls.novelPopularPreview("#猫")
+        assertTrue(tag.contains("search_target=exact_match_for_tags"))
+        assertFalse(tag.contains("start_date="))
+    }
+
+    @Test
+    fun novelSearch_web_orders_and_range() {
+        assertEquals(
+            "https://www.pixiv.net/ajax/search/novels/%E7%8C%AB?word=%E7%8C%AB&order=date_d&mode=all&p=1&s_mode=s_tc",
+            PixivUrls.novelSearch("猫"),
+        )
+        assertTrue(
+            PixivUrls.novelSearch("猫", 2, sort = 2, startDate = "2026-02-01", endDate = "2026-02-10")
+                .endsWith("order=date&mode=all&p=2&s_mode=s_tc&scd=2026-02-01&ecd=2026-02-10"),
+        )
+        assertTrue(PixivUrls.novelSearch("猫", 1, sort = 0).contains("order=popular_d"))
+    }
+
+    @Test
+    fun novelCacheParams_match_pixshaft_canonical_order() {
+        val keyword = PixivUrls.novelCacheParams("猫", "popular_desc", "2026-02-01", null)
+            .filter { it.second != null }
+            .map { it.first to it.second }
+        assertEquals(
+            listOf(
+                "word" to "猫",
+                "sort" to "popular_desc",
+                "start_date" to "2026-02-01",
+                "search_target" to "partial_match_for_tags",
+                "title_fallback" to true,
+                "search_ai_type" to 0,
+            ),
+            keyword,
+        )
+        val tag = PixivUrls.novelCacheParams("#猫", "popular_desc", null, null)
+            .filter { it.second != null }
+            .map { it.first to it.second }
+        assertEquals(
+            listOf(
+                "word" to "猫",
+                "sort" to "popular_desc",
+                "search_target" to "exact_match_for_tags",
+                "title_fallback" to false,
+                "search_ai_type" to 0,
+            ),
+            tag,
+        )
+        // 顺序必须与 PixShaft 一致：firstPageKey 按列表顺序拼串，错位就命中不了共享缓存
+        assertEquals(
+            listOf(
+                "word", "sort", "start_date", "end_date", "search_target", "title_fallback",
+                "bookmark_num_min", "bookmark_num_max", "genre", "lang", "search_ai_type",
+                "include_potential_violation_works", "is_original_only", "is_replaceable_only",
+                "text_length_min", "text_length_max", "word_count_min", "word_count_max",
+                "reading_time_min", "reading_time_max",
+            ),
+            PixivUrls.novelCacheParams("猫", "popular_desc", null, null).map { it.first },
+        )
+    }
 }

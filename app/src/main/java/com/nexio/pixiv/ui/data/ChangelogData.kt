@@ -12,6 +12,14 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.132",
+        date = "2026-12-25",
+        changes = listOf(
+            "小说搜索接入排序与热度排行：现在可以像插画一样切换「热门排序」「日期递减」「日期递增」并选择时间范围。热门排序时会员直接看全量热度结果，非会员会先借用会员账号（每台设备 5 小时 5 次），借不到时先显示热门预览前 30 条并给出提示；小说搜索的筛选菜单不再显示用不了的收藏筛选、浏览筛选。",
+            "小说关键词搜索改用官方 App 接口：默认按标签部分一致并展开同义词，首页没结果时会自动按关键词再搜一次，标题里含关键词的作品也能搜到；未登录仍走网页搜索。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.131",
         date = "2026-12-25",
         changes = listOf(
