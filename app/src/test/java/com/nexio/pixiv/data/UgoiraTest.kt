@@ -137,6 +137,27 @@ class UgoiraTest {
     }
 
     @Test
+    fun readsAcrossChunksAndReleasesArchiveWhenPlaybackFails() {
+        val large = ByteArray(96 * 1024 + 7) { (it * 37).toByte() }
+        val data = zip(first.first to large, second)
+        val stopped = IllegalStateException("播放中断")
+        val failure = assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                UgoiraArchive.use(folder.root) { file ->
+                    val archive = UgoiraArchive.unpack(data.inputStream(), UgoiraMetadata.parse(app), file)
+                    assertTrue(folder.root.listFiles()!!.isEmpty())
+                    assertArrayEquals(second.second, archive.read(second.first))
+                    assertArrayEquals(large, archive.read(first.first))
+                    assertArrayEquals(second.second, archive.read(second.first))
+                    throw stopped
+                }
+            }
+        }
+        assertEquals(stopped, failure)
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test
     fun rejectsUnexpectedMissingAndEmptyEntriesAndClosesFileOnError() {
         for (bytes in listOf(
             zip(first),

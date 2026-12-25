@@ -1,9 +1,15 @@
 package com.nexio.pixiv.data
 
+import java.io.EOFException
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
-import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -33,41 +39,48 @@ internal class UgoiraLimitedInput(input: InputStream, private var left: Long) : 
  * 只顺序读本地文件头，不让攻击者控制中央目录分配，按实际解压结果计数并校验 CRC。
  */
 internal class UgoiraArchive private constructor(
-    private val file: RandomAccessFile,
+    private val file: FileChannel,
     private val locations: Map<String, Location>,
 ) {
     private data class Location(val offset: Long, val length: Int)
 
     fun read(name: String): ByteArray {
         val location = locations.getValue(name)
-        file.seek(location.offset)
-        return ByteArray(location.length).also { file.readFully(it) }
+        val data = ByteBuffer.allocate(location.length)
+        while (data.hasRemaining()) {
+            if (file.read(data, location.offset + data.position()) < 0) throw EOFException()
+        }
+        return data.array()
     }
 
     companion object {
-        suspend fun <T> use(cacheDir: File, block: suspend (RandomAccessFile) -> T): T {
-            val temp = File.createTempFile("ugoira-", ".tmp", cacheDir)
+        suspend fun <T> use(cacheDir: File, block: suspend (FileChannel) -> T): T {
+            val temp = Files.createTempFile(cacheDir.toPath(), "ugoira-", ".tmp")
+            var unlinked = false
             try {
-                return RandomAccessFile(temp, "rw").use {
-                    // Android/Linux 上去掉目录项，最后一个描述符关闭时系统自动回收，包括进程意外退出。
-                    check(temp.delete())
+                // FileChannel 在 Windows 也允许共享删除。先移除目录项，再写帧，关闭通道时回收。
+                return FileChannel.open(temp, READ, WRITE).use {
+                    Files.delete(temp)
+                    unlinked = true
                     block(it)
                 }
             } finally {
-                if (temp.exists()) temp.delete()
+                if (!unlinked) Files.deleteIfExists(temp)
             }
         }
 
         suspend fun unpack(
             input: InputStream,
             metadata: UgoiraMetadata,
-            output: RandomAccessFile,
+            output: FileChannel,
             frameLimit: Int = FrameLimit,
             expandedLimit: Long = ExpandedLimit,
         ): UgoiraArchive {
             val expected = metadata.frames.mapTo(mutableSetOf()) { it.file }
             val locations = mutableMapOf<String, Location>()
             val buffer = ByteArray(32 * 1024)
+            // 写满每块再继续；通道由外层 use 持有，解压后还要按偏移读帧。
+            val sink = Channels.newOutputStream(output)
             val context = currentCoroutineContext()
             var total = 0L
             ZipInputStream(UgoiraLimitedInput(input, UgoiraZipLimit).buffered()).use { zip ->
@@ -83,7 +96,7 @@ internal class UgoiraArchive private constructor(
                         if (count == -1) break
                         total += count
                         require(total <= expandedLimit && total - start <= frameLimit)
-                        output.write(buffer, 0, count)
+                        sink.write(buffer, 0, count)
                     }
                     require(total > start)
                     locations[entry.name] = Location(start, (total - start).toInt())
