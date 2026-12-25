@@ -43,6 +43,52 @@ class NovelBlocksTest {
     }
 
     @Test
+    fun skipsCoveredMarkersWithoutDroppingLaterMatches() {
+        val line = "[b:《《内》》][i:斜]《《外》》[[rb:猫 > 猫]]|字《じ》[jump:0][b:未闭合"
+        assertEquals(
+            listOf(
+                NovelSpan.Text("《《内》》", bold = true),
+                NovelSpan.Text("斜", italic = true),
+                NovelSpan.Emphasis("外"),
+                NovelSpan.Text("猫"),
+                NovelSpan.Ruby("字", "じ"),
+                NovelSpan.Text("[jump:0]"),
+                NovelSpan.Text("[b:未闭合"),
+            ),
+            NovelBlocks.parseInlineSpans(line),
+        )
+    }
+
+    @Test
+    fun styledTextPreservesEmptyUnknownAndUnclosedMarkers() {
+        assertEquals(
+            listOf(
+                NovelSpan.Text("前[b:][B:无效]"),
+                NovelSpan.Text("甲[i:乙", bold = true),
+                NovelSpan.Text("]"),
+                NovelSpan.Text("𠮷", italic = true),
+                NovelSpan.Text("尾[b:缺少右括号"),
+            ),
+            NovelBlocks.parseInlineSpans("前[b:][B:无效][b:甲[i:乙]][i:𠮷]尾[b:缺少右括号"),
+        )
+        assertEquals(
+            listOf(NovelSpan.Text("[b:换\r行]"), NovelSpan.Text("后", bold = true)),
+            NovelBlocks.parseInlineSpans("[b:换\r行][b:后]"),
+        )
+    }
+
+    @Test
+    fun denseInlineMarkupKeepsChunkBoundariesAndStyles() {
+        val paragraphs = NovelBlocks.build("　" + "[b:甲][i:乙]".repeat(2001)).filterIsInstance<NovelBlock.Paragraph>()
+        assertEquals(listOf("甲乙".repeat(2000), "甲乙"), paragraphs.map { it.text })
+        assertEquals(listOf("　", ""), paragraphs.map { it.leadingWhitespace })
+        assertEquals(listOf(true, false), paragraphs.map { it.first })
+        paragraphs.flatMap { it.spans }.forEachIndexed { i, span ->
+            assertEquals(if (i % 2 == 0) NovelSpan.Text("甲", bold = true) else NovelSpan.Text("乙", italic = true), span)
+        }
+    }
+
+    @Test
     fun build_keeps_emphasis_mark_and_handles_empty_ruby() {
         val blocks = NovelBlocks.build("[[emphasismark:間 > 丶]]と[[rb:猫 > 猫]]と[[rb:猫 > ねこ]]")
         val spans = (blocks.single() as NovelBlock.Paragraph).spans

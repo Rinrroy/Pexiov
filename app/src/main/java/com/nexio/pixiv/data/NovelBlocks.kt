@@ -355,6 +355,30 @@ object NovelBlocks {
         }
     }.trimEnd()
 
+    // 只有粗斜体时，直接找右括号；未知或未闭合的标签仍留在同一段普通文字里。
+    private fun parseStyledText(segment: String): List<NovelSpan> {
+        val spans = ArrayList<NovelSpan>()
+        var cursor = 0
+        var start = segment.indexOf('[')
+        while (start >= 0 && start + 3 < segment.length) {
+            val style = segment[start + 1]
+            if ((style != 'b' && style != 'i') || segment[start + 2] != ':') {
+                start = segment.indexOf('[', start + 1)
+                continue
+            }
+            val end = segment.indexOf(']', start + 3)
+            if (end < 0) break
+            if (end > start + 3) {
+                if (start > cursor) spans += NovelSpan.Text(segment.substring(cursor, start))
+                spans += NovelSpan.Text(segment.substring(start + 3, end), bold = style == 'b', italic = style == 'i')
+                cursor = end + 1
+            }
+            start = segment.indexOf('[', end + 1)
+        }
+        if (cursor < segment.length) spans += NovelSpan.Text(segment.substring(cursor))
+        return spans
+    }
+
     internal fun parseInlineSpans(segment: String): List<NovelSpan> {
         if (segment.isEmpty()) return emptyList()
         if (!mayContainInlineMarkup(segment)) return listOf(NovelSpan.Text(segment))
@@ -362,13 +386,22 @@ object NovelBlocks {
         val hasSingleBracket = segment.contains('[')
         val hasShorthandRuby = segment.contains('《') && (segment.contains('｜') || segment.contains('|'))
         val hasShorthandEmphasis = segment.contains("《《")
+        if (hasSingleBracket && !hasDoubleBracket && !hasShorthandRuby && !hasShorthandEmphasis &&
+            !segment.contains("[jump:") && '\r' !in segment && '\n' !in segment
+        ) return parseStyledText(segment)
         val spans = ArrayList<NovelSpan>()
+        // 每种标记只向前找。没找到就不用再扫后缀；被其他标记覆盖的匹配从新游标重找。
+        val next = arrayOfNulls<MatchResult>(InlineKind.entries.size)
         var cursor = 0
         while (cursor < segment.length) {
             var bestKind: InlineKind? = null
             var bestMatch: MatchResult? = null
             fun consider(kind: InlineKind, regex: Regex) {
-                val match = regex.find(segment, cursor) ?: return
+                val cached = next[kind.ordinal]
+                if (cursor == 0 || (cached != null && cached.range.first < cursor)) {
+                    next[kind.ordinal] = regex.find(segment, cursor)
+                }
+                val match = next[kind.ordinal] ?: return
                 val cur = bestMatch
                 if (cur == null ||
                     match.range.first < cur.range.first ||
