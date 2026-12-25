@@ -398,7 +398,7 @@ private fun DetailContent(
     }
 
     DetailPageBackdrop(
-        recordKey = listOf(related.size, authorWorks.size, detail, MuteStore.version),
+        recordKey = listOf(detail, MuteStore.version),
         extraMustRecord = backdropMustRecord,
         content = { scrollBehavior, _ ->
             LazyVerticalStaggeredGrid(
@@ -636,7 +636,7 @@ private fun DetailContent(
                             }
                         }
                     }
-                    items(count = related.size, key = { index -> "rel-${related[index].id}" }) { index ->
+                    items(count = related.size, key = { index -> related[index].id }) { index ->
                         val item = related[index]
                         IllustTile(
                             illust = item.copy(rank = 0),
@@ -663,7 +663,7 @@ private fun DetailContent(
                 height = documentTopBarBlurHeight(),
                 tintIntensity = 0.12f,
                 // 只在内容结构变化时换采样键；连续滚动由 sampleTrack 在绘制期驱动，不能订阅滚动状态。
-                resampleKey = related.size * 31 + authorWorks.size,
+                resampleKey = detail.id.hashCode(),
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx

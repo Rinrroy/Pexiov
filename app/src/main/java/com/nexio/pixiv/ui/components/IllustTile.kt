@@ -1,9 +1,7 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,22 +32,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
+import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
@@ -119,51 +114,28 @@ fun IllustTile(
     val bandHeight = (if (dense) 42.dp else 54.dp) * scale
 
     val context = LocalContext.current
-    // 全局单例由 PexiovApplication 提供（带 Referer），直接取即可
+    // 全局单例由 PexiovApplication 提供（带 Referer），直接取即可；图片交给 Coil AsyncImage 管线
+    // （硬件位图 + 统一内存/磁盘缓存），不再自走 CardCache 64px 预览 → 512px 软位图两段流程，
+    // 避免列表/详情相关推荐卡在 64px 模糊预览上、或因共享图层双录而花屏。
     val imageLoader = context.imageLoader
-    // 缩略图用等比版：thumbUrl 常是方形裁切图，会切掉画面
     val master = AppSettings.masterImage
     val url = remember(illust.thumbUrl, master) { if (master) illust.masterUrl else illust.coverUrl }
 
-    val cachedArtwork = remember(url) { CardCache.peek(url) }
-    var artwork by remember(url) { mutableStateOf(cachedArtwork) }
-    var preview by remember(url) {
-        mutableStateOf(if (cachedArtwork != null) null else CardCache.peekPreview(url))
+    // 信息栏主色：从同一封面取一次（96px 后台解码），按 URL 缓存；信息栏始终显示，底色平滑过渡。
+    var infoColor by remember(url) { mutableStateOf(TileColors.peek(url)) }
+    LaunchedEffect(url) {
+        if (infoColor == null) infoColor = TileColors.load(context, imageLoader, url)
     }
-    // 尺寸直接按作品比例固定（不做占位比例 → 真实比例的变形动画）
     val ratio = targetRatio
-    if (cachedArtwork == null) {
-        LaunchedEffect(url) {
-            artwork = CardCache.load(context, imageLoader, url) { p -> preview = p }
-        }
-    }
-
-    val previewFade = if (cachedArtwork != null) null else animateFloatAsState(
-        targetValue = if (preview != null || artwork != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 300),
-        label = "tilePreviewFade",
-    )
-    // 完整就绪（图片 + 主色 + 倒影 + 模糊都在）才整体淡入；
-    // 淡入结束后撤掉底下那层预览图，少画一层（外观不变）
-    val fade = if (cachedArtwork != null) null else animateFloatAsState(
-        targetValue = if (artwork != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 260),
-        finishedListener = { alpha -> if (alpha >= 1f && preview != null) preview = null },
-        label = "tileFade",
-    )
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
     val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
-    // 卡片底色：占位灰 → 预览主色 → 完整主色，平滑过渡。
-    // 不做 by 解包：颜色只在 drawBehind 阶段读 .value，渐变期间不触发卡片重组。
-    val cardColor = if (cachedArtwork != null) null else animateColorAsState(
-        targetValue = artwork?.infoColor ?: preview?.infoColor ?: placeholderColor,
-        animationSpec = tween(durationMillis = 360),
-        label = "tileCardColor",
+    val bandColor = animateColorAsState(
+        targetValue = infoColor ?: if (isDark) Color(0xFF3F3F46) else Color(0xFF6B7280),
+        animationSpec = tween(durationMillis = 280),
+        label = "tileBandColor",
     )
-    val waiting = artwork == null && preview == null
-    // Card 自身只给静态占位色，动画底色由下方独立绘制节点盖在上面（同色不透明，观感一致）
-    val cardColors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White)
-    // 一镜到底源：默认整张卡片；morphFromImage 时源挂在封面图片上（只从图片起手）
+    val accent = NexioTheme.colorScheme.primary
+    // 一镜到底源只挂一个稳定节点：图片槽外层 Box 或整张卡片，不再同时挂在预览图和正式图两层上。
     val morphBounds = rememberMorphSourceBounds(if (morphFromImage) 14f else 20f)
     val imageMorphModifier = if (morphFromImage) {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
@@ -175,129 +147,96 @@ fun IllustTile(
     } else {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     }
-    // 多选编辑态的强调色（勾选圈 / 选中描边）
-    val accent = NexioTheme.colorScheme.primary
     Card(
         onClick = {
-            // 编辑态点击只是切换选中，不进入详情，也不登记形变源
             if (!selectionMode) morphBounds.register(illust.id)
             onClick()
         },
         onLongPress = onLongClick,
         modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         insideMargin = PaddingValues(0.dp),
-        colors = cardColors,
+        colors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White),
     ) {
         Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-            // 动画底色：独立节点 + 绘制期读值，颜色渐变只失效这一层的绘制，不牵连内容重绘
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind { drawRect(color = cardColor?.value ?: cachedArtwork?.infoColor ?: placeholderColor) },
-            )
-            // 尺寸占位：封面按作品比例 + 底部信息栏
-            Column {
-                Spacer(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
-                Spacer(modifier = Modifier.fillMaxWidth().height(bandHeight))
-            }
-            // 1) 占位脉冲（预览还没回来时；脉冲动画只在等待期间存在，加载完即停，省电）
-            if (waiting) {
-                TilePulseOverlay(
-                    isDark = isDark,
-                    pulse = rememberTilePulse(),
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            // 2) 清晰小图预览：完整封面还在解码时先铺出不模糊的低分辨率图
-            preview?.let { p ->
-                Image(
-                    bitmap = p.bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(ratio)
                         .then(imageMorphModifier)
-                        .graphicsLayer { alpha = previewFade?.value ?: 1f },
-                )
-            }
-            // 3) 完整卡片：清晰完整封面 + 封面主色信息栏（降饱和）。
-            artwork?.let { card ->
-                Column(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .then(if (fade == null) Modifier else Modifier.graphicsLayer { alpha = fade.value }),
+                        .background(placeholderColor),
                 ) {
-                    Image(
-                        bitmap = card.bitmap.asImageBitmap(),
+                    AsyncImage(
+                        model = url,
                         contentDescription = illust.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(ratio).then(imageMorphModifier),
+                        filterQuality = FilterQuality.Medium,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(bandHeight)
-                            .background(card.infoColor)
-                            .padding(
-                                start = if (dense) 8.dp else 12.dp,
-                                end = if (dense) 8.dp else 12.dp,
-                                top = if (dense) 2.dp else 4.dp,
-                                bottom = if (dense) 0.dp else 8.dp,
-                            ),
-                        verticalArrangement = if (dense) Arrangement.Top else Arrangement.Center,
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(bandHeight)
+                        .background(bandColor.value)
+                        .padding(
+                            start = if (dense) 8.dp else 12.dp,
+                            end = if (dense) 8.dp else 12.dp,
+                            top = if (dense) 2.dp else 4.dp,
+                            bottom = if (dense) 0.dp else 8.dp,
+                        ),
+                    verticalArrangement = if (dense) Arrangement.Top else Arrangement.Center,
+                ) {
+                    NexioText(
+                        text = illust.title,
+                        style = if (dense) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        lineHeight = if (dense) 15.sp else TextUnit.Unspecified,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        NexioText(
-                            text = illust.title,
-                            style = if (dense) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            lineHeight = if (dense) 15.sp else TextUnit.Unspecified,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (showRank && illust.rank > 0) {
+                        if (showRank && illust.rank > 0) {
+                            NexioText(
+                                text = "#${illust.rank}",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.72f),
+                                lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
+                                maxLines = 1,
+                            )
+                        }
+                        if (!dense) {
+                            NexioText(
+                                text = illust.userName,
+                                style = NexioTheme.textStyles.footnote2,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (illust.bookmarkCount > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Icon(
+                                    imageVector = NexioIcons.Favorites,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(if (dense) 10.dp else 12.dp),
+                                )
                                 NexioText(
-                                    text = "#${illust.rank}",
+                                    text = formatCount(illust.bookmarkCount),
                                     style = NexioTheme.textStyles.footnote2,
                                     color = Color.White.copy(alpha = 0.72f),
                                     lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
                                     maxLines = 1,
                                 )
-                            }
-                            if (!dense) {
-                                NexioText(
-                                    text = illust.userName,
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                            }
-                            if (illust.bookmarkCount > 0) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = NexioIcons.Favorites,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(if (dense) 10.dp else 12.dp),
-                                    )
-                                    NexioText(
-                                        text = formatCount(illust.bookmarkCount),
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        lineHeight = if (dense) 13.sp else TextUnit.Unspecified,
-                                        maxLines = 1,
-                                    )
-                                }
                             }
                         }
                     }
@@ -503,4 +442,31 @@ fun formatCount(value: Int): String = when {
     value >= 10000 -> "%.1f万".format(value / 10000f)
     value >= 1000 -> "%.1fk".format(value / 1000f)
     else -> value.toString()
+}
+
+
+/** 卡片信息栏主色缓存：从同一 URL 解码 96px 小图取主色，按 URL 记忆，滚动回来不重算。 */
+private object TileColors {
+    private val cache = android.util.LruCache<String, Color>(200)
+
+    fun peek(url: String): Color? = cache.get(url)
+
+    suspend fun load(context: android.content.Context, imageLoader: coil.ImageLoader, url: String): Color {
+        cache.get(url)?.let { return it }
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = coil.request.ImageRequest.Builder(context)
+                    .data(url)
+                    .size(96)
+                    .allowHardware(false)
+                    .build()
+                val drawable = (imageLoader.execute(request) as? coil.request.SuccessResult)?.drawable
+                    ?: return@runCatching null
+                dominantCardColor(drawable.toBitmap())
+            }.getOrNull()
+        }
+        val color = loaded ?: Color(0xFF454C58)
+        cache.put(url, color)
+        return color
+    }
 }
