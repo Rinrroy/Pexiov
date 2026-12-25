@@ -20,7 +20,10 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
     private fun MangaBox.normalized() = MangaBox(left * 1000 / w, top * 1000 / h, right * 1000 / w, bottom * 1000 / h)
 
     private fun MangaBox.expand(p: Int) = MangaBox(
-        maxOf(0, left - p), maxOf(0, top - p), minOf(w, right + p), minOf(h, bottom + p),
+        maxOf(0, left - p),
+        maxOf(0, top - p),
+        minOf(w, right + p),
+        minOf(h, bottom + p),
     )
 
     private fun distance(a: Int, b: Int) = maxOf(
@@ -144,15 +147,32 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
                 fun start(b: MangaBox) = if (axis == 0) b.top else b.left
                 fun end(b: MangaBox) = if (axis == 0) b.bottom else b.right
                 val ordered = holes.sortedBy(::start)
+                fun crossStart(b: MangaBox) = if (axis == 0) b.left else b.top
+                fun crossEnd(b: MangaBox) = if (axis == 0) b.right else b.bottom
+                // 此时填充已结束，直接借用队列保存后缀极值。每个孔洞/笔画至少 3 像素，
+                // 两段各 size 个位置一定够用；递归发生在本层选好切点之后。
+                val offset = ordered.size
+                var lo = Int.MAX_VALUE
+                var hi = Int.MIN_VALUE
+                for (i in ordered.lastIndex downTo 1) {
+                    lo = minOf(lo, crossStart(ordered[i]))
+                    hi = maxOf(hi, crossEnd(ordered[i]))
+                    work[i] = lo
+                    work[offset + i] = hi
+                }
+                lo = crossStart(ordered.first())
+                hi = crossEnd(ordered.first())
                 var edge = end(ordered.first())
                 var widest = 0
                 var cut = 0
                 for (i in 1 until ordered.size) {
                     val gap = start(ordered[i]) - edge
-                    if (gap > widest && (gap > 3 * pad || (gap >= pad && staggered(ordered, i, axis)))) {
+                    if (gap > widest && (gap > 3 * pad || (gap >= pad && staggered(lo, hi, work[i], work[offset + i])))) {
                         cut = i
                         widest = gap
                     }
+                    lo = minOf(lo, crossStart(ordered[i]))
+                    hi = maxOf(hi, crossEnd(ordered[i]))
                     edge = maxOf(edge, end(ordered[i]))
                 }
                 if (cut > 0) {
@@ -166,15 +186,7 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
     }
 
     // 斜向连体气泡两侧的文字投影往往相交，只有明显错开的两组长字列才拆开。
-    private fun staggered(ordered: List<MangaBox>, split: Int, axis: Int): Boolean {
-        fun start(b: MangaBox) = if (axis == 0) b.left else b.top
-        fun end(b: MangaBox) = if (axis == 0) b.right else b.bottom
-        val a = ordered.subList(0, split)
-        val b = ordered.subList(split, ordered.size)
-        val a0 = a.minOf(::start)
-        val a1 = a.maxOf(::end)
-        val b0 = b.minOf(::start)
-        val b1 = b.maxOf(::end)
+    private fun staggered(a0: Int, a1: Int, b0: Int, b1: Int): Boolean {
         val shortest = minOf(a1 - a0, b1 - b0)
         return shortest >= 6 * pad && minOf(a1, b1) - maxOf(a0, b0) < shortest * .52f
     }
@@ -208,16 +220,29 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
             }
             return i
         }
+        if (strokes.size < 3) return emptyList()
         val gap = (pad * 2.2f).roundToInt()
+        // 相邻笔画的左边界最多相差一列。每列按发现顺序倒排，纵向超距就可以停止。
+        val columnWidth = strokes.maxOf { it.width } + gap
+        val reach = strokes.maxOf { it.height } + gap
+        val heads = IntArray((w - 1) / columnWidth + 1) { -1 }
+        val previous = IntArray(strokes.size)
         for (i in strokes.indices) {
             val a = strokes[i]
-            for (j in i - 1 downTo 0) {
-                val b = strokes[j]
-                if (b.top + 8 * pad + gap < a.top) break
-                if (a.top - b.bottom <= gap && maxOf(a.left - b.right, b.left - a.right) <= gap) {
-                    parent[root(i)] = root(j)
+            val column = a.left / columnWidth
+            for (c in maxOf(0, column - 1)..minOf(heads.lastIndex, column + 1)) {
+                var j = heads[c]
+                while (j >= 0) {
+                    val b = strokes[j]
+                    if (b.top + reach < a.top) break
+                    if (a.top - b.bottom <= gap && maxOf(a.left - b.right, b.left - a.right) <= gap) {
+                        parent[root(i)] = root(j)
+                    }
+                    j = previous[j]
                 }
             }
+            previous[i] = heads[column]
+            heads[column] = i
         }
         val boxes = mutableListOf<MangaBox>()
         for (group in strokes.indices.groupBy(::root).values) {
@@ -359,29 +384,66 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
         const val LIGHT_INK = 154
     }
 
-    /** 取框里占比最高的几种底色。彩稿气泡有渐变或白描边时，主色未必是真的纸面，交给调用方逐个试。 */
-    private fun papers(box: MangaBox): List<Int> {
-        val counts = IntArray(4096)
-        val red = IntArray(4096)
-        val green = IntArray(4096)
-        val blue = IntArray(4096)
-        visit(box) { p ->
-            val c = pixels[p]
+    // 同一页会多次试算框内和框外纸色。只遍历本次用过的桶，平票仍按桶号升序。
+    private class PaperHistogram {
+        private val counts = IntArray(4096)
+        private val red = IntArray(4096)
+        private val green = IntArray(4096)
+        private val blue = IntArray(4096)
+        private val used = IntArray(4096)
+        private var size = 0
+
+        fun reset() {
+            for (i in 0 until size) {
+                val bin = used[i]
+                counts[bin] = 0
+                red[bin] = 0
+                green[bin] = 0
+                blue[bin] = 0
+            }
+            size = 0
+        }
+
+        fun add(c: Int) {
             val bin = (c shr 12 and 0xf00) or (c shr 8 and 0xf0) or (c shr 4 and 15)
-            counts[bin]++
+            if (counts[bin]++ == 0) used[size++] = bin
             red[bin] += (c shr 16) and 255
             green[bin] += (c shr 8) and 255
             blue[bin] += c and 255
         }
-        val total = box.area.coerceAtLeast(1)
-        return counts.indices
-            .filter { counts[it] * 100 >= total * 12 }
-            .sortedByDescending { counts[it] }
-            .take(3)
-            .map { bin ->
-                val n = counts[bin]
-                (0xff shl 24) or ((red[bin] / n) shl 16) or ((green[bin] / n) shl 8) or (blue[bin] / n)
+
+        private fun color(bin: Int): Int {
+            val n = counts[bin]
+            return (0xff shl 24) or ((red[bin] / n) shl 16) or ((green[bin] / n) shl 8) or (blue[bin] / n)
+        }
+
+        fun candidates(total: Int): List<Int> {
+            val bins = ArrayList<Int>(3)
+            for (i in 0 until size) {
+                val bin = used[i]
+                if (counts[bin] * 100 >= total * 12) bins += bin
             }
+            bins.sortWith(compareByDescending<Int> { counts[it] }.thenBy { it })
+            return bins.take(3).map(::color)
+        }
+
+        fun majority(total: Int): Int? {
+            for (i in 0 until size) {
+                val bin = used[i]
+                if (counts[bin] >= total * .6f) return color(bin)
+            }
+            return null
+        }
+    }
+
+    private val histogram by lazy(LazyThreadSafetyMode.NONE) { PaperHistogram() }
+
+    /** 取框里占比最高的几种底色。彩稿气泡有渐变或白描边时，主色未必是真的纸面，交给调用方逐个试。 */
+    private fun papers(box: MangaBox): List<Int> {
+        val colors = histogram
+        colors.reset()
+        visit(box) { colors.add(pixels[it]) }
+        return colors.candidates(box.area.coerceAtLeast(1))
     }
 
     /** 先试原坐标，再按本机字迹校准。所有试算不改像素，失败时保留底图。 */
@@ -440,28 +502,17 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
         val search = box.expand(pad)
         val ring = box.expand(pad * 2)
         // 框外一圈应当是均匀的纸面；用它定底色，避免把框里的白色描边当成纸。
-        val counts = IntArray(4096)
-        val red = IntArray(4096)
-        val green = IntArray(4096)
-        val blue = IntArray(4096)
+        val colors = histogram
+        colors.reset()
         var ringTotal = 0
         visit(ring) { p ->
             val x = p % w
             val y = p / w
             if (x in search.left until search.right && y in search.top until search.bottom) return@visit
-            val c = pixels[p]
-            val bin = (c shr 12 and 0xf00) or (c shr 8 and 0xf0) or (c shr 4 and 15)
-            counts[bin]++
-            red[bin] += (c shr 16) and 255
-            green[bin] += (c shr 8) and 255
-            blue[bin] += c and 255
+            colors.add(pixels[p])
             ringTotal++
         }
-        if (ringTotal == 0) return null
-        val bin = counts.indices.maxByOrNull { counts[it] } ?: return null
-        if (counts[bin] < ringTotal * .6f) return null
-        val n = counts[bin]
-        val bg = (0xff shl 24) or ((red[bin] / n) shl 16) or ((green[bin] / n) shl 8) or (blue[bin] / n)
+        val bg = colors.majority(ringTotal) ?: return null
         if (luma(bg) < DARK_TONE) return null
         var count = 0
         var dark = 0
