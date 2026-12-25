@@ -52,6 +52,8 @@ internal fun MainTopBar(
     headerContent: (@Composable (backdrop: GlassBackdrop) -> Unit)? = null,
     /** 标题栏下方内容区总高（含上下间距）；[headerContent] 为 null 时传 0。 */
     headerHeight: Dp = 0.dp,
+    /** 紧凑标题（不折叠大标题，小标题常显）；四主页签带分段时开启，分段固定不随顶栏滑。 */
+    compactTitle: Boolean = false,
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
@@ -85,6 +87,7 @@ internal fun MainTopBar(
             CollapsibleTopAppBar(
                 title = title,
                 largeTitle = title,
+                showLargeTitle = !compactTitle,
                 modifier = Modifier.fillMaxWidth(),
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,

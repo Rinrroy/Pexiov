@@ -989,6 +989,9 @@ private fun NexioPixivAppContent(
                 HomeTab.FAVORITES -> 2
                 HomeTab.PROFILE -> 0
             }
+            // 顶栏下方的切换胶囊固定在原位（不随顶栏折叠滑动）：带分段头部的主页签
+            // 改用紧凑顶栏（不显示大标题，恒定 52dp），分段就钉在内容最上面。
+            val compactTitle = activeTab != HomeTab.PROFILE && headerRows > 0
             val mainHeaderContent: (@Composable (GlassBackdrop) -> Unit)? = when (activeTab) {
                 HomeTab.RECOMMEND -> if (AuthManager.isLoggedIn) {
                     { backdrop ->
@@ -1054,15 +1057,20 @@ private fun NexioPixivAppContent(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MainHeaderMetrics.RowGap),
                         ) {
-                            com.nexio.pixiv.ui.screens.BookmarkOptions(
+                            // 本地 / 公开 / 私密：改回胶囊分段（玻璃采顶栏同一份 backdrop）
+                            MainHeaderSegment(
                                 options = favoritesVisibilityOptions(),
-                                index = favoritesSelected,
+                                selectedIndex = favoritesSelected,
                                 onSelect = { favoritesSelected = it },
-                            )
-                            com.nexio.pixiv.ui.screens.FavoritesKindSegment(
-                                selected = favoritesKind,
-                                onSelect = { favoritesKind = it },
                                 backdrop = backdrop,
+                                selectOnPress = true,
+                            )
+                            // 插画 / 小说：改成点击切换的文字标签样式（同原来的本地/公开/私密）
+                            com.nexio.pixiv.ui.screens.BookmarkOptions(
+                                options = com.nexio.pixiv.ui.screens.favoritesKindOptions(),
+                                index = favoritesKind,
+                                onSelect = { favoritesKind = it },
+                                rowHeight = MainHeaderMetrics.RowHeight,
                             )
                         }
                     }
@@ -1332,6 +1340,7 @@ private fun NexioPixivAppContent(
                                         hideSearchAction = isPhoneLandscape,
                                         headerContent = mainHeaderContent,
                                         headerHeight = mainHeaderHeight(headerRows),
+                                        compactTitle = compactTitle,
                                     )
                                 }
                             },

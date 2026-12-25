@@ -60,15 +60,10 @@ import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scrolledge.scrollEdge
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
-import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -475,28 +470,11 @@ fun FavoritesScreen(
     }
 }
 
-/** 收藏页的「插画 / 小说」分段（画在顶栏头部两行里的第二行，玻璃采顶栏同一份 backdrop）。 */
-@Composable
-internal fun FavoritesKindSegment(selected: Int, onSelect: (Int) -> Unit, backdrop: GlassBackdrop) {
-    val surfaceAlpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 1f
-    GlassMeltGroup(
-        modifier = Modifier.fillMaxWidth(),
-        config = GlassMeltConfig(enabled = false),
-    ) {
-        SegmentedControl(
-            options = listOf(
-                bookmarkText("插画", "插畫", "Illustrations", "イラスト"),
-                bookmarkText("小说", "小說", "Novels", "小説"),
-            ),
-            selectedIndex = selected.coerceIn(0, 1),
-            onSelect = onSelect,
-            backdrop = backdrop,
-            surfaceAlpha = surfaceAlpha,
-            selectOnPress = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
+/** 收藏页的「插画 / 小说」切换选项（顶栏头部第二行，文字标签下划线样式）。 */
+internal fun favoritesKindOptions(): List<String> = listOf(
+    bookmarkText("插画", "插畫", "Illustrations", "イラスト"),
+    bookmarkText("小说", "小說", "Novels", "小説"),
+)
 
 /** 星标页的小说收藏：本地 = 喜欢的小说；公开/私密 = 登录后的 pixiv 小说收藏。 */
 @Composable

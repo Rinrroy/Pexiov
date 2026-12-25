@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.button.ButtonDefaults
@@ -70,11 +72,21 @@ internal val BookmarkVisibility.label: String
 
 /** 收藏页 / 收藏编辑里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
 @Composable
-internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) -> Unit) {
+internal fun BookmarkOptions(
+    options: List<String>,
+    index: Int,
+    /** 固定行高（顶栏头部要与胶囊行同高 42dp 时传）；不传保持原来的自适应高度。 */
+    rowHeight: Dp = Dp.Unspecified,
+    onSelect: (Int) -> Unit,
+) {
     val colors = NexioTheme.colorScheme
+    val fixed = rowHeight != Dp.Unspecified
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (fixed) Modifier.height(rowHeight) else Modifier.padding(vertical = 4.dp)),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { i, label ->
             val selected = i == index
@@ -86,6 +98,7 @@ internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) 
                         alpha = 0f,
                         textColor = if (selected) colors.primary else colors.onSurfaceVariant,
                     ),
+                    insideMargin = if (fixed) PaddingValues(horizontal = 8.dp, vertical = 0.dp) else ButtonDefaults.InsideMargin,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val indicatorWidth by animateDpAsState(
