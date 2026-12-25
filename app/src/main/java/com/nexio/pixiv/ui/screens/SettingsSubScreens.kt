@@ -284,7 +284,6 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         recordKey = listOf(
             AppSettings.r18Enabled,
             AppSettings.r18gEnabled,
-            AppSettings.r18Only,
             AppSettings.showAi,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
@@ -310,14 +309,6 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 title = t("R-18G 作品"),
                 summary = t("比 R-18 更重一档，打开会顺手把 R-18 也开上喵"),
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            SwitchPreference(
-                checked = AppSettings.r18Only,
-                onCheckedChange = { AppSettings.updateR18Only(it) },
-                title = t("仅显示 R-18"),
-                summary = t("列表和搜索结果里只留下 R-18 作品喵"),
-                enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(

@@ -186,7 +186,7 @@ internal fun FeedScreen(
 
         // ── 关注者 ────────────────────────────────────────────
         val page = viewModel.page
-        val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
+        val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             page?.entries.orEmpty().filter { ContentFilter.visible(it.work) }
         }
         val failure = viewModel.failedOffset
@@ -216,14 +216,11 @@ internal fun FeedScreen(
             MuteStore.version,
             AppSettings.r18Enabled,
             AppSettings.r18gEnabled,
-            AppSettings.r18Only,
             AppSettings.showAi,
         ) {
             ContentFilter.visible(viewModel.mypixivWorks)
         }
-        val mypixivNovels = remember(viewModel.mypixivNovels, MuteStore.version, AppSettings.r18Only, AppSettings.r18Enabled, AppSettings.r18gEnabled) {
-            viewModel.mypixivNovels.filter { ContentFilter.novelAllowed(it.tags) && !MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-        }
+        val mypixivNovels = viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
         val mypixivLoading = if (mypixivSub == 0) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub == 0) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub == 0) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
@@ -235,14 +232,11 @@ internal fun FeedScreen(
             MuteStore.version,
             AppSettings.r18Enabled,
             AppSettings.r18gEnabled,
-            AppSettings.r18Only,
             AppSettings.showAi,
         ) {
             ContentFilter.visible(viewModel.newWorks)
         }
-        val newNovels = remember(viewModel.newNovels, MuteStore.version, AppSettings.r18Only, AppSettings.r18Enabled, AppSettings.r18gEnabled) {
-            viewModel.newNovels.filter { ContentFilter.novelAllowed(it.tags) && !MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-        }
+        val newNovels = viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
 
         // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
         LaunchedEffect(listState, tab) {

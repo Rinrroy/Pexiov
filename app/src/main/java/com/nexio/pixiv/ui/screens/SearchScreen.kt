@@ -859,7 +859,7 @@ fun SearchScreen(
     }
 
     val muteVersion = MuteStore.version
-    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
+    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         ContentFilter.visible(SearchSession.results)
     }
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
@@ -868,7 +868,6 @@ fun SearchScreen(
         muteVersion,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
-        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visibleNovels(SearchSession.novels)
@@ -1344,14 +1343,6 @@ fun SearchScreen(
                                 else -> "没有找到相关作品"
                             },
                         )
-                        if (AppSettings.r18Only) {
-                            NexioText(
-                                text = "当前开着「仅显示 R-18」，点右上角筛选可关掉喵",
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
                         if (!SearchSession.endReached) {
                             FlatTextButton(
                                 text = if (loadingMore) "继续查找中…" else if (loadMoreFailed) "加载失败，点此重试" else "继续往后找",
@@ -1364,9 +1355,6 @@ fun SearchScreen(
                         val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
                         val endText = when {
                             !AuthManager.isLoggedIn -> "到底啦"
-                            AppSettings.r18Only && sortMode == 1 -> "已按 R-18 · 最新排序加载到底"
-                            AppSettings.r18Only && sortMode == 2 -> "已按 R-18 · 最早排序加载到底"
-                            AppSettings.r18Only -> "已按网页端 R-18 筛选加载到底"
                             sortMode == 1 -> "已按最新排序加载到底"
                             sortMode == 2 -> "已按最早排序加载到底"
                             SearchSession.borrowPaginationEnded -> "借号会话已失效 · 重新搜索可继续查看完整热度"
@@ -1678,20 +1666,6 @@ fun SearchScreen(
                                     backdrop = backdrop,
                                     sortMode = sortMode,
                                     novelMode = novelCategory,
-                                    r18Only = AppSettings.r18Only,
-                                    onR18Only = { value ->
-                                        showFilter = false
-                                        if (!AuthManager.isLoggedIn) {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                I18n.t("登录后才能只看 R-18 喵"),
-                                                android.widget.Toast.LENGTH_SHORT,
-                                            ).show()
-                                        } else {
-                                            AppSettings.updateR18Only(value)
-                                            rerunSearch()
-                                        }
-                                    },
                                     onShowChange = { showFilter = it },
                                     onSort = { value ->
                                         showFilter = false
@@ -1748,9 +1722,6 @@ private fun SearchFilterMenu(
     sortMode: Int,
     /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
     novelMode: Boolean = false,
-    /** 仅显示 R-18 快捷开关（全局记住，列表和搜索里只留下 R-18）。 */
-    r18Only: Boolean = false,
-    onR18Only: (Boolean) -> Unit = {},
     onShowChange: (Boolean) -> Unit,
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
@@ -1770,18 +1741,6 @@ private fun SearchFilterMenu(
                     summary = "每台设备 5 小时 5 次",
                     selected = sortMode == 0,
                     onClick = { onSort(0) },
-                ),
-            )
-            add(
-                DropdownItem(
-                    text = "仅显示 R-18",
-                    summary = when {
-                        !AuthManager.isLoggedIn -> "登录后才能用"
-                        r18Only -> "已开启 · 只留下 R-18"
-                        else -> "关"
-                    },
-                    selected = r18Only,
-                    onClick = { onR18Only(!r18Only) },
                 ),
             )
             if (AuthManager.isLoggedIn && !novelMode) {

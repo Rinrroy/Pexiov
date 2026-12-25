@@ -202,7 +202,7 @@ fun FavoritesScreen(
             }
         }
         val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
-        val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
+        val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
             ContentFilter.visible(raw)
         }
         val selectedWorks = remember(selectedIds, visible) { visible.filter { it.id in selectedIds } }

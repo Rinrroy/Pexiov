@@ -80,8 +80,6 @@ object PrefsKeys {
     const val MASTER_IMAGE = "master_image"
     const val HAPTIC = "haptic"
     const val R18_ENABLED = "r18_enabled"
-    /** 仅显示 R-18：列表与搜索结果只留下 R-18 作品。 */
-    const val R18_ONLY = "r18_only"
     /** 点按收藏按钮的快捷动作：0 默认切换星标 / 1 公开收藏 / 2 私密收藏 / 3 取消收藏。 */
     const val BOOKMARK_QUICK_ACTION = "bookmark_quick_action"
     const val GRID_COLUMNS = "grid_columns"

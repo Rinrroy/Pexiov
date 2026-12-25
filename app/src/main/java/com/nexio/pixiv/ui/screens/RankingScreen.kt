@@ -109,7 +109,7 @@ fun RankingScreen(
     if (directIndex >= 0) viewModel.lastNormalIndex = directIndex
     val selectedIndex = if (directIndex >= 0) directIndex else viewModel.lastNormalIndex
     val rawItems = viewModel.shownItems
-    val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
+    val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         com.nexio.pixiv.data.ContentFilter.visible(rawItems)
     }
     val shownArtists = remember(viewModel.shownArtists, MuteStore.version) {
@@ -132,7 +132,7 @@ fun RankingScreen(
     // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走（ReportIllustEditBar 只上报，返回键由页面接管）
     BackHandler(enabled = selection.editing) { selection.exit() }
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
-    val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.r18Only, AppSettings.showAi) {
+    val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         when {
             rawItems.isEmpty() -> null
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->

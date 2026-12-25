@@ -535,38 +535,6 @@ class PixivRepository(
             requiredTags.isNotEmpty(),
         )
         var followCursor = false
-        // 「仅显示 R-18」：对齐网页端 mode=r18，带登录态 Web Cookie 直接向网页搜索要 R-18 结果，
-        // 否则 app-api 先给混合结果、本地过滤后常见整页被滤空。
-        if (AppSettings.r18Only && AuthManager.isLoggedIn) {
-            val cookie = webLoginCookie()
-            if (!cookie.isNullOrBlank()) {
-                val r18Out = mutableListOf<Illust>()
-                val r18Seen = HashSet<Long>()
-                var r18Page = startPage
-                var r18End = false
-                var r18Used = 0
-                while (r18Used < budget) {
-                    if (r18Used > 0) kotlinx.coroutines.delay(120)
-                    val body = webGet(
-                        PixivUrls.webSearch(query, r18Page, sort, startDate, endDate, r18Only = true),
-                        webLanguage(),
-                        cookie,
-                    )
-                    val batch = PixivParsers.parseWebSearch(body)
-                    if (batch.isEmpty()) {
-                        r18End = true
-                        break
-                    }
-                    val added = SearchRules.appendFiltered(r18Out, r18Seen, batch, minBookmarks, minViews, requiredTags)
-                    if (added > 0) SearchRules.renumberFrom(r18Out, r18Out.size - added)
-                    r18Page += 1
-                    r18Used += 1
-                    if (SearchRules.isLastPage(batch.size)) r18End = true
-                    if (r18End || r18Out.size >= target) break
-                }
-                return@withContext SearchBatch(items = r18Out, nextPage = r18Page, endReached = r18End, nextUrl = null)
-            }
-        }
         var borrowedActive = false
         while (used < budget) {
             // 筛选时一次要翻好几页，页间稍作停顿，避免连续请求触发限流。
@@ -940,26 +908,6 @@ class PixivRepository(
         /** 主动刷新当前结果时跳过共享搜索缓存，直接发起实时请求。 */
         bypassCache: Boolean = false,
     ): NovelSearchPage = withContext(Dispatchers.IO) {
-        // 「仅显示 R-18」：对齐网页端小说搜索的 mode=r18（带登录态 Web Cookie），只拿 R-18 小说。
-        if (AppSettings.r18Only && AuthManager.isLoggedIn) {
-            val cookie = webLoginCookie()
-            if (!cookie.isNullOrBlank()) {
-                val items = NovelParsers.parseSearch(
-                    webGet(
-                        PixivUrls.novelSearch(query, page, sort, startDate, endDate, r18Only = true),
-                        webLanguage(),
-                        cookie,
-                    ),
-                )
-                return@withContext NovelSearchPage(
-                    items = items,
-                    nextPage = page + 1,
-                    endReached = SearchRules.isLastPage(items.size),
-                    nextUrl = null,
-                )
-            }
-        }
-
         val parsed = SearchQuery.parse(query)
         val requiredTags = if (parsed.isMixed) parsed.tags else emptyList()
         val token = AuthManager.accessToken()
@@ -1156,58 +1104,21 @@ class PixivRepository(
         else -> "en-US"
     }
 
-    private fun webGet(url: String, language: String = "zh-CN", cookie: String? = null): String {
+    private fun webGet(url: String, language: String = "zh-CN"): String {
         val session = webSessions.computeIfAbsent(client) { WebSession(it) }
         session.warmUp()
         val webClient = session.webClient
-        val builder = Request.Builder()
+        val request = Request.Builder()
             .url(url)
             .header("User-Agent", WEB_UA)
             .header("Referer", "https://www.pixiv.net/")
             .header("Accept", "application/json")
             .header("Accept-Language", language)
-        if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
-        webClient.newCall(builder.build()).execute().use { response ->
+            .build()
+        webClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             return response.body?.string().orEmpty()
         }
-    }
-
-    @Volatile
-    private var webLoginCookieCache: String? = null
-
-    @Volatile
-    private var webLoginCookieAt: Long = 0L
-
-    /** 从 WebView 的 Cookie 存储里取 pixiv 登录 Cookie（只在本机用；拿不到就退回匿名网页路径）。 */
-    private fun webLoginCookie(): String? {
-        val now = System.currentTimeMillis()
-        webLoginCookieCache?.let { if (now - webLoginCookieAt < 60_000L) return it }
-        var cookie: String? = null
-        try {
-            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                cookie = runCatching {
-                    android.webkit.CookieManager.getInstance().getCookie("https://www.pixiv.net")
-                }.getOrNull()
-            } else {
-                val latch = java.util.concurrent.CountDownLatch(1)
-                val task = Runnable {
-                    cookie = runCatching {
-                        android.webkit.CookieManager.getInstance().getCookie("https://www.pixiv.net")
-                    }.getOrNull()
-                    latch.countDown()
-                }
-                android.os.Handler(android.os.Looper.getMainLooper()).post(task)
-                latch.await(600, java.util.concurrent.TimeUnit.MILLISECONDS)
-            }
-        } catch (_: Exception) {
-        }
-        val value = cookie?.takeIf { it.isNotBlank() }
-        if (value != null) {
-            webLoginCookieCache = value
-            webLoginCookieAt = now
-        }
-        return value
     }
 
     /** 网页搜索（未登录可用）：order 只支持 date_d，收藏数筛不了。 */

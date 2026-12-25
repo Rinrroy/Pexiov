@@ -381,8 +381,6 @@ internal object PixivUrls {
         sort: Int = 1,
         startDate: String? = null,
         endDate: String? = null,
-        /** 「仅显示 R-18」时对齐网页端：mode=r18 让服务端只返回 R-18 作品（需要登录态 Cookie）。 */
-        r18Only: Boolean = false,
     ): String {
         val (word, mode) = webSearchWord(query)
         val q = encode(word)
@@ -391,8 +389,7 @@ internal object PixivUrls {
             1 -> "date_d"
             else -> "date"
         }
-        val contentMode = if (r18Only) "r18" else "all"
-        return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=$order&mode=$contentMode" +
+        return "$WEB_BASE/ajax/search/artworks/$q?word=$q&order=$order&mode=all" +
             "&p=$page&s_mode=$mode&type=all&lang=zh" +
             dateRange("scd", "ecd", startDate, endDate)
     }
@@ -407,8 +404,6 @@ internal object PixivUrls {
         sort: Int = 1,
         startDate: String? = null,
         endDate: String? = null,
-        /** 「仅显示 R-18」时对齐网页端：mode=r18（需要登录态 Cookie）。 */
-        r18Only: Boolean = false,
     ): String {
         val (word, mode) = webSearchWord(query)
         val q = encode(word)
@@ -417,8 +412,7 @@ internal object PixivUrls {
             1 -> "date_d"
             else -> "date"
         }
-        val contentMode = if (r18Only) "r18" else "all"
-        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=$order&mode=$contentMode&p=$page&s_mode=$mode" +
+        return "$WEB_BASE/ajax/search/novels/$q?word=$q&order=$order&mode=all&p=$page&s_mode=$mode" +
             dateRange("scd", "ecd", startDate, endDate)
     }
 

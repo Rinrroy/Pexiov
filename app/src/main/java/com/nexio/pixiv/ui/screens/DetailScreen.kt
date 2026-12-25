@@ -325,7 +325,6 @@ private fun DetailContent(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
-        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visible(recommendations).distinctBy { it.id }
@@ -335,7 +334,6 @@ private fun DetailContent(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
-        AppSettings.r18Only,
         AppSettings.showAi,
     ) {
         ContentFilter.visible(otherWorks).distinctBy { it.id }

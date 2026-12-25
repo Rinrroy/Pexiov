@@ -72,8 +72,6 @@ object AppSettings {
     /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
     var r18Enabled by mutableStateOf(false)
     var r18gEnabled by mutableStateOf(false)
-    /** 仅显示 R-18：只留下 R-18（以及已允许时的 R-18G）作品；关掉 R-18 时自动关闭。 */
-    var r18Only by mutableStateOf(false)
     var showAi by mutableStateOf(true)
     /** 点按收藏按钮的快捷动作：见 [BookmarkQuick]。长按仍进编辑弹层。 */
     var bookmarkQuickAction by mutableStateOf(BookmarkQuick.DEFAULT)
@@ -192,7 +190,6 @@ object AppSettings {
         r18gEnabled = prefs.getBoolean(PrefsKeys.R18G_ENABLED, false)
         // R-18G 必须依托 R-18：旧数据里只开了 G 的，补开 R-18
         if (r18gEnabled) r18Enabled = true
-        r18Only = prefs.getBoolean(PrefsKeys.R18_ONLY, false) && r18Enabled
         bookmarkQuickAction = BookmarkQuick.normalize(prefs.getInt(PrefsKeys.BOOKMARK_QUICK_ACTION, BookmarkQuick.DEFAULT))
         showAi = prefs.getBoolean(PrefsKeys.SHOW_AI, true)
         gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
@@ -311,17 +308,13 @@ object AppSettings {
         prefs.edit().putInt(PrefsKeys.MIN_VIEWS, minViews).apply()
     }
 
-    /** 关掉 R-18 时连带关掉 R-18G 与「仅显示 R-18」，避免出现「只开 G 不开 R」或整页被滤空的错位状态。 */
+    /** 关掉 R-18 时连带关掉 R-18G，避免出现「只开 G 不开 R」的错位状态。 */
     fun updateR18Enabled(value: Boolean) {
         r18Enabled = value
-        if (!value) {
-            r18gEnabled = false
-            r18Only = false
-        }
+        if (!value) r18gEnabled = false
         prefs.edit()
             .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
             .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
-            .putBoolean(PrefsKeys.R18_ONLY, r18Only)
             .apply()
     }
 
@@ -332,16 +325,6 @@ object AppSettings {
         prefs.edit()
             .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
             .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
-            .apply()
-    }
-
-    /** 打开「仅显示 R-18」时顺手打开 R-18，避免全部被过滤成空白。 */
-    fun updateR18Only(value: Boolean) {
-        r18Only = value
-        if (value) r18Enabled = true
-        prefs.edit()
-            .putBoolean(PrefsKeys.R18_ONLY, r18Only)
-            .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
             .apply()
     }
 
