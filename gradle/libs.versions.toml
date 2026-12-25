@@ -15,7 +15,7 @@ kotlinxDatetime = "0.9.0"
 junit = "4.13.2"
 ktlint = "15.0.1"
 miuix = "0.9.5-beta03"
-pixivPremiumSession = "3.2.0"
+pixivPremiumSession = "3.3.0"
 firebaseBom = "35.3.0"
 googleServices = "4.6.0"
 

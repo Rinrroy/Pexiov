@@ -1,14 +1,28 @@
 package com.nexio.pixiv.data
 
+import ceui.pixiv.nana7mi.session.BorrowSource
+import ceui.pixiv.nana7mi.session.PixShaftBorrowClient
+import ceui.pixiv.nana7mi.session.PixShaftHttpResponse
+import ceui.pixiv.nana7mi.session.PixShaftHttpTransport
+import ceui.pixiv.nana7mi.session.PixShaftSessionStore
 import ceui.pixiv.nana7mi.session.PixivOAuthFailureMatcher
+import ceui.pixiv.nana7mi.session.SearchCacheKind
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
+import ceui.pixiv.nana7mi.session.executeFirstPage
+import ceui.pixiv.nana7mi.session.executeNextPage
+import ceui.pixiv.nana7mi.session.firstPageHooks
+import ceui.pixiv.nana7mi.session.nextPageHooks
+import com.google.gson.JsonParser
+import java.net.SocketTimeoutException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 借号库纯逻辑接线的轻量单测：OAuth 失败识别、翻页游标域名校验（不发真实网络）。 */
+/** 借号库纯逻辑接线的轻量单测：OAuth 失败识别、翻页游标域名校验与借号遥测链路（不发真实网络）。 */
 class PremiumBorrowTest {
 
     private val classifier = PixivOAuthFailureMatcher.classifier(
@@ -33,6 +47,112 @@ class PremiumBorrowTest {
         assertFalse(classifier.isAccessTokenExpired(PixivAppHttpException(500, "server error")))
         assertFalse(classifier.isAccessTokenExpired(PixivAppHttpException(400, """{"error":"bad_request"}""")))
         assertFalse(classifier.isAccessTokenExpired(IllegalStateException("plain")))
+    }
+
+    @Test
+    fun telemetryErrorClassifierMapsPixivHttpAndTransportFailures() {
+        val http = PremiumBorrowManager.telemetryErrorClassifier.classify(
+            RuntimeException("wrapped", PixivAppHttpException(429, "rate limited")),
+        )
+        assertEquals("http", http.errorType)
+        assertEquals(429, http.httpStatus)
+        assertEquals("http_429", http.defaultReason)
+
+        val timeout = PremiumBorrowManager.telemetryErrorClassifier.classify(SocketTimeoutException("timeout"))
+        assertEquals("network_timeout", timeout.errorType)
+        assertNull(timeout.httpStatus)
+        assertEquals("network_failure", timeout.defaultReason)
+    }
+
+    @Test
+    fun telemetryFlowReportsFirstAndNextPageUnderSameFlowId() = runBlocking {
+        val batches = CopyOnWriteArrayList<String>()
+        val now = System.currentTimeMillis()
+        val transport = PixShaftHttpTransport { req ->
+            when {
+                req.url.endsWith("/v1/borrow/session") -> PixShaftHttpResponse(
+                    statusCode = 201,
+                    body =
+                        """
+                        {
+                            "token_type":"Bearer",
+                            "access_token":"ps_borrow_at_brw_test.sig",
+                            "expires_in":600,
+                            "access_expires_at":${now + 600_000L},
+                            "refresh_token":"ps_borrow_rt_brw_test.sig",
+                            "refresh_expires_in":2592000,
+                            "refresh_expires_at":${now + 2_592_000_000L},
+                            "uid":42,
+                            "scope":"nana7mi:borrow",
+                            "app":"pexiov"
+                        }
+                        """.trimIndent(),
+                )
+                req.url.endsWith("/v1/account/nana7mi") -> PixShaftHttpResponse(
+                    statusCode = 200,
+                    body =
+                        """
+                        {
+                            "uid":1001,
+                            "updatedAt":$now,
+                            "expiresAt":${now + 3_300_000L},
+                            "expired":false,
+                            "account":{
+                                "access_token":"pixiv-at-1001",
+                                "refresh_token":"pixiv-rt-1001",
+                                "expires_in":3600,
+                                "token_type":"bearer",
+                                "user":{"id":1001,"is_premium":true}
+                            }
+                        }
+                        """.trimIndent(),
+                )
+                req.url.endsWith("/v1/account/nana7mi/telemetry/batch") -> {
+                    batches.add(req.bodyBytes()?.toString(Charsets.UTF_8).orEmpty())
+                    PixShaftHttpResponse(200, """{"ok":true,"accepted":4,"stored":4,"duplicate":0,"rejected":0}""")
+                }
+                else -> PixShaftHttpResponse(404, """{"error":"not_found"}""")
+            }
+        }
+        val client = PixShaftBorrowClient.create {
+            clientId = "ps_test_client"
+            clientSecret = "test-secret-0123456789"
+            borrowSource = BorrowSource.variant("pexiov", "release")
+            appVersion = "1.6.129"
+            appChannel = "release"
+            sessionStore = PixShaftSessionStore.inMemory()
+            httpTransport = transport
+            telemetryErrorClassifier = PremiumBorrowManager.telemetryErrorClassifier
+        }
+        try {
+            val session = client.newSession()
+            val flow = client.beginTelemetryFlow(42L, SearchCacheKind.ILLUST, "miku")!!
+            session.executeFirstPage {
+                requesterUid(42L)
+                hooks(flow.firstPageHooks())
+                request { "p1" }
+                fallback { "fallback" }
+            }
+            session.executeNextPage {
+                requesterUid(42L)
+                hooks(flow.nextPageHooks())
+                directRequest { "direct" }
+                endPagination { "end" }
+                request { "p2" }
+            }
+            assertEquals(4, client.flushTelemetry())
+            assertEquals(1, batches.size)
+            val events = JsonParser.parseString(batches[0]).asJsonObject.getAsJsonArray("events")
+            assertEquals(4, events.size())
+            val nextEvent = events[3].asJsonObject
+            assertEquals(flow.flowId, nextEvent["flowId"].asString)
+            assertEquals("request", nextEvent["eventType"].asString)
+            assertEquals("next", nextEvent["page"].asString)
+            assertEquals("borrowed_official", nextEvent["route"].asString)
+            assertEquals(1001L, nextEvent["borrowedUid"].asLong)
+        } finally {
+            client.close()
+        }
     }
 
     @Test
