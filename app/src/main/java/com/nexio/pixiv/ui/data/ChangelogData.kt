@@ -12,6 +12,13 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.6.131",
+        date = "2026-12-25",
+        changes = listOf(
+            "会员热度搜索的借号升级到 pixiv-premium-session 3.3.0：接入借号流程遥测，首屏、翻页、取消与失败都会匿名上报流程节点，服务端可以更快结算租约、及时隔离失效会员号并排查限流问题；搜索界面和使用方式不变。",
+        ),
+    ),
+    ChangelogEntry(
         version = "v1.6.130",
         date = "2026-12-25",
         changes = listOf(
