@@ -503,8 +503,9 @@ private fun FeaturedRankingHeader(
     backdrop: GlassBackdrop,
 ) {
     Column {
+        // 与上方主分段（日/周/月/原创/特色榜）留出间距：两排胶囊紧贴会糊成一整块白
         GlassMeltGroup(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
             config = GlassMeltConfig(enabled = false),
         ) {
             SegmentedControl(
