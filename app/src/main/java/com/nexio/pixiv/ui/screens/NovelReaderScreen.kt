@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -499,6 +500,9 @@ internal fun NovelReaderScreen(
     val repository = remember { PixivRepository() }
     val imageUrls = remember(novel.id) { mutableStateMapOf<String, String>() }
     val imageRatios = remember(novel.id) { mutableStateMapOf<String, Float>() }
+    // 快照只在插图地址 / 比例真正变化时重算：否则每次重组（切工具栏、翻页、改设置）都要整表复制并做整表 equals 比较。
+    val resolvedImageUrls by remember(novel.id) { derivedStateOf { imageUrls.toMap() } }
+    val resolvedImageRatios by remember(novel.id) { derivedStateOf { imageRatios.toMap() } }
     val imageBounds = remember(novel.id) { HashMap<String, Rect>() }
     LaunchedEffect(shown.embeddedImages) {
         shown.embeddedImages.forEach { (key, image) ->
@@ -535,7 +539,7 @@ internal fun NovelReaderScreen(
         val found = if (imageRatios.containsKey(key)) imageRatios[key] else fallback.firstNotNullOfOrNull { imageRatios[it] }
         return found ?: 0f
     }
-    val viewerPages = remember(blocks, imageUrls.toMap(), shown.embeddedImages) {
+    val viewerPages = remember(blocks, resolvedImageUrls, shown.embeddedImages) {
         blocks.mapNotNull { raw ->
             val block = raw as? NovelBlock.Image ?: return@mapNotNull null
             val url = imageUrls[block.imageId]
@@ -633,8 +637,6 @@ internal fun NovelReaderScreen(
             (maxHeight - verticalPad * 2 - topInset - bottomInset).roundToPx().coerceAtLeast(0)
         }
         val isRtlPager = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val resolvedImageUrls = imageUrls.toMap()
-        val resolvedImageRatios = imageRatios.toMap()
         val pages = remember(
             blocks,
             displayLines,
