@@ -118,7 +118,9 @@ fun RankingScreen(
             id <= 0L || !MuteStore.hiddenUser(id)
         }
     }
-    val loading = viewModel.shownLoading
+    // 排行页在滑向它的途中（还没过半所以还没切 tab、没触发 ensureLoaded）就会露出：
+    // 首屏未加载成功且没有报错时按「加载中」画骨架，别落进「本页作品已被当前设置过滤」的空态。
+    val loading = viewModel.shownLoading || (featured == null && !viewModel.loadedOnce && viewModel.error == null)
     val gridState = rememberLazyStaggeredGridState()
     // 多选编辑态（与收藏页同一套编辑底栏）：长按卡片进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
     val selection = rememberIllustMultiSelectState()

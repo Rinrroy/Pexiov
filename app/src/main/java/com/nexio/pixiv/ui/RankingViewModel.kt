@@ -90,6 +90,10 @@ class RankingViewModel(
 
     private var job: Job? = null
 
+    /** 首屏是否已成功加载过：排行页在滑向它的途中就会预组合，未加载时界面要显示骨架，不能显示成「被设置过滤」。 */
+    var loadedOnce by mutableStateOf(false)
+        private set
+
     /**
      * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
      * 切 tab 回来时页面会重新组合，不能每次都滚顶，否则看起来像刷新了。
@@ -101,7 +105,9 @@ class RankingViewModel(
         pendingScrollReset = false
     }
 
-    init {
+    /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
+    fun ensureLoaded() {
+        if (loadedOnce || isLoading || job?.isActive == true) return
         refresh()
     }
 
@@ -153,7 +159,10 @@ class RankingViewModel(
                 if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
             }
             if (!isActive) return@launch
-            result.onSuccess { items = it }.onFailure { error = ErrorText.of(it) }
+            result.onSuccess {
+                items = it
+                loadedOnce = true
+            }.onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
     }

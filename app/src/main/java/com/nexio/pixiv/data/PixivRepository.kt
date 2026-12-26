@@ -33,6 +33,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+private val userPathRegex = Regex("""/users/(\d+)""")
+
 /**
  * 走 pixiv 网页版 / app-api 接口。
  * 注意：图片域 i.pximg.net 必须带 Referer（由 NexioPixivApp 的 ImageLoader 注入）。
@@ -1333,7 +1335,7 @@ class PixivRepository(
                 .build()
             AppHttp.client.newCall(request).execute().use { response ->
                 val finalUrl = response.request.url.toString()
-                Regex("""/users/(\d+)""").find(finalUrl)
+                userPathRegex.find(finalUrl)
                     ?.groupValues?.getOrNull(1)?.toLongOrNull()
             }
         }.getOrNull()

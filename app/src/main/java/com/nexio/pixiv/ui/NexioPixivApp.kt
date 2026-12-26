@@ -640,6 +640,11 @@ private fun NexioPixivAppContent(
             // 拿它当初值会先亮「推荐」再跳到启动页（底栏还会播一遍切换动画）。
             var tab by remember { mutableIntStateOf(initialTab.coerceIn(HomeTab.entries.indices)) }
             val activeTab = HomeTab.entries[tab.coerceIn(0, HomeTab.entries.lastIndex)]
+            // 排行页是相邻预挂页，ViewModel 在主页创建时就已存在；改成真正切到排行页时再拉首屏，
+            // 避免冷启动停在推荐页时同时发推荐 + 排行两路请求、解析与占内存。
+            LaunchedEffect(activeTab) {
+                if (activeTab == HomeTab.RANKING) rankingViewModel.ensureLoaded()
+            }
             val activeBehavior = homeBehaviors.getValue(activeTab)
             val activeListState = when (activeTab) {
                 HomeTab.RECOMMEND -> recommendScroll

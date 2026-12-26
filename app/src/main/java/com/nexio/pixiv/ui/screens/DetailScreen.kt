@@ -196,16 +196,20 @@ internal fun mergeIllustDetail(illust: Illust, d: Illust): Illust = d.copy(
     seriesNextId = d.seriesNextId.takeIf { it > 0 } ?: illust.seriesNextId,
 )
 
+private val brTagRegex = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+private val htmlTagRegex = Regex("<[^>]+>")
+private val blankLinesRegex = Regex("\n{3,}")
+
 /** 去掉简介里的 HTML 标签（`illustComment` 是富文本，直接展示会看到 `<br />`）。 */
 private fun stripHtml(html: String): String =
-    html.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("<[^>]+>"), "")
+    html.replace(brTagRegex, "\n")
+        .replace(htmlTagRegex, "")
         .replace("&nbsp;", " ")
         .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
-        .replace(Regex("\n{3,}"), "\n\n")
+        .replace(blankLinesRegex, "\n\n")
         .trim()
 
 /**
