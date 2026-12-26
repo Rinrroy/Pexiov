@@ -42,13 +42,13 @@ internal object PixivParsers {
     /** 推荐接口响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseRecommendBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
-        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
+        return RecommendBatch(items = parseAppIllusts(root), nextUrl = nextUrlOf(root))
     }
 
     /** app-api 搜索响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseAppSearchBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
-        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
+        return RecommendBatch(items = parseAppIllusts(root), nextUrl = nextUrlOf(root))
     }
 
     /**
@@ -72,13 +72,17 @@ internal object PixivParsers {
         ?.asString
         ?.takeIf { it.isNotBlank() }
 
-    private fun parseAppIllusts(body: String): List<Illust> {
-        val root = parseObject(body) ?: return emptyList()
+    private fun parseAppIllusts(root: JsonObject): List<Illust> {
         val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
         return illusts.mapIndexed { index, element ->
             val obj = element.asJsonObject
             parseAppIllust(obj, index + 1)
         }
+    }
+
+    private fun parseAppIllusts(body: String): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        return parseAppIllusts(root)
     }
 
     internal fun parseAppIllust(obj: JsonObject, rank: Int): Illust {
