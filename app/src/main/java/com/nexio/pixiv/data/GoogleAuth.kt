@@ -2,10 +2,13 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.net.Uri
 import com.google.gson.JsonParser
 import com.nexio.pixiv.BuildConfig
+import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -14,10 +17,12 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,9 +34,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /**
  * 谷歌账号授权状态（只用于「保存到谷歌云盘」）。
  *
- * 走 OAuth 2.0 授权码 + PKCE：Android 类型客户端没有 client secret，
- * 回调是 Google 固定给的 com.googleusercontent.apps.<前缀>:/oauth2redirect，
- * 由系统交给 [com.nexio.pixiv.MainActivity]，换令牌不经过任何服务器。
+ * 走 OAuth 2.0 授权码 + PKCE：用「桌面应用（Desktop app）」类型的 OAuth 客户端，
+ * 浏览器授权完跳回本机回环地址 http://127.0.0.1:<随机端口>/（Google 官方文档里
+ * 桌面客户端的推荐回调方式），由应用里临时开的本地 HTTP 监听收下 code，再换令牌；
+ * 不经过任何服务器。Android 类型的客户端 Google 已不再允许自定义 scheme / 回环回调。
  */
 sealed interface GoogleAuthState {
     /** 安装包里没有内置 OAuth 客户端 ID（本地构建没配 GOOGLE_DRIVE_CLIENT_ID）。 */
@@ -54,18 +60,9 @@ internal object GoogleOAuth {
     const val USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v3/userinfo"
     const val REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
     const val SCOPE = "openid email https://www.googleapis.com/auth/drive.file"
-    const val REDIRECT_PATH = "/oauth2redirect"
 
-    /** 客户端回调 scheme：com.googleusercontent.apps.<client id 去掉 .apps.googleusercontent.com>。 */
-    fun redirectScheme(clientId: String): String {
-        val prefix = clientId.trim().substringBefore(".apps.googleusercontent.com")
-        return if (prefix.isBlank()) "" else "com.googleusercontent.apps.$prefix"
-    }
-
-    fun redirectUri(clientId: String): String {
-        val scheme = redirectScheme(clientId)
-        return if (scheme.isBlank()) "" else "$scheme:$REDIRECT_PATH"
-    }
+    /** 桌面客户端固定的回环回调地址：路径用根路径。 */
+    fun loopbackRedirect(port: Int): String = "http://127.0.0.1:$port/"
 
     fun base64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
@@ -107,25 +104,15 @@ internal object GoogleOAuth {
             "state" to state,
         ).joinToString("&") { (key, value) -> "$key=${enc(value)}" }
 
-    sealed interface Redirect {
-        data class Code(val code: String, val state: String) : Redirect
+    sealed interface Callback {
+        data class Code(val code: String, val state: String) : Callback
 
-        data class Failed(val message: String) : Redirect
+        data class Failed(val message: String) : Callback
 
-        data object None : Redirect
+        data object None : Callback
     }
 
-    /** 解析回调 URL（com.googleusercontent.apps.xxx:/oauth2redirect?code=…&state=…）。 */
-    fun parseRedirect(url: String, redirectUri: String): Redirect {
-        if (redirectUri.isBlank()) return Redirect.None
-        if (!url.startsWith(redirectUri, ignoreCase = true)) return Redirect.None
-        val rest = url.substring(redirectUri.length)
-        val query = when {
-            rest.startsWith("?") -> rest.substring(1)
-            rest.startsWith("/?") -> rest.substring(2)
-            rest.isEmpty() || rest.startsWith("/") || rest.startsWith("#") -> ""
-            else -> return Redirect.None
-        }
+    private fun parseQuery(query: String): Callback {
         val params = query.substringBefore('#').split('&').mapNotNull { pair ->
             val index = pair.indexOf('=')
             if (index <= 0) return@mapNotNull null
@@ -135,29 +122,47 @@ internal object GoogleOAuth {
         }.toMap()
         val error = params["error"]?.takeIf { it.isNotBlank() }
         if (error != null) {
-            return Redirect.Failed(oauthErrorMessage(error, params["error_description"]))
+            return Callback.Failed(oauthErrorMessage(error, params["error_description"]))
         }
-        val code = params["code"]?.takeIf { it.isNotBlank() } ?: return Redirect.Failed("谷歌没有返回授权码，请重试喵")
-        return Redirect.Code(code = code, state = params["state"].orEmpty())
+        val code = params["code"]?.takeIf { it.isNotBlank() } ?: return Callback.Failed("谷歌没有返回授权码，请重试喵")
+        return Callback.Code(code = code, state = params["state"].orEmpty())
+    }
+
+    /** 解析浏览器发到回环监听的那一行请求（`GET /?code=…&state=… HTTP/1.1`）。 */
+    fun parseLoopbackRequest(requestLine: String): Callback {
+        val parts = requestLine.trim().split(' ')
+        if (parts.size < 2 || parts[0] != "GET") return Callback.None
+        val target = parts[1]
+        val queryStart = target.indexOf('?')
+        if (queryStart < 0) return Callback.None
+        val path = target.substring(0, queryStart)
+        if (path != "/") return Callback.None
+        return parseQuery(target.substring(queryStart + 1))
     }
 
     private fun decode(raw: String): String? = runCatching { URLDecoder.decode(raw, Charsets.UTF_8.name()) }.getOrNull()
 
-    fun codeExchangeForm(code: String, clientId: String, redirectUri: String, codeVerifier: String): String =
-        listOf(
-            "code" to code,
-            "client_id" to clientId,
-            "redirect_uri" to redirectUri,
-            "grant_type" to "authorization_code",
-            "code_verifier" to codeVerifier,
-        ).joinToString("&") { (key, value) -> "$key=${enc(value)}" }
+    fun codeExchangeForm(
+        code: String,
+        clientId: String,
+        redirectUri: String,
+        codeVerifier: String,
+        clientSecret: String = "",
+    ): String = buildList {
+        add("code" to code)
+        add("client_id" to clientId)
+        if (clientSecret.isNotBlank()) add("client_secret" to clientSecret)
+        add("redirect_uri" to redirectUri)
+        add("grant_type" to "authorization_code")
+        add("code_verifier" to codeVerifier)
+    }.joinToString("&") { (key, value) -> "$key=${enc(value)}" }
 
-    fun refreshForm(refreshToken: String, clientId: String): String =
-        listOf(
-            "client_id" to clientId,
-            "refresh_token" to refreshToken,
-            "grant_type" to "refresh_token",
-        ).joinToString("&") { (key, value) -> "$key=${enc(value)}" }
+    fun refreshForm(refreshToken: String, clientId: String, clientSecret: String = ""): String = buildList {
+        add("client_id" to clientId)
+        if (clientSecret.isNotBlank()) add("client_secret" to clientSecret)
+        add("refresh_token" to refreshToken)
+        add("grant_type" to "refresh_token")
+    }.joinToString("&") { (key, value) -> "$key=${enc(value)}" }
 
     data class TokenPayload(val accessToken: String, val refreshToken: String?, val expiresInSeconds: Long)
 
@@ -178,7 +183,7 @@ internal object GoogleOAuth {
     fun oauthErrorMessage(error: String, description: String? = null): String = when (error) {
         "access_denied" -> "在浏览器里取消了谷歌授权喵"
         "invalid_grant" -> "谷歌授权已过期或被撤销，请重新连接喵"
-        "invalid_client" -> "谷歌登录配置不对（OAuth 客户端 ID 或签名指纹不匹配）喵"
+        "invalid_client" -> "谷歌登录配置不对（OAuth 客户端 ID 或密钥不匹配）喵"
         "invalid_request", "redirect_uri_mismatch" -> "谷歌登录回调地址不匹配，检查 OAuth 客户端配置喵"
         else -> buildString {
             append("谷歌授权失败（").append(error).append("）")
@@ -197,6 +202,11 @@ internal object GoogleOAuth {
 /** 谷歌账号连接与令牌管理。令牌只加密存在本机，只请求 drive.file 范围内的权限。 */
 object GoogleAuth {
     private const val REFRESH_MARGIN_MS = 90_000L
+    private const val AUTH_TIMEOUT_MS = 300_000L
+    private const val CALLBACK_HTML = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Pexiov</title></head>" +
+        "<body style=\"font-family:sans-serif;text-align:center;padding:48px 24px\">" +
+        "<h2>授权已完成喵</h2><p>可以回到 Pexiov 了～</p></body></html>"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tokenMutex = Mutex()
@@ -211,11 +221,16 @@ object GoogleAuth {
     @Volatile
     private var cachedExpiresAt: Long = 0L
 
+    /** 正在等回调的本地监听：重新点连接或超时会关掉旧的。 */
+    private var pendingServer: ServerSocket? = null
+    private var pendingJob: Job? = null
+
     private val clientId: String get() = BuildConfig.GOOGLE_DRIVE_CLIENT_ID.trim()
 
-    val isConfigured: Boolean get() = clientId.isNotBlank()
+    /** 桌面应用客户端配了密钥就带上；没配（只靠 PKCE 的公共客户端）也能换令牌。 */
+    private val clientSecret: String get() = BuildConfig.GOOGLE_DRIVE_CLIENT_SECRET.trim()
 
-    val redirectUri: String get() = GoogleOAuth.redirectUri(clientId)
+    val isConfigured: Boolean get() = clientId.isNotBlank()
 
     /** 进程启动时调用：载入已连接的账号状态。 */
     @Synchronized
@@ -240,7 +255,11 @@ object GoogleAuth {
     private fun storedRefreshToken(): String =
         SecurePrefs.decrypt(prefs?.getString(PrefsKeys.GOOGLE_REFRESH_TOKEN, null).orEmpty())
 
-    /** 在外部浏览器里打开谷歌授权页。 */
+    /**
+     * 在外部浏览器里打开谷歌授权页：先在本机回环地址起一个临时 HTTP 监听，
+     * 授权完成后浏览器会跳到它，收下 code 再换取令牌。
+     */
+    @Synchronized
     fun authorize(context: Context) {
         init(context)
         if (!isConfigured) {
@@ -248,6 +267,19 @@ object GoogleAuth {
             return
         }
         val p = prefs ?: return
+        pendingJob?.cancel()
+        runCatching { pendingServer?.close() }
+        pendingServer = null
+        pendingJob = null
+
+        val server = try {
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        } catch (_: IOException) {
+            stateFlow.value = GoogleAuthState.Failed("本地回调端口开不了，稍后再试喵")
+            return
+        }
+        server.soTimeout = AUTH_TIMEOUT_MS.toInt()
+        val redirectUri = GoogleOAuth.loopbackRedirect(server.localPort)
         val verifier = GoogleOAuth.newVerifier()
         val state = GoogleOAuth.newState()
         p.edit()
@@ -256,46 +288,89 @@ object GoogleAuth {
             .apply()
         val url = GoogleOAuth.buildAuthUrl(clientId, redirectUri, state, GoogleOAuth.challenge(verifier))
         stateFlow.value = GoogleAuthState.Connecting
+        pendingServer = server
+        pendingJob = scope.launch {
+            val callback = try {
+                awaitLoopback(server)
+            } finally {
+                runCatching { server.close() }
+                if (pendingServer === server) pendingServer = null
+            }
+            // 被新一次「连接」取消掉的旧监听：结果作废，别覆盖新一次的状态
+            if (!isActive) return@launch
+            when (callback) {
+                null -> {
+                    if (stateFlow.value is GoogleAuthState.Connecting) {
+                        clearPending()
+                        stateFlow.value = failedOrConnected("等待浏览器授权超时，请重新点一次连接喵")
+                    }
+                }
+                is GoogleOAuth.Callback.Failed -> {
+                    clearPending()
+                    stateFlow.value = failedOrConnected(callback.message)
+                }
+                is GoogleOAuth.Callback.None -> {
+                    clearPending()
+                    stateFlow.value = failedOrConnected("谷歌授权回调看不懂，请重新点一次连接喵")
+                }
+                is GoogleOAuth.Callback.Code -> {
+                    val expected = p.getString(PrefsKeys.GOOGLE_PENDING_STATE, null).orEmpty()
+                    val pendingVerifier = SecurePrefs.decrypt(p.getString(PrefsKeys.GOOGLE_PENDING_VERIFIER, null).orEmpty())
+                    clearPending()
+                    if (pendingVerifier.isBlank() || expected.isBlank() || expected != callback.state) {
+                        stateFlow.value = failedOrConnected("谷歌授权校验没对上，请重新点一次连接喵")
+                    } else {
+                        stateFlow.value = GoogleAuthState.Connecting
+                        exchangeCode(callback.code, pendingVerifier, redirectUri)
+                    }
+                }
+            }
+        }
         if (!ExternalOpen.openBrowser(context.applicationContext, url)) {
+            pendingJob?.cancel()
+            pendingJob = null
+            runCatching { server.close() }
+            pendingServer = null
+            clearPending()
             stateFlow.value = GoogleAuthState.Failed("没找到可用的浏览器，先把默认浏览器装好再来喵")
         }
     }
 
-    /** 这个回调是不是谷歌授权跳回来的。 */
-    fun handlesRedirect(uri: Uri?): Boolean {
-        if (uri == null || !isConfigured) return false
-        val scheme = uri.scheme.orEmpty()
-        return scheme.isNotEmpty() && scheme.equals(GoogleOAuth.redirectScheme(clientId), ignoreCase = true)
-    }
+    private fun failedOrConnected(message: String): GoogleAuthState =
+        if (hasRefreshToken()) {
+            GoogleAuthState.Connected(prefs?.getString(PrefsKeys.GOOGLE_EMAIL, null).orEmpty())
+        } else {
+            GoogleAuthState.Failed(message)
+        }
 
-    /** MainActivity 收到浏览器回调后调用；换令牌与拉邮箱在后台完成，结果看 [state]。 */
-    fun handleRedirect(context: Context, uri: Uri) {
-        init(context)
-        val p = prefs ?: return
-        val redirect = GoogleOAuth.parseRedirect(uri.toString(), redirectUri)
-        when (redirect) {
-            is GoogleOAuth.Redirect.None -> Unit
-            is GoogleOAuth.Redirect.Failed -> {
-                clearPending()
-                stateFlow.value = if (hasRefreshToken()) {
-                    GoogleAuthState.Connected(p.getString(PrefsKeys.GOOGLE_EMAIL, null).orEmpty())
-                } else {
-                    GoogleAuthState.Failed(redirect.message)
-                }
+    /** 等浏览器把授权结果跳到 http://127.0.0.1:<端口>/?code=…&state=…，回一页提示后关掉。 */
+    private suspend fun awaitLoopback(server: ServerSocket): GoogleOAuth.Callback? =
+        withContext(Dispatchers.IO) {
+            val socket = try {
+                server.accept()
+            } catch (_: IOException) {
+                // soTimeout 到了（等待授权超时）或监听被新一次连接 / 取消关掉
+                return@withContext null
             }
-            is GoogleOAuth.Redirect.Code -> {
-                val expected = p.getString(PrefsKeys.GOOGLE_PENDING_STATE, null).orEmpty()
-                val verifier = SecurePrefs.decrypt(p.getString(PrefsKeys.GOOGLE_PENDING_VERIFIER, null).orEmpty())
-                clearPending()
-                if (verifier.isBlank() || expected.isBlank() || expected != redirect.state) {
-                    stateFlow.value = GoogleAuthState.Failed("谷歌授权校验没对上，请重新点一次连接喵")
-                    return
+            socket.use { client ->
+                client.soTimeout = 10_000
+                val requestLine = runCatching {
+                    BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8)).readLine()
+                }.getOrNull().orEmpty()
+                val callback = GoogleOAuth.parseLoopbackRequest(requestLine)
+                val body = CALLBACK_HTML.toByteArray(Charsets.UTF_8)
+                val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                    "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                runCatching {
+                    client.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(body)
+                        flush()
+                    }
                 }
-                stateFlow.value = GoogleAuthState.Connecting
-                scope.launch { exchangeCode(redirect.code, verifier) }
+                callback
             }
         }
-    }
 
     private fun clearPending() {
         prefs?.edit()
@@ -304,10 +379,10 @@ object GoogleAuth {
             ?.apply()
     }
 
-    private suspend fun exchangeCode(code: String, verifier: String) {
+    private suspend fun exchangeCode(code: String, verifier: String, redirectUri: String) {
         val p = prefs ?: return
         try {
-            val form = GoogleOAuth.codeExchangeForm(code, clientId, redirectUri, verifier)
+            val form = GoogleOAuth.codeExchangeForm(code, clientId, redirectUri, verifier, clientSecret)
             val (status, body) = withContext(Dispatchers.IO) { postForm(GoogleOAuth.TOKEN_ENDPOINT, form) }
             if (status !in 200..299) {
                 val error = GoogleOAuth.tokenErrorCode(body)
@@ -386,7 +461,7 @@ object GoogleAuth {
             return@withLock null
         }
         val (status, body) = withContext(Dispatchers.IO) {
-            postForm(GoogleOAuth.TOKEN_ENDPOINT, GoogleOAuth.refreshForm(refresh, clientId))
+            postForm(GoogleOAuth.TOKEN_ENDPOINT, GoogleOAuth.refreshForm(refresh, clientId, clientSecret))
         }
         if (status in 200..299) {
             val token = GoogleOAuth.parseToken(body)
@@ -401,8 +476,8 @@ object GoogleAuth {
             forgetSession(GoogleAuthState.Failed("谷歌授权已失效，请在设置里重新连接云盘喵"))
             return@withLock null
         }
-        if (status == 401 && error == "invalid_client") {
-            forgetSession(GoogleAuthState.Failed("谷歌登录配置不对（OAuth 客户端 ID 或签名指纹不匹配）喵"))
+        if (status in 400..401 && error == "invalid_client") {
+            forgetSession(GoogleAuthState.Failed("谷歌登录配置不对（OAuth 客户端 ID 或密钥不匹配）喵"))
             return@withLock null
         }
         throw IOException("谷歌令牌刷新失败（HTTP $status）")

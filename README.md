@@ -127,7 +127,7 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
-谷歌云盘上传需要在 Google Cloud Console 建 Android 类型的 OAuth 客户端（登记包名 `com.nexio.pixiv` 与发布签名证书的 SHA-1，并启用 Drive API），然后把 client id 写进 `local.properties` 或环境变量 `GOOGLE_DRIVE_CLIENT_ID`；回调 scheme 会按 client id 自动派生，client id 本身不是密钥。没配时设置里的谷歌云盘一栏会显示未配置。
+谷歌云盘上传需要在 Google Cloud Console 建「桌面应用（Desktop app）」类型的 OAuth 客户端（Google 已不允许 Android 类型客户端用自定义 scheme / 回环回调），浏览器授权完会跳回本机 `http://127.0.0.1:<随机端口>/`：把 client id 与 client secret 写进 `local.properties` 或环境变量 `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET`（桌面客户端的 secret 按 Google 说法不算机密）。没配时设置里的谷歌云盘一栏会显示未配置。
 
 PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 open.pixshaft.com）；开发者凭据构建时从 `local.properties` / 环境变量注入、随包内嵌，已与作者确认；未注入凭据的构建退回自建 VPS 中转（`pixshaft-relay/`）。借号不可用时非会员热度搜索退回热门预览前 30 条（上游按设备 5 小时 5 次借号限流）。
 

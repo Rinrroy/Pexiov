@@ -127,7 +127,7 @@ This project uses official NexioUI 0.1.16 (`com.github.HaoZai000.NexioUI:nexioui
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14, SoftGlass 0.1.11 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
 
-Google Drive upload needs an Android-type OAuth client in Google Cloud Console (register package `com.nexio.pixiv` and the release signing SHA-1, enable the Drive API), then put the client id in `local.properties` or the `GOOGLE_DRIVE_CLIENT_ID` environment variable. The redirect scheme is derived from the client id automatically; the client id is not a secret. Without it, the Google Drive section in Settings shows as not configured.
+Google Drive upload needs a Desktop app OAuth client in Google Cloud Console (Google no longer allows custom-scheme / loopback callbacks for Android-type clients). After browser sign-in it redirects to `http://127.0.0.1:<random port>/` on the device: put the client id and client secret in `local.properties` or the `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` environment variables (Desktop client secrets are not treated as confidential by Google). Without them, the Google Drive section in Settings shows as not configured.
 
 The borrow and PixShaft data APIs go through a self-hosted VPS relay (`pixshaft-relay/`, endpoint in `data/PixShaftRelay.kt`); no developer credentials are embedded in or cached by the app. If the relay is unreachable, non-member popularity search falls back to the first 30 popular preview works.
 

@@ -16,7 +16,7 @@ class GoogleDriveTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val clientId = "1234567890-abcdefghijklmnop.apps.googleusercontent.com"
-    private val redirect = "com.googleusercontent.apps.1234567890-abcdefghijklmnop:/oauth2redirect"
+    private val redirect = "http://127.0.0.1:53682/"
 
     @Test
     fun pkceChallengeMatchesRfc7636Vector() {
@@ -31,11 +31,9 @@ class GoogleDriveTest {
     }
 
     @Test
-    fun redirectSchemeIsDerivedFromClientId() {
-        assertEquals("com.googleusercontent.apps.1234567890-abcdefghijklmnop", GoogleOAuth.redirectScheme(clientId))
-        assertEquals(redirect, GoogleOAuth.redirectUri(clientId))
-        assertEquals("", GoogleOAuth.redirectUri(""))
-        assertEquals("", GoogleOAuth.redirectScheme(""))
+    fun loopbackRedirectUsesRandomPortOnLocalhost() {
+        assertEquals("http://127.0.0.1:53682/", GoogleOAuth.loopbackRedirect(53682))
+        assertEquals("http://127.0.0.1:1/", GoogleOAuth.loopbackRedirect(1))
     }
 
     @Test
@@ -43,7 +41,7 @@ class GoogleDriveTest {
         val url = GoogleOAuth.buildAuthUrl(clientId, redirect, "st-1", "chal")
         assertTrue(url.startsWith(GoogleOAuth.AUTH_ENDPOINT + "?"))
         assertTrue(url.contains("client_id=$clientId"))
-        assertTrue(url.contains("redirect_uri=com.googleusercontent.apps.1234567890-abcdefghijklmnop%3A%2Foauth2redirect"))
+        assertTrue(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2F"))
         assertTrue(url.contains("response_type=code"))
         assertTrue(url.contains("scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file"))
         assertTrue(url.contains("code_challenge=chal"))
@@ -54,19 +52,19 @@ class GoogleDriveTest {
     }
 
     @Test
-    fun parsesRedirectCodeAndErrors() {
-        val ok = GoogleOAuth.parseRedirect("$redirect?state=s1&code=4%2F0Ac%20x&scope=drive.file", redirect) as
-            GoogleOAuth.Redirect.Code
+    fun parsesLoopbackRequestCodeAndErrors() {
+        val ok = GoogleOAuth.parseLoopbackRequest("GET /?state=s1&code=4%2F0Ac%20x&scope=drive.file HTTP/1.1") as
+            GoogleOAuth.Callback.Code
         assertEquals("4/0Ac x", ok.code)
         assertEquals("s1", ok.state)
-        assertTrue(GoogleOAuth.parseRedirect("$redirect?error=access_denied", redirect) is GoogleOAuth.Redirect.Failed)
-        assertTrue(GoogleOAuth.parseRedirect("$redirect?state=s1", redirect) is GoogleOAuth.Redirect.Failed)
-        assertEquals(GoogleOAuth.Redirect.None, GoogleOAuth.parseRedirect("https://www.pixiv.net/artworks/1", redirect))
-        assertEquals(GoogleOAuth.Redirect.None, GoogleOAuth.parseRedirect(redirect, ""))
-        assertEquals(
-            GoogleOAuth.Redirect.None,
-            GoogleOAuth.parseRedirect("com.googleusercontent.apps.other:/oauth2redirect?code=1", redirect),
+        assertTrue(
+            GoogleOAuth.parseLoopbackRequest("GET /?error=access_denied HTTP/1.1") is GoogleOAuth.Callback.Failed,
         )
+        assertTrue(GoogleOAuth.parseLoopbackRequest("GET /?state=s1 HTTP/1.1") is GoogleOAuth.Callback.Failed)
+        assertEquals(GoogleOAuth.Callback.None, GoogleOAuth.parseLoopbackRequest("GET /favicon.ico HTTP/1.1"))
+        assertEquals(GoogleOAuth.Callback.None, GoogleOAuth.parseLoopbackRequest("GET / HTTP/1.1"))
+        assertEquals(GoogleOAuth.Callback.None, GoogleOAuth.parseLoopbackRequest("POST /?code=1 HTTP/1.1"))
+        assertEquals(GoogleOAuth.Callback.None, GoogleOAuth.parseLoopbackRequest(""))
     }
 
     @Test
@@ -75,11 +73,15 @@ class GoogleDriveTest {
         assertTrue(exchange.contains("grant_type=authorization_code"))
         assertTrue(exchange.contains("code=4%2Fabc"))
         assertTrue(exchange.contains("code_verifier=ver"))
-        assertTrue(exchange.contains("redirect_uri=com.googleusercontent.apps.1234567890-abcdefghijklmnop%3A%2Foauth2redirect"))
+        assertTrue(exchange.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2F"))
+        assertFalse(exchange.contains("client_secret"))
+        val withSecret = GoogleOAuth.codeExchangeForm("4/abc", clientId, redirect, "ver", "sec-1")
+        assertTrue(withSecret.contains("client_secret=sec-1"))
         val refresh = GoogleOAuth.refreshForm("r-1", clientId)
         assertTrue(refresh.contains("grant_type=refresh_token"))
         assertTrue(refresh.contains("refresh_token=r-1"))
         assertFalse(refresh.contains("client_secret"))
+        assertTrue(GoogleOAuth.refreshForm("r-1", clientId, "sec-1").contains("client_secret=sec-1"))
 
         val token = GoogleOAuth.parseToken(
             """{"access_token":"at","expires_in":3599,"refresh_token":"rt","token_type":"Bearer"}""",
