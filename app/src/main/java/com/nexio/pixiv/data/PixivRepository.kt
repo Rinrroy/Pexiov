@@ -29,9 +29,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -47,6 +44,19 @@ class PixivRepository(
     // 自检等显式传入的客户端固定不变，长期持有的默认仓库随开关切换。
     private val fixedClient = client
     private val client: OkHttpClient get() = fixedClient ?: AppHttp.client
+
+    /** app-api 请求的公共头（UA / 语言 / 可选令牌），避免每个接口重复拼装。 */
+    private fun appRequest(
+        url: String,
+        token: String? = null,
+        language: String? = "zh-CN",
+    ): Request.Builder = Request.Builder()
+        .url(url)
+        .header("User-Agent", APP_UA)
+        .apply {
+            if (token != null) header("Authorization", "Bearer $token")
+            if (language != null) header("Accept-Language", language)
+        }
 
     suspend fun ranking(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -66,12 +76,7 @@ class PixivRepository(
     /** R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。 */
     suspend fun rankingR18(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: error("R18 排行需要先登录")
-        val request = Request.Builder()
-            .url(PixivUrls.r18Ranking(mode, page, date))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Authorization", "Bearer $token")
-            .header("Accept-Language", "zh-CN")
-            .build()
+        val request = appRequest(PixivUrls.r18Ranking(mode, page, date), token).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}（可能需要账号开启 R-18 显示）")
             val body = response.body?.string().orEmpty()
@@ -84,16 +89,14 @@ class PixivRepository(
         if (userId <= 0) return@withContext null
         val token = AuthManager.accessToken() ?: return@withContext null
         runCatching {
-            val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v1/user/follow/detail?user_id=$userId")
-                .header("User-Agent", UA)
-                .header("Authorization", "Bearer $token")
-                .build()
+            val request = appRequest(
+                "https://app-api.pixiv.net/v1/user/follow/detail?user_id=$userId",
+                token,
+                language = null,
+            ).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching null
-                val text = response.body?.string().orEmpty()
-                Regex("\"is_followed\"\\s*:\\s*(true|false)")
-                    .find(text)?.groupValues?.get(1)?.toBoolean()
+                PixivParsers.parseFollowDetail(response.body?.string().orEmpty())
             }
         }.getOrNull()
     }
@@ -112,10 +115,7 @@ class PixivRepository(
             } else {
                 "https://app-api.pixiv.net/v1/user/follow/delete"
             }
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", UA)
-                .header("Authorization", "Bearer $token")
+            val request = appRequest(url, token, language = null)
                 .post(form)
                 .build()
             client.newCall(request).execute().use { response ->
@@ -130,12 +130,7 @@ class PixivRepository(
      */
     suspend fun recommended(nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
-        val request = Request.Builder()
-            .url(PixivUrls.recommended(nextUrl))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Authorization", "Bearer $token")
-            .header("Accept-Language", "zh-CN")
-            .build()
+        val request = appRequest(PixivUrls.recommended(nextUrl), token).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("推荐加载失败 HTTP ${response.code}")
             PixivParsers.parseRecommendBatch(response.body?.string().orEmpty())
@@ -146,12 +141,7 @@ class PixivRepository(
     private suspend fun appGet(url: String): String? = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext null
         runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Authorization", "Bearer $token")
-                .header("Accept-Language", "zh-CN")
-                .build()
+            val request = appRequest(url, token).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching null
                 response.body?.string().orEmpty()
@@ -220,12 +210,7 @@ class PixivRepository(
         novel: Boolean = false,
     ): List<RecommendedTag> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext fallbackTags(limit, novel)
-        val request = Request.Builder()
-            .url(PixivUrls.trendingTags(if (novel) "novel" else "illust"))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Authorization", "Bearer $token")
-            .header("Accept-Language", "zh-CN")
-            .build()
+        val request = appRequest(PixivUrls.trendingTags(if (novel) "novel" else "illust"), token).build()
         // 官方预览图不带分级（x_restrict 缺失），关着 R-18 时没法过滤，所以只取它的标签顺序，
         // 封面一律走下面的「热门第一 + R-18 过滤」。
         val trendingTags = runCatching {
@@ -352,12 +337,8 @@ class PixivRepository(
 
     /** 相关推荐：v2/illust/related，无需登录；保留 next_url 供详情页继续加载。 */
     suspend fun relatedBatch(id: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
-        val builder = Request.Builder()
-            .url(PixivUrls.related(id, nextUrl))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-        AuthManager.accessToken()?.let { builder.header("Authorization", "Bearer $it") }
-        client.newCall(builder.build()).execute().use { response ->
+        val request = appRequest(PixivUrls.related(id, nextUrl), AuthManager.accessToken()).build()
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@withContext RecommendBatch(emptyList(), null)
             PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
         }
@@ -387,10 +368,7 @@ class PixivRepository(
      */
     private suspend fun executeAppGet(url: String, authorizationHeader: String): String =
         suspendCancellableCoroutine { cont ->
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Accept-Language", "zh-CN")
+            val request = appRequest(url, token = null)
                 .header("Authorization", authorizationHeader)
                 .build()
             val call = client.newCall(request)
@@ -1065,42 +1043,7 @@ class PixivRepository(
     }
 
     // ── 网页接口（未登录可用）：需要先拿一次首页 Cookie，否则搜索返回空 ──
-    private val webSessions = java.util.concurrent.ConcurrentHashMap<OkHttpClient, WebSession>()
-
-    private class WebSession(base: OkHttpClient) : CookieJar {
-        private val jar = mutableListOf<Cookie>()
-        val webClient = base.newBuilder().cookieJar(this).build()
-
-        @Synchronized
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            for (cookie in cookies) {
-                jar.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
-                if (cookie.expiresAt > System.currentTimeMillis()) jar.add(cookie)
-            }
-        }
-
-        @Synchronized
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val now = System.currentTimeMillis()
-            jar.removeAll { it.expiresAt <= now }
-            return jar.filter { it.matches(url) }
-        }
-
-        // 预热和实际请求共用同一模式的 Cookie。失败后允许下次重试。
-        private val warmUpLock = Any()
-        private var warmed = false
-
-        fun warmUp() = synchronized(warmUpLock) {
-            if (warmed) return@synchronized
-            try {
-                webClient.newCall(
-                    Request.Builder().url("https://www.pixiv.net/").header("User-Agent", WEB_UA).build(),
-                ).execute().use { warmed = it.isSuccessful }
-            } catch (_: java.io.IOException) {
-                // 正式请求仍会尝试连接。
-            }
-        }
-    }
+    private val webSessions = java.util.concurrent.ConcurrentHashMap<OkHttpClient, PixivWebSession>()
 
     /** 网页接口的 Accept-Language 跟随界面语言，标签译文才会是用户看得懂的那一种。 */
     private fun webLanguage(): String = when {
@@ -1111,7 +1054,7 @@ class PixivRepository(
     }
 
     private fun webGet(url: String, language: String = "zh-CN"): String {
-        val session = webSessions.computeIfAbsent(client) { WebSession(it) }
+        val session = webSessions.computeIfAbsent(client) { PixivWebSession(it) }
         session.warmUp()
         val webClient = session.webClient
         val request = Request.Builder()
@@ -1170,12 +1113,7 @@ class PixivRepository(
         val uid = AuthManager.userId
         val token = AuthManager.accessToken() ?: return@withContext null
         if (uid == 0L) return@withContext null
-        val request = Request.Builder()
-            .url("https://app-api.pixiv.net/v2/user/detail?user_id=$uid&filter=for_android")
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Accept-Language", "zh-CN")
-            .header("Authorization", "Bearer $token")
-            .build()
+        val request = appRequest("https://app-api.pixiv.net/v2/user/detail?user_id=$uid&filter=for_android", token).build()
         val info = runCatching {
             AppHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
@@ -1210,11 +1148,11 @@ class PixivRepository(
     private suspend fun fetchAvatarV1(uid: Long): String = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext ""
         runCatching {
-            val request = Request.Builder()
-                .url("https://app-api.pixiv.net/v1/user/detail?user_id=$uid&filter=for_android")
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Authorization", "Bearer $token")
-                .build()
+            val request = appRequest(
+                "https://app-api.pixiv.net/v1/user/detail?user_id=$uid&filter=for_android",
+                token,
+                language = null,
+            ).build()
             AppHttp.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use ""
                 val root = AppJson.gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
@@ -1316,12 +1254,7 @@ class PixivRepository(
             check(owner > 0 && owner == AuthManager.userId && AuthManager.isLoggedIn)
             val token = AuthManager.accessToken() ?: error("HTTP 401")
             check(owner == AuthManager.userId)
-            val request = Request.Builder()
-                .url(PixivUrls.following(owner, visibility, offset))
-                .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-                .header("Accept-Language", "zh-CN")
-                .header("Authorization", "Bearer $token")
-                .build()
+            val request = appRequest(PixivUrls.following(owner, visibility, offset), token).build()
             val http = client.newBuilder().followRedirects(false).build()
             http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("HTTP ${response.code}")
@@ -1334,12 +1267,7 @@ class PixivRepository(
     /** 用户搜索：网页没有该接口，只能走 app-api（需登录）。 */
     suspend fun searchUsers(query: String): List<PixivUser> = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: return@withContext emptyList()
-        val request = Request.Builder()
-            .url(PixivUrls.searchUsers(query))
-            .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
-            .header("Authorization", "Bearer $token")
-            .header("Accept-Language", "zh-CN")
-            .build()
+        val request = appRequest(PixivUrls.searchUsers(query), token).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("用户搜索失败 HTTP ${response.code}")
             PixivParsers.parseUserPreviews(response.body?.string().orEmpty())
@@ -1367,12 +1295,7 @@ class PixivRepository(
             // 只跟自家游标，防止把别处地址当 next_url 请求出去
             val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
                 ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", UA)
-                .header("Authorization", "Bearer $token")
-                .header("Accept-Language", "zh-CN")
-                .build()
+            val request = appRequest(url, token).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching RecommendBatch(emptyList(), null)
                 PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
@@ -1386,11 +1309,11 @@ class PixivRepository(
     /** 画师的全部作品（插画 / 漫画 / 动图，app-api，需登录）：给「其他作品」用，条目带宽高和计数。 */
     private suspend fun appUserIllusts(userId: Long): List<Illust> {
         val token = AuthManager.accessToken() ?: return emptyList()
-        val request = Request.Builder()
-            .url("https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android")
-            .header("User-Agent", UA)
-            .header("Authorization", "Bearer $token")
-            .build()
+        val request = appRequest(
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android",
+            token,
+            language = null,
+        ).build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
             PixivParsers.parseAppRanking(response.body?.string().orEmpty())
@@ -1482,5 +1405,8 @@ class PixivRepository(
 
         /** App 接口与图片下载沿用同一份桌面 UA。 */
         const val UA = UserAgents.DESKTOP
+
+        /** app-api 的 Android 客户端 UA（部分接口按它返回完整字段）。 */
+        private const val APP_UA = "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)"
     }
 }

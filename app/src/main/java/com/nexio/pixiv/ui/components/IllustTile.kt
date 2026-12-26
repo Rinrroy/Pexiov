@@ -56,6 +56,7 @@ import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -426,15 +427,19 @@ fun TagTile(
     }
 }
 
-/** 1.2万 这类紧凑数字。 */
+/** 1.2万 / 12.3K / 1.2M 这类紧凑数字，按当前界面语言选择单位。 */
 fun formatCount(value: Int): String = when {
-    value >= 10000 -> "%.1f万".format(value / 10000f)
-    value >= 1000 -> "%.1fk".format(value / 1000f)
+    I18n.locale.language == "en" -> when {
+        value >= 1_000_000 -> "%.1fM".format(I18n.locale, value / 1_000_000f)
+        value >= 1_000 -> "%.1fK".format(I18n.locale, value / 1_000f)
+        else -> value.toString()
+    }
+    value >= 10000 -> "%.1f万".format(I18n.locale, value / 10000f)
+    value >= 1000 -> "%.1fk".format(I18n.locale, value / 1000f)
     else -> value.toString()
 }
 
-
-/** 卡片信息栏主色缓存：从同一 URL 解码 96px 小图取主色，按 URL 记忆，滚动回来不重算。 */
+/** 卡片信息栏主色缓存：从同一 URL 解码 32px 小图取主色，按 URL 记忆，滚动回来不重算。 */
 private object TileColors {
     private val cache = android.util.LruCache<String, Color>(200)
 
@@ -446,7 +451,8 @@ private object TileColors {
             runCatching {
                 val request = coil.request.ImageRequest.Builder(context)
                     .data(url)
-                    .size(96)
+                    // 取主色只需要很小的降采样图，避免为取色再完整解码一张 96px 图。
+                    .size(32)
                     .allowHardware(false)
                     .build()
                 val drawable = (imageLoader.execute(request) as? coil.request.SuccessResult)?.drawable

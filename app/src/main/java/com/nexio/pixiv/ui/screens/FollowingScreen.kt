@@ -208,7 +208,15 @@ private fun RetryFollowing(retry: () -> Unit) {
 @Composable
 private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, onOpenDetail: (Illust) -> Unit) {
     val user = author.user
-    val works = ContentFilter.visible(author.works).take(3)
+    val works = remember(
+        author.works,
+        MuteStore.version,
+        com.nexio.pixiv.data.AppSettings.r18Enabled,
+        com.nexio.pixiv.data.AppSettings.r18gEnabled,
+        com.nexio.pixiv.data.AppSettings.showAi,
+    ) {
+        ContentFilter.visible(author.works).take(3)
+    }
     Card(
         onClick = { onOpenUser(user.userId) },
         modifier = Modifier.fillMaxWidth(),

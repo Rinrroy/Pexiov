@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ enum class HistoryKind(val key: String, val label: String) {
     Collection("collection", "珍藏册"),
 }
 
+@Immutable
 data class HistoryEntry(
     val id: String,
     val kind: HistoryKind,

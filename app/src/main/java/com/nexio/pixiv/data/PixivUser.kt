@@ -1,12 +1,16 @@
 package com.nexio.pixiv.data
 
+import androidx.compose.runtime.Immutable
+
 /** 用户预览卡里的一张作品缩略图，带分级（0 全年龄 / 1 R-18 / 2 R-18G），供界面按设置过滤。 */
+@Immutable
 data class UserPreviewThumb(
     val url: String,
     val rating: Int = 0,
 )
 
 /** 搜索到的画师。 */
+@Immutable
 data class PixivUser(
     val userId: Long,
     val name: String,
@@ -20,6 +24,7 @@ data class PixivUser(
 }
 
 /** 画师主页用的资料（网页 `ajax/user/{id}?full=1`）。 */
+@Immutable
 data class UserProfile(
     val userId: Long,
     val name: String,
@@ -31,6 +36,7 @@ data class UserProfile(
 )
 
 /** 推荐用户的一批：用户列表 + 翻页游标 `next_url`。 */
+@Immutable
 data class UserBatch(
     val users: List<PixivUser>,
     val nextUrl: String?,

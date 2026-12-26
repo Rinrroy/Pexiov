@@ -1,10 +1,12 @@
 package com.nexio.pixiv.data
 
+import androidx.compose.runtime.Immutable
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 /** app-api 小说列表的一批：推荐 / 最新 / 新作提醒共用。 */
+@Immutable
 data class NovelBatch(
     val items: List<Novel>,
     val nextUrl: String?,
@@ -14,6 +16,7 @@ data class NovelBatch(
  * 小说搜索的一页：`items` 是这一页结果，`nextPage` 是下一次按页码翻页的页码（网页路径），
  * `nextUrl` 是 app-api 的翻页游标（热度 / 日期序共用，为空表示到底）。
  */
+@Immutable
 data class NovelSearchPage(
     val items: List<Novel>,
     val nextPage: Int,
@@ -24,6 +27,7 @@ data class NovelSearchPage(
 )
 
 /** 正文内嵌图（`textEmbeddedImages` / `illusts` 里解析出的图片地址）。 */
+@Immutable
 data class NovelImage(
     val imageId: String,
     /** 列表/内嵌排版用的小图（480mw 等）。 */
@@ -38,6 +42,7 @@ data class NovelImage(
 }
 
 /** pixiv 小说：搜索列表项与详情共用一套字段，[content] 只有详情接口才带正文。 */
+@Immutable
 data class Novel(
     val id: Long,
     val title: String,

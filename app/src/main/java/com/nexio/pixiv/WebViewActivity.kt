@@ -41,7 +41,7 @@ class WebViewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = intent.getStringExtra(EXTRA_URL).orEmpty()
-        if (url.isEmpty()) {
+        if (url.isEmpty() || !(url.startsWith("https://") || url.startsWith("http://"))) {
             finish()
             return
         }
@@ -94,6 +94,10 @@ class WebViewActivity : ComponentActivity() {
                         settings.domStorageEnabled = true
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
+                        // 兜底外链页只加载网页，禁止访问本地文件与混合内容。
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         webViewClient = WebViewClient()
                         loadUrl(url)
                     }

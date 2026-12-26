@@ -24,7 +24,7 @@ class PexiovApplication : Application(), ImageLoaderFactory {
         ImageLoader.Builder(this)
             .callFactory(
                 object : Call.Factory {
-                    override fun newCall(request: Request): Call = AppHttp.client.newCall(
+                    override fun newCall(request: Request): Call = AppHttp.imageClient.newCall(
                         request.newBuilder()
                             .header("User-Agent", PixivRepository.UA)
                             // 请求自己带了 Referer（如 FANBOX 图片要 fanbox.cc）就保留它

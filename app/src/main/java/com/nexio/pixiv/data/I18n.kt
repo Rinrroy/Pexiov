@@ -65,7 +65,10 @@ object I18n {
     private fun toTraditional(text: String): String =
         buildString(text.length) { text.forEach { append(hanMap[it] ?: it) } }
 
-    private val hant = mapOf(
+    // 三种语言表按需构建：只有选中该语言时才解析对应的大 Map，减少冷启动初始化。
+    private val hant: Map<String, String> by lazy { hantMap() }
+
+    private fun hantMap(): Map<String, String> = mapOf(
         "GitHub 请求受限，请稍后重试" to "GitHub 請求受限，請稍後重試",
         "检查更新超时，请稍后重试" to "檢查更新逾時，請稍後重試",
         "无法连接 GitHub，请检查网络后重试" to "無法連線至 GitHub，請檢查網路後重試",
@@ -712,7 +715,9 @@ object I18n {
         "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH 直連已開啟 · 代理/VPN 下自動讓路",
     )
 
-    private val en = mapOf(
+    private val en: Map<String, String> by lazy { enMap() }
+
+    private fun enMap(): Map<String, String> = mapOf(
         "GitHub 请求受限，请稍后重试" to "GitHub rate limit reached. Try again later.",
         "检查更新超时，请稍后重试" to "Update check timed out. Try again later.",
         "无法连接 GitHub，请检查网络后重试" to "Can’t reach GitHub. Check your connection and retry.",
@@ -1475,7 +1480,9 @@ object I18n {
         "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH enabled · Steps aside under proxy/VPN",
     )
 
-    private val ja = mapOf(
+    private val ja: Map<String, String> by lazy { jaMap() }
+
+    private fun jaMap(): Map<String, String> = mapOf(
         "GitHub 请求受限，请稍后重试" to "GitHub のリクエスト上限に達しました。しばらくしてから再試行してください。",
         "检查更新超时，请稍后重试" to "更新の確認がタイムアウトしました。しばらくしてから再試行してください。",
         "无法连接 GitHub，请检查网络后重试" to "GitHub に接続できません。通信環境を確認してください。",

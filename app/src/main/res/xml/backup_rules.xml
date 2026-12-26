@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 及以下的自动备份规则：排除登录凭证与本地日志，避免换机恢复后无法解密或泄露。 -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="pixiv_auth.xml" />
+    <exclude domain="sharedpref" path="pixiv_bookmark_imports.xml" />
+    <exclude domain="sharedpref" path="feature_log_prefs.xml" />
+    <exclude domain="file" path="feature_logs" />
+</full-backup-content>

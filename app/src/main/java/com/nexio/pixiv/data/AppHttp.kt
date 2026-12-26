@@ -10,12 +10,17 @@ import android.net.ProxyInfo
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.runtime.mutableStateOf
+import java.io.File
 import java.util.concurrent.TimeUnit
+import okhttp3.Cache
 import okhttp3.OkHttpClient
 
 /** 普通请求和 Pixiv ECH 各自复用连接。已发出的请求继续使用原客户端。 */
 object AppHttp {
     private lateinit var settings: SharedPreferences
+
+    @Volatile
+    private var appCacheDir: File? = null
     internal var connectivity: ConnectivityManager? = null
         private set
 
@@ -43,6 +48,7 @@ object AppHttp {
     @Synchronized
     internal fun init(context: Context) {
         settings = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        appCacheDir = context.applicationContext.cacheDir
         connectivity = context.getSystemService(ConnectivityManager::class.java)
         direct.value = supported && settings.getBoolean(PrefsKeys.DIRECT_ECH, false)
         watchNetwork()
@@ -108,6 +114,10 @@ object AppHttp {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            // 遵循服务端缓存头的 HTTP 缓存：排行、详情等 GET 在有效期内直接复用，减少重复请求。
+            .apply {
+                appCacheDir?.let { cache(Cache(File(it, "http_cache"), 20L * 1024 * 1024)) }
+            }
             .build()
     }
 
@@ -115,5 +125,24 @@ object AppHttp {
         if (supported) EchTransport.build(base) else base
     }
 
+    /**
+     * 图片请求（Coil）专用：API 与图片共用默认每 host 5 并发会限制 i.pximg.net 的缩略图加载，
+     * 单独放宽 Dispatcher 上限；仍复用同一连接池，并跟随 ECH 开关切换。
+     */
+    private val imageDispatcher = okhttp3.Dispatcher().apply {
+        maxRequests = 64
+        maxRequestsPerHost = 12
+    }
+
+    private val imageBase: OkHttpClient by lazy {
+        base.newBuilder().dispatcher(imageDispatcher).build()
+    }
+
+    private val imageEch: OkHttpClient by lazy {
+        if (supported) ech.newBuilder().dispatcher(imageDispatcher).build() else imageBase
+    }
+
     val client: OkHttpClient get() = if (echActive) ech else base
+
+    val imageClient: OkHttpClient get() = if (echActive) imageEch else imageBase
 }

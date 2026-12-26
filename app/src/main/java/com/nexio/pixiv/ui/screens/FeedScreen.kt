@@ -195,7 +195,9 @@ internal fun FeedScreen(
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
-        val followNovels = viewModel.followNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        val followNovels = remember(viewModel.followNovels, MuteStore.version) {
+            viewModel.followNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        }
 
         // ── 追更列表 ──────────────────────────────────────────
         val shelfOwner = SeriesApi.owner
@@ -231,7 +233,9 @@ internal fun FeedScreen(
         ) {
             ContentFilter.visible(viewModel.mypixivWorks)
         }
-        val mypixivNovels = viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        val mypixivNovels = remember(viewModel.mypixivNovels, MuteStore.version) {
+            viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        }
         val mypixivLoading = if (mypixivSub == 0) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub == 0) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub == 0) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
@@ -247,7 +251,9 @@ internal fun FeedScreen(
         ) {
             ContentFilter.visible(viewModel.newWorks)
         }
-        val newNovels = viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        val newNovels = remember(viewModel.newNovels, MuteStore.version) {
+            viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
+        }
 
         // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
         LaunchedEffect(listState, tab) {

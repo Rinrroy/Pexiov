@@ -1,6 +1,9 @@
 package com.nexio.pixiv.data
 
+import androidx.compose.runtime.Immutable
+
 /** pixivision（pixiv 官方特辑站）的一篇文章。 */
+@Immutable
 data class PixivisionItem(
     val id: Long,
     val title: String,

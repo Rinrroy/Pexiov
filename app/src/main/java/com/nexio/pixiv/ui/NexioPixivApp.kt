@@ -164,6 +164,8 @@ import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -513,21 +515,32 @@ private fun NexioPixivAppContent(
     }
     LaunchedEffect(Unit) {
         // 读偏好与 JSON 解码（浏览历史、屏蔽规则、追更）都在 IO 线程，做完再放行首帧。
-        withContext(Dispatchers.IO) {
-            AuthManager.init(context.applicationContext)
-            com.nexio.pixiv.data.AppSettings.init(context.applicationContext)
-            com.nexio.pixiv.data.NotifySettings.load(context.applicationContext)
-            com.nexio.pixiv.data.HistoryStore.init(context.applicationContext)
-            com.nexio.pixiv.data.NovelBookmarks.init(context.applicationContext)
-            com.nexio.pixiv.data.NovelFavorites.init(context.applicationContext)
-            com.nexio.pixiv.data.LangSettings.init(context.applicationContext)
-            MuteStore.init(context.applicationContext)
-            SeriesStore.init(context.applicationContext)
-            com.nexio.pixiv.data.TagGlossary.init(context.applicationContext)
-            // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程
-            val favoritesStore = FavoritesStore(context.applicationContext, scope)
-            loadedFavorites = favoritesStore
-            // 收藏里带着官方标签译文，顺便灌进标签对照表（手动按译文屏蔽标签时反查原文）
+        val app = context.applicationContext
+        val favoritesStore = withContext(Dispatchers.IO) {
+            // 登录态是后续设置、星标等初始化的前置条件，先同步读完。
+            AuthManager.init(app)
+            coroutineScope {
+                // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程。
+                val favorites = async { FavoritesStore(app, scope) }
+                // 互不依赖的存储并行初始化，缩短冷启动首帧前的串行等待。
+                listOf(
+                    async { com.nexio.pixiv.data.AppSettings.init(app) },
+                    async { com.nexio.pixiv.data.NotifySettings.load(app) },
+                    async { com.nexio.pixiv.data.HistoryStore.init(app) },
+                    async { com.nexio.pixiv.data.NovelBookmarks.init(app) },
+                    async { com.nexio.pixiv.data.NovelFavorites.init(app) },
+                    async { com.nexio.pixiv.data.LangSettings.init(app) },
+                    async { MuteStore.init(app) },
+                    async { SeriesStore.init(app) },
+                    async { com.nexio.pixiv.data.TagGlossary.init(app) },
+                ).awaitAll()
+                favorites.await()
+            }
+        }
+        loadedFavorites = favoritesStore
+        // 收藏里带着官方标签译文，顺便灌进标签对照表（手动按译文屏蔽标签时反查原文）。
+        // 只用于标签反查，不阻塞首帧，放到首帧之后在后台补录。
+        scope.launch(Dispatchers.IO) {
             com.nexio.pixiv.data.TagGlossary.recordIllusts(favoritesStore.items)
             com.nexio.pixiv.data.Analytics.log("app_open", immediate = true)
         }
