@@ -185,7 +185,7 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-CI 工作流草稿放在 `docs/verify-workflow.yml`（內容與上面幾條一致）：複製到 `.github/workflows/verify.yml` 後，push / PR 到 `main` 時就會自動執行護欄 + ktlint + 單測 + assembleDebug。
+CI 工作流在 `.github/workflows/verify.yml`：push / PR 到 `main` 時自動執行護欄 + ktlint + 單測 + assembleDebug（只驗證，不發佈）。
 
 ## 致謝
 

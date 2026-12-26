@@ -187,7 +187,7 @@ bash tools/check_rules.sh          # 规范护栏
 ./gradlew :app:assembleDebug       # 编译检查
 ```
 
-CI 工作流草稿放在 `docs/verify-workflow.yml`（内容与上面几条一致）：复制到 `.github/workflows/verify.yml` 后，push / PR 到 `main` 时就会自动跑护栏 + ktlint + 单测 + assembleDebug。
+CI 工作流在 `.github/workflows/verify.yml`：push / PR 到 `main` 时自动跑护栏 + ktlint + 单测 + assembleDebug（只验证，不发布）。
 
 ## 致谢
 

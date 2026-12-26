@@ -185,7 +185,7 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-A CI workflow draft lives at `docs/verify-workflow.yml` (same checks as above); copy it to `.github/workflows/verify.yml` to run conventions + ktlint + unit tests + assembleDebug automatically on pushes and pull requests to `main`.
+A CI workflow lives at `.github/workflows/verify.yml`: pushes and pull requests to `main` run conventions + ktlint + unit tests + assembleDebug automatically (verify only, no release).
 
 ## Credits
 

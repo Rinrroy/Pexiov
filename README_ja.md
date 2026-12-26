@@ -185,7 +185,7 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-CI ワークフローのドラフトは `docs/verify-workflow.yml` にあります（内容は上記と同じ）。`.github/workflows/verify.yml` にコピーすると、`main` への push / PR 時に規約チェック + ktlint + 単体テスト + assembleDebug が自動実行されます。
+CI ワークフローは `.github/workflows/verify.yml` にあります。`main` への push / PR 時に規約チェック + ktlint + 単体テスト + assembleDebug が自動実行されます（検証のみ、リリースはしません）。
 
 ## クレジット
 
