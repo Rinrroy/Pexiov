@@ -9,6 +9,7 @@ internal object ReleasePage {
     private val bytes = Regex("""(?<![0-9,])([0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,10})\s*(?:字节|位元組|bytes)\s*$""", RegexOption.IGNORE_CASE)
     private val htmlTag = Regex("""<[^>]{1,2048}>""")
     private val lineBreak = Regex("""(?i)</(?:p|li|h[1-6]|pre)>|<br\s*/?>""")
+    private val blankLines = Regex("\\n{3,}")
 
     fun tag(location: String?): String? {
         if (location == null) return null
@@ -31,7 +32,7 @@ internal object ReleasePage {
             .replace(htmlTag, "")
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ")
             .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-            .replace(Regex("\n{3,}"), "\n\n").trim()
+            .replace(blankLines, "\n\n").trim()
         val name = "Pexiov-${tag.trimStart('v', 'V')}.apk"
         // 只接受同一校验段内的精确字节数与 SHA-256，绝不从四舍五入的 MB 推算。
         val lines = notes.lines().map(String::trim).filter(String::isNotBlank)

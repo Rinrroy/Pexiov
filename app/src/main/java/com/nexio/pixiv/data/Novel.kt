@@ -5,6 +5,9 @@ import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
+private val brTagRegex = Regex("<br\\s*/?>")
+private val htmlTagRegex = Regex("<[^>]+>")
+
 /** app-api 小说列表的一批：推荐 / 最新 / 新作提醒共用。 */
 @Immutable
 data class NovelBatch(
@@ -479,8 +482,8 @@ internal object NovelParsers {
 
     /** 接口里的说明文字带 `<br />`，转成换行；其余标签清掉。 */
     private fun cleanText(raw: String): String =
-        raw.replace(Regex("<br\\s*/?>"), "\n")
-            .replace(Regex("<[^>]+>"), "")
+        raw.replace(brTagRegex, "\n")
+            .replace(htmlTagRegex, "")
             .trim()
 
     private fun parseObject(body: String): JsonObject? =

@@ -114,6 +114,7 @@ internal data class SeriesPage(
 
 internal object SeriesApi {
     private const val BASE = "https://app-api.pixiv.net"
+    private val htmlTagRegex = Regex("<[^>]+>")
     private val SeriesRef.path get() = if (novel) "/v2/novel/series" else "/v1/illust/series"
     private val SeriesRef.parameter get() = if (novel) "series_id" else "illust_series_id"
     val owner get() = if (AuthManager.isLoggedIn) AuthManager.userId else 0L
@@ -212,7 +213,7 @@ internal object SeriesApi {
             if (ref.novel) {
                 val novel = Novel(
                     id = id, title = summary.title, userName = user?.text("name").orEmpty(), userId = userId,
-                    description = item.text("caption").replace(Regex("<[^>]+>"), " ").trim(),
+                    description = item.text("caption").replace(htmlTagRegex, " ").trim(),
                     tags = tags, textCount = item.number("text_length"), bookmarkCount = item.number("total_bookmarks"),
                     coverUrl = cover, createDate = summary.date, isOriginal = item.flag("is_original"),
                     seriesId = ref.id, seriesTitle = resolved.title, seriesOrder = order, viewCount = item.number("total_view"),

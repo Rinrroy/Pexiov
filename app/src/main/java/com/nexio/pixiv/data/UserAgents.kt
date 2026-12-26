@@ -17,6 +17,8 @@ internal object UserAgents {
     /** 取不到系统 WebView 默认 UA 的 Chrome 版本时兜底。 */
     const val FALLBACK_CHROME_VERSION = "120.0.0.0"
 
+    private val chromeVersionRegex = Regex("Chrome/([0-9][0-9.]*)")
+
     /**
      * Android Chrome UA：登录 WebView 用。
      *
@@ -44,5 +46,5 @@ internal object UserAgents {
 
     /** 从系统 WebView 默认 UA（如 `... Chrome/132.0.6834.163 Mobile Safari/537.36`）取 Chrome 版本。 */
     fun chromeVersionFrom(defaultUserAgent: String?): String? =
-        Regex("Chrome/([0-9][0-9.]*)").find(defaultUserAgent.orEmpty())?.groupValues?.get(1)
+        chromeVersionRegex.find(defaultUserAgent.orEmpty())?.groupValues?.get(1)
 }
