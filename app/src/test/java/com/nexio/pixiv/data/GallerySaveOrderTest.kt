@@ -50,7 +50,8 @@ class GallerySaveOrderTest {
         state = state.replace(state.nextRunnable()!!.copy(saved = true))
         state = state.replace(state.nextRunnable()!!.copy(failure = "连接超时"))
         assertNull(state.nextRunnable())
-        state = state.replace(state.pages.first { it.index == 1 })
+        // 与失败页重试一致：清掉失败标记后该页恢复可运行；不能把它当作已完成而跳过。
+        state = state.replace(state.pages.first { it.index == 1 }.copy(failure = null))
         state = state.replace(state.nextRunnable()!!.copy(saved = true))
         assertEquals(0, state.nextRunnable()?.index)
         state = state.replace(state.nextRunnable()!!.copy(saved = true))
