@@ -30,6 +30,7 @@ internal object DownloadNotify {
     private val savedSeen = mutableSetOf<String>()
     private val failedSeen = mutableSetOf<String>()
     private var seeded = false
+
     @Volatile
     private var channelsReady = false
 

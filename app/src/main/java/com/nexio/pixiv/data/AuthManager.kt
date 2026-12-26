@@ -47,10 +47,13 @@ object AuthManager {
 
     @Volatile
     private var premiumCheckedUid = 0L
+
     @Volatile
     private var cachedPlainToken: String? = null
+
     @Volatile
     private var cachedPlainTokenExpiresAtMs = 0L
+
     @Volatile
     private var cachedPlainTokenGeneration = -1L
 

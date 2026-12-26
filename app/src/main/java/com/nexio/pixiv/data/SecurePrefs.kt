@@ -24,6 +24,7 @@ internal object SecurePrefs {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
+
     @Volatile
     private var cachedKey: SecretKey? = null
 

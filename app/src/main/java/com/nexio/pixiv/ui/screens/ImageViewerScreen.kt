@@ -373,7 +373,7 @@ fun ImageViewerScreen(
             VerticalReader(
                 pages = pages,
                 listState = listState,
-                isPageActive = { index -> index == current },
+                    isPageActive = { index -> index == current },
                 letters = letters,
                 ratios = pageRatios,
                 pageRatio = pageRatio,
