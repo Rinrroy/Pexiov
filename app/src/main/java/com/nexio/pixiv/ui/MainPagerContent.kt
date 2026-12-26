@@ -35,6 +35,8 @@ internal fun MainPagerContent(
     contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
     onDateSheetOpen: (Boolean) -> Unit,
+    /** 星标页标签筛选弹层显隐：主界面底栏据此走回避动画。 */
+    onFavoritesPickerOpen: (Boolean) -> Unit = {},
     onLogout: () -> Unit,
     syncing: Boolean,
     onSyncFavorites: () -> Unit,
@@ -108,6 +110,7 @@ internal fun MainPagerContent(
                 onKindChange = onFavoritesKindChange,
                 onOpenDetail = { onPush(Page.Detail(it)) },
                 onOpenNovel = { onPush(Page.Novel(it)) },
+                onPickerVisibilityChange = onFavoritesPickerOpen,
                 editBar = favoritesEditBar,
             )
             HomeTab.PROFILE -> SettingsScreen(

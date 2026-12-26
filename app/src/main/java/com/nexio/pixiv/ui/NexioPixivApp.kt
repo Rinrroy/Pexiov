@@ -620,6 +620,8 @@ private fun NexioPixivAppContent(
                 else -> null
             }
             var dateSheetOpen by remember { mutableStateOf(false) }
+            // 星标页标签筛选弹层打开：底栏走与编辑底栏同一套 400ms 让位动画，不再和弹层叠在一起。
+            var favoritesPickerOpen by remember { mutableStateOf(false) }
             // 星标页两行分段（本地 / 公开 / 私密胶囊、插画 / 小说文字标签）是列表首项，
             // 状态提到主界面：切走再回来不丢、编辑态外置头部也能拿到当前项。
             var favoritesSelected by remember { mutableIntStateOf(0) }
@@ -1098,7 +1100,7 @@ private fun NexioPixivAppContent(
                         topBarResampleEpoch,
                         { activeEditBar?.visible == true },
                     )
-                    val homeDockTarget = activeEditBar?.visible == true
+                    val homeDockTarget = activeEditBar?.visible == true || favoritesPickerOpen
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
                         transitionSpec = { tween(durationMillis = 400, easing = DockMotionEasing) },
@@ -1145,7 +1147,7 @@ private fun NexioPixivAppContent(
                             // 主界面有详情形变会话（一镜到底）时原底栏进入按卡片是否压底栏 400 / 100ms 让位、返回跟随缩放进度恢复。
                             if (!isTablet && !dateSheetOpen) {
                                 val editBarUp = activeEditBar?.visible == true
-                                val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
+                                val originalDockGone = (homeDockAway && (editBarUp || favoritesPickerOpen)) || morphDockHidden
                                 Box(
                                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                     contentAlignment = Alignment.BottomCenter,
@@ -1294,6 +1296,7 @@ private fun NexioPixivAppContent(
                                                 contentBackdrop = contentBackdrop,
                                                 onPush = { push(it) },
                                                 onDateSheetOpen = { dateSheetOpen = it },
+                                                onFavoritesPickerOpen = { favoritesPickerOpen = it },
                                                 onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                                 onOpenTag = { tag ->
                                                     com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =

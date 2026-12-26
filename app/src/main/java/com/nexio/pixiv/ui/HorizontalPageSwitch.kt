@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -165,6 +164,8 @@ private fun Modifier.horizontalPageDragGesture(
         // 本次手势一旦纵向滚动就锁死为纵向：否则「先上滑再下滑」时，
         // totalY 回到起点附近会让 |dx| > |dy| 成立，翻页把正在下滑的手势抢走。
         var verticalClaimed = false
+        // 这次按下已经被页面内的横向手势（分段胶囊 / 横向滚动条）接管：直到手指抬起都不再抢。
+        val childOwned = mutableSetOf<PointerId>()
 
         fun finish() {
             if (dragging) onGestureEnd(state.release(-velocity / pageWidthPx, pageWidthPx))
@@ -174,36 +175,41 @@ private fun Modifier.horizontalPageDragGesture(
             verticalClaimed = false
         }
 
-    // 助手卡里的横向 Pager 区域交给内层自己处理，外层不抢这根手指
-    fun PointerInputChange.inNestedPager(): Boolean {
-        val bounds = nestedBounds.bounds ?: return false
-        val origin = switchCoords[0]?.positionInRoot() ?: return false
-        val rootX = position.x + origin.x
-        val rootY = position.y + origin.y
-        return rootX >= bounds.left && rootX <= bounds.right &&
-            rootY >= bounds.top && rootY <= bounds.bottom
-    }
+        // 助手卡里的横向 Pager 区域交给内层自己处理，外层不抢这根手指
+        fun PointerInputChange.inNestedPager(): Boolean {
+            val bounds = nestedBounds.bounds ?: return false
+            val origin = switchCoords[0]?.positionInRoot() ?: return false
+            val rootX = position.x + origin.x
+            val rootY = position.y + origin.y
+            return rootX >= bounds.left && rootX <= bounds.right &&
+                rootY >= bounds.top && rootY <= bounds.bottom
+        }
 
-    while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Initial)
-        val blocked = blockedPointerId()
-        // 还没起拖时，新按下的手指优先：按住卡片那只手不动、另一只手翻周。
-        if (!dragging && event.changes.any {
-                it.changedToDown() && it.id != blocked && !it.isConsumed && it.id != pointer &&
-                    !it.inNestedPager()
+        while (true) {
+            // 还没起拖时在 Main 阶段收事件：页面内的分段胶囊（SegmentedControl）、横向 LazyRow 等子级先处理并
+            // consume，外层看到已消费就让路（整段手势交给它们）；起拖后改在 Initial 阶段收并 consume，
+            // 页面滑动中途不会再被子级抢走。以前一直用 Initial，父级总比子级先拿到，把子级的横向拖动全吞了。
+            val event = awaitPointerEvent(if (dragging) PointerEventPass.Initial else PointerEventPass.Main)
+            if (event.changes.none { it.pressed }) childOwned.clear()
+            val blocked = blockedPointerId()
+            // 还没起拖时，新按下的手指优先：按住卡片那只手不动、另一只手翻周。
+            if (!dragging && event.changes.any {
+                    it.pressed && !it.previousPressed && it.id != blocked && it.id != pointer &&
+                        it.id !in childOwned && !it.inNestedPager()
+                }
+            ) {
+                pointer = null
             }
-        ) {
-            pointer = null
-        }
-        val change = if (pointer == null) {
-            event.changes.firstOrNull {
-                it.id != blocked && it.pressed && !it.isConsumed && !it.inNestedPager()
+            val change = if (pointer == null) {
+                // 点按类子级（clickable）会消费 down，但后续不消费位移：不能因为 down 被消费就不让翻页
+                event.changes.firstOrNull {
+                    it.id != blocked && it.pressed && it.id !in childOwned && !it.inNestedPager()
+                }
+            } else {
+                event.changes.firstOrNull { it.id == pointer }
             }
-        } else {
-            event.changes.firstOrNull { it.id == pointer }
-        }
-            // 已跟的那根被别的交互接管（长按拖课）或被消费：放手，下一帧改挑另一根手指
-            if (change != null && (change.id == blocked || change.isConsumed)) {
+            // 已跟的那根被别的交互接管（长按拖课 / 页面内横向手势）：放手，本次手势不再抢它
+            if (change != null && (change.id == blocked || change.id in childOwned)) {
                 finish()
                 continue
             }
@@ -229,6 +235,12 @@ private fun Modifier.horizontalPageDragGesture(
             val totalY = change.position.y - downY
             val dy = change.position.y - lastY
             lastY = change.position.y
+            if (!dragging && change.isConsumed && (abs(totalX) > slop * 0.5f || abs(totalY) > slop * 0.5f)) {
+                // 页面内横向手势（分段胶囊 / 横向滚动条）或纵向滚动已经在 Main 阶段消费了这一帧：让给它
+                childOwned += change.id
+                finish()
+                continue
+            }
             if (!dragging) {
                 // 横向要明显占优才抢翻页：手指刚落下时常见的斜向抖动（x 先过 slop 一点点）不能再被
                 // 认成横滑，否则整段手势被 consume 掉，页面里的列表就「划不动」了（反馈 PX-7C847FF4）。
@@ -240,6 +252,7 @@ private fun Modifier.horizontalPageDragGesture(
                     state.dragBy(-totalX / pageWidthPx)
                     lastX = change.position.x
                     lastT = change.uptimeMillis
+                    change.consume()
                 } else if (
                     blocked != null && change.id != blocked &&
                     verticalScrollSink.value != null &&
