@@ -30,6 +30,8 @@ internal object DownloadNotify {
     private val savedSeen = mutableSetOf<String>()
     private val failedSeen = mutableSetOf<String>()
     private var seeded = false
+    @Volatile
+    private var channelsReady = false
 
     /** 队列状态变化时调用（下载开始、每页结束、暂停、重试、清空）。 */
     @Synchronized
@@ -150,6 +152,8 @@ internal object DownloadNotify {
             PackageManager.PERMISSION_GRANTED
 
     private fun ensureChannels(context: Context) {
+        // 通知渠道创建后在系统内常驻，避免每次进度更新都对 NotificationManager 做 2 次 Binder 查询。
+        if (channelsReady) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_PROGRESS) == null) {
             manager.createNotificationChannel(
@@ -167,5 +171,6 @@ internal object DownloadNotify {
                     .apply { description = "下载完成或失败时提醒" },
             )
         }
+        channelsReady = true
     }
 }

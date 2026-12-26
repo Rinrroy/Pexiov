@@ -40,6 +40,7 @@ import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -403,6 +404,9 @@ private fun DetailMorphSessionOverlay(
             LocalInDetailOverlay provides true,
             LocalDetailMorphActive provides localMorphActive,
             LocalPageVisible provides (layerPageVisible && !covered.value),
+            // 形变浮层整树一起缩放/平移：同树采样层相对坐标不变时跳过窗口坐标失效重采样，
+            // 模糊与折射参数不变；与采样层不同步移动时 delta 改变，仍照常精确重采。
+            LocalGlassInTransit provides true,
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (composeDetail) {

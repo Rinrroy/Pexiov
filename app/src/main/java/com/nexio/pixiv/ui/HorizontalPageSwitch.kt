@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.skipDrawWhen
 import kotlin.math.abs
 
@@ -445,7 +446,11 @@ private fun PageSlot(
     }
     // 一页 = 一个 measurable
     Box(Modifier.fillMaxSize().skipDrawWhen { offscreen }) {
-        if (staged) StagedPageMount { content(index) } else content(index)
+        // 屏外整页同步标记不可见：子树（如 morph 预热轮询、UgoiraPlayer、页面脉冲动画）自动停转，
+        // 只让当前可见页占用主线程预热与帧时钟，材质与视觉零差异。
+        CompositionLocalProvider(LocalPageVisible provides !offscreen) {
+            if (staged) StagedPageMount { content(index) } else content(index)
+        }
     }
 }
 

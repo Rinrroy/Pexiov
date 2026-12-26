@@ -47,6 +47,12 @@ object AuthManager {
 
     @Volatile
     private var premiumCheckedUid = 0L
+    @Volatile
+    private var cachedPlainToken: String? = null
+    @Volatile
+    private var cachedPlainTokenExpiresAtMs = 0L
+    @Volatile
+    private var cachedPlainTokenGeneration = -1L
 
     private const val PREMIUM_REFRESH_COOLDOWN_MS = 60_000L
     internal var info by mutableStateOf(AccountInfo())
@@ -152,15 +158,31 @@ object AuthManager {
         return runCatching { java.net.URLDecoder.decode(code, "UTF-8") }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    suspend fun accessToken(): String? = withContext(Dispatchers.IO) {
-        refreshLock.withLock {
-            if (!isLoggedIn) return@withLock null
-            val expected = generation
-            if (System.currentTimeMillis() < info.expiresAt - 120_000L) {
-                val cached = SecurePrefs.decrypt(prefs.getString(PrefsKeys.ACCESS_TOKEN, null).orEmpty())
-                if (cached.isNotBlank()) return@withLock cached.takeIf { generation == expected }
+    suspend fun accessToken(): String? {
+        // 进程内明文 token 快路径：避开每次网络请求都要抢全局锁 + Keystore 解密 Binder IPC。
+        val cached = cachedPlainToken
+        if (cached != null && isLoggedIn && generation == cachedPlainTokenGeneration &&
+            System.currentTimeMillis() < cachedPlainTokenExpiresAtMs - 120_000L
+        ) {
+            return cached
+        }
+        return withContext(Dispatchers.IO) {
+            refreshLock.withLock {
+                if (!isLoggedIn) return@withLock null
+                val expected = generation
+                if (System.currentTimeMillis() < info.expiresAt - 120_000L) {
+                    val stored = SecurePrefs.decrypt(prefs.getString(PrefsKeys.ACCESS_TOKEN, null).orEmpty())
+                    if (stored.isNotBlank()) {
+                        if (generation == expected) {
+                            cachedPlainToken = stored
+                            cachedPlainTokenExpiresAtMs = info.expiresAt
+                            cachedPlainTokenGeneration = generation
+                        }
+                        return@withLock stored.takeIf { generation == expected }
+                    }
+                }
+                runCatching { renew() }.getOrNull()?.takeIf { generation == expected && it.isNotBlank() }
             }
-            runCatching { renew() }.getOrNull()?.takeIf { generation == expected && it.isNotBlank() }
         }
     }
 
@@ -268,6 +290,8 @@ object AuthManager {
     @Synchronized
     fun logout() {
         generation++
+        cachedPlainToken = null
+        cachedPlainTokenExpiresAtMs = 0L
         premiumCheckedAtMs = 0L
         premiumCheckedUid = 0L
         prefs.edit().clear().apply()
@@ -356,6 +380,9 @@ object AuthManager {
         isPremium = next.premium == true
         userAvatar = avatar
         info = next
+        cachedPlainToken = access
+        cachedPlainTokenExpiresAtMs = expiresAt
+        cachedPlainTokenGeneration = generation
         isLoggedIn = true
         // 登录 / 换令牌完成后通知界面刷新网页登录态（账号页重新检查）
         PixivWeb.loginEpoch++

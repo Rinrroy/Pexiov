@@ -22,16 +22,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -62,7 +61,6 @@ import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * 网格卡片：照搬 MGAide「近期上新」卡片的倒影玻璃口径，并按瀑布流改成「完整封面 + 下方倒影带」：
@@ -168,7 +166,8 @@ fun IllustTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bandHeight)
-                        .background(bandColor.value)
+                        // 280ms 取色过渡在绘制阶段读值：不触发整张卡片重组，颜色与动画效果完全不变。
+                        .drawBehind { drawRect(bandColor.value) }
                         .padding(
                             start = if (dense) 8.dp else 12.dp,
                             end = if (dense) 8.dp else 12.dp,
@@ -333,9 +332,17 @@ fun TagTile(
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
 ) {
-    // 封面偶发被限流/超时拉空：失败后换个 key 再拉两次，别让格子留白。
+    // 封面偶发被限流/超时拉空：失败后延迟重拉两次；用 ImageRequest 触发重试而不重建节点，单个作用域内完成计时。
     var retry by remember(tag, thumbUrl) { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
+    var failed by remember(tag, thumbUrl) { mutableStateOf(false) }
+    val context = LocalContext.current
+    LaunchedEffect(tag, thumbUrl, failed, retry) {
+        if (failed && retry < 2) {
+            delay(900)
+            failed = false
+            retry += 1
+        }
+    }
     Card(
         modifier = modifier.combinedClickable(
             onClick = onClick,
@@ -364,22 +371,17 @@ fun TagTile(
                     ),
             )
             if (thumbUrl.isNotEmpty()) {
-                key(retry) {
-                    AsyncImage(
-                        model = thumbUrl,
-                        contentDescription = tag,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        onState = { state ->
-                            if (state is AsyncImagePainter.State.Error && retry < 2) {
-                                scope.launch {
-                                    delay(900)
-                                    retry += 1
-                                }
-                            }
-                        },
-                    )
-                }
+                AsyncImage(
+                    model = remember(thumbUrl, retry, context) {
+                        coil.request.ImageRequest.Builder(context).data(thumbUrl).build()
+                    },
+                    contentDescription = tag,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onState = { state ->
+                        if (state is AsyncImagePainter.State.Error) failed = true
+                    },
+                )
             }
             Box(
                 modifier = Modifier

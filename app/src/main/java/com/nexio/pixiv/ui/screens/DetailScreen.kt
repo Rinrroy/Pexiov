@@ -1039,11 +1039,18 @@ private fun ArtworkPage(
             .crossfade(false)
             .build()
     }
+    var masterLoaded by remember(detail.id, page) { mutableStateOf(false) }
 
     // 结构从组合起就固定（封面垫底 + 原图叠在上面），不按 ready 分支重建：
     // ready 翻转只做「底栏解冻 / 详情补齐提交」，不再触发主图节点重建与二次加载。
     Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
-        ArtworkCover(detail = detail, cover = cover, request = coverRequest, modifier = Modifier.fillMaxSize())
+        ArtworkCover(
+            detail = detail,
+            cover = cover,
+            request = coverRequest,
+            modifier = Modifier.fillMaxSize(),
+            visible = !masterLoaded,
+        )
         if (detail.isUgoira) {
             if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
         } else if (masterRequest != null) {
@@ -1061,6 +1068,7 @@ private fun ArtworkPage(
                         val loaded = w.toFloat() / h
                         if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
                     }
+                    masterLoaded = true
                     onArtworkLoaded()
                 },
             )
@@ -1074,11 +1082,15 @@ private fun ArtworkCover(
     cover: BitmapPainter?,
     request: ImageRequest?,
     modifier: Modifier,
+    visible: Boolean = true,
 ) {
     Box(
         modifier = modifier.background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
         contentAlignment = Alignment.Center,
     ) {
+        // 主图原图落定后撤掉底层封面绘制（背景色 Box 保留，Fit 留白处颜色逐像素一致），
+        // 避免两张全尺寸图每帧叠画两次，也释放封面 Coil 订阅。
+        if (!visible) return@Box
         if (cover != null) {
             Image(
                 painter = cover,

@@ -62,12 +62,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +112,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -293,14 +295,34 @@ fun ImageViewerScreen(
     }
 
     // 仅在翻页停稳后请求。若上一页仍在翻译，完成后继续处理当前页。
-    val moving = if (vertical) listState.isScrollInProgress else pagerState.isScrollInProgress
-    LaunchedEffect(showTranslation, current, cacheReady, manga, translating, moving, paused, AiSettings.profile) {
-        if (showTranslation && manga && cacheReady && store != null && !moving && !paused && !translating &&
-            progress.lines.getOrNull(current) == null && current !in progress.issues && AiSettings.isReady()
-        ) {
-            delay(180)
-            translate(current)
+    // 滚动状态在 snapshotFlow 内读取：避免 isScrollInProgress 每帧翻转触发整个阅读器顶层重组。
+    LaunchedEffect(showTranslation, vertical, cacheReady, manga, paused, AiSettings.profile) {
+        snapshotFlow {
+            val movingNow = if (vertical) listState.isScrollInProgress else pagerState.isScrollInProgress
+            TranslateTrigger(
+                moving = movingNow,
+                page = current,
+                hasStore = store != null,
+                hasLines = progress.lines.getOrNull(current) != null,
+                hasIssue = current in progress.issues,
+                busy = translating,
+            )
         }
+            .distinctUntilChanged()
+            .collectLatest { trigger ->
+                if (showTranslation && manga && cacheReady && trigger.hasStore && !trigger.moving &&
+                    !paused && !trigger.busy && !trigger.hasLines && !trigger.hasIssue && AiSettings.isReady()
+                ) {
+                    // collectLatest 会在滚动开始/翻页/条件变化时自动取消上次 delay，杜绝滑动中误触发。
+                    delay(180)
+                    val stillMoving = if (vertical) listState.isScrollInProgress else pagerState.isScrollInProgress
+                    if (!stillMoving && current == trigger.page && progress.lines.getOrNull(trigger.page) == null &&
+                        trigger.page !in progress.issues && translateJob == null
+                    ) {
+                        translate(trigger.page)
+                    }
+                }
+            }
     }
     val letters = if (showTranslation && manga) progress.lines else emptyList()
 
@@ -351,6 +373,7 @@ fun ImageViewerScreen(
             VerticalReader(
                 pages = pages,
                 listState = listState,
+                isPageActive = { index -> index == current },
                 letters = letters,
                 ratios = pageRatios,
                 pageRatio = pageRatio,
@@ -706,6 +729,7 @@ private fun Column2(content: @Composable () -> Unit) {
 private fun VerticalReader(
     pages: List<String>,
     listState: LazyListState,
+    isPageActive: (Int) -> Boolean,
     letters: List<String?>,
     ratios: Map<Int, Float>,
     pageRatio: Float,
@@ -723,7 +747,7 @@ private fun VerticalReader(
         state = listState,
         modifier = Modifier.fillMaxSize(),
     ) {
-        itemsIndexed(pages) { index, url ->
+        itemsIndexed(pages, key = { index, url -> "$index:$url" }) { index, url ->
             val ratio = ratios[index] ?: pageRatio
             // 每页一份缩放：放大层和列表页共享，收起后 reset，下次再开还是 1x
             val zoom = remember(index, url) { PageZoom() }
@@ -776,6 +800,7 @@ private fun VerticalReader(
                     url = url,
                     description = "${index + 1} / ${pages.size}",
                     lettering = letters.getOrNull(index),
+                    isActive = { isPageActive(index) },
                     onMissed = { onMissed(index, it) },
                     onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
                     scale = ContentScale.FillWidth,
@@ -786,10 +811,20 @@ private fun VerticalReader(
     }
 }
 
+private data class TranslateTrigger(
+    val moving: Boolean,
+    val page: Int,
+    val hasStore: Boolean,
+    val hasLines: Boolean,
+    val hasIssue: Boolean,
+    val busy: Boolean,
+)
+
 /**
  * 竖读页（FillWidth）和放大层（Fit）之间的初始缩放：高图在 Fit 下会缩到视口高度，
  * FillWidth 下是满宽；两者宽度比就是放大层该垫的倍数，宽图不垫（1）。
  */
+
 internal fun fillWidthAnchor(ratio: Float, viewport: IntSize): Float {
     if (viewport.width <= 0 || viewport.height <= 0) return 1f
     val w = viewport.width.toFloat()
@@ -854,10 +889,13 @@ private fun PagerReader(
     onToggleChrome: () -> Unit,
 ) {
     var zoomed by remember { mutableStateOf(false) }
+    val pageZooms = remember { HashMap<Int, PageZoom>() }
 
-    // 换页把缩放收回，避免带着上一页的放大状态看下一页
-    LaunchedEffect(pagerState.currentPage) {
+    // 停稳换页才把非当前页缩放收回；预组合邻页的 PageZoom 对象本身不因翻页重建
+    LaunchedEffect(pagerState.settledPage) {
         zoomed = false
+        val settled = pagerState.settledPage
+        pageZooms.forEach { (i, z) -> if (i != settled) z.reset() }
     }
 
     HorizontalPager(
@@ -867,7 +905,11 @@ private fun PagerReader(
         beyondViewportPageCount = 1,
     ) { index ->
         // 每页独立状态：相邻预组合页不会跟着当前页一起放大（以前共用一个 scale，放大后能看到旁边页）
-        val zoom = remember(pagerState.currentPage, index) { PageZoom() }
+        val zoom = remember(index) { PageZoom() }
+        DisposableEffect(index, zoom) {
+            pageZooms[index] = zoom
+            onDispose { if (pageZooms[index] === zoom) pageZooms.remove(index) }
+        }
         val ratio = ratios[index] ?: pageRatio
         zoom.ratio = ratio
         ZoomablePage(
@@ -880,6 +922,7 @@ private fun PagerReader(
                 url = pages[index],
                 description = "${index + 1} / ${pages.size}",
                 lettering = letters.getOrNull(index),
+                isActive = { index == pagerState.currentPage },
                 onMissed = { onMissed(index, it) },
                 onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
                 scale = ContentScale.Fit,

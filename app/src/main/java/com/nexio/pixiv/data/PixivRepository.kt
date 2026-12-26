@@ -154,49 +154,65 @@ class PixivRepository(
     /** 推荐页 · 漫画（按账号口味，需登录）。 */
     suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch {
         val body = appGet(PixivUrls.recommendedManga(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return runCatching { PixivParsers.parseRecommendBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { PixivParsers.parseRecommendBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        }
     }
 
     /** 推荐页 · 小说（按账号口味，需登录）。 */
     suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch {
         val body = appGet(PixivUrls.recommendedNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        }
     }
 
     /** 推荐用户（按账号口味，需登录）：搜索页「用户」与动态页「好P友」共用。 */
     suspend fun recommendedUsers(nextUrl: String? = null): UserBatch {
         val body = appGet(PixivUrls.recommendedUsers(nextUrl)) ?: return UserBatch(emptyList(), null)
-        return runCatching { PixivParsers.parseRecommendedUsers(body) }.getOrDefault(UserBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { PixivParsers.parseRecommendedUsers(body) }.getOrDefault(UserBatch(emptyList(), null))
+        }
     }
 
     /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画（需登录，游标 next_url）。 */
     suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch {
         val body = appGet(PixivUrls.mypixivIllusts(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        }
     }
 
     /** 好P友的新小说（需登录，游标 next_url）。 */
     suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch {
         val body = appGet(PixivUrls.mypixivNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        }
     }
 
     /** 关注者的新小说（需登录，游标 next_url；与插画关注者同源账号）。 */
     suspend fun followNovels(nextUrl: String? = null): NovelBatch {
         val body = appGet(PixivUrls.followNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        }
     }
 
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
     suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
         val body = appGet(PixivUrls.newIllusts(contentType, maxId)) ?: return RecommendBatch(emptyList(), null)
-        return runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
+        }
     }
 
     /** 最新小说：`maxId` 为上一批最后一条的 id。 */
     suspend fun newNovels(maxId: Long? = null): NovelBatch {
         val body = appGet(PixivUrls.newNovels(maxId)) ?: return NovelBatch(emptyList(), null)
-        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        return withContext(Dispatchers.Default) {
+            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+        }
     }
 
     /**
@@ -1351,10 +1367,13 @@ class PixivRepository(
 
     /** 给用户搜索结果补头像，失败就留空让界面用首字母兜底。 */
     suspend fun fillUserAvatars(users: List<PixivUser>): List<PixivUser> = coroutineScope {
+        val slots = Semaphore(4)
         users.map { user ->
             async {
-                if (user.avatarUrl.isNotEmpty()) user
-                else user.copy(avatarUrl = userAvatar(user.userId))
+                slots.withPermit {
+                    if (user.avatarUrl.isNotEmpty()) user
+                    else user.copy(avatarUrl = userAvatar(user.userId))
+                }
             }
         }.awaitAll()
     }
@@ -1362,28 +1381,31 @@ class PixivRepository(
     /** 未登录也能用的标签墙：固定一批热门标签，各自取搜索结果首图当缩略图。 */
     suspend fun fallbackTags(limit: Int, novel: Boolean = false): List<RecommendedTag> = coroutineScope {
         val seeds = (if (novel) TagSeedsNovel else TagSeeds).take(limit)
+        val slots = Semaphore(4)
         seeds.map { tag ->
             async {
-                if (novel) {
-                    val cover = runCatching {
-                        searchNovels(SearchQuery.tagToken(tag), 1)
-                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
-                    }.getOrNull()
-                    RecommendedTag(
-                        tag = tag,
-                        thumbUrl = cover?.coverUrl.orEmpty(),
-                        bookmarkCount = cover?.bookmarkCount ?: 0,
-                    )
-                } else {
-                    val cover = runCatching {
-                        searchWeb(SearchQuery.tagToken(tag), 1)
-                            .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
-                    }.getOrNull()
-                    RecommendedTag(
-                        tag = tag,
-                        thumbUrl = cover?.thumbUrl.orEmpty(),
-                        bookmarkCount = cover?.bookmarkCount ?: 0,
-                    )
+                slots.withPermit {
+                    if (novel) {
+                        val cover = runCatching {
+                            searchNovels(SearchQuery.tagToken(tag), 1)
+                                .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
+                        }.getOrNull()
+                        RecommendedTag(
+                            tag = tag,
+                            thumbUrl = cover?.coverUrl.orEmpty(),
+                            bookmarkCount = cover?.bookmarkCount ?: 0,
+                        )
+                    } else {
+                        val cover = runCatching {
+                            searchWeb(SearchQuery.tagToken(tag), 1)
+                                .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }
+                        }.getOrNull()
+                        RecommendedTag(
+                            tag = tag,
+                            thumbUrl = cover?.thumbUrl.orEmpty(),
+                            bookmarkCount = cover?.bookmarkCount ?: 0,
+                        )
+                    }
                 }
             }
         }.awaitAll()

@@ -34,6 +34,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** 未登录时标签墙的固定热门标签。 */
 internal val FallbackTags = listOf(
@@ -125,6 +127,8 @@ internal class SearchController(
     private val onStartSearch: () -> Unit,
 ) {
     private val jobs = SearchJobs()
+    private var coverFillJob: Job? = null
+    private var novelCoverFillJob: Job? = null
 
     var loading by mutableStateOf(false)
         private set
@@ -189,7 +193,9 @@ internal class SearchController(
     private fun scheduleCoverFill(novel: Boolean) {
         val current = if (novel) novelTags else tags
         if (current.isEmpty() || current.none { it.thumbUrl.isEmpty() }) return
-        scope.launch {
+        val previous = if (novel) novelCoverFillJob else coverFillJob
+        previous?.cancel()
+        val launched = scope.launch {
             delay(3500)
             val source = if (novel) novelTags else tags
             if (source.isEmpty() || source.none { it.thumbUrl.isEmpty() }) return@launch
@@ -198,6 +204,7 @@ internal class SearchController(
                 if (novel) novelTags = filled else tags = filled
             }
         }
+        if (novel) novelCoverFillJob = launched else coverFillJob = launched
     }
 
     /** 推荐用户：切到「用户」分类且还没搜过时拉一次；登录后才有。 */
@@ -239,6 +246,8 @@ internal class SearchController(
         val parsed = SearchQuery.parse(w)
         if (parsed.isEmpty) {
             jobs.cancel()
+            coverFillJob?.cancel()
+            novelCoverFillJob?.cancel()
             onStartSearch()
             loading = false
             loadingMore = false
@@ -251,6 +260,8 @@ internal class SearchController(
             return
         }
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loadingMore = false
         loadMoreFailed = false
         onStartSearch()
@@ -426,9 +437,12 @@ internal class SearchController(
                 SearchSession.topicArtists = artists
                 // PixShaft 不带头像：拿画师 ID 去 pixiv 网页补头像（并发、失败留空走首字兜底）
                 if (artists.isNotEmpty()) {
+                    val avatarSlots = Semaphore(4)
                     val withAvatars = coroutineScope {
                         artists.map { artist ->
-                            async { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
+                            async {
+                                avatarSlots.withPermit { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
+                            }
                         }.awaitAll()
                     }
                     ensureActive()
@@ -510,6 +524,8 @@ internal class SearchController(
     /** 搜索栏右侧取消键：退出输入、清掉当前搜索词并回到标签墙。 */
     fun cancelSearchInput() {
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loading = false
         loadingMore = false
         loadMoreFailed = false
@@ -521,6 +537,8 @@ internal class SearchController(
     /** 输入框里的清除叉：停止在途请求并回到标签墙。 */
     fun clearInput() {
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loading = false
         loadingMore = false
         tagInfo = null

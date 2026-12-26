@@ -24,6 +24,8 @@ internal object SecurePrefs {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
+    @Volatile
+    private var cachedKey: SecretKey? = null
 
     /** 加密；空串原样返回，避免把「没填」也写成一段密文。 */
     fun encrypt(plain: String): String {
@@ -53,8 +55,13 @@ internal object SecurePrefs {
 
     @Synchronized
     private fun secretKey(): SecretKey {
+        // 进程内密钥句柄不变：缓存后避免每次加解密都对 keystore 守护进程做一次 load/getEntry Binder IPC。
+        cachedKey?.let { return it }
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey?.let {
+            cachedKey = it
+            return it
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -66,6 +73,6 @@ internal object SecurePrefs {
                 .setKeySize(256)
                 .build(),
         )
-        return generator.generateKey()
+        return generator.generateKey().also { cachedKey = it }
     }
 }
