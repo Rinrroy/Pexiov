@@ -723,6 +723,11 @@ object I18n {
         "正在加载相关推荐…" to "正在載入相關推薦…",
         "移除记录" to "移除紀錄",
         "移除" to "移除",
+        "保存到相册的顺序" to "儲存到相簿的順序",
+        "正序（和软件页序一致）" to "正序（和軟體頁序一致）",
+        "倒序（最后一页在前）" to "倒序（最後一頁在前）",
+        "相册按最新保存在前排序时，第一页在最上面" to "相簿按最新儲存在前排序時，第一頁在最上面",
+        "相册按最新保存在前排序时，最后一页在最上面" to "相簿按最新儲存在前排序時，最後一頁在最上面",
     )
 
     private val en: Map<String, String> by lazy { enMap() }
@@ -1498,6 +1503,11 @@ object I18n {
         "正在加载相关推荐…" to "Loading related works…",
         "移除记录" to "Remove record",
         "移除" to "Remove",
+        "保存到相册的顺序" to "Gallery save order",
+        "正序（和软件页序一致）" to "Forward (matches app page order)",
+        "倒序（最后一页在前）" to "Reverse (last page first)",
+        "相册按最新保存在前排序时，第一页在最上面" to "First page on top when your gallery shows newest saves first",
+        "相册按最新保存在前排序时，最后一页在最上面" to "Last page on top when your gallery shows newest saves first",
     )
 
     private val ja: Map<String, String> by lazy { jaMap() }
@@ -2263,5 +2273,10 @@ object I18n {
         "正在加载相关推荐…" to "関連作品を読み込み中…",
         "移除记录" to "履歴を削除",
         "移除" to "削除",
+        "保存到相册的顺序" to "ギャラリー保存時の順序",
+        "正序（和软件页序一致）" to "正順（アプリのページ順と同じ）",
+        "倒序（最后一页在前）" to "逆順（最後のページが先頭）",
+        "相册按最新保存在前排序时，第一页在最上面" to "最新の保存を上に表示するギャラリーでは、1 ページ目が一番上になります",
+        "相册按最新保存在前排序时，最后一页在最上面" to "最新の保存を上に表示するギャラリーでは、最後のページが一番上になります",
     )
 }

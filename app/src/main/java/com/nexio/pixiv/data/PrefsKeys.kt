@@ -115,6 +115,9 @@ object PrefsKeys {
 
     /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
+
+    /** 保存到相册后的页序：0 = 正序（和软件页序一致），1 = 倒序。 */
+    const val SAVE_ORDER = "save_order"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
     const val APP_MATERIAL = "app_material"

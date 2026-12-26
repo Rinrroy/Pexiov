@@ -31,6 +31,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkQuick
 import com.nexio.pixiv.data.CacheStore
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.GallerySaveOrder
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.LangSettings
@@ -491,8 +492,8 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
     SettingsSubScaffold(
         title = t("保存与缓存"),
         onBack = onBack,
-        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveByType, cacheSummary),
-    ) { _ ->
+        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveOrder, AppSettings.saveByType, cacheSummary),
+    ) { backdrop ->
         SettingsGroup(title = t("保存")) {
             SwitchPreference(
                 checked = AppSettings.renameOnSave,
@@ -500,6 +501,31 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
                 title = t("保存时用标题命名"),
                 summary = t("存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦"),
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            GallerySaveOrder.PAGE_ORDER to t("正序（和软件页序一致）"),
+                            GallerySaveOrder.REVERSE to t("倒序（最后一页在前）"),
+                        ).map { (value, label) ->
+                            DropdownItem(
+                                text = label,
+                                selected = AppSettings.saveOrder == value,
+                                onClick = { AppSettings.updateSaveOrder(value) },
+                            )
+                        },
+                    ),
+                ),
+                title = t("保存到相册的顺序"),
+                summary = if (AppSettings.saveOrder == GallerySaveOrder.PAGE_ORDER) {
+                    t("相册按最新保存在前排序时，第一页在最上面")
+                } else {
+                    t("相册按最新保存在前排序时，最后一页在最上面")
+                },
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
                 checked = AppSettings.saveByType,

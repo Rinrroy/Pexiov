@@ -24,20 +24,20 @@
         <error line="95" column="1" source="standard:spacing-between-declarations-with-annotations" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/data/I18n.kt">
-        <error line="792" column="52" source="standard:binary-expression-wrapping" />
-        <error line="792" column="141" source="standard:max-line-length" />
-        <error line="889" column="80" source="standard:binary-expression-wrapping" />
-        <error line="889" column="141" source="standard:max-line-length" />
-        <error line="1398" column="69" source="standard:binary-expression-wrapping" />
-        <error line="1398" column="141" source="standard:max-line-length" />
-        <error line="1419" column="56" source="standard:binary-expression-wrapping" />
-        <error line="1419" column="141" source="standard:max-line-length" />
-        <error line="1438" column="40" source="standard:binary-expression-wrapping" />
-        <error line="1438" column="141" source="standard:max-line-length" />
-        <error line="1599" column="65" source="standard:binary-expression-wrapping" />
-        <error line="1599" column="141" source="standard:max-line-length" />
-        <error line="1660" column="80" source="standard:binary-expression-wrapping" />
-        <error line="1660" column="141" source="standard:max-line-length" />
+        <error line="797" column="52" source="standard:binary-expression-wrapping" />
+        <error line="797" column="141" source="standard:max-line-length" />
+        <error line="894" column="80" source="standard:binary-expression-wrapping" />
+        <error line="894" column="141" source="standard:max-line-length" />
+        <error line="1403" column="69" source="standard:binary-expression-wrapping" />
+        <error line="1403" column="141" source="standard:max-line-length" />
+        <error line="1424" column="56" source="standard:binary-expression-wrapping" />
+        <error line="1424" column="141" source="standard:max-line-length" />
+        <error line="1443" column="40" source="standard:binary-expression-wrapping" />
+        <error line="1443" column="141" source="standard:max-line-length" />
+        <error line="1609" column="65" source="standard:binary-expression-wrapping" />
+        <error line="1609" column="141" source="standard:max-line-length" />
+        <error line="1670" column="80" source="standard:binary-expression-wrapping" />
+        <error line="1670" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/data/NovelFavorites.kt">
         <error line="91" column="13" source="standard:wrapping" />
