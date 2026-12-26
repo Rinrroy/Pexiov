@@ -62,8 +62,8 @@ class FeedViewModel(
     private var request: Job? = null
 
     // ── 关注者 · 小说（v1/novel/follow） ────────────────────
-    var followNovels by mutableStateOf<List<Novel>>(emptyList())
-        private set
+    private val followNovelPages = PagedItems(Novel::id)
+    val followNovels: List<Novel> get() = followNovelPages.items
     var followNovelsLoading by mutableStateOf(false)
         private set
     var followNovelsLoadingMore by mutableStateOf(false)
@@ -87,8 +87,8 @@ class FeedViewModel(
     private var cloudWatchJob: Job? = null
 
     // ── 好P友 · 插画·漫画（MyPixiv 互关好友的新作） ──────────
-    var mypixivWorks by mutableStateOf<List<Illust>>(emptyList())
-        private set
+    private val mypixivWorkPages = rankedIllustPages()
+    val mypixivWorks: List<Illust> get() = mypixivWorkPages.items
     var mypixivWorksLoading by mutableStateOf(false)
         private set
     var mypixivWorksLoadingMore by mutableStateOf(false)
@@ -101,8 +101,8 @@ class FeedViewModel(
     private var mypixivWorksJob: Job? = null
 
     // ── 好P友 · 小说 ────────────────────────────────────────
-    var mypixivNovels by mutableStateOf<List<Novel>>(emptyList())
-        private set
+    private val mypixivNovelPages = PagedItems(Novel::id)
+    val mypixivNovels: List<Novel> get() = mypixivNovelPages.items
     var mypixivNovelsLoading by mutableStateOf(false)
         private set
     var mypixivNovelsLoadingMore by mutableStateOf(false)
@@ -115,8 +115,8 @@ class FeedViewModel(
     private var mypixivNovelsJob: Job? = null
 
     // ── 最新 · 插画·漫画 ───────────────────────────────────
-    var newWorks by mutableStateOf<List<Illust>>(emptyList())
-        private set
+    private val newWorkPages = rankedIllustPages()
+    val newWorks: List<Illust> get() = newWorkPages.items
     var newWorksLoading by mutableStateOf(false)
         private set
     var newWorksLoadingMore by mutableStateOf(false)
@@ -132,8 +132,8 @@ class FeedViewModel(
     private var newWorksJob: Job? = null
 
     // ── 最新 · 小说 ────────────────────────────────────────
-    var newNovels by mutableStateOf<List<Novel>>(emptyList())
-        private set
+    private val newNovelPages = PagedItems(Novel::id)
+    val newNovels: List<Novel> get() = newNovelPages.items
     var newNovelsLoading by mutableStateOf(false)
         private set
     var newNovelsLoadingMore by mutableStateOf(false)
@@ -174,26 +174,26 @@ class FeedViewModel(
                     loadingMore = false
                     manualMore = false
                     followSub = 0
-                    followNovels = emptyList()
+                    followNovelPages.clear()
                     followNovelsNext = null
                     followNovelsEnd = false
                     followNovelsLoaded = false
                     followNovelsLoading = false
                     followNovelsLoadingMore = false
                     followNovelsRefreshing = false
-                    mypixivWorks = emptyList()
+                    mypixivWorkPages.clear()
                     mypixivWorksNext = null
                     mypixivWorksEnd = false
                     mypixivWorksLoaded = false
                     mypixivWorksLoading = false
                     mypixivWorksLoadingMore = false
-                    mypixivNovels = emptyList()
+                    mypixivNovelPages.clear()
                     mypixivNovelsNext = null
                     mypixivNovelsEnd = false
                     mypixivNovelsLoaded = false
                     mypixivNovelsLoading = false
                     mypixivNovelsLoadingMore = false
-                    newWorks = emptyList()
+                    newWorkPages.clear()
                     newWorksLoaded = false
                     newWorksEnd = false
                     newWorksLoading = false
@@ -202,7 +202,7 @@ class FeedViewModel(
                     mangaCursor = null
                     illustDone = false
                     mangaDone = false
-                    newNovels = emptyList()
+                    newNovelPages.clear()
                     newNovelsLoaded = false
                     newNovelsEnd = false
                     newNovelsLoading = false
@@ -260,13 +260,12 @@ class FeedViewModel(
             val batch = runCatching { repository.followNovels(cursor) }
                 .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
             if (cursor == null) {
-                followNovels = batch.items.distinctBy { it.id }
+                followNovelPages.replace(batch.items)
                 followNovelsLoaded = true
                 followNovelsNext = batch.nextUrl
                 followNovelsEnd = batch.nextUrl == null
             } else if (batch.items.isNotEmpty()) {
-                val seen = followNovels.mapTo(HashSet()) { it.id }
-                followNovels = followNovels + batch.items.filter { seen.add(it.id) }
+                followNovelPages.append(batch.items)
                 followNovelsNext = batch.nextUrl?.takeIf { it != cursor }
                 if (followNovelsNext == null) followNovelsEnd = true
             } else {
@@ -432,16 +431,10 @@ class FeedViewModel(
             val batch = runCatching { repository.mypixivIllusts(cursor) }
                 .getOrDefault(RecommendBatch(emptyList(), null))
             if (cursor == null) {
-                mypixivWorks = batch.items.distinctBy { it.id }
-                    .mapIndexed { index, illust -> illust.copy(rank = index + 1) }
+                mypixivWorkPages.replace(batch.items)
                 mypixivWorksLoaded = true
             } else if (batch.items.isNotEmpty()) {
-                val seen = mypixivWorks.mapTo(HashSet()) { it.id }
-                val base = mypixivWorks.size
-                // 序号跨页续编：解析器给的是页内 1..30，不重排每页都会从 #1 重来
-                val appended = batch.items.filter { seen.add(it.id) }
-                    .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                mypixivWorks = mypixivWorks + appended
+                mypixivWorkPages.append(batch.items)
             }
             mypixivWorksNext = batch.nextUrl?.takeIf { it != cursor }
             if (mypixivWorksNext == null) mypixivWorksEnd = true
@@ -457,11 +450,10 @@ class FeedViewModel(
             val batch = runCatching { repository.mypixivNovels(cursor) }
                 .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
             if (cursor == null) {
-                mypixivNovels = batch.items.distinctBy { it.id }
+                mypixivNovelPages.replace(batch.items)
                 mypixivNovelsLoaded = true
             } else if (batch.items.isNotEmpty()) {
-                val seen = mypixivNovels.mapTo(HashSet()) { it.id }
-                mypixivNovels = mypixivNovels + batch.items.filter { seen.add(it.id) }
+                mypixivNovelPages.append(batch.items)
             }
             mypixivNovelsNext = batch.nextUrl?.takeIf { it != cursor }
             if (mypixivNovelsNext == null) mypixivNovelsEnd = true
@@ -495,7 +487,7 @@ class FeedViewModel(
             mangaCursor = null
             illustDone = false
             mangaDone = false
-            newWorks = emptyList()
+            newWorkPages.clear()
             newWorksEnd = false
             newWorksLoaded = false
         } else {
@@ -525,10 +517,7 @@ class FeedViewModel(
                 }
                 val incoming = (illustBatch?.items.orEmpty() + mangaBatch?.items.orEmpty())
                     .sortedByDescending { it.id }
-                val seen = newWorks.mapTo(HashSet()) { it.id }
-                // 插画、漫画各自带页内序号，合并后按整体顺序重编，跨页也接着排
-                newWorks = (newWorks + incoming.filter { seen.add(it.id) })
-                    .mapIndexed { index, illust -> illust.copy(rank = index + 1) }
+                newWorkPages.append(incoming)
                 newWorksLoaded = true
                 if (illustDone && mangaDone) newWorksEnd = true
             }
@@ -542,7 +531,7 @@ class FeedViewModel(
         if (refresh) {
             newNovelsLoading = true
             novelCursor = null
-            newNovels = emptyList()
+            newNovelPages.clear()
             newNovelsEnd = false
             newNovelsLoaded = false
         } else {
@@ -554,8 +543,7 @@ class FeedViewModel(
             if (batch.items.isEmpty()) {
                 newNovelsEnd = true
             } else {
-                val seen = newNovels.mapTo(HashSet()) { it.id }
-                newNovels = newNovels + batch.items.filter { seen.add(it.id) }
+                newNovelPages.append(batch.items)
                 novelCursor = batch.items.minOf { it.id }
                 if (batch.nextUrl == null && batch.items.size < 20) newNovelsEnd = true
             }

@@ -111,9 +111,7 @@ fun RankingScreen(
     if (directIndex >= 0) viewModel.lastNormalIndex = directIndex
     val selectedIndex = if (directIndex >= 0) directIndex else viewModel.lastNormalIndex
     val rawItems = viewModel.shownItems
-    val shown = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        com.nexio.pixiv.data.ContentFilter.visible(rawItems)
-    }
+    val shown = rememberVisibleWorks(rawItems)
     val shownArtists = remember(viewModel.shownArtists, MuteStore.version) {
         viewModel.shownArtists.filter { artist ->
             val id = artist.artistId ?: 0L
@@ -138,7 +136,7 @@ fun RankingScreen(
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
     val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         when {
-            rawItems.isEmpty() -> null
+            shown.isNotEmpty() || rawItems.isEmpty() -> null
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
                 "本页作品含 R-18，需要在设置里打开「R-18 作品」才会显示"
             !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->
