@@ -530,22 +530,27 @@ private fun NexioPixivAppContent(
                 val favorites = async { FavoritesStore(app, scope) }
                 // 互不依赖的存储并行初始化，缩短冷启动首帧前的串行等待。
                 listOf(
-                    async { com.nexio.pixiv.data.NotifySettings.load(app) },
                     async { com.nexio.pixiv.data.HistoryStore.init(app) },
                     async { com.nexio.pixiv.data.NovelBookmarks.init(app) },
                     async { com.nexio.pixiv.data.NovelFavorites.init(app) },
                     async { com.nexio.pixiv.data.LangSettings.init(app) },
                     async { MuteStore.init(app) },
                     async { SeriesStore.init(app) },
-                    async { com.nexio.pixiv.data.TagGlossary.init(app) },
                 ).awaitAll()
                 favorites.await()
             }
         }
         loadedFavorites = favoritesStore
-        // 收藏里带着官方标签译文，顺便灌进标签对照表（手动按译文屏蔽标签时反查原文）。
-        // 只用于标签反查，不阻塞首帧，放到首帧之后在后台补录。
+        // 首帧后再补加载非首屏必需的存储：通知开关只在通知页用（进通知页还会再读一次），
+        // 标签对照表只用于屏蔽反查 / 标签联想；两者都不参与首屏渲染，不挡在首帧前面。
         scope.launch(Dispatchers.IO) {
+            coroutineScope {
+                listOf(
+                    async { com.nexio.pixiv.data.NotifySettings.load(app) },
+                    async { com.nexio.pixiv.data.TagGlossary.init(app) },
+                ).awaitAll()
+            }
+            // 收藏里带着官方标签译文，等对照表就绪后灌进去（手动按译文屏蔽标签时反查原文）。
             com.nexio.pixiv.data.TagGlossary.recordIllusts(favoritesStore.items)
             com.nexio.pixiv.data.Analytics.log("app_open", immediate = true)
         }
