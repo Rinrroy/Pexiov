@@ -199,17 +199,17 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit, onOpenLogin
                         "同じアカウントでアプリ内Webログインをやり直し、Web Cookie を更新します。",
                     ),
                     onClick = onOpenLogin,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                Hint(
-                    bookmarkText(
-                        "浏览器登录、Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie；要用评论 / 贴纸 / 云端追更，得用应用内登录补一次喵",
-                        "瀏覽器登入、Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie；要用評論 / 貼圖 / 雲端追更，得用應用內登入補一次喵",
-                        "Browser sign-in and Refresh Token sign-in only give the app token, not web cookies. Use in-app sign-in to get them.",
-                        "ブラウザログイン・Refresh Token ログインはアプリ用トークンのみで、Web Cookie は保存されません。コメント等を使うにはアプリ内ログインを行ってください。",
-                    ),
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
+            Hint(
+                bookmarkText(
+                    "浏览器登录、Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie；要用评论 / 贴纸 / 云端追更，得用应用内登录补一次喵",
+                    "瀏覽器登入、Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie；要用評論 / 貼圖 / 雲端追更，得用應用內登入補一次喵",
+                    "Browser sign-in and Refresh Token sign-in only give the app token, not web cookies. Use in-app sign-in to get them.",
+                    "ブラウザログイン・Refresh Token ログインはアプリ用トークンのみで、Web Cookie は保存されません。コメント等を使うにはアプリ内ログインを行ってください。",
+                ),
+            )
         }
     }
 }
