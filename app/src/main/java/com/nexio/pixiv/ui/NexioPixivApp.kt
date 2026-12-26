@@ -116,6 +116,7 @@ import com.nexio.pixiv.ui.screens.BrowseSettingsScreen
 import com.nexio.pixiv.ui.screens.CacheScreen
 import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
+import com.nexio.pixiv.ui.screens.CommentsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
@@ -422,6 +423,11 @@ sealed interface Page {
     /** 功能日志录制：独立页面，入口在问题反馈里。 */
     data object FeatureLog : Page {
         override val key get() = "feature-log"
+    }
+
+    /** 评论区（只读）：插画 / 漫画 / 小说共用，`novel` 区分作品类型。 */
+    data class Comments(val id: Long, val novel: Boolean, val title: String) : Page {
+        override val key get() = "comments-${if (novel) "n" else "i"}-$id"
     }
 
     data object Search : Page {
@@ -804,6 +810,9 @@ private fun NexioPixivAppContent(
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
                         onOpenSearch = { push(Page.Search) },
+                        onOpenComments = {
+                            push(Page.Comments(id = detailPage.illust.id, novel = false, title = detailPage.illust.title))
+                        },
                         // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
                         onOpenTag = { tag ->
                             com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
@@ -1405,6 +1414,13 @@ private fun NexioPixivAppContent(
                                     onOpenTag = { push(Page.FanboxTag(it)) },
                                     onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
                                 )
+                                is Page.Comments -> CommentsScreen(
+                                    workId = page.id,
+                                    novel = page.novel,
+                                    title = page.title,
+                                    onBack = { pop() },
+                                    onOpenUser = { push(Page.User(it)) },
+                                )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
                                     onOpenDetail = { push(Page.Detail(it)) },
@@ -1477,6 +1493,9 @@ private fun NexioPixivAppContent(
                                             push(Page.Search)
                                         },
                                         onStartReading = { push(Page.NovelReader(page.novel)) },
+                                        onOpenComments = {
+                                            push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
+                                        },
                                     )
                                 }
                                 is Page.NovelReader -> Scaffold(

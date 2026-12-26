@@ -93,6 +93,11 @@ internal object PixivUrls {
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/mypixiv") }
             ?: "$APP_API_BASE/v1/novel/mypixiv?filter=for_android"
 
+    /** 关注者的新小说：`next_url` 只接受 `/v1/novel/follow` 前缀（游标是整页 offset）。 */
+    fun followNovels(nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/follow") }
+            ?: "$APP_API_BASE/v1/novel/follow?restrict=all"
+
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 是上一批最后一条的 id。 */
     fun newIllusts(contentType: String, maxId: Long? = null): String {
         val tail = if (maxId != null && maxId > 0) "&max_illust_id=$maxId" else ""

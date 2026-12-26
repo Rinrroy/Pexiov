@@ -37,6 +37,9 @@ class FeedViewModel(
     /** 0 关注者 / 1 追更列表 / 2 好P友 / 3 最新。 */
     var tab by mutableStateOf(0)
         private set
+    /** 「关注者」里的二级分类：0 插画·漫画 / 1 小说。 */
+    var followSub by mutableStateOf(0)
+        private set
     /** 「最新」里的二级分类：0 插画·漫画 / 1 小说。 */
     var newTab by mutableStateOf(0)
         private set
@@ -57,6 +60,31 @@ class FeedViewModel(
     internal var manualMore by mutableStateOf(false)
         private set
     private var request: Job? = null
+
+    // ── 关注者 · 小说（v1/novel/follow） ────────────────────
+    var followNovels by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    var followNovelsLoading by mutableStateOf(false)
+        private set
+    var followNovelsLoadingMore by mutableStateOf(false)
+        private set
+    var followNovelsEnd by mutableStateOf(false)
+        private set
+    var followNovelsLoaded by mutableStateOf(false)
+        private set
+    var followNovelsRefreshing by mutableStateOf(false)
+        private set
+    private var followNovelsNext: String? = null
+    private var followNovelsJob: Job? = null
+
+    // ── 追更列表 · pixiv 云端追更（小说系列的 watchedSeriesIds） ──
+    internal var cloudWatch by mutableStateOf<List<com.nexio.pixiv.data.WatchSeries>?>(null)
+        private set
+    internal var cloudWatchLoading by mutableStateOf(false)
+        private set
+    internal var cloudWatchError by mutableStateOf<String?>(null)
+        private set
+    private var cloudWatchJob: Job? = null
 
     // ── 好P友 · 插画·漫画（MyPixiv 互关好友的新作） ──────────
     var mypixivWorks by mutableStateOf<List<Illust>>(emptyList())
@@ -134,12 +162,25 @@ class FeedViewModel(
                     mypixivNovelsJob?.cancel()
                     newWorksJob?.cancel()
                     newNovelsJob?.cancel()
+                    followNovelsJob?.cancel()
+                    cloudWatchJob?.cancel()
+                    cloudWatch = null
+                    cloudWatchLoading = false
+                    cloudWatchError = null
                     page = null
                     scroll = LazyListState()
                     failedOffset = null
                     refreshing = false
                     loadingMore = false
                     manualMore = false
+                    followSub = 0
+                    followNovels = emptyList()
+                    followNovelsNext = null
+                    followNovelsEnd = false
+                    followNovelsLoaded = false
+                    followNovelsLoading = false
+                    followNovelsLoadingMore = false
+                    followNovelsRefreshing = false
                     mypixivWorks = emptyList()
                     mypixivWorksNext = null
                     mypixivWorksEnd = false
@@ -186,6 +227,91 @@ class FeedViewModel(
     fun selectNewTab(index: Int) {
         newTab = index.coerceIn(0, 1)
         ensureNewLoaded()
+    }
+
+    /** 关注者的二级分类：插画·漫画 / 小说。 */
+    fun selectFollowSub(index: Int) {
+        followSub = index.coerceIn(0, 1)
+        if (followSub == 1) ensureFollowNovelsLoaded() else ensureLoaded()
+    }
+
+    internal fun ensureFollowNovelsLoaded() {
+        if (!followNovelsLoaded && !followNovelsLoading) loadFollowNovels(null)
+    }
+
+    fun loadMoreFollowNovels() {
+        val cursor = followNovelsNext ?: return
+        if (followNovelsLoading || followNovelsLoadingMore || followNovelsEnd) return
+        loadFollowNovels(cursor)
+    }
+
+    /** 下拉刷新关注者小说：从首屏重拉。 */
+    fun refreshFollowNovels() {
+        if (followNovelsLoading || followNovelsLoadingMore) return
+        followNovelsRefreshing = true
+        followNovelsEnd = false
+        followNovelsNext = null
+        loadFollowNovels(null)
+    }
+
+    private fun loadFollowNovels(cursor: String?) {
+        if (cursor == null) followNovelsLoading = true else followNovelsLoadingMore = true
+        followNovelsJob = viewModelScope.launch {
+            val batch = runCatching { repository.followNovels(cursor) }
+                .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
+            if (cursor == null) {
+                followNovels = batch.items.distinctBy { it.id }
+                followNovelsLoaded = true
+                followNovelsNext = batch.nextUrl
+                followNovelsEnd = batch.nextUrl == null
+            } else if (batch.items.isNotEmpty()) {
+                val seen = followNovels.mapTo(HashSet()) { it.id }
+                followNovels = followNovels + batch.items.filter { seen.add(it.id) }
+                followNovelsNext = batch.nextUrl?.takeIf { it != cursor }
+                if (followNovelsNext == null) followNovelsEnd = true
+            } else {
+                followNovelsEnd = true
+            }
+            followNovelsLoading = false
+            followNovelsLoadingMore = false
+            followNovelsRefreshing = false
+        }
+    }
+
+    // ── 追更列表 · pixiv 云端追更 ───────────────────────────
+
+    internal fun ensureCloudWatchLoaded() {
+        if (cloudWatch != null || cloudWatchLoading) return
+        loadCloudWatch()
+    }
+
+    fun refreshCloudWatch() {
+        if (cloudWatchLoading) return
+        loadCloudWatch()
+    }
+
+    private fun loadCloudWatch() {
+        val account = owner
+        if (account <= 0L || account != FollowFeed.owner) return
+        cloudWatchLoading = true
+        cloudWatchError = null
+        cloudWatchJob?.cancel()
+        cloudWatchJob = viewModelScope.launch {
+            try {
+                val list = com.nexio.pixiv.data.WatchlistApi.load(account)
+                if (account == FollowFeed.owner) cloudWatch = list
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: com.nexio.pixiv.data.WatchWebLoginError) {
+                if (account == FollowFeed.owner) {
+                    cloudWatchError = "云端追更需要网页登录态：到「我的」里用浏览器登录一次再回来喵"
+                }
+            } catch (_: Exception) {
+                if (account == FollowFeed.owner) cloudWatchError = "云端追更没读到，晚点再试喵"
+            } finally {
+                if (coroutineContext[Job] == cloudWatchJob) cloudWatchLoading = false
+            }
+        }
     }
 
     fun selectMypixivTab(index: Int) {

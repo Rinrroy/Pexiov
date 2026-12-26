@@ -65,6 +65,7 @@ import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
+import com.haooz.nexioui.icon.extended.Messages
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
@@ -120,6 +121,8 @@ fun NovelScreen(
     onOpenTag: (String) -> Unit = {},
     onOpenSeries: (SeriesRef) -> Unit,
     onStartReading: () -> Unit = {},
+    /** 顶栏评论入口：打开评论区页（只读）。 */
+    onOpenComments: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -480,6 +483,16 @@ fun NovelScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    IconButton(
+                                        onClick = onOpenComments,
+                                        backdrop = backdrop,
+                                        icon = NexioIcons.Messages,
+                                        contentDescription = t("评论"),
+                                        performHapticFeedback = false,
+                                        iconSize = 22.dp,
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
                                     IconButton(
                                         onClick = {
                                             val nowLiked = NovelFavorites.toggle(shown)

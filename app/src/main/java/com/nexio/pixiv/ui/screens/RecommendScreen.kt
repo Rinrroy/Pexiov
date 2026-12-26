@@ -1,11 +1,14 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -24,7 +28,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +46,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -387,7 +395,13 @@ fun RecommendScreen(
     }
 }
 
-/** 推荐页列表首项的分段切换：插画 / 漫画 / 小说。 */
+/**
+ * 推荐页列表首项的分段切换：插画 / 漫画 / 小说。
+ *
+ * 右边跟一个「免代理直连（ECH）」快捷开关（仅 Android 17+ 显示）：
+ * 设置 → 数据 → 网络 里藏得深，这里放显眼位置，点一下就能切换，
+ * 切完只对新请求生效（同网络设置页的说明）。
+ */
 @Composable
 private fun RecommendTabsHeader(
     selectedIndex: Int,
@@ -398,14 +412,52 @@ private fun RecommendTabsHeader(
         modifier = Modifier.fillMaxWidth(),
         config = GlassMeltConfig(enabled = false),
     ) {
-        SegmentedControl(
-            options = listOf("插画", "漫画", "小说"),
-            selectedIndex = selectedIndex.coerceIn(0, 2),
-            onSelect = onSelectTab,
-            backdrop = backdrop,
-            surfaceAlpha = 0f,
-            selectOnPress = true,
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SegmentedControl(
+                options = listOf("插画", "漫画", "小说"),
+                selectedIndex = selectedIndex.coerceIn(0, 2),
+                onSelect = onSelectTab,
+                backdrop = backdrop,
+                surfaceAlpha = 0f,
+                selectOnPress = true,
+                modifier = Modifier.weight(1f),
+            )
+            if (AppHttp.supported) DirectQuickChip()
+        }
+    }
+}
+
+/** 推荐页的免代理直连（ECH）快捷开关：开 = 主色胶囊，关 = 浅底胶囊。 */
+@Composable
+private fun DirectQuickChip() {
+    val context = LocalContext.current
+    val scheme = NexioTheme.colorScheme
+    val on = AppHttp.directEnabled
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (on) scheme.primary else scheme.primary.copy(alpha = 0.10f))
+            .clickable(role = Role.Button) {
+                AppHttp.setDirect(!on)
+                Toast.makeText(
+                    context,
+                    if (!on) "免代理直连已开启，新请求走加密直连喵" else "免代理直连已关闭，改回普通连接喵",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NexioText(
+            text = if (on) "直连·开" else "直连·关",
+            style = NexioTheme.textStyles.footnote1,
+            color = if (on) scheme.onPrimary else scheme.primary,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

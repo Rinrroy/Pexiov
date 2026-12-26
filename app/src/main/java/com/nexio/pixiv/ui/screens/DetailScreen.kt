@@ -34,8 +34,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -49,8 +47,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -59,14 +57,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,11 +77,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -92,12 +89,13 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
-import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
+import com.haooz.nexioui.icon.extended.Messages
 import com.haooz.nexioui.icon.extended.Share
+import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
@@ -143,6 +141,7 @@ import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -228,6 +227,8 @@ fun DetailScreen(
     onOpenTag: (String) -> Unit = {},
     /** 顶栏搜索入口：压一页搜索页在详情之上，返回时回到详情。 */
     onOpenSearch: () -> Unit = {},
+    /** 顶栏评论入口：打开评论区页（只读）。 */
+    onOpenComments: () -> Unit = {},
     modifier: Modifier = Modifier,
     recordHistory: Boolean = true,
 ) {
@@ -250,6 +251,7 @@ fun DetailScreen(
             onOpenUser = onOpenUser,
             onOpenTag = onOpenTag,
             onOpenSearch = onOpenSearch,
+            onOpenComments = onOpenComments,
             recordHistory = recordHistory,
         )
     }
@@ -268,6 +270,7 @@ private fun DetailContent(
     onOpenUser: (Long) -> Unit,
     onOpenTag: (String) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenComments: () -> Unit,
     recordHistory: Boolean,
 ) {
     val scope = rememberCoroutineScope()
@@ -701,6 +704,16 @@ private fun DetailContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                IconButton(
+                                    onClick = onOpenComments,
+                                    backdrop = backdrop,
+                                    icon = NexioIcons.Messages,
+                                    contentDescription = t("评论"),
+                                    performHapticFeedback = false,
+                                    iconSize = 22.dp,
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
                                 IconButton(
                                     onClick = onOpenSearch,
                                     backdrop = backdrop,

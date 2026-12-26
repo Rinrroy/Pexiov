@@ -230,8 +230,10 @@ private fun Modifier.horizontalPageDragGesture(
             val dy = change.position.y - lastY
             lastY = change.position.y
             if (!dragging) {
+                // 横向要明显占优才抢翻页：手指刚落下时常见的斜向抖动（x 先过 slop 一点点）不能再被
+                // 认成横滑，否则整段手势被 consume 掉，页面里的列表就「划不动」了（反馈 PX-7C847FF4）。
                 // 纵向主导时整段留给 verticalScroll，不抢上下滑
-                if (!verticalClaimed && abs(totalX) > slop && abs(totalX) > abs(totalY) * 1.2f) {
+                if (!verticalClaimed && abs(totalX) > slop * 1.6f && abs(totalX) > abs(totalY) * 1.6f) {
                     dragging = true
                     state.beginDrag()
                     onGestureStart()

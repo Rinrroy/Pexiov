@@ -189,6 +189,12 @@ class PixivRepository(
         return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
     }
 
+    /** 关注者的新小说（需登录，游标 next_url；与插画关注者同源账号）。 */
+    suspend fun followNovels(nextUrl: String? = null): NovelBatch {
+        val body = appGet(PixivUrls.followNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
+        return runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
+    }
+
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
     suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
         val body = appGet(PixivUrls.newIllusts(contentType, maxId)) ?: return RecommendBatch(emptyList(), null)
