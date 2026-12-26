@@ -46,8 +46,8 @@ android {
         applicationId = "com.nexio.pixiv"
         minSdk = 33
         targetSdk = 37
-        versionCode = 304
-        versionName = "1.6.134"
+        versionCode = 305
+        versionName = "1.6.135"
         // 借号直连 pixshaft.com 用：缺省空串时客户端退回 VPS 中转的占位凭据。
         buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
         buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
