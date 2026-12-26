@@ -404,6 +404,7 @@ fun NovelScreen(
                             onReply = { target -> commentComposer.open(target) },
                             onDelete = { target -> commentComposer.askDelete(target) },
                             onOpenAll = onOpenComments,
+                            collapsible = AppSettings.detailCommentsCollapsed,
                         )
                     }
 

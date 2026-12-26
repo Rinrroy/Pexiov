@@ -331,6 +331,7 @@ private fun DetailContent(
     )
 
     val recommendations = viewModel.recommendations
+    val relatedLoading = viewModel.relatedLoading
     val relatedLoadingMore = viewModel.relatedLoadingMore
     val relatedEndReached = viewModel.relatedEndReached
     val otherWorks = viewModel.otherWorks
@@ -645,6 +646,7 @@ private fun DetailContent(
                         onReply = { target -> commentComposer.open(target) },
                         onDelete = { target -> commentComposer.askDelete(target) },
                         onOpenAll = onOpenComments,
+                        collapsible = AppSettings.detailCommentsCollapsed,
                     )
                 }
 
@@ -682,6 +684,35 @@ private fun DetailContent(
                             endReached = relatedEndReached,
                             onLoadMore = { viewModel.loadMoreRelated() },
                         )
+                    }
+                } else if (relatedLoading || viewModel.relatedFailed) {
+                    // 首屏还在拉 / 拉失败了：保留「相关推荐」标题位，失败时给一颗重试，别让整块静默消失
+                    item(key = "related-pending", span = StaggeredGridItemSpan.FullLine) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SmallTitle(text = "相关推荐")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                NexioText(
+                                    text = t(if (viewModel.relatedFailed) "相关推荐没加载出来喵" else "正在加载相关推荐…"),
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (viewModel.relatedFailed) {
+                                    FlatTextButton(
+                                        text = t("重试"),
+                                        onClick = { viewModel.refreshRelated() },
+                                        textColor = NexioTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

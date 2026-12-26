@@ -59,6 +59,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.StampSeries
 import com.nexio.pixiv.data.WorkComment
 import kotlinx.coroutines.launch
@@ -120,6 +121,9 @@ internal fun rememberInlineComments(
  *
  * 整块作为一个全宽 item 放进详情列表；写字、回复、贴纸、删除交给调用方（[onAddComment] /
  * [onReply] / [onDelete]），「查看更多」进完整评论页。
+ *
+ * [collapsible] 由设置「评论区默认折叠」打开：进来先把评论区收起来，标题行下面的
+ * 「展开评论」可以随时摊开 / 收起（默认关闭，与原来的直接展开一致）。
  */
 @Composable
 internal fun InlineCommentsSection(
@@ -129,68 +133,97 @@ internal fun InlineCommentsSection(
     modifier: Modifier = Modifier,
     onReply: ((WorkComment) -> Unit)? = null,
     onDelete: ((WorkComment) -> Unit)? = null,
+    collapsible: Boolean = false,
 ) {
     val scheme = NexioTheme.colorScheme
+    // 每篇作品各记各的展开状态：默认折叠时先收起；设置没开就一直展开（与原行为一致）
+    var expanded by remember(state, collapsible) { mutableStateOf(!collapsible) }
+    val open = expanded || !collapsible
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SmallTitle(text = "评论")
-        Card(
-            onClick = onAddComment,
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Row(
+        if (open) {
+            Card(
+                onClick = onAddComment,
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NexioText(
+                            text = "✎",
+                            style = NexioTheme.textStyles.footnote2,
+                            color = scheme.onPrimaryContainer,
+                        )
+                    }
                     NexioText(
-                        text = "✎",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = scheme.onPrimaryContainer,
+                        text = "添加评论…",
+                        style = NexioTheme.textStyles.body2,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                NexioText(
-                    text = "添加评论…",
-                    style = NexioTheme.textStyles.body2,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
             }
-        }
-        when {
-            state.loading && state.items.isEmpty() -> LoadingNote()
-            state.error != null && state.items.isEmpty() -> NexioText(
-                text = state.error.orEmpty(),
-                style = NexioTheme.textStyles.footnote2,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            state.items.isEmpty() && state.loaded -> NexioText(
-                text = "还没有评论喵",
-                style = NexioTheme.textStyles.footnote2,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            else -> {
-                state.items.forEach { comment ->
-                    CommentCard {
-                        CommentItem(comment = comment, onOpenUser = null)
-                        CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+            when {
+                state.loading && state.items.isEmpty() -> LoadingNote()
+                state.error != null && state.items.isEmpty() -> NexioText(
+                    text = state.error.orEmpty(),
+                    style = NexioTheme.textStyles.footnote2,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                state.items.isEmpty() && state.loaded -> NexioText(
+                    text = "还没有评论喵",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                else -> {
+                    state.items.forEach { comment ->
+                        CommentCard {
+                            CommentItem(comment = comment, onOpenUser = null)
+                            CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+                        }
                     }
                 }
             }
-        }
-        if (state.items.isNotEmpty() || state.hasNext) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FlatTextButton(text = "查看更多", onClick = onOpenAll)
+            if (state.items.isNotEmpty() || state.hasNext) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    FlatTextButton(text = "查看更多", onClick = onOpenAll)
+                }
             }
+        } else {
+            // 折叠时只露一行摘要，省掉「添加评论」入口和评论卡片占的高度
+            val summary = when {
+                state.loading && state.items.isEmpty() -> t("正在加载评论…")
+                state.error != null && state.items.isEmpty() -> state.error.orEmpty()
+                state.loaded && state.items.isEmpty() -> "还没有评论喵"
+                else -> "${state.items.size}${if (state.hasNext) "+" else ""} ${t("条评论")}"
+            }
+            NexioText(
+                text = summary,
+                style = NexioTheme.textStyles.footnote2,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        if (collapsible) {
+            ExpandToggle(
+                expanded = open,
+                onToggle = { expanded = !open },
+                expandLabel = t("展开评论"),
+                collapseLabel = t("收起评论"),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

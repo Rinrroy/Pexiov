@@ -217,6 +217,23 @@ object ImageSaver {
         check(resolver.delete(uri, null, null) == 1) { "未能清理未完成的图片" }
         return false
     }
+
+    /**
+     * 移除没在下载的失败 / 等待页时，顺手把它留下的未完成相册行删掉。
+     * 只删自己还没发布的（IS_PENDING = 1）；已经发布的图不动，没有这一行也不管。
+     */
+    internal fun cancelPending(context: Context, pendingUri: String) {
+        val uri = Uri.parse(pendingUri)
+        val id = uri.lastPathSegment?.toLongOrNull() ?: return
+        if (uri != Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString())) return
+        val resolver = context.contentResolver
+        val cursor = resolver.query(uri, arrayOf(Media.IS_PENDING, Media.OWNER_PACKAGE_NAME), null, null, null) ?: return
+        cursor.use {
+            if (!it.moveToFirst() || it.getString(1) != context.packageName) return
+            if (it.getInt(0) != 1) return
+        }
+        resolver.delete(uri, null, null)
+    }
 }
 
 /** 拒绝空、截断或被网关替换成 HTML 的响应。未知长度也可展示已下载字节数。 */

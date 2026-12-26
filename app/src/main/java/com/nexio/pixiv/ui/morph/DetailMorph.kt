@@ -20,6 +20,7 @@ import com.haooz.nexioui.motion.MorphSourceKey
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.freezeSource
 import com.haooz.nexioui.motion.morphSourceExclusions
+import com.haooz.nexioui.navstack.LocalPageVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -261,12 +262,21 @@ fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
 fun Modifier.morphSourceBounds(holder: MorphSourceBounds): Modifier {
     // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
     val morphActive = LocalDetailMorphActive.current
+    // 卡片所在页面被完全盖住（或被页面栈藏起来）时 LocalPageVisible 为 false。
+    val pageVisible = LocalPageVisible.current
     // 空闲预热：卡片内容稳定后提前把单卡图层冻结成位图，点击时不用在主线程临时光栅化。
-    LaunchedEffect(holder) {
+    LaunchedEffect(holder, pageVisible) {
+        if (!pageVisible) {
+            // 被盖住的页面不轮询、不占预热位图名额；重新露出后再预热。
+            MorphSnapshotPrewarm.detach(holder)
+            holder.dropPrewarm()
+            return@LaunchedEffect
+        }
         while (true) {
             delay(MorphSnapshotPrewarm.PollMillis)
             if (holder.pinned) break
-            if (morphActive()) continue
+            // 形变浮层里的嵌套源卡片照常预热；只有正在形变的本层背景卡片跳过。
+            if (!holder.isInOverlay && morphActive()) continue
             MorphSnapshotPrewarm.tick(holder)
         }
     }

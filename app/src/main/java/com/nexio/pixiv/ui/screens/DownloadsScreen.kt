@@ -161,6 +161,14 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
         if (page.failure != null) {
             FlatTextButton(text = t("重试"), onClick = { DownloadQueue.retry(page.key) })
         }
+        FlatTextButton(
+            text = when {
+                page.saved -> t("移除记录")
+                page.failure != null -> t("移除")
+                else -> t("取消下载")
+            },
+            onClick = { DownloadQueue.remove(page.key) },
+        )
     }
 }
 

@@ -30,10 +30,23 @@ internal data class DownloadPage(
 
 /** 进行中只属于当前进程。磁盘上它仍是待下载，恢复时先核对 [DownloadPage.pendingUri]。 */
 internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), val paused: Boolean = false) {
-    fun enqueue(requests: List<DownloadPage>): DownloadState {
-        val known = pages.mapTo(hashSetOf()) { it.key }
-        val added = requests.filter { it.index >= 0 && it.url.isNotBlank() && known.add(it.key) }
-        return if (added.isEmpty()) this else copy(pages = pages + added)
+    fun enqueue(requests: List<DownloadPage>): DownloadState = enqueueCount(requests).first
+
+    /**
+     * 把请求加入队列，返回新状态和实际生效的页数。
+     *
+     * - 已完成（[DownloadPage.saved]）的页不重复加入；
+     * - 之前失败的页再次被请求（在详情页 / 看图页重新点保存）会清掉失败、按原位置重新排队；
+     * - 新页追加在队尾。
+     */
+    fun enqueueCount(requests: List<DownloadPage>): Pair<DownloadState, Int> {
+        val known = pages.associateByTo(HashMap()) { it.key }
+        val valid = requests.filter { it.index >= 0 && it.url.isNotBlank() }
+        val retryKeys = valid.mapNotNullTo(HashSet()) { request -> known[request.key]?.takeIf { it.failure != null }?.key }
+        val fresh = valid.filter { it.key !in known }.distinctBy { it.key }
+        if (retryKeys.isEmpty() && fresh.isEmpty()) return this to 0
+        val next = copy(pages = pages.map { if (it.key in retryKeys) it.copy(failure = null) else it } + fresh)
+        return next to (retryKeys.size + fresh.size)
     }
 
     fun retry(key: String?) = copy(
@@ -42,9 +55,32 @@ internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), v
         },
     )
 
+    /** 移除一条请求：没下完的取消，已保存的只删记录（相册里的图还在）。 */
+    fun remove(key: String) = copy(pages = pages.filterNot { it.key == key })
+
     fun clearCompleted() = copy(pages = pages.filterNot { it.saved })
 
     fun replace(page: DownloadPage) = copy(pages = pages.map { if (it.key == page.key) page else it })
+
+    /**
+     * 下一张可以开始下载的页。
+     *
+     * 同一作品还有失败页没处理时（重试之前），先跳过它后面排队的页：失败页重试后是最后才写进相册的，
+     * 若让它后面的页先下完，相册按时间排就会「p0、p2、p1」乱序。把失败页重试 / 移除后恢复排队。
+     */
+    fun nextRunnable(): DownloadPage? {
+        val blocked = pages.mapNotNullTo(HashSet()) { page ->
+            if (page.failure != null) workKey(page) else null
+        }
+        return pages.firstOrNull { it.waiting && workKey(it) !in blocked }
+    }
+
+    /** 同一作品的排队单位：插画 / 漫画按作品 id，动图 gif 自己一条（不挡同作品的静态页）。 */
+    private fun workKey(page: DownloadPage): String = when {
+        page.id <= 0 -> "url:${page.key}"
+        page.url.startsWith(UgoiraGifUrlPrefix) -> "${page.id}_gif"
+        else -> page.id.toString()
+    }
 }
 
 /** 手写稳定的字段名，避免升级或混淆后无法恢复。临时文件与目标同目录，刷盘后原子替换。 */

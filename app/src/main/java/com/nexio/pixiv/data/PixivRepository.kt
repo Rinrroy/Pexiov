@@ -339,8 +339,11 @@ class PixivRepository(
     suspend fun relatedBatch(id: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
         val request = appRequest(PixivUrls.related(id, nextUrl), AuthManager.accessToken()).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@withContext RecommendBatch(emptyList(), null)
-            PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
+            // 非 2xx（限流 429 / 服务端抽风）抛出去：详情页据此露出「重试」，别当成这作品没有相关推荐
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) error("empty body")
+            PixivParsers.parseAppSearchBatch(body)
         }
     }
 

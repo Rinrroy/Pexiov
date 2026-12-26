@@ -713,6 +713,16 @@ object I18n {
         "大图铺满，文字更大更清楚" to "大圖鋪滿，文字更大更清楚",
         "处理中…" to "處理中…",
         "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH 直連已開啟 · 代理/VPN 下自動讓路",
+        "评论区默认折叠" to "留言區預設折疊",
+        "进作品详情先把评论区收起来，点评论标题行的「展开评论」再看喵" to "進作品詳情先把留言區收起來，點留言標題列的「展開留言」再看喵",
+        "展开评论" to "展開留言",
+        "收起评论" to "收起留言",
+        "正在加载评论…" to "正在載入留言…",
+        "条评论" to "則留言",
+        "相关推荐没加载出来喵" to "相關推薦沒載入出來喵",
+        "正在加载相关推荐…" to "正在載入相關推薦…",
+        "移除记录" to "移除紀錄",
+        "移除" to "移除",
     )
 
     private val en: Map<String, String> by lazy { enMap() }
@@ -1478,6 +1488,16 @@ object I18n {
         "双语对照" to "Bilingual",
         "字" to "chars",
         "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH enabled · Steps aside under proxy/VPN",
+        "评论区默认折叠" to "Collapse comments by default",
+        "进作品详情先把评论区收起来，点评论标题行的「展开评论」再看喵" to "Hide the comment section on detail pages until you tap Show comments.",
+        "展开评论" to "Show comments",
+        "收起评论" to "Hide comments",
+        "正在加载评论…" to "Loading comments…",
+        "条评论" to "comments",
+        "相关推荐没加载出来喵" to "Couldn’t load related works.",
+        "正在加载相关推荐…" to "Loading related works…",
+        "移除记录" to "Remove record",
+        "移除" to "Remove",
     )
 
     private val ja: Map<String, String> by lazy { jaMap() }
@@ -2233,5 +2253,15 @@ object I18n {
         "双语对照" to "原文と訳文",
         "字" to "文字",
         "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH 有効 · プロキシ/VPN 下では自動でお休み",
+        "评论区默认折叠" to "コメント欄を最初は折りたたむ",
+        "进作品详情先把评论区收起来，点评论标题行的「展开评论」再看喵" to "作品詳細を開いたときコメント欄を折りたたみ、「コメントを開く」で表示しますにゃ",
+        "展开评论" to "コメントを開く",
+        "收起评论" to "コメントを閉じる",
+        "正在加载评论…" to "コメントを読み込み中…",
+        "条评论" to "件のコメント",
+        "相关推荐没加载出来喵" to "関連作品を読み込めませんでしたにゃ",
+        "正在加载相关推荐…" to "関連作品を読み込み中…",
+        "移除记录" to "履歴を削除",
+        "移除" to "削除",
     )
 }

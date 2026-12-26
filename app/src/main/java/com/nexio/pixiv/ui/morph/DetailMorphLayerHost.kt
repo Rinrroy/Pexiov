@@ -35,6 +35,8 @@ import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
+import com.haooz.nexioui.navstack.LocalPageVisible
+import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -44,6 +46,7 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
+import com.nexio.pixiv.ui.PageViewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,6 +62,18 @@ private const val MorphStallTimeoutMs = 1000L
  * 这里压低到 0.12，保留一点点聚焦感，不再明显发灰（深色主题不经过 lightMax，不受影响）。
  */
 private const val MorphBackdropDimLightMax = 0.12f
+
+/**
+ * 这个形变会话是否已完全展开成不透明全屏页（内容全显、整页底色不透明、未在退出淡出），
+ * 即把本层背景和叠在它下面的旧会话完全盖住。
+ *
+ * 只读形变状态：进度由 1 略降（返回手势 / 退出动画起手）或末段淡出透明度下降时立刻变回 false，
+ * 让被盖住的层重新绘制。
+ */
+private fun ParallelMorphSession<*>.coversScreenOpaque(): Boolean {
+    val morph = morph ?: return false
+    return morph.state.value.progress >= 1f && morph.exitFadeAlpha.value >= 0.999f
+}
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
 @Stable
@@ -177,6 +192,7 @@ fun DetailMorphLayerHost(
 ) {
     val layerKey = host.layerKey
     val density = LocalDensity.current
+    val layerPageVisible = LocalPageVisible.current
     val isDark = NexioTheme.isDark
     val surface = NexioTheme.colorScheme.surface
     val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
@@ -215,6 +231,11 @@ fun DetailMorphLayerHost(
         { morphAnimating() && overlayRecordWhile() }
     }
     val morphActive = coordinator.hasSessions
+    // 本层背景（主界面 / 路由页）是否被某个已落定的不透明形变页完全盖住。
+    // 被盖住时跳过背景绘制、停掉实时背景录制与页内动效，露出来时自动恢复。
+    val backgroundCovered = remember(coordinator) {
+        derivedStateOf { coordinator.sessions.any { it.coversScreenOpaque() } }
+    }
     val layerBody: @Composable () -> Unit = {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
         LiveMirroredMorphBackdrop(
@@ -223,17 +244,22 @@ fun DetailMorphLayerHost(
             backgroundColor = surface,
             dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MorphBackdropDimLightMax) },
             dimColor = dimColor,
+            covered = { backgroundCovered.value },
         ) {
-            // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：
-            // 形变浮层、弹层与本层背景各自隔离，互不把被盖住的隐藏玻璃当成融球邻居
-            GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
-                CompositionLocalProvider(
-                    LocalDetailMorphLayerKey provides layerKey,
-                    LocalInDetailOverlay provides false,
-                    // 形变进行中：背景卡片不再自录图层，直接画进实时背景层
-                    LocalDetailMorphActive provides localMorphActive,
-                ) {
-                    content()
+            // 被上层不透明详情页盖住时整层背景不再绘制（与 NexioNavStack 被盖住的栈层同款）。
+            Box(Modifier.fillMaxSize().skipDrawWhen(paused = { backgroundCovered.value })) {
+                // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：
+                // 形变浮层、弹层与本层背景各自隔离，互不把被盖住的隐藏玻璃当成融球邻居
+                GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(
+                        LocalDetailMorphLayerKey provides layerKey,
+                        LocalInDetailOverlay provides false,
+                        // 形变进行中：背景卡片不再自录图层，直接画进实时背景层
+                        LocalDetailMorphActive provides localMorphActive,
+                        LocalPageVisible provides (layerPageVisible && !backgroundCovered.value),
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -287,7 +313,17 @@ private fun DetailMorphSessionOverlay(
     val payload = session.payload
     val source = payload.source
     val coordinator = host.coordinator
+    val layerPageVisible = LocalPageVisible.current
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
+    // 上层有已落定的不透明形变页时本层被完全盖住：停止绘制并暂停页内自持动效（动图等）；
+    // 上层开始返回 / 退出（进度降到 1 以下）就立刻恢复绘制。会话排序里靠后的在上层。
+    val covered = remember(session, coordinator) {
+        derivedStateOf {
+            val list = coordinator.sessions
+            val index = list.indexOf(session)
+            index >= 0 && (index + 1 until list.size).any { list[it].coversScreenOpaque() }
+        }
+    }
     val windowSize = LocalWindowInfo.current.containerSize
     // 快照光栅化要一帧：等 frozen 就绪再放行展开，最多等 120ms（失败也能照常动）
     var freezeTimedOut by remember(session.id) { mutableStateOf(false) }
@@ -356,7 +392,7 @@ private fun DetailMorphSessionOverlay(
 
     MorphOverlayPage(
         morph = transition,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().skipDrawWhen(paused = { covered.value }),
         snapshot = payload.snapshot,
         sourceShape = ContinuousRoundedRectangle(source.cornerRadiusDp.dp),
         backgroundColor = NexioTheme.colorScheme.surface,
@@ -366,6 +402,7 @@ private fun DetailMorphSessionOverlay(
             LocalDetailMorphLayerKey provides host.layerKey,
             LocalInDetailOverlay provides true,
             LocalDetailMorphActive provides localMorphActive,
+            LocalPageVisible provides (layerPageVisible && !covered.value),
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (composeDetail) {
@@ -374,11 +411,15 @@ private fun DetailMorphSessionOverlay(
                             .fillMaxSize()
                             .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
                     ) {
-                        detailContent(
-                            payload.page,
-                            { transition.close() },
-                            { settled.value },
-                        )
+                        // 每个形变会话自己的 ViewModel 仓：退场后随会话一起清掉，
+                        // 不再挂到 Activity 上常驻（被盖住 / 已退出的详情数据不留在内存里）。
+                        PageViewModelScope(layerKey = "morph-${host.layerKey}-${session.id}") {
+                            detailContent(
+                                payload.page,
+                                { transition.close() },
+                                { settled.value },
+                            )
+                        }
                     }
                 }
             }
