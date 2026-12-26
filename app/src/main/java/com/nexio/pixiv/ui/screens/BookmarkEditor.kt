@@ -262,7 +262,9 @@ private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boo
     }
     val typed = bookmarkTags(draft)
     val target = BookmarkSelection(mode, selected + typed)
-    val suggestions = (detail.suggestions + edit.work.tags).distinct().filter { BookmarkSelection(mode, setOf(it)).valid }
+    val suggestions = remember(detail.suggestions, edit.work.tags, mode) {
+        (detail.suggestions + edit.work.tags).distinct().filter { BookmarkSelection(mode, setOf(it)).valid }
+    }
     TextField(
         value = draft,
         onValueChange = { draft = it },

@@ -665,12 +665,15 @@ internal fun BookmarkTagPicker(
     ) {
         Column(Modifier.fillMaxWidth()) {
             SmallTitle(text = "${visibility.label} · ${bookmarkText("收藏标签", "收藏標籤", "Bookmark tags", "ブックマークタグ")}")
+            val tagItems = remember(pages.page) {
+                pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
+            }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).weight(1f, fill = false)) {
                 if (filtering) {
                     item { TagChoice(allTags) { choose(null) } }
                     item { TagChoice(untagged) { choose(UNTAGGED) } }
                 }
-                items(pages.page?.items.orEmpty().filter { it.name != UNTAGGED }, key = { it.name }) { item ->
+                items(tagItems, key = { it.name }) { item ->
                     TagChoice(item.name, item.count) { choose(item.name) }
                 }
                 item {
