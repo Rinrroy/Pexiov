@@ -42,4 +42,18 @@ class FormatCountTest {
         assertEquals("1.2M", formatCount(1_234_567))
         assertEquals("999", formatCount(999))
     }
+
+    @Test
+    fun roundingMatchesOneDecimal() {
+        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
+        assertEquals("1.0k", formatCount(1000))
+        assertEquals("1.5k", formatCount(1500))
+        assertEquals("10.0k", formatCount(9999))
+        assertEquals("1.0万", formatCount(10000))
+
+        I18n.applyLocale(Locale.ENGLISH)
+        assertEquals("1.0K", formatCount(1000))
+        assertEquals("1.0M", formatCount(1_000_000))
+        assertEquals("1000.0K", formatCount(999_999))
+    }
 }

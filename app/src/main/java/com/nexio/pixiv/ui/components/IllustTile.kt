@@ -430,13 +430,22 @@ fun TagTile(
 /** 1.2万 / 12.3K / 1.2M 这类紧凑数字，按当前界面语言选择单位。 */
 fun formatCount(value: Int): String = when {
     I18n.locale.language == "en" -> when {
-        value >= 1_000_000 -> "%.1fM".format(I18n.locale, value / 1_000_000f)
-        value >= 1_000 -> "%.1fK".format(I18n.locale, value / 1_000f)
+        value >= 1_000_000 -> compactDecimal(value, 1_000_000) + "M"
+        value >= 1_000 -> compactDecimal(value, 1_000) + "K"
         else -> value.toString()
     }
-    value >= 10000 -> "%.1f万".format(I18n.locale, value / 10000f)
-    value >= 1000 -> "%.1fk".format(I18n.locale, value / 1000f)
+    value >= 10000 -> compactDecimal(value, 10000) + "万"
+    value >= 1000 -> compactDecimal(value, 1000) + "k"
     else -> value.toString()
+}
+
+/**
+ * 四舍五入保留一位小数并输出 "x.y"。
+ * 列表卡片每次组合都会调用，用整数运算代替 String.format，避免滚动时反复创建 Formatter 与浮点格式化。
+ */
+private fun compactDecimal(value: Int, unit: Int): String {
+    val tenths = (value * 10L + unit / 2) / unit
+    return "${tenths / 10}.${tenths % 10}"
 }
 
 /** 卡片信息栏主色缓存：从同一 URL 解码 32px 小图取主色，按 URL 记忆，滚动回来不重算。 */
