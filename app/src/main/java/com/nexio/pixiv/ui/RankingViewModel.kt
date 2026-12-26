@@ -89,7 +89,10 @@ class RankingViewModel(
         get() = featured != null && featuredLoadingMore
 
     private var job: Job? = null
-    private var loaded = false
+
+    /** 首屏是否已成功加载过：排行页在滑向它的途中就会预组合，未加载时界面要显示骨架，不能显示成「被设置过滤」。 */
+    var loadedOnce by mutableStateOf(false)
+        private set
 
     /**
      * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
@@ -104,7 +107,7 @@ class RankingViewModel(
 
     /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
     fun ensureLoaded() {
-        if (loaded || isLoading || job?.isActive == true) return
+        if (loadedOnce || isLoading || job?.isActive == true) return
         refresh()
     }
 
@@ -158,7 +161,7 @@ class RankingViewModel(
             if (!isActive) return@launch
             result.onSuccess {
                 items = it
-                loaded = true
+                loadedOnce = true
             }.onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
