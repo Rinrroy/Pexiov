@@ -439,9 +439,13 @@ fun formatCount(value: Int): String = when {
     else -> value.toString()
 }
 
-/** 卡片信息栏主色缓存：从同一 URL 解码 32px 小图取主色，按 URL 记忆，滚动回来不重算。 */
+/**
+ * 卡片信息栏主色缓存：从同一 URL 解码 32px 小图取主色，按 URL 记忆，滚动回来不重算。
+ * 4 列网格一屏约 16 张卡，200 条只够十几屏；放宽到 512 条（每条只占一个颜色值），
+ * 长列表来回滚动时尽量命中，减少重复取色解码。
+ */
 private object TileColors {
-    private val cache = android.util.LruCache<String, Color>(200)
+    private val cache = android.util.LruCache<String, Color>(512)
 
     fun peek(url: String): Color? = cache.get(url)
 
