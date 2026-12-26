@@ -25,17 +25,6 @@ fun buildSecret(name: String): String =
 fun String.asBuildConfigString(): String =
     "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// 谷歌云盘 OAuth 客户端 ID（Android 类型，登记包名 + 签名 SHA-1；client id 本身不是密钥）。
-// 来自 local.properties / 环境变量 GOOGLE_DRIVE_CLIENT_ID；没配时功能在设置里显示为未配置。
-val googleDriveClientId = buildSecret("GOOGLE_DRIVE_CLIENT_ID")
-
-// Google 的 Android 客户端回调 scheme 固定是 client id 前缀倒过来：com.googleusercontent.apps.<PREFIX>
-fun googleRedirectScheme(clientId: String): String {
-    if (clientId.isBlank()) return "pexiov.googledrive"
-    val prefix = clientId.substringBefore(".apps.googleusercontent.com").trim()
-    return if (prefix.isBlank() || prefix == clientId.trim()) "pexiov.googledrive" else "com.googleusercontent.apps.$prefix"
-}
-
 // 本地签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
 //   PEXIOV_STOREPASS  store 与 key 密码
@@ -62,9 +51,6 @@ android {
         // 借号直连 pixshaft.com 用：缺省空串时客户端退回 VPS 中转的占位凭据。
         buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
         buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
-        // 谷歌云盘上传：client id 是公开标识符，不走密钥；回调 scheme 由此派生给 Manifest 的 intent-filter。
-        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", googleDriveClientId.asBuildConfigString())
-        manifestPlaceholders["googleDriveRedirectScheme"] = googleRedirectScheme(googleDriveClientId)
     }
 
     signingConfigs {

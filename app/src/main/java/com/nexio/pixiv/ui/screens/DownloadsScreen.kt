@@ -44,12 +44,9 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     val pages = remember(state.pages) {
         state.pages.sortedBy { if (it.saved) 2 else if (it.failure != null) 1 else 0 }
     }
-    val saved = remember(pages) { pages.count { it.saved && !it.driveOnly } }
+    val saved = remember(pages) { pages.count { it.saved } }
     val failed = remember(pages) { pages.count { it.failure != null } }
-    val pending = pages.count { it.waiting }
-    val driveTotal = remember(pages) { pages.count { it.driveRequested } }
-    val driveDone = remember(pages) { pages.count { it.driveDone } }
-    val driveFailed = remember(pages) { pages.count { it.driveFailure != null } }
+    val pending = pages.size - saved - failed
     NexioSubPage(title = t("下载队列"), onBack = onBack, recordKey = state) { behavior, _, _ ->
         LazyColumn(
             state = list,
@@ -82,20 +79,13 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 item(key = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         NexioText(
-                            text = "${t("已保存")} $saved / ${saved + pending + failed}    ${t("待下载")} $pending    ${t("失败")} $failed",
+                            text = "${t("已保存")} $saved / ${pages.size}    ${t("待下载")} $pending    ${t("失败")} $failed",
                             style = NexioTheme.textStyles.footnote1,
                         )
-                        val total = saved + pending + failed
-                        if (total > 0) ProgressBar(progress = saved.toFloat() / total, modifier = Modifier.fillMaxWidth())
-                        if (driveTotal > 0) {
-                            DownloadCaption(
-                                "${t("谷歌云盘")} $driveDone / $driveTotal" +
-                                    if (driveFailed > 0) " · ${t("失败")} $driveFailed" else "",
-                            )
-                        }
+                        ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
                         DownloadCaption("Pictures/NexioPixiv · ${t("放心清理记录，相册里的图还在喵")}")
                         if (state.paused) DownloadCaption(t("先歇一会儿，继续时会重新下载当前页喵"))
-                        if (pending > 0 || state.paused || failed > 0 || driveFailed > 0) {
+                        if (pending > 0 || state.paused || failed > 0) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (pending > 0 || state.paused) {
                                     FlatTextButton(
@@ -104,7 +94,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                if (failed > 0 || driveFailed > 0) {
+                                if (failed > 0) {
                                     FlatTextButton(
                                         text = t("重试全部失败项"),
                                         onClick = { DownloadQueue.retry() },
@@ -114,7 +104,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                                 }
                             }
                         }
-                        if (pages.any { it.saved && (!it.driveRequested || it.driveDone) }) {
+                        if (saved > 0) {
                             FlatTextButton(
                                 text = t("清理已完成记录"),
                                 onClick = DownloadQueue::clearCompleted,
@@ -133,7 +123,6 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadProgress?) {
-    val uploading = progress?.upload == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -154,42 +143,23 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
                 page.saved -> t("已保存") + page.dir.takeIf { it.isNotBlank() }?.let { " · ${t(it)}" }.orEmpty()
                 page.failure != null -> "${t("失败")} · ${t(page.failure)}"
                 paused -> t("已暂停")
-                uploading -> t("正在上传云盘…")
                 progress == null -> t("等待下载")
                 progress.bytes == 0L -> t("连接中…")
                 progress.total > 0L -> "${t("下载中")} ${progress.bytes * 100 / progress.total}%"
                 else -> "${t("下载中")} ${progress.bytes / 1024} KiB"
             }
-            val driveLabel = when {
-                !page.driveRequested -> null
-                page.driveDone -> t("已上传云盘")
-                page.driveFailure != null -> t("云盘上传失败")
-                uploading -> t("正在上传云盘…")
-                page.saved -> t("等待上传云盘")
-                else -> null
-            }
-            val caption = if (page.driveOnly) {
-                "→ ${t("谷歌云盘")}" + page.dir.takeIf { it.isNotBlank() }?.let { " · ${t(it)}" }.orEmpty() + " · $label"
-            } else if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
-                "#${page.id} · ${t("动图 GIF")} · $label" + driveLabel?.let { " · $it" }.orEmpty()
+            val caption = if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
+                "#${page.id} · ${t("动图 GIF")} · $label"
             } else {
-                "#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label" + driveLabel?.let { " · $it" }.orEmpty()
+                "#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label"
             }
             DownloadCaption(caption)
-            page.driveFailure?.takeIf { page.saved }?.let { reason ->
-                DownloadCaption("${t("云盘上传失败")}：$reason")
-            }
             if (!paused && progress != null && progress.total > 0) {
-                ProgressBar(
-                    progress = (progress.bytes.toFloat() / progress.total).coerceIn(0f, 1f),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                ProgressBar(progress = (progress.bytes.toFloat() / progress.total).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
             }
         }
         if (page.failure != null) {
             FlatTextButton(text = t("重试"), onClick = { DownloadQueue.retry(page.key) })
-        } else if (page.driveFailure != null) {
-            FlatTextButton(text = t("重试"), onClick = { DownloadQueue.retryDrive(page.key) })
         }
     }
 }

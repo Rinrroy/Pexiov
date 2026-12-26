@@ -1,8 +1,6 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import android.net.Uri
-import android.provider.MediaStore
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -17,13 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 
-internal data class DownloadProgress(
-    val key: String,
-    val bytes: Long = 0,
-    val total: Long = -1,
-    /** true = 正在传谷歌云盘（不是下载原图）。 */
-    val upload: Boolean = false,
-)
+internal data class DownloadProgress(val key: String, val bytes: Long = 0, val total: Long = -1)
 
 /** 进程内单消费者。所有磁盘写入串行执行，网络、文件和相册 I/O 均不占用界面线程。 */
 object DownloadQueue {
@@ -121,27 +113,6 @@ object DownloadQueue {
         return added
     }
 
-    /** 只上传、不下载：把已存进系统下载目录的文件（小说 txt）排进云盘上传队列。 */
-    internal fun enqueueDriveOnly(uri: String, fileName: String, subDir: String): Int {
-        val page = DownloadPage(
-            id = 0,
-            index = 0,
-            title = fileName,
-            url = DriveUploadUrlPrefix + uri,
-            base = fileName.substringBeforeLast('.', fileName),
-            dir = subDir,
-            saved = true,
-            localUri = uri,
-            driveRequested = true,
-        )
-        return synchronized(this) {
-            val before = state.value
-            val updated = before.enqueue(listOf(page))
-            update(updated)
-            updated.pages.size - before.pages.size
-        }
-    }
-
     @Synchronized
     internal fun setPaused(paused: Boolean) {
         update(state.value.copy(paused = paused))
@@ -153,9 +124,6 @@ object DownloadQueue {
 
     @Synchronized
     internal fun retry(key: String? = null) = update(state.value.retry(key))
-
-    @Synchronized
-    internal fun retryDrive(key: String? = null) = update(state.value.retryDrive(key))
 
     @Synchronized
     internal fun clearCompleted() = update(state.value.clearCompleted())
@@ -184,152 +152,81 @@ object DownloadQueue {
     private fun startNext(app: Context) {
         val snapshot = state.value
         if (progress.value != null || snapshot.paused || persisted !== snapshot) return
-        val download = snapshot.pages.firstOrNull { it.waiting }
-        val upload = if (download == null) snapshot.pages.firstOrNull { it.uploadPending } else null
-        val page = download ?: upload ?: return
+        val page = snapshot.pages.firstOrNull { it.waiting } ?: return
         interrupted = false
-        progressFlow.value = DownloadProgress(page.key, upload = download == null)
+        progressFlow.value = DownloadProgress(page.key)
         scope.launch {
-            if (download == null) runDriveUpload(app, page) else runDownload(app, page)
-        }
-    }
-
-    private suspend fun runDownload(app: Context, page: DownloadPage) {
-        var active = page
-        var lastUpdate = 0L
-        val result = try {
-            if (page.pendingUri != null && ImageSaver.recover(app, page.pendingUri)) {
-                Result.success(Unit)
-            } else if (page.url.startsWith(UgoiraGifUrlPrefix)) {
-                ImageSaver.saveUgoiraGif(
-                    context = app,
-                    illustId = page.id,
-                    fileNameBase = page.base,
-                    subDir = page.dir,
-                    onPending = { uri ->
-                        active = page.copy(pendingUri = uri)
-                        synchronized(this@DownloadQueue) {
-                            stateFlow.value = state.value.replace(active)
-                        }
-                        checkpoint()
-                    },
-                    onProgress = { bytes, total ->
-                        val now = System.nanoTime()
-                        if (bytes == total || now - lastUpdate > 120_000_000L) {
-                            lastUpdate = now
-                            progressFlow.value = DownloadProgress(page.key, bytes, total)
-                        }
-                    },
-                )
-            } else {
-                ImageSaver.saveOriginal(
-                    context = app,
-                    candidates = PixivOriginal.candidates(page.url, page.index),
-                    fileNameBase = page.base,
-                    subDir = page.dir,
-                    onCall = { call ->
-                        synchronized(this@DownloadQueue) {
-                            currentCall = call
-                            if (interrupted) call.cancel()
-                        }
-                    },
-                    onPending = { uri ->
-                        // 先记住 MediaStore 行，再写图片。崩溃重开时核对是否已公开。
-                        active = page.copy(pendingUri = uri)
-                        synchronized(this@DownloadQueue) {
-                            stateFlow.value = state.value.replace(active)
-                        }
-                        checkpoint()
-                    },
-                    onProgress = { bytes, total ->
-                        val now = System.nanoTime()
-                        if (bytes == total || now - lastUpdate > 120_000_000L) {
-                            lastUpdate = now
-                            progressFlow.value = DownloadProgress(page.key, bytes, total)
-                        }
-                    },
-                )
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: Exception) {
-            Result.failure(failure)
-        }
-        synchronized(this@DownloadQueue) {
-            val finished = when {
-                result.isSuccess -> page.copy(
-                    saved = true,
-                    pendingUri = null,
-                    localUri = active.pendingUri,
-                    driveRequested = wantsDriveUpload(),
-                )
-                interrupted -> active
-                else -> active.copy(failure = failureLabel(result.exceptionOrNull()))
-            }
-            currentCall = null
-            progressFlow.value = null
-            update(state.value.replace(finished))
-        }
-    }
-
-    /** 保存后自动传云盘：设置里开了开关，并且谷歌账号已连接。 */
-    private fun wantsDriveUpload(): Boolean = AppSettings.driveAutoUpload && GoogleAuth.isConnected
-
-    /** 已存好的文件从系统媒体库读出来传给谷歌云盘（不重新下载）。 */
-    private suspend fun runDriveUpload(app: Context, page: DownloadPage) {
-        val result = try {
-            val uri = page.localUri?.let { Uri.parse(it) } ?: error("找不到已保存的文件")
-            val resolver = app.contentResolver
-            var name = page.base.ifBlank { "pixiv_${page.id}" }
-            var mime = "application/octet-stream"
-            var size = -1L
-            resolver.query(
-                uri,
-                arrayOf(
-                    MediaStore.MediaColumns.DISPLAY_NAME,
-                    MediaStore.MediaColumns.MIME_TYPE,
-                    MediaStore.MediaColumns.SIZE,
-                ),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
-                    cursor.getString(1)?.takeIf { it.isNotBlank() }?.let { mime = it }
-                    size = if (cursor.isNull(2)) -1L else cursor.getLong(2).takeIf { it > 0L } ?: -1L
+            var active = page
+            var lastUpdate = 0L
+            val result = try {
+                if (page.pendingUri != null && ImageSaver.recover(app, page.pendingUri)) {
+                    Result.success(Unit)
+                } else if (page.url.startsWith(UgoiraGifUrlPrefix)) {
+                    ImageSaver.saveUgoiraGif(
+                        context = app,
+                        illustId = page.id,
+                        fileNameBase = page.base,
+                        subDir = page.dir,
+                        onPending = { uri ->
+                            active = page.copy(pendingUri = uri)
+                            synchronized(this@DownloadQueue) {
+                                stateFlow.value = state.value.replace(active)
+                            }
+                            checkpoint()
+                        },
+                        onProgress = { bytes, total ->
+                            val now = System.nanoTime()
+                            if (bytes == total || now - lastUpdate > 120_000_000L) {
+                                lastUpdate = now
+                                progressFlow.value = DownloadProgress(page.key, bytes, total)
+                            }
+                        },
+                    )
+                } else {
+                    ImageSaver.saveOriginal(
+                        context = app,
+                        candidates = PixivOriginal.candidates(page.url, page.index),
+                        fileNameBase = page.base,
+                        subDir = page.dir,
+                        onCall = { call ->
+                            synchronized(this@DownloadQueue) {
+                                currentCall = call
+                                if (interrupted) call.cancel()
+                            }
+                        },
+                        onPending = { uri ->
+                            // 先记住 MediaStore 行，再写图片。崩溃重开时核对是否已公开。
+                            active = page.copy(pendingUri = uri)
+                            synchronized(this@DownloadQueue) {
+                                stateFlow.value = state.value.replace(active)
+                            }
+                            checkpoint()
+                        },
+                        onProgress = { bytes, total ->
+                            val now = System.nanoTime()
+                            if (bytes == total || now - lastUpdate > 120_000_000L) {
+                                lastUpdate = now
+                                progressFlow.value = DownloadProgress(page.key, bytes, total)
+                            }
+                        },
+                    )
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                Result.failure(failure)
             }
-            GoogleDrive.upload(
-                name = name,
-                mimeType = mime,
-                size = size,
-                open = { resolver.openInputStream(uri) ?: error("打不开已保存的文件") },
-                folders = listOf(page.dir),
-            )
-            Result.success(Unit)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: Exception) {
-            Result.failure(failure)
-        }
-        synchronized(this@DownloadQueue) {
-            val finished = when {
-                result.isSuccess -> page.copy(driveDone = true, driveFailure = null)
-                interrupted -> page
-                else -> page.copy(driveFailure = driveFailureLabel(result.exceptionOrNull()))
+            synchronized(this@DownloadQueue) {
+                val finished = when {
+                    result.isSuccess -> page.copy(saved = true, pendingUri = null)
+                    interrupted -> active
+                    else -> active.copy(failure = failureLabel(result.exceptionOrNull()))
+                }
+                currentCall = null
+                progressFlow.value = null
+                update(state.value.replace(finished))
             }
-            currentCall = null
-            progressFlow.value = null
-            update(state.value.replace(finished))
         }
-    }
-
-    private fun driveFailureLabel(cause: Throwable?): String = when (cause) {
-        is GoogleDriveException -> cause.message?.take(100) ?: "谷歌云盘上传失败"
-        is java.net.UnknownHostException -> "连不上谷歌，检查网络或代理喵"
-        is IOException -> "连不上谷歌，检查网络或代理喵"
-        else -> cause?.message?.take(100) ?: "谷歌云盘上传失败"
     }
 
     private fun failureLabel(cause: Throwable?): String = when (cause) {

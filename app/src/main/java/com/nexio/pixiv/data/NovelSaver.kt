@@ -2,7 +2,6 @@ package com.nexio.pixiv.data
 
 import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,7 +14,7 @@ object NovelSaver {
         fileName: String,
         text: String,
         subDir: String = "",
-    ): Result<Uri> =
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val values = ContentValues().apply {
@@ -42,7 +41,7 @@ object NovelSaver {
                     resolver.delete(uri, null, null)
                     throw t
                 }
-                uri
+                Unit
             }
         }
 }

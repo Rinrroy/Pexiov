@@ -104,7 +104,6 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 
 - Save the current page or all pages from a work, or select individual pages in the full-screen viewer. **Profile → Download queue** supports pause, resume and individual or batch retries. Pending work resumes when you reopen the app. Clearing completed entries keeps gallery files intact.
 - Images go to `Pictures/NexioPixiv` and novels to `Download/NexioPixiv`. Optional type folders and artist, title and page-based image names are available.
-- Optionally upload saved originals, ugoira GIFs and novel TXT files to Google Drive (Settings → Save & Cache → Google Drive). Sign in with Google in the browser; access is limited to files Pexiov uploads itself, stored under My Drive / Pexiov / type folder. The download queue shows upload status and lets you retry Drive uploads separately.
 - Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors. Each of the five home tabs keeps its own top bar state, so progressive blur stays stable across switches, refreshes and swipes, while the navigation bar stays in sync with horizontal swipes.
 
 ## Build
@@ -126,8 +125,6 @@ This project uses official NexioUI 0.1.16 (`com.github.HaoZai000.NexioUI:nexioui
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14, SoftGlass 0.1.11 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
-
-Google Drive upload needs an Android-type OAuth client in Google Cloud Console (register package `com.nexio.pixiv` and the release signing SHA-1, enable the Drive API), then put the client id in `local.properties` or the `GOOGLE_DRIVE_CLIENT_ID` environment variable. The redirect scheme is derived from the client id automatically; the client id is not a secret. Without it, the Google Drive section in Settings shows as not configured.
 
 The borrow and PixShaft data APIs go through a self-hosted VPS relay (`pixshaft-relay/`, endpoint in `data/PixShaftRelay.kt`); no developer credentials are embedded in or cached by the app. If the relay is unreachable, non-member popularity search falls back to the first 30 popular preview works.
 

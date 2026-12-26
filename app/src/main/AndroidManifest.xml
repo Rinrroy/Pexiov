@@ -89,15 +89,6 @@
                 <data android:scheme="https" android:host="fanbox.cc" />
             </intent-filter>
 
-            <!-- 谷歌云盘授权回调：com.googleusercontent.apps.<前缀>:/oauth2redirect
-                 scheme 由构建时注入的 GOOGLE_DRIVE_CLIENT_ID 派生（manifestPlaceholders.googleDriveRedirectScheme） -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="${googleDriveRedirectScheme}" />
-            </intent-filter>
-
             <!-- pixiv 登录回调：浏览器登录完成后，pixiv://account/login?code=… 跳回本应用换令牌 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

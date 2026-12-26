@@ -104,7 +104,6 @@ iOS 版由社区维护的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 - 在作品详情保存当前页或全部原图，全屏看图还可指定页码。「我的 → 下载队列」支持暂停、继续、单项或批量重试。重新打开应用后可恢复等待中的任务，清理已完成记录会保留相册图片。
 - 图片存入 `Pictures/NexioPixiv`，小说存入 `Download/NexioPixiv`。可按类型分目录，图片可用「画师 - 标题 - id_p页」命名。
-- 支持把保存的原图、动图 GIF 和小说 TXT 自动上传一份到谷歌云盘（设置 → 保存与缓存 → 谷歌云盘）：用浏览器登录谷歌账号授权，只授权 Pexiov 自己上传的文件，文件传到「我的云端硬盘 / Pexiov / 类型目录」；下载队列能看上传状态、单独重试云盘上传。
 - 支持站内链接接管、划词打开、简体中文、繁體中文、英语和日语切换、液态玻璃底栏、渐进模糊顶栏、四档材质及壁纸取色。五个主页分别保存顶栏状态，切换、刷新或滑动后渐进模糊更稳定，底栏选中态与左右滑动保持同步。
 
 ## 构建
@@ -126,8 +125,6 @@ unset PEXIOV_STOREPASS
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
-
-谷歌云盘上传需要在 Google Cloud Console 建 Android 类型的 OAuth 客户端（登记包名 `com.nexio.pixiv` 与发布签名证书的 SHA-1，并启用 Drive API），然后把 client id 写进 `local.properties` 或环境变量 `GOOGLE_DRIVE_CLIENT_ID`；回调 scheme 会按 client id 自动派生，client id 本身不是密钥。没配时设置里的谷歌云盘一栏会显示未配置。
 
 PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 open.pixshaft.com）；开发者凭据构建时从 `local.properties` / 环境变量注入、随包内嵌，已与作者确认；未注入凭据的构建退回自建 VPS 中转（`pixshaft-relay/`）。借号不可用时非会员热度搜索退回热门预览前 30 条（上游按设备 5 小时 5 次借号限流）。
 

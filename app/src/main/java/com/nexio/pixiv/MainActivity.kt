@@ -63,11 +63,6 @@ class MainActivity : ComponentActivity() {
     private fun linkOf(intent: Intent?): String? {
         val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return null
         val url = data.toString()
-        // 谷歌云盘授权回调（com.googleusercontent.apps.<前缀>:/oauth2redirect）：后台换令牌，不在页面栈里开页面
-        if (com.nexio.pixiv.data.GoogleAuth.handlesRedirect(data)) {
-            com.nexio.pixiv.data.GoogleAuth.handleRedirect(applicationContext, data)
-            return null
-        }
         // 应用内通知用的自定义链接（pexiov://series/…、pexiov://downloads）不走外链开关
         if (data.scheme == "pexiov") return url
         // 浏览器登录回调 pixiv://account/login?code=…：始终交回应用内换令牌，不受「响应外部链接」开关影响

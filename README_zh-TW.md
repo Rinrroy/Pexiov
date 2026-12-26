@@ -104,7 +104,6 @@ iOS 版由社群維護的非官方移植：[Akina114/Pexiov-iOS](https://github.
 
 - 在作品詳情儲存目前頁或全部原圖，全螢幕檢視時可指定頁碼。「我的 → 下載佇列」支援暫停、繼續、單筆或批次重試。重新開啟應用程式可接續等待中的工作，清除已完成紀錄會保留相簿圖片。
 - 圖片存至 `Pictures/NexioPixiv`，小說存至 `Download/NexioPixiv`。可依類型分資料夾，圖片可用「繪師 - 標題 - id_p頁」命名。
-- 支援把儲存的原圖、動圖 GIF 和小說 TXT 自動上傳一份到 Google 雲端硬碟（設定 → 儲存與快取 → Google 雲端硬碟）：用瀏覽器登入 Google 帳號授權，只授權 Pexiov 自己上傳的檔案，檔案會放到「我的雲端硬碟 / Pexiov / 類型目錄」；下載佇列能看雲端硬碟上傳狀態，也能單獨重試上傳。
 - 支援站內連結、選取文字後開啟、簡體中文、繁體中文、英文及日文切換、液態玻璃底欄、漸進模糊頂欄、四種材質及桌布取色。五個主頁分別保存頂欄狀態，切換、重新整理或滑動後漸進模糊更穩定，底欄選中狀態與左右滑動保持同步。
 
 ## 建置
@@ -126,8 +125,6 @@ unset PEXIOV_STOREPASS
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
-
-Google 雲端硬碟上傳需要在 Google Cloud Console 建立 Android 類型的 OAuth 用戶端（登記套件名稱 `com.nexio.pixiv` 與發佈簽章憑證的 SHA-1，並啟用 Drive API），再把 client id 寫進 `local.properties` 或環境變數 `GOOGLE_DRIVE_CLIENT_ID`；回呼 scheme 會依 client id 自動推導，client id 本身不是密鑰。沒設定時設定裡的 Google 雲端硬碟一欄會顯示未設定。
 
 借號與 PixShaft 資料介面都走自建 VPS 中轉（`pixshaft-relay/`，位址見 `data/PixShaftRelay.kt`），用戶端不內嵌也不快取任何開發者憑證；中轉連不上時，非會員熱度搜尋退回熱門預覽前 30 筆。
 
