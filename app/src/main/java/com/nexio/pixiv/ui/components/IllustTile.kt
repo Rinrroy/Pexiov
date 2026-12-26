@@ -83,8 +83,6 @@ fun IllustTile(
     /** 传了才显示左上角收藏按钮（详情页已有星标，列表页要能就地收藏）。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     showRank: Boolean = true,
-    /** 传了才让一镜到底从封面图片起手（详情页相关推荐用），否则从整张卡片起手。 */
-    morphFromImage: Boolean = false,
     /** 多选编辑态：点击切换选中而不进入详情，左上角换成勾选圈，不显示收藏星标。 */
     selectionMode: Boolean = false,
     /** 多选编辑态下本卡是否已选中（画压暗 + 主色描边）。 */
@@ -136,17 +134,9 @@ fun IllustTile(
     )
     val accent = NexioTheme.colorScheme.primary
     // 一镜到底源只挂一个稳定节点：图片槽外层 Box 或整张卡片，不再同时挂在预览图和正式图两层上。
-    val morphBounds = rememberMorphSourceBounds(if (morphFromImage) 14f else 20f)
-    val imageMorphModifier = if (morphFromImage) {
-        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
-    } else {
-        Modifier
-    }
-    val cardMorphModifier = if (morphFromImage) {
-        Modifier
-    } else {
-        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
-    }
+    // 一镜到底源挂在整张卡片上（封面 + 信息栏一起形变）
+    val morphBounds = rememberMorphSourceBounds(20f)
+    val cardMorphModifier = Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     Card(
         onClick = {
             if (!selectionMode) morphBounds.register(illust.id)
@@ -163,7 +153,6 @@ fun IllustTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(ratio)
-                        .then(imageMorphModifier)
                         .background(placeholderColor),
                 ) {
                     AsyncImage(

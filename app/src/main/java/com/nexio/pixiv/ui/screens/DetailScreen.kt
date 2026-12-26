@@ -668,11 +668,11 @@ private fun DetailContent(
                     }
                     items(count = related.size, key = { index -> related[index].id }) { index ->
                         val item = related[index]
+                        // 一镜到底从整张卡片起手（与排行 / 推荐等列表同一套源），不再只从封面图起手
                         IllustTile(
                             illust = item.copy(rank = 0),
                             showRank = false,
                             favorites = favorites,
-                            morphFromImage = true,
                             onClick = { onOpenDetail(item) },
                         )
                     }
