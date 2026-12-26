@@ -954,6 +954,8 @@ private fun ArtworkHeader(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
+                // 预取相邻页：横滑到下一页时封面与主图已在加载 / 命中缓存，减少白屏等待。
+                beyondViewportPageCount = 1,
             ) { page ->
                 ArtworkPage(
                     detail = detail,
