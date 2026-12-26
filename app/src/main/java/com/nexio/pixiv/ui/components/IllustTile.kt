@@ -270,7 +270,7 @@ fun IllustTile(
                 }
             }
 
-            // 多页作品角标（漫画 6P \/ 12P）：画在卡片最上层，加载中也显示
+            // 多页作品角标（漫画 6P / 12P）：画在卡片最上层，加载中也显示
             illust.pageLabel?.let { label ->
                 Box(
                     modifier = Modifier
@@ -373,7 +373,11 @@ fun TagTile(
             if (thumbUrl.isNotEmpty()) {
                 AsyncImage(
                     model = remember(thumbUrl, retry, context) {
-                        coil.request.ImageRequest.Builder(context).data(thumbUrl).build()
+                        coil.request.ImageRequest.Builder(context)
+                            .data(thumbUrl)
+                            // 重试计数必须体现在请求上，否则 Coil 认为 request 没变不会重发；不参与内存缓存 key。
+                            .setParameter("retry", retry, memoryCacheKey = null)
+                            .build()
                     },
                     contentDescription = tag,
                     contentScale = ContentScale.Crop,
