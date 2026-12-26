@@ -127,7 +127,7 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
-Google ドライブへのアップロードには Google Cloud Console で「デスクトップ アプリ（Desktop app）」タイプの OAuth クライアントを作成します（Google は Android タイプのクライアントでカスタムスキーム／ループバック コールバックを許可しなくなりました）。ブラウザ認証後は端末の `http://127.0.0.1:<ランダムポート>/` に戻ります：client id と client secret を `local.properties` または環境変数 `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` に書いてください（デスクトップ クライアントの secret は Google 曰く機密ではありません）。未設定の場合、設定の Google ドライブ欄は未設定と表示されます。
+Google ドライブへのアップロードには Google Cloud Console で Android タイプの OAuth クライアントを作成し（パッケージ `com.nexio.pixiv` とリリース署名の SHA-1 を登録、Drive API を有効化）、client id を `local.properties` または環境変数 `GOOGLE_DRIVE_CLIENT_ID` に設定します。リダイレクト scheme は client id から自動導出され、client id 自体は秘密情報ではありません。未設定の場合、設定の Google ドライブ欄は未設定と表示されます。
 
 借用と PixShaft データ API はすべて自前 VPS の中継（`pixshaft-relay/`、接続先は `data/PixShaftRelay.kt`）経由で、開発者用の認証情報はアプリに埋め込まれず、キャッシュもされません。中継に接続できない場合、非会員の人気順検索は人気プレビュー先頭 30 件に戻ります。
 

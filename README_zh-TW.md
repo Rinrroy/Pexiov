@@ -127,7 +127,7 @@ unset PEXIOV_STOREPASS
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
 - NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
 
-Google 雲端硬碟上傳需要在 Google Cloud Console 建立「桌面應用程式（Desktop app）」類型的 OAuth 用戶端（Google 已不允許 Android 類型用戶端用自訂 scheme / 回環回呼），瀏覽器授權完會跳回本機 `http://127.0.0.1:<隨機連接埠>/`：把 client id 與 client secret 寫進 `local.properties` 或環境變數 `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET`（桌面用戶端的 secret 依 Google 說法不算機密）。沒設定時設定裡的 Google 雲端硬碟一欄會顯示未設定。
+Google 雲端硬碟上傳需要在 Google Cloud Console 建立 Android 類型的 OAuth 用戶端（登記套件名稱 `com.nexio.pixiv` 與發佈簽章憑證的 SHA-1，並啟用 Drive API），再把 client id 寫進 `local.properties` 或環境變數 `GOOGLE_DRIVE_CLIENT_ID`；回呼 scheme 會依 client id 自動推導，client id 本身不是密鑰。沒設定時設定裡的 Google 雲端硬碟一欄會顯示未設定。
 
 借號與 PixShaft 資料介面都走自建 VPS 中轉（`pixshaft-relay/`，位址見 `data/PixShaftRelay.kt`），用戶端不內嵌也不快取任何開發者憑證；中轉連不上時，非會員熱度搜尋退回熱門預覽前 30 筆。
 
