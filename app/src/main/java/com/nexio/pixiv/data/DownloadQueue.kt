@@ -79,7 +79,8 @@ object DownloadQueue {
     internal fun enqueue(id: Long, title: String, userName: String, type: Int, urls: List<String>, indices: List<Int>): Int {
         val dir = SaveFileName.imageSubDir(type, AppSettings.saveByType)
         val rename = AppSettings.renameOnSave
-        val requests = indices.distinct().mapNotNull { index ->
+        // 印上提交时的相册页序：正序从最后一页往回写，相册按保存时间最新在前时，第一页就在最上面。
+        val requests = GallerySaveOrder.writeOrder(indices, AppSettings.saveOrder).mapNotNull { index ->
             val url = urls.getOrNull(index) ?: return@mapNotNull null
             val base = SaveFileName.base(title, userName, id, index, rename)
             DownloadPage(id, index, title, url, base, dir)

@@ -100,6 +100,9 @@ object AppSettings {
     var searchPeriod by mutableStateOf(0)
     /** 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。 */
     var renameOnSave by mutableStateOf(true)
+    /** 保存到相册后的页序：见 [GallerySaveOrder]。只影响之后新入队的页，已经排队的任务不改。 */
+    internal var saveOrder by mutableStateOf(GallerySaveOrder.PAGE_ORDER)
+        private set
 
     /** 保存时按类型分目录：插画 \/ 漫画 \/ 动图 \/ 小说。 */
     // 允许应用接管外部 pixiv 链接；关掉就一律交给浏览器
@@ -212,6 +215,7 @@ object AppSettings {
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
+        saveOrder = GallerySaveOrder.normalize(prefs.getInt(PrefsKeys.SAVE_ORDER, GallerySaveOrder.PAGE_ORDER))
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
         linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
@@ -286,6 +290,11 @@ object AppSettings {
     fun updateRenameOnSave(value: Boolean) {
         renameOnSave = value
         prefs.edit().putBoolean(PrefsKeys.RENAME_ON_SAVE, value).apply()
+    }
+
+    fun updateSaveOrder(value: Int) {
+        saveOrder = GallerySaveOrder.normalize(value)
+        prefs.edit().putInt(PrefsKeys.SAVE_ORDER, saveOrder).apply()
     }
 
     fun updateLinkHandleExternal(value: Boolean) {
