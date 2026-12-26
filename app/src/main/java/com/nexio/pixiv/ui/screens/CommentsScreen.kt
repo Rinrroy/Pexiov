@@ -1,18 +1,16 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,34 +25,41 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.WorkComment
+import com.nexio.pixiv.ui.components.CommentActions
 import com.nexio.pixiv.ui.components.CommentCard
+import com.nexio.pixiv.ui.components.CommentDialogs
+import com.nexio.pixiv.ui.components.CommentInputBar
 import com.nexio.pixiv.ui.components.CommentItem
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import kotlinx.coroutines.launch
 
 /**
- * 作品评论区（只读）：插画 / 漫画 / 小说共用。
+ * 作品评论区：插画 / 漫画 / 小说共用。
  *
- * 顶层评论按 `offset` 分页（每页 30 条，`hasNext` 为真时可以再加载）；
- * 带回复的评论点一下展开回复（`/comments/replies` 按 page 翻页）。
+ * - 顶层评论按 `offset` 分页（每页 30 条，`hasNext` 为真时可以再加载）；
+ * - 带回复的评论点「查看回复」展开（`/comments/replies` 按 page 翻页）；
+ * - 底部常驻输入条：写评论、回复某条顶层评论（回复挂在那条下面）、贴纸弹层（点贴纸直接发）；
+ * - 自己的评论可以删除（确认后调 `/rpc_delete_comment.php`）。
  */
 @Composable
 internal fun CommentsScreen(
@@ -64,7 +69,9 @@ internal fun CommentsScreen(
     onBack: () -> Unit,
     onOpenUser: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLogin: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var items by remember(workId) { mutableStateOf<List<WorkComment>>(emptyList()) }
     var hasNext by remember(workId) { mutableStateOf(false) }
@@ -77,6 +84,14 @@ internal fun CommentsScreen(
     val replyPages = remember(workId) { mutableStateMapOf<Long, Int>() }
     val replyExpanded = remember(workId) { mutableStateMapOf<Long, Boolean>() }
     val replyFailed = remember(workId) { mutableStateMapOf<Long, Boolean>() }
+
+    // 底部输入条 / 贴纸弹层 / 删除确认（弹层走 CommentDialogs）
+    val composer = rememberCommentComposerState()
+    var text by remember(workId) { mutableStateOf("") }
+    var replyTarget by remember(workId) { mutableStateOf<WorkComment?>(null) }
+    var sending by remember(workId) { mutableStateOf(false) }
+    var sendError by remember(workId) { mutableStateOf<String?>(null) }
+    var sendNeedLogin by remember(workId) { mutableStateOf(false) }
 
     fun loadRoots(reset: Boolean) {
         if (reset) {
@@ -119,109 +134,201 @@ internal fun CommentsScreen(
         }
     }
 
+    /** 发完评论 / 回复 / 贴纸后刷新：顶层就重拉第一页；回复就把它那条的回复重新拉。 */
+    fun refreshAfterPost(parentId: Long?) {
+        if (parentId == null) {
+            loadRoots(true)
+        } else {
+            items = items.map { if (it.id == parentId) it.copy(hasReplies = true) else it }
+            replies[parentId] = emptyList()
+            replyPages.remove(parentId)
+            replyHasNext.remove(parentId)
+            replyExpanded[parentId] = true
+            loadReplies(parentId, more = false)
+        }
+    }
+
+    fun submit() {
+        val body = text.trim()
+        if (sending || body.isEmpty()) return
+        val parent = replyTarget
+        sending = true
+        sendError = null
+        sendNeedLogin = false
+        scope.launch {
+            runCatching { CommentsApi.post(novel, workId, body, parent?.id) }
+                .onSuccess {
+                    sending = false
+                    text = ""
+                    replyTarget = null
+                    Toast.makeText(
+                        context,
+                        if (parent != null) "回复已发送喵" else "评论已发送喵",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    refreshAfterPost(parent?.id)
+                }
+                .onFailure { err ->
+                    sending = false
+                    sendError = (err as? CommentFailure)?.message ?: "评论没发出去，晚点再试喵"
+                    sendNeedLogin = (err as? CommentFailure)?.needLogin == true
+                }
+        }
+    }
+
     LaunchedEffect(workId) { loadRoots(true) }
 
     val listState = rememberLazyListState()
-    NexioSubPage(
-        title = "评论",
-        onBack = onBack,
+    // 删除确认 / 贴纸这些弹层要挂到页面自己的 popupHost（二级页不在主屏 Scaffold 里）
+    Scaffold(
         modifier = modifier.fillMaxSize(),
-        recordKey = listOf(workId, items.size, loading, error, replies.size, replyExpanded.size),
-    ) { behavior, _, _ ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEdge(listState, behavior)
-                .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 40.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "head") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    NexioText(
-                        text = title.ifBlank { if (novel) "小说" else "作品" },
-                        style = NexioTheme.textStyles.body2,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    NexioText(
-                        text = if (hasNext) "已加载 ${items.size} 条评论，还能往下翻喵" else "共 ${items.size} 条评论 · 只看评论，发评论要去网页喵",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            when {
-                loading && items.isEmpty() -> item(key = "loading") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                        LoadingNote()
-                    }
-                }
-                error != null && items.isEmpty() -> item(key = "error") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
+    ) {
+        NexioSubPage(
+            title = "评论",
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize(),
+            recordKey = listOf(workId, items.size, loading, error, replies.size, replyExpanded.size),
+            bottomOverlay = { _, backdrop ->
+                CommentInputBar(
+                    text = text,
+                    onTextChange = { text = it.take(CommentsApi.MAX_LENGTH) },
+                    replyToName = replyTarget?.userName,
+                    onCancelReply = { replyTarget = null },
+                    sending = sending,
+                    error = sendError,
+                    needLogin = sendNeedLogin,
+                    onSend = { submit() },
+                    onOpenSticker = {
+                        composer.replyTo = replyTarget
+                        composer.openStickers()
+                    },
+                    onOpenLogin = onOpenLogin,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                CommentDialogs(
+                    state = composer,
+                    novel = novel,
+                    workId = workId,
+                    backdrop = backdrop,
+                    onPosted = { parentId -> refreshAfterPost(parentId) },
+                    onDeleted = { target ->
+                        items = items.filterNot { it.id == target.id }
+                        replies.keys.toList().forEach { key ->
+                            replies[key] = replies[key].orEmpty().filterNot { it.id == target.id }
+                        }
+                    },
+                    onOpenLogin = onOpenLogin,
+                )
+            },
+        ) { behavior, _, _ ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(listState, behavior)
+                    .collapsibleTopInset(behavior)
+                    .nestedScroll(behavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = subPageTopPadding(hasSmallTitle = false),
+                    bottom = 136.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "head") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         NexioText(
-                            text = error.orEmpty(),
+                            text = title.ifBlank { if (novel) "小说" else "作品" },
                             style = NexioTheme.textStyles.body2,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        NexioText(
+                            text = if (hasNext) {
+                                "已加载 ${items.size} 条评论，还能往下翻喵"
+                            } else {
+                                "共 ${items.size} 条评论 · 直接在下面写评论或回复喵"
+                            },
+                            style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
-                        FlatTextButton(text = "重试", onClick = { loadRoots(true) })
                     }
                 }
-                items.isEmpty() -> item(key = "empty") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = "还没有评论喵",
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                else -> {
-                    items(items, key = { it.id }) { comment ->
-                        FullCommentCard(
-                            comment = comment,
-                            replies = replies[comment.id].orEmpty(),
-                            replyExpanded = replyExpanded[comment.id] == true,
-                            replyBusy = replyBusy[comment.id] == true,
-                            replyHasNext = replyHasNext[comment.id] == true,
-                            replyFailed = replyFailed[comment.id] == true,
-                            onOpenUser = onOpenUser,
-                            onLoadReplies = { loadReplies(comment.id, more = false) },
-                            onLoadMoreReplies = { loadReplies(comment.id, more = true) },
-                        )
-                    }
-                    if (loadingMore) {
-                        item(key = "more-loading") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                LoadingMoreNote()
-                            }
+                when {
+                    loading && items.isEmpty() -> item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            LoadingNote()
                         }
-                    } else if (hasNext) {
-                        item(key = "more") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                FlatTextButton(text = "加载更多评论", onClick = { loadRoots(false) })
-                            }
+                    }
+                    error != null && items.isEmpty() -> item(key = "error") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            NexioText(
+                                text = error.orEmpty(),
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlatTextButton(text = "重试", onClick = { loadRoots(true) })
                         }
-                    } else {
-                        item(key = "end") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                NexioText(
-                                    text = "评论都看完啦喵",
-                                    style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
+                    }
+                    items.isEmpty() -> item(key = "empty") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                            NexioText(
+                                text = "还没有评论喵，来写第一条吧",
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    else -> {
+                        items(items, key = { it.id }) { comment ->
+                            FullCommentCard(
+                                comment = comment,
+                                replies = replies[comment.id].orEmpty(),
+                                replyExpanded = replyExpanded[comment.id] == true,
+                                replyBusy = replyBusy[comment.id] == true,
+                                replyHasNext = replyHasNext[comment.id] == true,
+                                replyFailed = replyFailed[comment.id] == true,
+                                onOpenUser = onOpenUser,
+                                onReply = { target ->
+                                    replyTarget = target
+                                    sendError = null
+                                    sendNeedLogin = false
+                                },
+                                onDelete = { target -> composer.askDelete(target) },
+                                onLoadReplies = { loadReplies(comment.id, more = false) },
+                                onLoadMoreReplies = { loadReplies(comment.id, more = true) },
+                            )
+                        }
+                        if (loadingMore) {
+                            item(key = "more-loading") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                    LoadingMoreNote()
+                                }
+                            }
+                        } else if (hasNext) {
+                            item(key = "more") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    FlatTextButton(text = "加载更多评论", onClick = { loadRoots(false) })
+                                }
+                            }
+                        } else {
+                            item(key = "end") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                    NexioText(
+                                        text = "评论都看完啦喵",
+                                        style = NexioTheme.textStyles.footnote2,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -240,11 +347,14 @@ private fun FullCommentCard(
     replyHasNext: Boolean,
     replyFailed: Boolean,
     onOpenUser: (Long) -> Unit,
+    onReply: (WorkComment) -> Unit,
+    onDelete: (WorkComment) -> Unit,
     onLoadReplies: () -> Unit,
     onLoadMoreReplies: () -> Unit,
 ) {
     CommentCard {
         CommentItem(comment = comment, onOpenUser = onOpenUser)
+        CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
         if (comment.hasReplies && !replyExpanded) {
             if (replyBusy) {
                 LoadingMoreNote()
@@ -265,6 +375,8 @@ private fun FullCommentCard(
             ) {
                 replies.forEach { reply ->
                     CommentItem(comment = reply, onOpenUser = onOpenUser, avatarSize = 26.dp, small = true)
+                    // 回复线程只支持删自己的（回复某条回复时 parent 要传根评论，这里先不给入口）
+                    CommentActions(comment = reply, onReply = null, onDelete = onDelete, indent = 36.dp)
                 }
                 if (replyBusy) {
                     LoadingMoreNote()

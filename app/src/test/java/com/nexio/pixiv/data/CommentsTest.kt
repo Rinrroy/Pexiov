@@ -145,4 +145,73 @@ class CommentsTest {
         val page = CommentsApi.parseComments(rootsBody)
         assertNull(page.items[0].stampId)
     }
+
+    @Test
+    fun parseCsrfToken_reads_ssr_token() {
+        val html = """{"props":{"pageProps":{"serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"56d0d08d0d7dcbff1f0ed77c4ad984d5\",\"services\":{}}"}}}"""
+        assertEquals("56d0d08d0d7dcbff1f0ed77c4ad984d5", CommentsApi.parseCsrfToken(html))
+        assertNull(CommentsApi.parseCsrfToken("<html>no token here</html>"))
+    }
+
+    @Test
+    fun parseWebUid_reads_self_status() {
+        val body = "{\"error\":false,\"message\":\"\",\"body\":{\"user_status\":{\"user_id\":\"74558551\",\"user_name\":\"LingLuoYi\"}}}"
+        assertEquals(74558551L, CommentsApi.parseWebUid(body))
+        assertEquals(0L, CommentsApi.parseWebUid("{\"error\":true,\"body\":[]}"))
+        assertEquals(0L, CommentsApi.parseWebUid("not json"))
+    }
+
+    @Test
+    fun parseStampSeries_reads_series_and_stamp_ids() {
+        val body = "{\"error\":false,\"body\":{\"user_status\":{\"stamp_series\":[" +
+            "{\"slug\":\"moemusume\",\"name\":\"萌え娘\",\"stamps\":[201,202,203]}," +
+            "{\"slug\":\"kitsune\",\"name\":\"キツネ\",\"stamps\":[401]}]}}}"
+        val list = CommentsApi.parseStampSeries(body)
+        assertEquals(2, list.size)
+        assertEquals("moemusume", list[0].slug)
+        assertEquals("萌え娘", list[0].name)
+        assertEquals(listOf("201", "202", "203"), list[0].stamps)
+        assertEquals(emptyList<StampSeries>(), CommentsApi.parseStampSeries("{\"error\":true,\"body\":[]}"))
+    }
+
+    @Test
+    fun commentFields_and_stampFields_shape() {
+        assertEquals(
+            listOf("type" to "comment", "illust_id" to "151", "author_user_id" to "7", "comment" to "hi"),
+            CommentsApi.commentFields(novel = false, id = 151L, uid = 7L, text = "hi", parentId = null),
+        )
+        assertEquals(
+            listOf(
+                "type" to "comment", "novel_id" to "299", "author_user_id" to "7",
+                "comment" to "hi", "parent_id" to "42",
+            ),
+            CommentsApi.commentFields(novel = true, id = 299L, uid = 7L, text = "hi", parentId = 42L),
+        )
+        assertEquals(
+            listOf(
+                "type" to "stamp", "illust_id" to "151", "author_user_id" to "7",
+                "stamp_id" to "203", "parent_id" to "42",
+            ),
+            CommentsApi.stampFields(novel = false, id = 151L, uid = 7L, stampId = "203", parentId = 42L),
+        )
+        assertEquals(
+            listOf("i_id" to "151", "del_id" to "181442533"),
+            CommentsApi.deleteFields(151L, 181442533L),
+        )
+    }
+
+    @Test
+    fun commentFailureMessage_maps_common_errors() {
+        val login = CommentsApi.commentFailureMessage(400, "请重新登录。如果出现的问题仍未解决，请重新启动浏览器。")
+        assertTrue(login.second)
+        assertTrue(login.first.contains("网页登录"))
+        val empty = CommentsApi.commentFailureMessage(200, "コメント本文を入力してください")
+        assertFalse(empty.second)
+        assertEquals("评论内容不能为空喵", empty.first)
+        assertTrue(CommentsApi.commentFailureMessage(404, "").first.contains("不存在"))
+        assertTrue(CommentsApi.commentFailureMessage(429, "").first.contains("太快"))
+        val other = CommentsApi.commentFailureMessage(200, "投稿者により制限されています")
+        assertFalse(other.second)
+        assertEquals("投稿者により制限されています", other.first)
+    }
 }

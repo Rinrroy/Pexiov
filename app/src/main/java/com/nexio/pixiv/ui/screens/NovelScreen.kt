@@ -82,7 +82,6 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteEntry
@@ -93,6 +92,7 @@ import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.ui.NovelViewModel
 import com.nexio.pixiv.ui.components.AuthorRow
+import com.nexio.pixiv.ui.components.CommentDialogs
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.InlineCommentsSection
@@ -100,6 +100,7 @@ import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import kotlinx.coroutines.Dispatchers
@@ -123,8 +124,10 @@ fun NovelScreen(
     onOpenTag: (String) -> Unit = {},
     onOpenSeries: (SeriesRef) -> Unit,
     onStartReading: () -> Unit = {},
-    /** 顶栏评论入口：打开评论区页（只读）。 */
+    /** 打开完整评论区页（详情内嵌区块的「查看更多」）。 */
     onOpenComments: () -> Unit = {},
+    /** 网页登录态缺失时压登录页。 */
+    onOpenLogin: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -217,6 +220,8 @@ fun NovelScreen(
     val resampleEpoch = remember { mutableIntStateOf(0) }
     // 小说详情内嵌评论区（同插画详情：简介 / 系列 / 标签下方），转场落定后拉前 3 条
     val inlineComments = rememberInlineComments(novel = true, id = shown.id, enabled = detail != null)
+    // 写评论 / 回复 / 贴纸 / 删除 的弹层状态（弹层在 overlay 里画）
+    val commentComposer = rememberCommentComposerState()
     ResampleOnChange(resampleEpoch, { listState.isScrollInProgress }, { detail != null }, { showMore }, { descExpanded }, { hint })
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -395,10 +400,9 @@ fun NovelScreen(
                     item(key = "comments") {
                         InlineCommentsSection(
                             state = inlineComments,
-                            onAddComment = {
-                                Toast.makeText(context, "发评论要在网页版喵，已帮你打开", Toast.LENGTH_SHORT).show()
-                                ExternalOpen.open(context, CommentsApi.workUrl(novel = true, id = shown.id))
-                            },
+                            onAddComment = { commentComposer.open(null) },
+                            onReply = { target -> commentComposer.open(target) },
+                            onDelete = { target -> commentComposer.askDelete(target) },
                             onOpenAll = onOpenComments,
                         )
                     }
@@ -420,6 +424,15 @@ fun NovelScreen(
                 }
             },
             overlay = { scrollBehavior, backdrop ->
+                CommentDialogs(
+                    state = commentComposer,
+                    novel = true,
+                    workId = shown.id,
+                    backdrop = backdrop,
+                    onPosted = { inlineComments.refresh() },
+                    onDeleted = { inlineComments.refresh() },
+                    onOpenLogin = onOpenLogin,
+                )
                 // 底部操作栏：和插画详情页同款——三颗 NexioUI 玻璃圆钮（下载/链接/分享）+ 主按钮
                 Row(
                     modifier = Modifier

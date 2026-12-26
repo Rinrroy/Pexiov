@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -128,6 +127,7 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.CardCache
+import com.nexio.pixiv.ui.components.CommentDialogs
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.IllustTile
@@ -138,6 +138,7 @@ import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
+import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
@@ -229,8 +230,10 @@ fun DetailScreen(
     onOpenTag: (String) -> Unit = {},
     /** 顶栏搜索入口：压一页搜索页在详情之上，返回时回到详情。 */
     onOpenSearch: () -> Unit = {},
-    /** 顶栏评论入口：打开评论区页（只读）。 */
+    /** 打开完整评论区页（详情内嵌区块的「查看更多」）。 */
     onOpenComments: () -> Unit = {},
+    /** 网页登录态缺失时压登录页。 */
+    onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
     recordHistory: Boolean = true,
 ) {
@@ -254,6 +257,7 @@ fun DetailScreen(
             onOpenTag = onOpenTag,
             onOpenSearch = onOpenSearch,
             onOpenComments = onOpenComments,
+            onOpenLogin = onOpenLogin,
             recordHistory = recordHistory,
         )
     }
@@ -273,6 +277,7 @@ private fun DetailContent(
     onOpenTag: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenComments: () -> Unit,
+    onOpenLogin: () -> Unit,
     recordHistory: Boolean,
 ) {
     val scope = rememberCoroutineScope()
@@ -351,6 +356,8 @@ private fun DetailContent(
 
     // 详情页内嵌评论区（作者的其他作品下面、相关推荐上面，同官方布局）：转场落定后再拉前 3 条
     val inlineComments = rememberInlineComments(novel = false, id = detail.id, enabled = contentReady.value)
+    // 写评论 / 回复 / 贴纸 / 删除 的弹层状态（弹层在 overlay 里画）
+    val commentComposer = rememberCommentComposerState()
     val context = LocalContext.current
 
     fun showSaveNotice(message: String) {
@@ -634,13 +641,9 @@ private fun DetailContent(
                 item(key = "comments", span = StaggeredGridItemSpan.FullLine) {
                     InlineCommentsSection(
                         state = inlineComments,
-                        onAddComment = {
-                            Toast.makeText(context, "发评论要在网页版喵，已帮你打开", Toast.LENGTH_SHORT).show()
-                            com.nexio.pixiv.data.ExternalOpen.open(
-                                context,
-                                com.nexio.pixiv.data.CommentsApi.workUrl(novel = false, id = detail.id),
-                            )
-                        },
+                        onAddComment = { commentComposer.open(null) },
+                        onReply = { target -> commentComposer.open(target) },
+                        onDelete = { target -> commentComposer.askDelete(target) },
                         onOpenAll = onOpenComments,
                     )
                 }
@@ -685,6 +688,15 @@ private fun DetailContent(
         },
         overlay = { scrollBehavior, backdrop ->
             val material = checkNotNull(LocalTopBarMaterial.current)
+            CommentDialogs(
+                state = commentComposer,
+                novel = false,
+                workId = detail.id,
+                backdrop = backdrop,
+                onPosted = { inlineComments.refresh() },
+                onDeleted = { inlineComments.refresh() },
+                onOpenLogin = onOpenLogin,
+            )
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),

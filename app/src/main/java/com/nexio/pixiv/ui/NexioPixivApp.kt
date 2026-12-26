@@ -813,6 +813,7 @@ private fun NexioPixivAppContent(
                         onOpenComments = {
                             push(Page.Comments(id = detailPage.illust.id, novel = false, title = detailPage.illust.title))
                         },
+                        onOpenLogin = { push(Page.Login) },
                         // 点标签直接从详情页钻进该标签的搜索结果（与排行页热门标签同一套）
                         onOpenTag = { tag ->
                             com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
@@ -1420,6 +1421,7 @@ private fun NexioPixivAppContent(
                                     title = page.title,
                                     onBack = { pop() },
                                     onOpenUser = { push(Page.User(it)) },
+                                    onOpenLogin = { push(Page.Login) },
                                 )
                                 Page.Search -> SearchScreen(
                                     onBack = { pop() },
@@ -1496,6 +1498,7 @@ private fun NexioPixivAppContent(
                                         onOpenComments = {
                                             push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
                                         },
+                                        onOpenLogin = { push(Page.Login) },
                                     )
                                 }
                                 is Page.NovelReader -> Scaffold(
