@@ -86,9 +86,9 @@ object DownloadQueue {
         }
         return synchronized(this) {
             val before = state.value
-            val updated = before.enqueue(requests)
-            update(updated)
-            updated.pages.size - before.pages.size
+            val (updated, added) = before.enqueueCount(requests)
+            if (updated !== before) update(updated)
+            added
         }
     }
 
@@ -105,9 +105,9 @@ object DownloadQueue {
         )
         val added = synchronized(this) {
             val before = state.value
-            val updated = before.enqueue(listOf(page))
-            update(updated)
-            updated.pages.size - before.pages.size
+            val (updated, count) = before.enqueueCount(listOf(page))
+            if (updated !== before) update(updated)
+            count
         }
         if (added > 0) Analytics.log("download", mapOf("count" to added))
         return added
@@ -127,6 +127,28 @@ object DownloadQueue {
 
     @Synchronized
     internal fun clearCompleted() = update(state.value.clearCompleted())
+
+    /**
+     * 移除一条下载请求：等待中的取消排队，正在下的中止当前请求，失败的丢弃失败页；
+     * 已保存的只删记录（相册里的图不动）。上一个进程留下的半成品相册行顺手清掉。
+     */
+    @Synchronized
+    internal fun remove(key: String) {
+        val before = state.value
+        val target = before.pages.firstOrNull { it.key == key } ?: return
+        val active = progressFlow.value?.key == key
+        if (active) {
+            // 先记中断再取消 Call：在跑的协程收尾走 interrupted 分支，不会把已移除的页再写回队列
+            interrupted = true
+            currentCall?.cancel()
+        }
+        update(before.remove(key))
+        val leftover = target.pendingUri
+        if (!active && leftover != null && ::appContext.isInitialized) {
+            val app = appContext
+            scope.launch { runCatching { ImageSaver.cancelPending(app, leftover) } }
+        }
+    }
 
     internal fun wake() {
         changes.trySend(Unit)
@@ -152,7 +174,7 @@ object DownloadQueue {
     private fun startNext(app: Context) {
         val snapshot = state.value
         if (progress.value != null || snapshot.paused || persisted !== snapshot) return
-        val page = snapshot.pages.firstOrNull { it.waiting } ?: return
+        val page = snapshot.nextRunnable() ?: return
         interrupted = false
         progressFlow.value = DownloadProgress(page.key)
         scope.launch {
@@ -220,7 +242,8 @@ object DownloadQueue {
                 val finished = when {
                     result.isSuccess -> page.copy(saved = true, pendingUri = null)
                     interrupted -> active
-                    else -> active.copy(failure = failureLabel(result.exceptionOrNull()))
+                    // 失败时 ImageSaver 已把没发布的相册行删掉了，别把旧 pendingUri 留给下次重试
+                    else -> active.copy(failure = failureLabel(result.exceptionOrNull()), pendingUri = null)
                 }
                 currentCall = null
                 progressFlow.value = null

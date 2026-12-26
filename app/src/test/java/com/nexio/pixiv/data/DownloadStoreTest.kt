@@ -5,7 +5,6 @@ import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -16,13 +15,46 @@ class DownloadStoreTest {
     private fun page(index: Int) = DownloadPage(42, index, "蓝色\n天空", "https://i.pximg.net/42_p$index.jpg", "42_p$index", "漫画")
 
     @Test
-    fun duplicateRequestsDoNotRestartCompletedOrFailedPages() {
+    fun duplicateRequestsDoNotRestartCompletedPagesButReArmFailedOnes() {
         val first = page(0).copy(saved = true)
         val second = page(1).copy(failure = "offline")
         val state = DownloadState(listOf(first, second))
-        assertSame(state, state.enqueue(listOf(page(0), page(1))))
+        // 已保存的页不重复加入；失败页再次被请求（重新点保存）清掉失败、留在原位重新排队
+        val (rearmed, count) = state.enqueueCount(listOf(page(0), page(1), page(1)))
+        assertEquals(1, count)
+        assertEquals(listOf(first, page(1)), rearmed.pages)
         assertEquals(listOf(first, second, page(2)), state.enqueue(listOf(page(2), page(2), page(-1))).pages)
         assertEquals(listOf(second), state.clearCompleted().pages)
+    }
+
+    @Test
+    fun failedPageHoldsLaterPagesOfSameWorkUntilRetriedOrRemoved() {
+        val other = DownloadPage(7, 0, "另一作", "https://i.pximg.net/7_p0.jpg", "7_p0", "插画")
+        val state = DownloadState(
+            listOf(
+                page(0).copy(saved = true),
+                page(1).copy(failure = "timeout"),
+                page(2),
+                other,
+                page(3),
+            ),
+        )
+        // 同一作品还有失败页：先下别的作品，别让同作品的 p2/p3 抢在 p1 前面进相册
+        assertEquals(other.key, state.nextRunnable()?.key)
+        // 重试失败页后恢复本作品后面的页
+        assertEquals(page(1).key, state.retry(page(1).key).nextRunnable()?.key)
+        // 移除失败页也一样放行
+        assertEquals(page(2).key, state.remove(page(1).key).nextRunnable()?.key)
+        // 全部完成后没有可下的页
+        val done = DownloadState(state.pages.map { it.copy(saved = true, failure = null) })
+        assertEquals(null, done.nextRunnable())
+    }
+
+    @Test
+    fun removeDropsSingleRequestAndKeepsOthers() {
+        val state = DownloadState(listOf(page(0).copy(saved = true), page(1).copy(failure = "disk"), page(2)))
+        assertEquals(listOf(page(0).copy(saved = true), page(2)), state.remove(page(1).key).pages)
+        assertEquals(listOf(page(0).copy(saved = true), page(1).copy(failure = "disk")), state.remove(page(2).key).pages)
     }
 
     @Test
