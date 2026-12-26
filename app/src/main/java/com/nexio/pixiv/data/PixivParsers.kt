@@ -464,11 +464,14 @@ internal object PixivParsers {
         }?.takeIf { it.isNotBlank() }
     }.orEmpty()
 
-    /** 关注详情 `v1/user/follow/detail`：取 `body.is_followed`（也兼容直接返回在顶层）。 */
+    /**
+     * 关注详情 `v1/user/follow/detail`：真实响应是 `{"follow_detail":{"is_followed":true}}`；
+     * 也兼容放在 `body` 里或直接返回顶层的写法。
+     */
     fun parseFollowDetail(body: String): Boolean? {
         return runCatching {
             val root = parseObject(body) ?: return@runCatching null
-            val container = root.obj("body") ?: root
+            val container = root.obj("follow_detail") ?: root.obj("body") ?: root
             container.get("is_followed")?.takeIf { it.isJsonPrimitive }?.asBoolean
         }.getOrNull()
     }

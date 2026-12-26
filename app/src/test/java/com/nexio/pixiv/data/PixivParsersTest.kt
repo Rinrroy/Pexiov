@@ -467,9 +467,13 @@ class PixivParsersTest {
 
     @Test
     fun parseFollowDetailReadsNestedAndTopLevelFlag() {
+        // app-api 的真实响应：is_followed 包在 follow_detail 里
+        assertEquals(true, PixivParsers.parseFollowDetail("""{"follow_detail":{"is_followed":true}}"""))
+        assertEquals(false, PixivParsers.parseFollowDetail("""{"follow_detail":{"is_followed":false}}"""))
         assertEquals(true, PixivParsers.parseFollowDetail("""{"error":false,"body":{"is_followed":true}}"""))
         assertEquals(false, PixivParsers.parseFollowDetail("""{"body":{"is_followed":false}}"""))
         assertEquals(true, PixivParsers.parseFollowDetail("""{"is_followed":true}"""))
+        assertNull(PixivParsers.parseFollowDetail("""{"follow_detail":{}}"""))
         assertNull(PixivParsers.parseFollowDetail("""{"body":{}}"""))
         assertNull(PixivParsers.parseFollowDetail("not json"))
         assertNull(PixivParsers.parseFollowDetail(""))
