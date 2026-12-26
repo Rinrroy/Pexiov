@@ -7,8 +7,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.RecommendBatch
 import com.nexio.pixiv.ui.screens.mergeIllustDetail
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +31,14 @@ internal class DetailViewModel(
     var relatedLoadingMore by mutableStateOf(false)
         private set
     var relatedEndReached by mutableStateOf(false)
+        private set
+
+    /** 首屏相关推荐正在请求（只在列表还空的时候用来显示加载中）。 */
+    var relatedLoading by mutableStateOf(false)
+        private set
+
+    /** 首屏相关推荐请求失败（重试后仍失败）：详情页据此露出重试入口，而不是直接藏掉整块。 */
+    var relatedFailed by mutableStateOf(false)
         private set
     private var relatedNextUrl: String? = null
     private var relatedJob: Job? = null
@@ -82,13 +93,33 @@ internal class DetailViewModel(
         relatedLoadingMore = false
         relatedEndReached = false
         relatedNextUrl = null
+        relatedFailed = false
+        relatedLoading = true
         relatedJob = viewModelScope.launch {
-            val batch = runCatching { repository.relatedBatch(initial.id) }
-                .getOrDefault(com.nexio.pixiv.data.RecommendBatch(emptyList(), null))
+            // 偶发失败（限流、断网）先自动再试一次，免得一进详情「相关推荐」整块被静默吞掉
+            var batch = fetchRelated(initial.id)
+            if (batch == null) {
+                delay(600)
+                batch = fetchRelated(initial.id)
+            }
+            relatedLoading = false
+            if (batch == null) {
+                relatedFailed = true
+                return@launch
+            }
             recommendations = batch.items.distinctBy { it.id }
             relatedNextUrl = batch.nextUrl
             relatedEndReached = batch.nextUrl == null
         }
+    }
+
+    /** 相关推荐请求：失败（网络异常 / 非 2xx）返回 null；协程取消照常向上抛。 */
+    private suspend fun fetchRelated(id: Long, cursor: String? = null): RecommendBatch? = try {
+        repository.relatedBatch(id, cursor)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
     }
 
     /** 详情页相关推荐复用瀑布流时继续取下一批；游标只按同一个 illust_id 续接。 */
@@ -97,14 +128,16 @@ internal class DetailViewModel(
         if (relatedLoadingMore || relatedEndReached) return
         relatedLoadingMore = true
         relatedJob = viewModelScope.launch {
-            val batch = runCatching { repository.relatedBatch(initial.id, cursor) }
-                .getOrDefault(com.nexio.pixiv.data.RecommendBatch(emptyList(), null))
-            if (batch.items.isNotEmpty()) {
+            val batch = fetchRelated(initial.id, cursor)
+            if (batch != null && batch.items.isNotEmpty()) {
                 val seen = recommendations.mapTo(HashSet()) { it.id }
                 recommendations = recommendations + batch.items.filter { seen.add(it.id) }
             }
-            relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
-            relatedEndReached = relatedNextUrl == null
+            // 续页失败先留着同一个游标，滑到底再触发一次就能重试
+            if (batch != null) {
+                relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
+                relatedEndReached = relatedNextUrl == null
+            }
             relatedLoadingMore = false
         }
     }

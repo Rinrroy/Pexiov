@@ -129,6 +129,9 @@ object PrefsKeys {
     /** 作品详情页信息卡默认展开（标签、PID、简介不用再点「展开」）。 */
     const val DETAIL_DEFAULT_EXPANDED = "detail_default_expanded"
 
+    /** 作品详情页评论区默认折叠（先收起，点评论标题行的按钮再摊开）。 */
+    const val DETAIL_COMMENTS_COLLAPSED = "detail_comments_collapsed"
+
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
 

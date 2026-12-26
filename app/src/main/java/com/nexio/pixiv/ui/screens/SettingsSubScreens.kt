@@ -308,6 +308,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.showAi,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
+            AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
         ),
     ) { backdrop ->
@@ -384,6 +385,13 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = { AppSettings.updateDetailDefaultExpanded(it) },
                 title = t("详情页默认展开"),
                 summary = t("进作品详情就把标签和简介摊开，不用再点「展开」喵"),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.detailCommentsCollapsed,
+                onCheckedChange = { AppSettings.updateDetailCommentsCollapsed(it) },
+                title = t("评论区默认折叠"),
+                summary = t("进作品详情先把评论区收起来，点评论标题行的「展开评论」再看喵"),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(

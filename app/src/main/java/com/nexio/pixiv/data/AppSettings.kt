@@ -122,6 +122,10 @@ object AppSettings {
     var detailDefaultExpanded by mutableStateOf(false)
         private set
 
+    /** 作品详情页评论区默认折叠：进详情先把评论区收起来，点开再看。 */
+    var detailCommentsCollapsed by mutableStateOf(false)
+        private set
+
     /** 关闭预测性返回：返回手势不再实时跟手预览（页面转场 / 弹层 / 形变详情页统一降级为直接返回）。 */
     var disablePredictiveBack by mutableStateOf(false)
         private set
@@ -149,6 +153,11 @@ object AppSettings {
     fun updateDetailDefaultExpanded(value: Boolean) {
         detailDefaultExpanded = value
         persistBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, value)
+    }
+
+    fun updateDetailCommentsCollapsed(value: Boolean) {
+        detailCommentsCollapsed = value
+        persistBoolean(PrefsKeys.DETAIL_COMMENTS_COLLAPSED, value)
     }
 
     /** 材质档由 AppMaterialSettings 持有（字符串键 best/liquid/balanced/none），这里只提供落盘入口。 */
@@ -210,6 +219,7 @@ object AppSettings {
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
+        detailCommentsCollapsed = prefs.getBoolean(PrefsKeys.DETAIL_COMMENTS_COLLAPSED, false)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()
