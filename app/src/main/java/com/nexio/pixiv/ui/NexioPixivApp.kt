@@ -1466,6 +1466,7 @@ private fun NexioPixivAppContent(
                                 Page.Account -> AccountScreen(
                                     onBack = { pop() },
                                     onExport = { push(Page.TokenExport) },
+                                    onOpenLogin = { push(Page.Login) },
                                 )
                                 Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
                                 Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })

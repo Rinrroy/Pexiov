@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.data.AccountSettings
@@ -39,6 +39,7 @@ import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.data.cacheSizeLabel
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -278,6 +279,26 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AccountSettings.setShowAi(AppSettings.showAi)
         }
     }
+    /** R-18 / R-18G 开关也一样同步到账号的浏览设置（user_x_restrict：0 隐藏 / 1 显示 R-18 / 2 连 R-18G 也显示）。 */
+    fun pushViewingRestrict() {
+        if (!AuthManager.isLoggedIn) return
+        val level = when {
+            AppSettings.r18gEnabled -> 2
+            AppSettings.r18Enabled -> 1
+            else -> 0
+        }
+        scope.launch {
+            val result = runCatching { AccountSettings.setViewingRestrict(level) }.getOrNull()
+            val text = when {
+                result?.isSuccess == true -> "已同步到账号的浏览设置喵"
+                else -> {
+                    val why = result?.exceptionOrNull()?.message
+                    if (why.isNullOrBlank()) "账号浏览设置没同步，晚点再试喵" else "账号浏览设置没同步：$why"
+                }
+            }
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
     SettingsSubScaffold(
         title = t("浏览与内容"),
         onBack = onBack,
@@ -293,10 +314,14 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         SettingsGroup(title = t("内容过滤")) {
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
-                onCheckedChange = { AppSettings.updateR18Enabled(it) },
+                onCheckedChange = {
+                    AppSettings.updateR18Enabled(it)
+                    // 关 R-18 会连带关掉 R-18G，一起同步到账号
+                    pushViewingRestrict()
+                },
                 title = t("R-18 作品"),
                 summary = if (AuthManager.isLoggedIn) {
-                    "允许显示 R-18 内容和 R-18 排行喵"
+                    "允许显示 R-18 内容和 R-18 排行，切换会同步到账号的浏览设置喵"
                 } else {
                     "先登录才有得看喵"
                 },
@@ -305,9 +330,12 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             )
             SwitchPreference(
                 checked = AppSettings.r18gEnabled,
-                onCheckedChange = { AppSettings.updateR18GEnabled(it) },
+                onCheckedChange = {
+                    AppSettings.updateR18GEnabled(it)
+                    pushViewingRestrict()
+                },
                 title = t("R-18G 作品"),
-                summary = t("比 R-18 更重一档，打开会顺手把 R-18 也开上喵"),
+                summary = t("比 R-18 更重一档，打开会顺手把 R-18 也开上，同样同步到账号喵"),
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
@@ -360,7 +388,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             )
             ArrowPreference(
                 title = t("pixiv 网页版浏览设置"),
-                summary = t("这两个开关只认网页端喵，点了会带你去改"),
+                summary = t("和上面的 R-18 / R-18G 开关是账号里的同一份设置，点了打开网页版喵"),
                 onClick = {
                     ExternalOpen.open(context, "https://www.pixiv.net/settings/viewing")
                 },

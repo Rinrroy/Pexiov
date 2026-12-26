@@ -5,10 +5,7 @@ import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.Request
 
 /** 一条作品评论（插画 / 小说共用；回复项带 `replyToName`）。 */
@@ -46,29 +43,13 @@ internal class CommentFailure(message: String, val needLogin: Boolean = false) :
  *   外加三个头：`x-csrf-token`（pixiv 网页 HTML 里 `"api":{"token":"…"}`，带缓存）、`x-user-id`、`x-pixiv-next: 1`。
  */
 internal object CommentsApi {
-    private const val WEB = "https://www.pixiv.net"
-    private const val HOME = "$WEB/"
-    private const val STATUS_URL = "$WEB/touch/ajax/user/self/status"
-    private const val CSRF_TTL_MS = 20 * 60 * 1000L
+    private const val WEB = PixivWeb.BASE
     const val MAX_LENGTH = 140
     private const val NEED_WEB_LOGIN = "要先用应用内网页登录过 pixiv 才能发评论喵（我的 → 登录）"
-    private const val WEB_UA =
-        "Mozilla/5.0 (Linux; Android 15; 23127PN0CC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
-    private val CSRF_REGEX = Regex("\\\\\"api\\\\\":\\{\\\\\"token\\\\\":\\\\\"([0-9a-f]{16,64})\\\\\"")
-
-    @Volatile
-    private var csrf: String? = null
-
-    @Volatile
-    private var csrfUid: Long = 0L
-
-    @Volatile
-    private var csrfAt: Long = 0L
+    private const val STAMP_URL = "$WEB/touch/ajax/user/self/status"
 
     @Volatile
     private var stampCache: List<StampSeries>? = null
-
-    private val authLock = Mutex()
 
     fun workUrl(novel: Boolean, id: Long): String =
         if (novel) "$WEB/novel/show.php?id=$id" else "$WEB/artworks/$id"
@@ -106,33 +87,29 @@ internal object CommentsApi {
             throw CommentFailure("评论最多 $MAX_LENGTH 个字喵")
         }
         val path = if (novel) "/novel/rpc/post_comment.php" else "/rpc/post_comment.php"
-        sendForm(path, workUrl(novel, id)) { uid ->
-            formOf(commentFields(novel, id, uid, body, parentId))
-        }
+        sendForm(path, workUrl(novel, id)) { uid -> commentFields(novel, id, uid, body, parentId) }
     }
 
     /** 发一个表情贴纸评论；带 [parentId] 就是回复某条评论的贴纸。 */
     suspend fun postStamp(novel: Boolean, id: Long, stampId: String, parentId: Long? = null) {
         require(id > 0L && stampId.isNotBlank())
         val path = if (novel) "/novel/rpc/post_comment.php" else "/rpc/post_comment.php"
-        sendForm(path, workUrl(novel, id)) { uid ->
-            formOf(stampFields(novel, id, uid, stampId, parentId))
-        }
+        sendForm(path, workUrl(novel, id)) { uid -> stampFields(novel, id, uid, stampId, parentId) }
     }
 
     /** 删除自己发的评论（`i_id` 是作品 id，`del_id` 是评论 id）。 */
     suspend fun delete(novel: Boolean, workId: Long, commentId: Long) {
         require(workId > 0L && commentId > 0L)
         val path = if (novel) "/novel/rpc_delete_comment.php" else "/rpc_delete_comment.php"
-        sendForm(path, workUrl(novel, workId)) { formOf(deleteFields(workId, commentId)) }
+        sendForm(path, workUrl(novel, workId)) { deleteFields(workId, commentId) }
     }
 
     /** 表情贴纸清单（当前账号可用的 4 套，每套 10 个）；需要网页登录态。 */
     suspend fun stampSeries(force: Boolean = false): List<StampSeries> = withContext(Dispatchers.IO) {
         val cached = stampCache
         if (!force && cached != null) return@withContext cached
-        val cookie = WatchlistApi.webCookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
-        val raw = runCatching { httpGet(STATUS_URL, HOME, cookie, accept = "application/json") }
+        val cookie = PixivWeb.cookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
+        val raw = runCatching { PixivWeb.getText(STAMP_URL, PixivWeb.HOME, cookie, accept = "application/json") }
             .getOrElse { throw CommentFailure("贴纸清单没读到，晚点再试喵") }
         val list = parseStampSeries(raw)
         if (list.isEmpty()) throw CommentFailure("没读到贴纸清单，重新用网页登录一次试试喵", needLogin = true)
@@ -175,132 +152,20 @@ internal object CommentsApi {
         "del_id" to commentId.toString(),
     )
 
-    private fun formOf(fields: List<Pair<String, String>>): FormBody = FormBody.Builder().apply {
-        fields.forEach { (key, value) -> add(key, value) }
-    }.build()
-
     // ── 写操作：认证 + 提交 ────────────────────────────────
 
-    /**
-     * 写操作的认证信息：网页登录 Cookie（调用方另带）+ csrf 令牌 + 网页登录的账号 UID。
-     * 缓存 20 分钟；[force] 时强制重新取（比如服务端说登录态过期）。
-     */
-    private suspend fun ensureAuth(force: Boolean): Pair<String, Long> = withContext(Dispatchers.IO) {
-        val uid = AuthManager.userId
-        if (!AuthManager.isLoggedIn || uid <= 0L) throw CommentFailure("先登录 pixiv 账号喵", needLogin = true)
-        val cookie = WatchlistApi.webCookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
-        val cached = csrf
-        if (!force && cached != null && csrfUid == uid && System.currentTimeMillis() - csrfAt < CSRF_TTL_MS) {
-            return@withContext cached to uid
-        }
-        authLock.withLock {
-            val again = csrf
-            if (!force && again != null && csrfUid == uid && System.currentTimeMillis() - csrfAt < CSRF_TTL_MS) {
-                return@withLock again to uid
-            }
-            val html = runCatching { httpGet(HOME, HOME, cookie) }.getOrElse {
-                throw CommentFailure("连不上 pixiv 网页版，晚点再试喵")
-            }
-            val token = parseCsrfToken(html)
-                ?: throw CommentFailure("网页登录态失效了，到「我的」重新用网页登录一次喵", needLogin = true)
-            val status = runCatching { httpGet(STATUS_URL, HOME, cookie, accept = "application/json") }
-                .getOrDefault("")
-            val webUser = parseWebUid(status)
-            if (webUser <= 0L) {
-                throw CommentFailure("网页登录态失效了，到「我的」重新用网页登录一次喵", needLogin = true)
-            }
-            if (webUser != uid) {
-                throw CommentFailure(
-                    "应用内网页登录的是另一个账号（UID $webUser），先把网页登录换回当前账号喵",
-                    needLogin = true,
-                )
-            }
-            csrf = token
-            csrfUid = uid
-            csrfAt = System.currentTimeMillis()
-            token to uid
-        }
-    }
-
-    /**
-     * 发一个表单到 pixiv 网页 RPC。成功（HTTP 成功且 `error` 不为 true）直接返回；
-     * 认证类失败（登录态过期 / csrf 过期）自动强制刷新认证重试一次。
-     */
+    /** 发一个表单到 pixiv 网页 RPC；认证 / 失败处理见 [PixivWeb.postForm]。 */
     private suspend fun sendForm(
         path: String,
         referer: String,
-        form: (uid: Long) -> FormBody,
-    ): Unit = withContext(Dispatchers.IO) {
-        var force = false
-        for (attempt in 0 until 2) {
-            currentCoroutineContext().ensureActive()
-            val (token, uid) = ensureAuth(force)
-            val cookie = WatchlistApi.webCookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
-            val request = Request.Builder()
-                .url("$WEB$path")
-                .header("User-Agent", WEB_UA)
-                .header("Referer", referer)
-                .header("Origin", WEB)
-                .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
-                .header("Accept", "application/json")
-                .header("Accept-Language", I18n.locale.toLanguageTag())
-                .header("Cookie", cookie)
-                .header("x-csrf-token", token)
-                .header("x-user-id", uid.toString())
-                .header("x-pixiv-next", "1")
-                .post(form(uid))
-                .build()
-            val failure: CommentFailure? = AppHttp.client.newCall(request).execute().use { response ->
-                val raw = response.body?.string().orEmpty()
-                val json = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
-                val error = json?.get("error")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
-                val message = json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                // 成功必须是 JSON 且 error=false：防止被 CDN / 验证页的 200 HTML 当成功
-                if (json != null && !error && response.isSuccessful) {
-                    null
-                } else if (json == null && response.isSuccessful) {
-                    CommentFailure("pixiv 返回了看不懂的内容，评论可能没发出去喵")
-                } else {
-                    val (text, needLogin) = commentFailureMessage(response.code, message)
-                    CommentFailure(text, needLogin)
-                }
-            }
-            if (failure == null) return@withContext
-            if (failure.needLogin && attempt == 0) {
-                // 登录态 / 令牌可能过期：强制刷新后重试一次
-                csrf = null
-                force = true
-                continue
-            }
-            throw failure
-        }
-    }
-
-    private fun httpGet(
-        url: String,
-        referer: String,
-        cookie: String,
-        accept: String = "text/html,application/xhtml+xml",
-    ): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", WEB_UA)
-            .header("Referer", referer)
-            .header("Accept", accept)
-            .header("Accept-Language", I18n.locale.toLanguageTag())
-            .header("Cookie", cookie)
-            .build()
-        AppHttp.client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HTTP ${response.code}" }
-            return response.body?.string().orEmpty()
-        }
-    }
+        fields: (uid: Long) -> List<Pair<String, String>>,
+    ) = PixivWeb.postForm(path, referer, ::commentFailureMessage, fields)
 
     private suspend fun fetch(url: String, referer: String): CommentsPage = withContext(Dispatchers.IO) {
         currentCoroutineContext().ensureActive()
         val builder = Request.Builder()
             .url(url)
-            .header("User-Agent", WEB_UA)
+            .header("User-Agent", PixivWeb.UA)
             .header("Referer", referer)
             .header("Accept", "application/json")
             .header("Accept-Language", I18n.locale.toLanguageTag())
@@ -325,18 +190,6 @@ internal object CommentsApi {
         }
         val hasNext = payload.get("hasNext")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
         return CommentsPage(items, hasNext)
-    }
-
-    /** 从 pixiv 网页 HTML 的 SSR 状态里取 csrf 令牌（`\"api\":{\"token\":\"…\"}`）。 */
-    internal fun parseCsrfToken(html: String): String? =
-        CSRF_REGEX.find(html)?.groupValues?.getOrNull(1)
-
-    /** `/touch/ajax/user/self/status` 里的登录账号 UID（0 = 没登录 / 解析失败）。 */
-    internal fun parseWebUid(body: String): Long {
-        val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: return 0L
-        val status = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?.get("user_status")?.takeIf { it.isJsonObject }?.asJsonObject ?: return 0L
-        return status.get("user_id")?.takeIf { it.isJsonPrimitive }?.asString?.toLongOrNull() ?: 0L
     }
 
     /** 贴纸清单：`body.user_status.stamp_series[] = {slug, name, stamps[]}`。 */

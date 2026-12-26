@@ -8,8 +8,8 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +45,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.PixivWeb
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
 import kotlinx.coroutines.Dispatchers
@@ -103,10 +106,18 @@ private fun SensitiveContent(secure: Boolean, hide: () -> Unit) {
 }
 
 @Composable
-internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
+internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit, onOpenLogin: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    // 网页登录态（评论 / 贴纸 / 云端追更 / 网页浏览设置同步 都要它）：null = 检查中
+    var webLogin by remember { mutableStateOf<PixivWeb.WebLoginState?>(null) }
+    var webCheck by remember { mutableIntStateOf(0) }
+    val loginEpoch = PixivWeb.loginEpoch
+    LaunchedEffect(webCheck, loginEpoch, AuthManager.isLoggedIn, AuthManager.userId) {
+        webLogin = null
+        webLogin = PixivWeb.loginState()
+    }
     fun renew() {
         if (busy || !AuthManager.isLoggedIn) return
         busy = true
@@ -123,7 +134,7 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
     NexioSubPage(
         title = t("登录凭证"),
         onBack = onBack,
-        recordKey = busy to status,
+        recordKey = Triple(busy to status, webLogin, webCheck),
     ) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = "Refresh Token") {
@@ -142,6 +153,63 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit) {
                 )
             }
             if (busy) Hint(t("正在更新凭证，稍等一下喵…")) else if (status.isNotEmpty()) Hint(status)
+            SettingsGroup(title = t("网页登录态")) {
+                val state = webLogin
+                val summary = when (state) {
+                    null -> t("正在检查网页登录态喵…")
+                    PixivWeb.WebLoginState.Ok ->
+                        bookmarkText(
+                            "正常，和当前账号一致；评论、贴纸、云端追更和网页浏览设置同步都能用喵",
+                            "正常，和目前帳號一致；評論、貼圖、雲端追更和網頁瀏覽設定同步都能用喵",
+                            "Active and matches the current account. Comments, stickers, cloud watchlist and web viewing-settings sync all work.",
+                            "有効で現在のアカウントと一致しています。コメント・スタンプ・クラウド追更・Web閲覧設定の同期が使えます。",
+                        )
+                    PixivWeb.WebLoginState.None -> bookmarkText(
+                        "还没有网页登录态：评论、贴纸、云端追更用不了；点下面用应用内登录补一次就能补齐喵",
+                        "還沒有網頁登入態：評論、貼圖、雲端追更用不了；點下面用應用內登入補一次就能補齊喵",
+                        "No web session yet: comments, stickers and cloud watchlist aren't available. Sign in again in-app below to get it.",
+                        "Webログイン状態がまだありません。下のアプリ内ログインをもう一度行うと使えるようになります。",
+                    )
+                    PixivWeb.WebLoginState.Expired -> bookmarkText(
+                        "网页登录态过期了：评论、贴纸会提示去登录；点下面用应用内登录刷新一下喵",
+                        "網頁登入態過期了：評論、貼圖會提示去登入；點下面用應用內登入重新整理一下喵",
+                        "Web session expired: comments and stickers will ask you to sign in. Sign in again in-app below to refresh it.",
+                        "Webログイン状態の有効期限が切れました。下のアプリ内ログインで更新してください。",
+                    )
+                    is PixivWeb.WebLoginState.Mismatch -> bookmarkText(
+                        "应用内网页登录的是另一个账号（UID ${state.webUid}），评论写不了；重新用应用内登录换成当前账号喵",
+                        "應用內網頁登入的是另一個帳號（UID ${state.webUid}），評論寫不了；重新用應用內登入換成目前帳號喵",
+                        "The in-app web session belongs to another account (UID ${state.webUid}), so comments won't post. Sign in again in-app with the current account.",
+                        "アプリ内Webログインが別のアカウント（UID ${state.webUid}）になっています。現在のアカウントでログインし直してください。",
+                    )
+                }
+                ArrowPreference(
+                    title = t("网页登录状态"),
+                    summary = summary,
+                    onClick = { webCheck++ },
+                    modifier = Modifier.preferenceClip(RowPosition.First),
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ArrowPreference(
+                    title = t("刷新网页登录态"),
+                    summary = bookmarkText(
+                        "用应用内网页登录再登一次（同一个账号），只为了补齐网页 Cookie 喵",
+                        "用應用內網頁登入再登一次（同一個帳號），只為了補齊網頁 Cookie 喵",
+                        "Sign in again in-app with the same account to refresh the web cookies.",
+                        "同じアカウントでアプリ内Webログインをやり直し、Web Cookie を更新します。",
+                    ),
+                    onClick = onOpenLogin,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+                Hint(
+                    bookmarkText(
+                        "浏览器登录、Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie；要用评论 / 贴纸 / 云端追更，得用应用内登录补一次喵",
+                        "瀏覽器登入、Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie；要用評論 / 貼圖 / 雲端追更，得用應用內登入補一次喵",
+                        "Browser sign-in and Refresh Token sign-in only give the app token, not web cookies. Use in-app sign-in to get them.",
+                        "ブラウザログイン・Refresh Token ログインはアプリ用トークンのみで、Web Cookie は保存されません。コメント等を使うにはアプリ内ログインを行ってください。",
+                    ),
+                )
+            }
         }
     }
 }
@@ -196,6 +264,16 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
             SettingsGroup(title = "Refresh Token") {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Hint(t(if (export) "拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵" else "把令牌贴进来就行，不用开网页喵"))
+                    if (!export) {
+                        Hint(
+                            bookmarkText(
+                                "注意：Refresh Token 登录只拿到 App 令牌，不会种下网页 Cookie；评论、贴纸、云端追更和网页浏览设置同步要用「应用内登录」补齐网页登录态（之后可在 我的 → 登录凭证 里刷新）喵",
+                                "注意：Refresh Token 登入只拿到 App 令牌，不會種下網頁 Cookie；評論、貼圖、雲端追更和網頁瀏覽設定同步要用「應用內登入」補齊網頁登入態（之後可在 我的 → 登入憑證 裡重新整理）喵",
+                                "Note: Refresh Token sign-in only gets the app token and no web cookies. Comments, stickers, cloud watchlist and web viewing-settings sync need an in-app sign-in (you can refresh it in Me → Sign-in credentials).",
+                                "注意：Refresh Token ログインではアプリ用トークンのみで Web Cookie は保存されません。コメント・スタンプ・クラウド追更・Web閲覧設定の同期には「アプリ内ログイン」が必要です（「マイ → ログイン情報」から更新できます）。",
+                            ),
+                        )
+                    }
                     if (export) {
                         NexioText(
                             text = if (visible) text else "••••••••••••••••••••••••",

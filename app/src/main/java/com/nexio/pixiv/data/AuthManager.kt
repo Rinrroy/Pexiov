@@ -354,6 +354,8 @@ object AuthManager {
         userAvatar = avatar
         info = next
         isLoggedIn = true
+        // 登录 / 换令牌完成后通知界面刷新网页登录态（账号页重新检查）
+        PixivWeb.loginEpoch++
     }
 
     private fun md5(input: String): String {

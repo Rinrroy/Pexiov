@@ -149,16 +149,16 @@ class CommentsTest {
     @Test
     fun parseCsrfToken_reads_ssr_token() {
         val html = """{"props":{"pageProps":{"serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"56d0d08d0d7dcbff1f0ed77c4ad984d5\",\"services\":{}}"}}}"""
-        assertEquals("56d0d08d0d7dcbff1f0ed77c4ad984d5", CommentsApi.parseCsrfToken(html))
-        assertNull(CommentsApi.parseCsrfToken("<html>no token here</html>"))
+        assertEquals("56d0d08d0d7dcbff1f0ed77c4ad984d5", PixivWeb.parseCsrfToken(html))
+        assertNull(PixivWeb.parseCsrfToken("<html>no token here</html>"))
     }
 
     @Test
     fun parseWebUid_reads_self_status() {
         val body = "{\"error\":false,\"message\":\"\",\"body\":{\"user_status\":{\"user_id\":\"74558551\",\"user_name\":\"LingLuoYi\"}}}"
-        assertEquals(74558551L, CommentsApi.parseWebUid(body))
-        assertEquals(0L, CommentsApi.parseWebUid("{\"error\":true,\"body\":[]}"))
-        assertEquals(0L, CommentsApi.parseWebUid("not json"))
+        assertEquals(74558551L, PixivWeb.parseWebUid(body))
+        assertEquals(0L, PixivWeb.parseWebUid("{\"error\":true,\"body\":[]}"))
+        assertEquals(0L, PixivWeb.parseWebUid("not json"))
     }
 
     @Test

@@ -274,6 +274,17 @@ fun LoginScreen(
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
+                                NexioText(
+                                    text = bookmarkText(
+                                        "浏览器登录只拿到 App 令牌；评论、贴纸、云端追更和网页浏览设置同步要用应用内网页登录补齐网页登录态，之后可在「我的 → 登录凭证」里刷新喵",
+                                        "瀏覽器登入只拿到 App 令牌；評論、貼圖、雲端追更和網頁瀏覽設定同步要用應用內網頁登入補齊網頁登入態，之後可在「我的 → 登入憑證」裡重新整理喵",
+                                        "Browser sign-in only gets the app token. Comments, stickers, cloud watchlist and web viewing-settings sync need an in-app web sign-in; you can refresh it in Me → Sign-in credentials.",
+                                        "ブラウザログインではアプリ用トークンのみ取得します。コメント・スタンプ・クラウド追更・Web閲覧設定の同期にはアプリ内Webログインが必要です（「マイ → ログイン情報」から更新できます）。",
+                                    ),
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     FlatTextButton(
                                         text = t("重新打开浏览器"),
@@ -305,7 +316,12 @@ fun LoginScreen(
                                     textAlign = TextAlign.Center,
                                 )
                                 NexioText(
-                                    text = t("网页授权使用系统 WebView。浏览器能开、这里打不开时，多半是代理没有覆盖本应用或证书不受信任；也可以改用 Refresh Token 登录。"),
+                                    text = bookmarkText(
+                                        "网页授权使用系统 WebView。这里打不开时，多半是代理没有覆盖本应用或证书不受信任。浏览器登录和 Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie：评论、贴纸、云端追更要用应用内登录补齐网页登录态喵",
+                                        "網頁授權使用系統 WebView。這裡打不開時，多半是代理沒有覆蓋本應用或憑證不受信任。瀏覽器登入和 Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie：評論、貼圖、雲端追更要用應用內登入補齊網頁登入態喵",
+                                        "Web authorization uses the system WebView. If it won't open here, the proxy probably doesn't cover this app or the certificate isn't trusted. Browser sign-in and Refresh Token sign-in only get the app token and no web cookies: comments, stickers and cloud watchlist need an in-app web sign-in.",
+                                        "Web 認証はシステム WebView を使います。ここで開けない場合は、プロキシが本アプリを対象にしていないか証明書が信頼されていない可能性があります。ブラウザログイン・Refresh Token ログインではアプリ用トークンのみで Web Cookie は保存されないため、コメント・スタンプ・クラウド追更にはアプリ内Webログインが必要です。",
+                                    ),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
