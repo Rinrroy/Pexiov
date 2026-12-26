@@ -49,4 +49,7 @@ object AppHttp {
     }
 
     val client: OkHttpClient get() = if (directEnabled) ech else base
+
+    /** 派生带特殊超时（如云盘上传）的客户端；复用当前客户端的连接池与线程池。 */
+    fun newBuilder(): OkHttpClient.Builder = client.newBuilder()
 }

@@ -109,6 +109,9 @@ object AppSettings {
     var linkProcessText by mutableStateOf(true)
 
     var saveByType by mutableStateOf(true)
+
+    /** 下载保存成功后自动再传一份到谷歌云盘（需要先在设置里连接谷歌账号）。 */
+    var driveAutoUpload by mutableStateOf(false)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableStateOf(0)
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
@@ -204,6 +207,7 @@ object AppSettings {
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
+        driveAutoUpload = prefs.getBoolean(PrefsKeys.DRIVE_AUTO_UPLOAD, false)
         linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
@@ -291,6 +295,11 @@ object AppSettings {
     fun updateSaveByType(value: Boolean) {
         saveByType = value
         prefs.edit().putBoolean(PrefsKeys.SAVE_BY_TYPE, value).apply()
+    }
+
+    fun updateDriveAutoUpload(value: Boolean) {
+        driveAutoUpload = value
+        prefs.edit().putBoolean(PrefsKeys.DRIVE_AUTO_UPLOAD, value).apply()
     }
 
     fun updateSearchPeriod(value: Int) {

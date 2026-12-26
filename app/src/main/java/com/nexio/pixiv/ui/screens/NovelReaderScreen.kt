@@ -2174,17 +2174,28 @@ internal fun NovelReaderScreen(
                         appendLine()
                         append(content)
                     }
+                    val subDir = if (com.nexio.pixiv.data.AppSettings.saveByType) "小说" else ""
                     val result = withContext(Dispatchers.IO) {
                         NovelSaver.saveText(
                             context = context,
                             fileName = "pixiv_novel_${shown.id}.txt",
                             text = text,
-                            subDir = if (com.nexio.pixiv.data.AppSettings.saveByType) "小说" else "",
+                            subDir = subDir,
                         )
                     }
+                    val driveQueued = result.isSuccess && com.nexio.pixiv.data.AppSettings.driveAutoUpload &&
+                        com.nexio.pixiv.data.GoogleAuth.isConnected &&
+                        result.getOrNull()?.let { uri ->
+                            com.nexio.pixiv.data.DownloadQueue.enqueueDriveOnly(
+                                uri.toString(),
+                                "pixiv_novel_${shown.id}.txt",
+                                subDir,
+                            ) > 0
+                        } == true
                     toast(
                         if (result.isSuccess) {
-                            t("已保存到 Download/NexioPixiv")
+                            t("已保存到 Download/NexioPixiv") +
+                                if (driveQueued) " · ${t("已排队上传谷歌云盘喵")}" else ""
                         } else {
                             t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
                         },

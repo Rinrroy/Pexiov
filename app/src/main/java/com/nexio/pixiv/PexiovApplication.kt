@@ -15,6 +15,7 @@ class PexiovApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         AppHttp.init(this)
         PremiumBorrowManager.init(this)
+        com.nexio.pixiv.data.GoogleAuth.init(this)
         FeatureLog.install(this)
         FeatureLog.trace("应用", "cold_start", "v${BuildConfig.VERSION_NAME}")
     }

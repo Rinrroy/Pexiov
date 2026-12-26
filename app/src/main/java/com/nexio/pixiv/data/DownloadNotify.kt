@@ -29,6 +29,8 @@ internal object DownloadNotify {
     /** 已经报告过的页，避免同一次保存反复响。 */
     private val savedSeen = mutableSetOf<String>()
     private val failedSeen = mutableSetOf<String>()
+    private val driveDoneSeen = mutableSetOf<String>()
+    private val driveFailedSeen = mutableSetOf<String>()
     private var seeded = false
 
     /** 队列状态变化时调用（下载开始、每页结束、暂停、重试、清空）。 */
@@ -36,21 +38,34 @@ internal object DownloadNotify {
     fun sync(context: Context, state: DownloadState) {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java) ?: return
-        val savedPages = state.pages.filter { it.saved }
+        // 只为传云盘登记的小说 txt 不算「下载图片」的进度与结果
+        val savedPages = state.pages.filter { it.saved && !it.driveOnly }
         val failedPages = state.pages.filter { it.failure != null }
+        val driveDonePages = state.pages.filter { it.driveDone }
+        val driveFailedPages = state.pages.filter { it.driveFailure != null }
         val savedKeys = savedPages.mapTo(hashSetOf()) { it.key }
         val failedKeys = failedPages.mapTo(hashSetOf()) { it.key }
+        val driveDoneKeys = driveDonePages.mapTo(hashSetOf()) { it.key }
+        val driveFailedKeys = driveFailedPages.mapTo(hashSetOf()) { it.key }
         if (!seeded) {
             savedSeen += savedKeys
             failedSeen += failedKeys
+            driveDoneSeen += driveDoneKeys
+            driveFailedSeen += driveFailedKeys
             seeded = true
         }
         val newlySaved = savedPages.filter { it.key !in savedSeen }
         val newlyFailed = failedPages.filter { it.key !in failedSeen }
+        val newlyDriveDone = driveDonePages.filter { it.key !in driveDoneSeen }
+        val newlyDriveFailed = driveFailedPages.filter { it.key !in driveFailedSeen }
         savedSeen.clear()
         savedSeen += savedKeys
         failedSeen.clear()
         failedSeen += failedKeys
+        driveDoneSeen.clear()
+        driveDoneSeen += driveDoneKeys
+        driveFailedSeen.clear()
+        driveFailedSeen += driveFailedKeys
 
         val enabled = NotifySettings.downloadEnabledInPrefs(app) && canNotify(app)
         if (!enabled) {
@@ -62,8 +77,9 @@ internal object DownloadNotify {
             return
         }
         val waiting = state.pages.count { it.waiting }
+        val uploading = state.pages.count { it.uploadPending }
         if (waiting > 0) {
-            val done = state.pages.count { it.saved }
+            val done = state.pages.count { it.saved && !it.driveOnly }
             val total = done + waiting
             ensureChannels(app)
             val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
@@ -78,10 +94,30 @@ internal object DownloadNotify {
                 .setContentIntent(openDownloads(app))
                 .build()
             runCatching { manager.notify(ID_PROGRESS, notification) }
+        } else if (uploading > 0) {
+            val uploaded = state.pages.count { it.driveDone }
+            val total = uploaded + uploading
+            ensureChannels(app)
+            val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle("正在上传到谷歌云盘喵")
+                .setContentText("已上传 $uploaded / $total 个")
+                .setProgress(total, uploaded, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setContentIntent(openDownloads(app))
+                .build()
+            runCatching { manager.notify(ID_PROGRESS, notification) }
+            if (newlyFailed.isNotEmpty()) notifyFailure(app, manager, newlyFailed)
+            if (newlySaved.isNotEmpty()) notifyDone(app, manager, newlySaved)
         } else {
             runCatching { manager.cancel(ID_PROGRESS) }
             if (newlyFailed.isNotEmpty()) notifyFailure(app, manager, newlyFailed)
             if (newlySaved.isNotEmpty()) notifyDone(app, manager, newlySaved)
+            if (newlyDriveFailed.isNotEmpty()) notifyDriveFailure(app, manager, newlyDriveFailed)
+            if (newlyDriveDone.isNotEmpty()) notifyDriveDone(app, manager, newlyDriveDone)
         }
     }
 
@@ -110,6 +146,39 @@ internal object DownloadNotify {
             .setContentIntent(openDownloads(context))
             .build()
         runCatching { manager.notify(ID_DONE, notification) }
+    }
+
+    private fun notifyDriveDone(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
+        ensureChannels(context)
+        val first = pages.first()
+        val title = if (pages.size == 1) "已上传到谷歌云盘喵" else "${pages.size} 个文件都传上云盘了喵"
+        val text = if (pages.size == 1) first.title else "最近一个：${first.title}"
+        val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openDownloads(context))
+            .build()
+        runCatching { manager.notify(ID_DONE, notification) }
+    }
+
+    private fun notifyDriveFailure(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
+        ensureChannels(context)
+        val first = pages.first()
+        val title = if (pages.size == 1) "有文件没传上谷歌云盘喵" else "${pages.size} 个文件没传上谷歌云盘喵"
+        val text = "${first.title}：${first.driveFailure ?: "上传失败"}"
+        val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openDownloads(context))
+            .build()
+        runCatching { manager.notify(ID_FAILURE, notification) }
     }
 
     private fun notifyFailure(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {

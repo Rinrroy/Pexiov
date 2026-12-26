@@ -82,7 +82,9 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.GoogleAuth
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteStore
@@ -175,16 +177,21 @@ fun NovelScreen(
                 appendLine()
                 append(content)
             }
+            val subDir = if (AppSettings.saveByType) "小说" else ""
             val result = withContext(Dispatchers.IO) {
                 NovelSaver.saveText(
                     context = context,
                     fileName = "pixiv_novel_${shown.id}.txt",
                     text = text,
-                    subDir = if (AppSettings.saveByType) "小说" else "",
+                    subDir = subDir,
                 )
             }
+            val driveQueued = result.isSuccess && AppSettings.driveAutoUpload && GoogleAuth.isConnected &&
+                result.getOrNull()?.let { uri ->
+                    DownloadQueue.enqueueDriveOnly(uri.toString(), "pixiv_novel_${shown.id}.txt", subDir) > 0
+                } == true
             hint = if (result.isSuccess) {
-                t("已保存到 Download/NexioPixiv")
+                t("已保存到 Download/NexioPixiv") + if (driveQueued) " · ${t("已排队上传谷歌云盘喵")}" else ""
             } else {
                 t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
             }

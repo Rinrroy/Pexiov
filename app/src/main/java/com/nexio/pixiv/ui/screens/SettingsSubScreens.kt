@@ -5,8 +5,10 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,8 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
@@ -31,6 +35,8 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkQuick
 import com.nexio.pixiv.data.CacheStore
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.GoogleAuth
+import com.nexio.pixiv.data.GoogleAuthState
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.LangSettings
@@ -473,6 +479,7 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
 internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) {
     val context = LocalContext.current
     var cacheSummary by remember { mutableStateOf(t("正在数喵…")) }
+    val googleState by GoogleAuth.state.collectAsState()
     // 缓存页清完会 bump revision，回到这里时摘要跟着刷新
     LaunchedEffect(CacheStore.revision) {
         val report = withContext(Dispatchers.IO) {
@@ -483,7 +490,13 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
     SettingsSubScaffold(
         title = t("保存与缓存"),
         onBack = onBack,
-        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveByType, cacheSummary),
+        recordKey = listOf(
+            AppSettings.renameOnSave,
+            AppSettings.saveByType,
+            AppSettings.driveAutoUpload,
+            googleState,
+            cacheSummary,
+        ),
     ) { _ ->
         SettingsGroup(title = t("保存")) {
             SwitchPreference(
@@ -500,6 +513,70 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
                 summary = t("插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵"),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
+        }
+        SettingsGroup(title = t("谷歌云盘")) {
+            when (val drive = googleState) {
+                GoogleAuthState.Unconfigured -> {
+                    SwitchPreference(
+                        checked = false,
+                        onCheckedChange = {},
+                        enabled = false,
+                        title = t("连接到谷歌云盘"),
+                        summary = bookmarkText(
+                            "这个版本没内置 Google 登录配置，云盘上传用不了喵",
+                            "這個版本沒內建 Google 登入設定，雲盤上傳用不了喵",
+                            "This build has no Google sign-in client configured, so Drive upload is unavailable.",
+                            "このビルドには Google ログイン設定が組み込まれていないため、Drive へのアップロードは使えません。",
+                        ),
+                        modifier = Modifier.preferenceClip(RowPosition.Single),
+                    )
+                }
+                is GoogleAuthState.Connected -> {
+                    ArrowPreference(
+                        title = t("断开谷歌云盘"),
+                        summary = (if (drive.email.isBlank()) {
+                            t("已连接谷歌云盘")
+                        } else {
+                            "${drive.email} · ${t("已连接谷歌云盘")}"
+                        }) + " · " + t("点这里断开并撤销授权喵"),
+                        onClick = { GoogleAuth.disconnect() },
+                        modifier = Modifier.preferenceClip(RowPosition.First),
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        checked = AppSettings.driveAutoUpload,
+                        onCheckedChange = { AppSettings.updateDriveAutoUpload(it) },
+                        title = t("保存后自动上传到谷歌云盘"),
+                        summary = bookmarkText(
+                            "原图、动图 GIF、小说 TXT 存好后自动传一份到 我的云端硬盘 / Pexiov / 类型目录喵",
+                            "原圖、動圖 GIF、小說 TXT 存好後自動傳一份到 我的雲端硬碟 / Pexiov / 類型目錄喵",
+                            "After saving, upload a copy to My Drive / Pexiov / type folder.",
+                            "保存した原画・GIF・小説TXTを マイドライブ / Pexiov / 種類フォルダ に自動アップロードします。",
+                        ),
+                        modifier = Modifier.preferenceClip(RowPosition.Last),
+                    )
+                }
+                else -> {
+                    val connecting = drive is GoogleAuthState.Connecting
+                    val summary = when (drive) {
+                        is GoogleAuthState.Connecting ->
+                            t("在浏览器里选好谷歌账号并点允许，回到这里就连接好了喵")
+                        is GoogleAuthState.Failed -> drive.message
+                        else -> t("用浏览器登录谷歌账号，只授权 Pexiov 自己上传的文件喵")
+                    }
+                    val title = when {
+                        connecting -> t("等待浏览器授权…")
+                        drive is GoogleAuthState.Failed -> t("重新连接谷歌云盘")
+                        else -> t("连接谷歌云盘")
+                    }
+                    ArrowPreference(
+                        title = title,
+                        summary = summary,
+                        onClick = { GoogleAuth.authorize(context) },
+                        modifier = Modifier.preferenceClip(RowPosition.Single),
+                    )
+                }
+            }
         }
         SettingsGroup(title = t("缓存")) {
             ArrowPreference(

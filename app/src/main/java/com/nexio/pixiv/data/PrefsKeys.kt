@@ -115,6 +115,9 @@ object PrefsKeys {
 
     /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
+
+    /** 下载保存成功后自动再传一份到谷歌云盘。 */
+    const val DRIVE_AUTO_UPLOAD = "drive_auto_upload"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
     const val APP_MATERIAL = "app_material"
@@ -227,6 +230,21 @@ object PrefsKeys {
     const val IS_PREMIUM = "is_premium"
     /** 正在进行的 PKCE code_verifier：浏览器登录时进程被回收也能接着换令牌。 */
     const val LOGIN_CODE_VERIFIER = "login_code_verifier"
+
+    // ── google_drive ──────────────────────────────────────────
+    const val FILE_GOOGLE_DRIVE = "google_drive"
+    /** 谷歌 OAuth 的 refresh token（SecurePrefs 加密存放）。 */
+    const val GOOGLE_REFRESH_TOKEN = "google_refresh_token"
+    /** 短期 access token（SecurePrefs 加密存放）。 */
+    const val GOOGLE_ACCESS_TOKEN = "google_access_token"
+    const val GOOGLE_ACCESS_EXPIRES_AT = "google_access_expires_at"
+    /** 已连接账号的邮箱，仅用于设置页显示。 */
+    const val GOOGLE_EMAIL = "google_email"
+    /** 正在进行的 PKCE state / code_verifier：浏览器授权时进程被回收也能接着换令牌。 */
+    const val GOOGLE_PENDING_STATE = "google_pending_state"
+    const val GOOGLE_PENDING_VERIFIER = "google_pending_verifier"
+    /** 云盘目录缓存（JSON：目录路径 → Drive folderId）。 */
+    const val GOOGLE_FOLDERS = "google_folders"
 
     // ── pixiv_favorites / search_history ──────────────────────
     const val BOOKMARK_UNCONFIRMED = "unconfirmed_quick_stars"
