@@ -217,7 +217,9 @@ fun TagInfoCard(
     val t: (String) -> String = { I18n.t(it) }
     val context = LocalContext.current
     var expanded by remember(info.tag) { mutableStateOf(false) }
-    val related = (info.children + info.siblings).distinct().filter { it != info.tag }
+    val related = remember(info.tag, info.children, info.siblings) {
+        (info.children + info.siblings).distinct().filter { it != info.tag }
+    }
     val shownTranslation = info.translation.trim().takeIf { it.isNotEmpty() && it != info.tag }.orEmpty()
 
     // 词条摘要是日文原文：谷歌翻译（无需配置）自动翻成目标语言并缓存；失败就原样显示。

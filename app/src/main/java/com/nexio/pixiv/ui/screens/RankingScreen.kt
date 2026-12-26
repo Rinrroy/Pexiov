@@ -79,6 +79,8 @@ import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+private val R18Modes = RankingMode.entries.filter { it.r18 }
+
 @Composable
 fun RankingScreen(
     viewModel: RankingViewModel,
@@ -99,7 +101,7 @@ fun RankingScreen(
     // （录制层画进自己 → RenderNode 无限递归闪退）。给它们一个永不录制的空采样层：
     // 玻璃采到纯色 = 实色观感，与 Nexio 无壁纸时的 chrome 一致。
     val chromeBackdrop = rememberLayerBackdrop()
-    val r18Modes = RankingMode.entries.filter { it.r18 }
+    val r18Modes = R18Modes
     // 手机横屏（参考 MGAide）：至少 3 列
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val featured = viewModel.featured
