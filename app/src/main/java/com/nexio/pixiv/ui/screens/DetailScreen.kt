@@ -743,7 +743,10 @@ private fun DetailContent(
                 CollapsibleTopAppBar(
                     title = barTitle,
                     largeTitle = barTitle,
-                    titleModifier = Modifier.padding(horizontal = 14.dp),
+                    // 顶栏右侧有两颗圆钮（搜索 + 收藏）：库里标题按整屏居中排，只留对称边距时长标题会压到搜索钮上。
+                    // 左右不对称留白（左 18dp / 右 66dp，差 48dp = 右侧比左侧多出的那颗 42dp 圆钮 + 6dp 间距）
+                    // 把标题文字的中心挪到「返回」和右侧两颗钮之间的空白正中，可用宽度也一并收进这段空白里。
+                    titleModifier = Modifier.padding(start = 18.dp, end = 66.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->
