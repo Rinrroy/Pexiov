@@ -1,0 +1,87 @@
+# GitHub Actions 校验工作流（草稿）。
+# 启用方式：把本文件复制到 .github/workflows/verify.yml（或用带 workflow 权限的 token 推送）。
+# 现在没直接放在 .github/workflows 下：推送用的 GitHub token 只有 repo 权限，缺 workflow scope。
+
+name: Verify
+
+# 只做验证，不产出发布物（不上传 APK、不创建 Release）；发布仍是本地打包后传 GitHub Release。
+#
+# 合并成单个 job：约定检查（秒级）→ 发布 NexioUI 补丁到 mavenLocal → ktlint → 单测 → assembleDebug，
+# 共用一次 Gradle 实例与增量编译。
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  # 同一分支的新提交会取消上一次仍在跑的检查，避免排队浪费时间
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (conventions + ktlint + tests + debug build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 工程约定自检：不依赖 gradle，秒级。放在最前面 —— 约定挂了就没必要再花
+      # 几分钟编译。
+      - name: Check project conventions
+        run: |
+          chmod +x tools/check_rules.sh
+          bash tools/check_rules.sh
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # NexioUI 0.2.2-pexiov1 是本地补丁版，JitPack 上没有：先打补丁发布到 mavenLocal
+      - name: Publish patched NexioUI to mavenLocal
+        run: bash tools/build-nexioui-patch.sh
+
+      # local.properties 不入库；CI 不做签名，只需写入 sdk.dir 并接受 SDK 许可
+      # （compileSdk 为 37.2，需要自动拉取平台包）。
+      - name: Configure Android SDK & permissions
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          fi
+
+      # ubuntu-latest 未预装 android-37.2，缓存 platforms 与 build-tools 避免每次重下解压
+      - name: Cache Android SDK (android-37.2)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_DIR }}/platforms/android-37*
+            ${{ env.ANDROID_SDK_DIR }}/build-tools/37.*
+          key: android-sdk-37.2-v1-${{ runner.os }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # ktlint（既有违规在 app/config/ktlint/baseline.xml 里，只拦新增）+ 单测 + debug 装配在同一个
+      # Gradle 调用里跑：共享依赖解析与增量编译。
+      - name: Run ktlint + debug unit tests + assembleDebug
+        run: |
+          ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      # 测试报告在失败时最有价值，用 if: always() 保证失败也上传
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7

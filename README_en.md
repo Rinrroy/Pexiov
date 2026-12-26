@@ -135,7 +135,7 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-GitHub Actions (`.github/workflows/verify.yml`) runs the same checks on pushes and pull requests to `main` (conventions + ktlint + unit tests + assembleDebug).
+A CI workflow draft lives at `docs/verify-workflow.yml` (same checks as above); copy it to `.github/workflows/verify.yml` to run conventions + ktlint + unit tests + assembleDebug automatically on pushes and pull requests to `main`.
 
 ## Credits
 

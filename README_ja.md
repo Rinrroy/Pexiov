@@ -135,7 +135,7 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-GitHub Actions（`.github/workflows/verify.yml`）が `main` への push / PR 時に同じチェック（規約チェック + ktlint + 単体テスト + assembleDebug）を自動実行します。
+CI ワークフローのドラフトは `docs/verify-workflow.yml` にあります（内容は上記と同じ）。`.github/workflows/verify.yml` にコピーすると、`main` への push / PR 時に規約チェック + ktlint + 単体テスト + assembleDebug が自動実行されます。
 
 ## クレジット
 
