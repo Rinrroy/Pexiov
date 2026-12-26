@@ -1085,9 +1085,9 @@ private fun NexioPixivAppContent(
                                 morphEnterHide.value >= 0.999f
                         }
                     }
-                    // 原底栏 ↔ 编辑底栏 交替联动（MGAide 同一组 dock 参数）：
-                    // 编辑态下原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出；
-                    // 回来时同一曲线放大 + 延迟 100ms 由糊到清；编辑底栏同时从下方升起、由糊到清。
+                    // 原底栏 ↔ 编辑底栏 / 筛选弹层 交替联动（MGAide 的 dock 参数）：
+                    // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（400ms）；
+                    // 退出后恢复改成 100ms 快速浮回（同曲线放大 + 同步由糊到清，主人 2026-12-26 要求）。
                     val activeEditBar: EditBarHost? = when (activeTab) {
                         HomeTab.RECOMMEND -> recommendEditBar
                         HomeTab.RANKING -> rankingEditBar
@@ -1103,15 +1103,18 @@ private fun NexioPixivAppContent(
                     val homeDockTarget = activeEditBar?.visible == true || favoritesPickerOpen
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
-                        transitionSpec = { tween(durationMillis = 400, easing = DockMotionEasing) },
+                        transitionSpec = {
+                            // 让位 400ms 完整 dock 过渡；恢复 100ms 快速浮回
+                            tween(durationMillis = if (targetState) 400 else 100, easing = DockMotionEasing)
+                        },
                         label = "homeDockProgress",
                     ) { if (it) 1f else 0f }
                     val homeDockBlur by homeDockTransition.animateFloat(
                         transitionSpec = {
                             tween(
-                                durationMillis = 150,
-                                // 退场立即起糊；进场延迟 100ms 从糊到清（等底栏先落位）
-                                delayMillis = if (targetState) 0 else 100,
+                                durationMillis = if (targetState) 150 else 100,
+                                // 让位立即起糊；恢复同步由糊到清，不再延迟等落位
+                                delayMillis = 0,
                                 easing = LinearEasing,
                             )
                         },
