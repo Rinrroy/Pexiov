@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 object PrivacyConsent {
 
     /** 当前隐私政策版本号。 */
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
 
     /** 是否已同意当前版本；Compose 状态，撤回后界面会立刻回到同意页。 */
     var consented by mutableStateOf(false)

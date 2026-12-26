@@ -102,6 +102,8 @@ ktlint {
     // ktlint CLI 版本（独立于插件版本）
     version.set("1.8.0")
     // 规则集见 .editorconfig 的 ktlint_code_style = android_studio
+    // 既有历史违规记录在基线里（CI 只拦新增）；改完代码后可执行 :app:ktlintGenerateBaseline 刷新
+    baseline = file("config/ktlint/baseline.xml")
 }
 
 dependencies {

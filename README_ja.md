@@ -121,19 +121,21 @@ unset PEXIOV_STOREPASS
 
 リリース署名には自分のキーストアを使用し、エイリアスを `pexiov` に、鍵とキーストアのパスワードを同じ値に設定してください。署名が異なる APK では上書き更新できません。
 
-本プロジェクトは公式の NexioUI 0.1.16（JitPack の `com.github.HaoZai000.NexioUI:nexioui:0.1.16`、iOS 変体は maven-repo ブランチ）を直接使用し、ローカルパッチは当てません。`BottomBar.horizontalItems` は 0.1.16 に取り込まれ、詳細ページのモーフ遷移はライブラリ公式の形変 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` と `morphSourceExclusion`）、予測戻るは `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled` に統一しています。ローカル開発では `mavenLocal` に公開した 0.1.16 成果物が優先されます。
+本プロジェクトは NexioUI `0.2.2-pexiov1` に依存します：公式 NexioUI 0.2.2 にローカルパッチ `docs/nexioui-0.2.2-pexiov1.patch`（サブメニューのアンカー位置ずれを修正）を当てた版です。**このバージョンは JitPack にはありません**。ビルド前に一度 `bash tools/build-nexioui-patch.sh` を実行し、パッチ版を `mavenLocal` に公開してください（上流 0.2.2 を clone してローカルでビルドします）。SoftGlass `0.1.12` は `includeBuild("renderer")` により本リポジトリの `renderer/` モジュールからビルドし、JitPack は使いません。`BottomBar.horizontalItems` などのライブラリ機能は 0.2.2 に含まれています。詳細ページのモーフ遷移はライブラリ公式の形変 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` と `morphSourceExclusion`）、予測戻るは `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled` に統一しています。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
+- NexioUI 0.2.2-pexiov1（mavenLocal、上記参照）、SoftGlass 0.1.12（本リポジトリ `renderer/`）、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
 
-借用と PixShaft データ API はすべて自前 VPS の中継（`pixshaft-relay/`、接続先は `data/PixShaftRelay.kt`）経由で、開発者用の認証情報はアプリに埋め込まれず、キャッシュもされません。中継に接続できない場合、非会員の人気順検索は人気プレビュー先頭 30 件に戻ります。
+借用と PixShaft データ API はどちらも上流に直接接続します（借用は pixshaft.com、データは open.pixshaft.com）。開発者用の認証情報はビルド時に `local.properties` / 環境変数 `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` から注入されアプリに埋め込まれます（作者と確認済み）。認証情報のないビルドでは借用せず、非会員の人気順検索は人気プレビュー先頭 30 件に直接フォールバックします（上流の制限は 1 端末あたり 5 時間に 5 回）。注意：共有セッションを借りると pixiv アカウントの UID と検索キーワードが pixshaft.com に送信されます（匿名統計ではありません）。詳しくはアプリ内プライバシーポリシー第 5 節をご覧ください。
 
 ## チェックとテスト
 
 ```bash
 bash tools/check_rules.sh
-./gradlew :app:ktlintCheck :app:testDebugUnitTest
+./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
+
+GitHub Actions（`.github/workflows/verify.yml`）が `main` への push / PR 時に同じチェック（規約チェック + ktlint + 単体テスト + assembleDebug）を自動実行します。
 
 ## クレジット
 

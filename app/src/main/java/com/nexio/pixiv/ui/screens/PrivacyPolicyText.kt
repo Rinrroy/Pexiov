@@ -24,10 +24,10 @@ internal object PrivacyPolicyText {
     }
 
     val updated get() = text(
-        "更新日期：2026 年 12 月 23 日",
-        "更新日期：2026 年 12 月 23 日",
-        "Last updated: December 23, 2026",
-        "最終更新：2026 年 12 月 23 日",
+        "更新日期：2026 年 12 月 26 日",
+        "更新日期：2026 年 12 月 26 日",
+        "Last updated: December 26, 2026",
+        "最終更新：2026 年 12 月 26 日",
     )
 
     val sections: List<PolicySectionText>
@@ -53,10 +53,10 @@ internal object PrivacyPolicyText {
                         "機能の利用状況を把握して体験を改善するため、アプリは次の情報を記録します：ランダムに生成した端末識別子（UUID、フィードバックと共用）、アプリのバージョン、OS バージョン、機種名、表示言語、およびアプリ起動・検索・詳細閲覧・ブックマークの追加と解除・ダウンロード・フィードバック送信といったイベントと分類属性（検索の種類・並び順・期間・作品の種類）。",
                     ),
                     text(
-                        "不记录搜索词、账号、具体作品和作者，也不包含广告标识。数据发送到开发者自建服务器，原始事件保留 90 天。可以在「设置 → 其他 → 隐私与统计」关闭，关掉后立刻停止收集并清空待发送队列。",
-                        "不記錄搜尋詞、帳號、具體作品和作者，也不包含廣告標識。資料傳送到開發者自建伺服器，原始事件保留 90 天。可以在「設定 → 其他 → 隱私與統計」關閉，關掉後立刻停止收集並清空待傳送佇列。",
-                        "Search terms, accounts, specific works and artists are never recorded, and no advertising IDs are collected. Data is sent to the developer's self-hosted server, and raw events are kept for 90 days. You can turn it off in Settings → Other → Privacy & analytics; doing so stops collection immediately and clears the pending queue.",
-                        "検索語、アカウント、個別の作品や作者は記録せず、広告 ID も含みません。データは開発者が運用するサーバーに送られ、生のイベントは 90 日間保存されます。「設定 → その他 → プライバシーと統計」でオフにすると、即座に収集を止め未送信分も破棄します。",
+                        "这份匿名统计不记录搜索词、账号、具体作品和作者，也不包含广告标识。数据发送到开发者自建服务器，原始事件保留 90 天。可以在「设置 → 其他 → 隐私与统计」关闭，关掉后立刻停止收集并清空待发送队列。注意：非会员按热度搜索时向 pixshaft.com 借用共享会话会发送搜索词和 pixiv 账号 UID，那不属于这份匿名统计，详见第五节。",
+                        "這份匿名統計不記錄搜尋詞、帳號、具體作品和作者，也不包含廣告標識。資料傳送到開發者自建伺服器，原始事件保留 90 天。可以在「設定 → 其他 → 隱私與統計」關閉，關掉後立刻停止收集並清空待傳送佇列。注意：非會員按熱度搜尋時向 pixshaft.com 借用共享工作階段會傳送搜尋詞和 pixiv 帳號 UID，那不屬於這份匿名統計，詳見第五節。",
+                        "This anonymous analytics never records search terms, accounts, specific works or artists, and collects no advertising IDs. Data is sent to the developer's self-hosted server, and raw events are kept for 90 days. You can turn it off in Settings → Other → Privacy & analytics; doing so stops collection immediately and clears the pending queue. Note: borrowing a shared session from pixshaft.com for non-member popularity search does send your search terms and pixiv account UID; that is not part of this anonymous analytics and is described in section 5.",
+                        "この匿名統計は検索語、アカウント、個別の作品や作者を記録せず、広告 ID も含みません。データは開発者が運用するサーバーに送られ、生のイベントは 90 日間保存されます。「設定 → その他 → プライバシーと統計」でオフにすると、即座に収集を止め未送信分も破棄します。なお、非会員の人気順検索で pixshaft.com から共有セッションを借りるときは検索語と pixiv アカウント UID が送信されます。それはこの匿名統計には含まれず、第 5 節で説明しています。",
                     ),
                 ),
             ),
@@ -86,10 +86,10 @@ internal object PrivacyPolicyText {
                 text("五、联网请求与第三方服务", "五、連網請求與第三方服務", "5. Network requests and third-party services", "5. 通信とサードパーティサービス"),
                 listOf(
                     text(
-                        "浏览、搜索和收藏会向 pixiv（pixiv.net）发送请求；非会员按热度搜索时，会通过开发者自建中转向 pixshaft.com 借用共享会话，仅用于该次搜索；翻译时原文会发给你配置的翻译服务；开启 ECH 直连会向阿里 DNS（223.5.5.5）查询加密配置；自动检查更新默认访问 GitHub，可在设置中关闭。",
-                        "瀏覽、搜尋和收藏會向 pixiv（pixiv.net）傳送請求；非會員按熱度搜尋時，會透過開發者自建中轉向 pixshaft.com 借用共享工作階段，僅用於該次搜尋；翻譯時原文會傳給你設定的翻譯服務；開啟 ECH 直連會向阿里 DNS（223.5.5.5）查詢加密設定；自動檢查更新預設存取 GitHub，可在設定中關閉。",
-                        "Browsing, searching and bookmarking send requests to pixiv (pixiv.net); popularity search without a membership borrows a shared session from pixshaft.com through the developer's relay for that search only; translation sends the source text to the provider you configured; ECH looks up encryption settings via AliDNS (223.5.5.5); automatic update checks reach GitHub by default and can be turned off in Settings.",
-                        "閲覧・検索・ブックマークは pixiv（pixiv.net）にリクエストを送ります。非会員の人気順検索では、開発者が運用する中継を介して pixshaft.com から共有セッションを借り、その検索のみに使用します。翻訳では設定したサービスに原文を送ります。ECH 直結では AliDNS（223.5.5.5）に暗号化設定を問い合わせます。自動更新チェックは既定で GitHub に接続し、設定でオフにできます。",
+                        "浏览、搜索和收藏会向 pixiv（pixiv.net）发送请求。已登录的非会员按热度排序搜索（含默认排序）时，应用会直接向 pixshaft.com 借用共享会员会话来完成这次搜索（不经过开发者服务器；每台设备 5 小时最多借用 5 次），并会向 pixshaft.com 发送你的 pixiv 账号 UID、搜索关键词原文、应用版本与渠道，以及这次借号请求的类型、结果和耗时（用于结算借用额度、隔离失效账号和排查限流）；借不到时只显示热门预览前 30 条。翻译时原文会发给你配置的翻译服务；开启 ECH 直连会向阿里 DNS（223.5.5.5）查询加密配置；自动检查更新默认访问 GitHub，可在设置中关闭。",
+                        "瀏覽、搜尋和收藏會向 pixiv（pixiv.net）傳送請求。已登入的非會員按熱度排序搜尋（含預設排序）時，應用程式會直接向 pixshaft.com 借用共享會員工作階段來完成這次搜尋（不經過開發者伺服器；每台裝置 5 小時最多借用 5 次），並會向 pixshaft.com 傳送你的 pixiv 帳號 UID、搜尋關鍵詞原文、應用程式版本與管道，以及這次借號請求的類型、結果和耗時（用於結算借用額度、隔離失效帳號和排查限流）；借不到時只顯示熱門預覽前 30 筆。翻譯時原文會傳給你設定的翻譯服務；開啟 ECH 直連會向阿里 DNS（223.5.5.5）查詢加密設定；自動檢查更新預設存取 GitHub，可在設定中關閉。",
+                        "Browsing, searching and bookmarking send requests to pixiv (pixiv.net). When a signed-in non-member searches sorted by popularity (including the default sort), the app borrows a shared membership session directly from pixshaft.com for that search (not through the developer's server; at most 5 borrows per device every 5 hours), and sends pixshaft.com your pixiv account UID, the original search terms, app version and channel, plus the type, result and duration of the borrow request (to settle borrow quotas, isolate invalid accounts and diagnose rate limits). If no session is available, only the first 30 popular preview works are shown. Translation sends the source text to the provider you configured; ECH looks up encryption settings via AliDNS (223.5.5.5); automatic update checks reach GitHub by default and can be turned off in Settings.",
+                        "閲覧・検索・ブックマークは pixiv（pixiv.net）にリクエストを送ります。ログイン済みの非会員が人気順（既定の並び順を含む）で検索すると、アプリはその検索のために pixshaft.com から共有会員セッションを直接借ります（開発者のサーバーは経由しません。1 端末あたり 5 時間に最大 5 回）。その際、pixshaft.com に pixiv アカウントの UID、検索キーワード原文、アプリのバージョンとチャネル、借りたリクエストの種別・結果・所要時間を送信します（借用枠の精算、無効なアカウントの隔離、レート制限の調査のため）。借りられない場合は人気プレビュー先頭 30 件のみ表示します。翻訳では設定したサービスに原文を送ります。ECH 直結では AliDNS（223.5.5.5）に暗号化設定を問い合わせます。自動更新チェックは既定で GitHub に接続し、設定でオフにできます。",
                     ),
                 ),
             ),

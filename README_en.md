@@ -121,19 +121,21 @@ unset PEXIOV_STOREPASS
 
 For a signed release, use your own keystore with the alias `pexiov` and matching key and store passwords. APKs signed with a different certificate cannot update an existing installation in place.
 
-This project uses official NexioUI 0.1.16 (`com.github.HaoZai000.NexioUI:nexioui:0.1.16` from JitPack; iOS variants from the maven-repo branch) with no local patches. `BottomBar.horizontalItems` is now part of 0.1.16; the detail-page card morph uses the library’s official morph APIs (`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` with `morphSourceExclusion`), and predictive back goes through the library’s `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`. For local development, a 0.1.16 artifact published to `mavenLocal` is resolved first.
+This project depends on NexioUI `0.2.2-pexiov1`: official NexioUI 0.2.2 with a local patch, `docs/nexioui-0.2.2-pexiov1.patch` (fixes a misaligned submenu anchor). **That version is not on JitPack**, so before building run `bash tools/build-nexioui-patch.sh` once to publish the patched artifact to `mavenLocal` (it clones upstream 0.2.2 and builds it locally). SoftGlass `0.1.12` is built from this repository's `renderer/` module via `includeBuild("renderer")`, not from JitPack. Library features such as `BottomBar.horizontalItems` are already part of 0.2.2; the detail-page card morph uses the library’s official morph APIs (`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` with `morphSourceExclusion`), and predictive back goes through the library’s `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`.
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.14, SoftGlass 0.1.11 (JitPack), OkHttp, Gson, Coil, Palette, Miuix
+- NexioUI 0.2.2-pexiov1 (mavenLocal, see above), SoftGlass 0.1.12 (this repo's `renderer/`), OkHttp, Gson, Coil, Palette, Miuix, pixiv-premium-session
 
-The borrow and PixShaft data APIs go through a self-hosted VPS relay (`pixshaft-relay/`, endpoint in `data/PixShaftRelay.kt`); no developer credentials are embedded in or cached by the app. If the relay is unreachable, non-member popularity search falls back to the first 30 popular preview works.
+The borrow and PixShaft data APIs connect directly to upstream (borrow: pixshaft.com, data: open.pixshaft.com); developer credentials are injected at build time from `local.properties` / the `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` environment variables and embedded in the app, as agreed with the author. Builds without credentials do not borrow, and non-member popularity search falls back directly to the first 30 popular preview works (upstream limits borrowing to 5 times per device every 5 hours). Note: borrowing a shared session sends your pixiv account UID and search terms to pixshaft.com (this is not anonymous analytics); see section 5 of the in-app privacy policy.
 
 ## Checks
 
 ```bash
 bash tools/check_rules.sh
-./gradlew :app:ktlintCheck :app:testDebugUnitTest
+./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
+
+GitHub Actions (`.github/workflows/verify.yml`) runs the same checks on pushes and pull requests to `main` (conventions + ktlint + unit tests + assembleDebug).
 
 ## Credits
 

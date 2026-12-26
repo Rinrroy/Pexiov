@@ -185,6 +185,12 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         if (step != Step.Language && !agreed) return
         // 离开隐私政策页之前必须先勾选同意
         if (step >= Step.Privacy && !privacyAgreed) return
+        // 只从隐私页进入（更新后重新同意 / 撤回同意）：同意完直接完成，不必再把首次引导走一遍
+        if (startAtPrivacy && step == Step.Privacy) {
+            finished = true
+            onFinish()
+            return
+        }
         if (step != Step.Finish) {
             step = Step.entries[step.ordinal + 1]
             return
@@ -643,8 +649,12 @@ private fun GestureLesson() {
                     )
                 }
                 NexioText(
-                    if (expanded) Words.tryVisibility else if (starred) Words.practiceStarred else Words.tryStar,
-                    Modifier.weight(1f), color = ink, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
+                    text = if (expanded) Words.tryVisibility else if (starred) Words.practiceStarred else Words.tryStar,
+                    modifier = Modifier.weight(1f),
+                    color = ink,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
             if (expanded) {

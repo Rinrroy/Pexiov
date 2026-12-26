@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -48,13 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import ceui.pixiv.nana7mi.session.AcquireResult
 import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
-import ceui.pixiv.nana7mi.session.FallbackReason
-import ceui.pixiv.nana7mi.session.PaginationEndReason
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
-import ceui.pixiv.nana7mi.session.SearchCacheKind
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -81,24 +78,17 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
-import com.nexio.pixiv.data.ErrorText
-import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
-import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtist
 import com.nexio.pixiv.data.PixivRepository
-import com.nexio.pixiv.data.PixivUrls
 import com.nexio.pixiv.data.PixivUser
-import com.nexio.pixiv.data.PremiumBorrowManager
-import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
@@ -113,7 +103,6 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.StateCard
 import com.nexio.pixiv.ui.components.TagInfoCard
-import com.nexio.pixiv.ui.components.TagTile
 import com.nexio.pixiv.ui.components.UserPreviewCard
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
@@ -121,46 +110,17 @@ import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import java.io.IOException
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
-
-private val FallbackTags = listOf(
-    "初音ミク",
-    "オリジナル",
-    "ブルーアーカイブ",
-    "原神",
-    "Fate/GrandOrder",
-    "女の子",
-    "背景",
-    "立ち絵",
-)
-
-/** 未登录时小说标签墙的固定热门标签。 */
-private val FallbackNovelTags = listOf(
-    "オリジナル小説",
-    "短編",
-    "恋愛",
-    "異世界",
-    "ファンタジー",
-    "日常",
-    "猫",
-    "百合",
-)
 
 /**
  * 搜索页状态放在外面：详情页会把二级页盖住，回来时页面会重建，
@@ -221,39 +181,6 @@ internal object SearchSession {
     }
 }
 
-/** 借号降级原因 → 一句轻提示（普通文字，不打扰搜索）。 */
-private fun borrowFallbackText(reason: FallbackReason): String = when {
-    reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.RateLimited -> {
-        val info = (reason.result as AcquireResult.RateLimited).info
-        val seconds = info.retryAfterSeconds
-        val minutes = if (seconds != null && seconds > 0L) ((seconds + 59L) / 60L).coerceAtLeast(1L) else 0L
-        val retrySuffix = if (minutes > 0L) "，约 $minutes 分钟后再试喵" else "喵"
-        when (info.scope) {
-            "device_5h" ->
-                "这台设备 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
-            "uid_5h" ->
-                "当前账号 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
-            "device_weekly", "uid_weekly" ->
-                "本周热度搜索借号额度已用完，先显示热门预览（前 30 条）$retrySuffix"
-            "app_daily" ->
-                "今天应用的热度借号总额度已用完，先显示热门预览（前 30 条）$retrySuffix"
-            else ->
-                "热度搜索额度已用完，先显示热门预览（前 30 条）$retrySuffix"
-        }
-    }
-    reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.NoAccount ->
-        "当前暂无可用会员号，先显示热门预览（前 30 条）喵"
-    reason is FallbackReason.AcquireFailed ->
-        "热度借号服务暂不可用，先显示热门预览（前 30 条）喵"
-    else -> "会员账号续期失败，先显示热门预览（前 30 条）喵"
-}
-
-/** 借号翻页途中会话失效的轻提示。 */
-private fun borrowPaginationEndedText(reason: PaginationEndReason): String = when (reason) {
-    PaginationEndReason.RENEWAL_FAILED -> "借号会话续期或额度受限，已保留当前结果，重新搜索可再试喵"
-    PaginationEndReason.ALREADY_LOST -> "借号会话已失效，已保留当前结果，重新搜索可继续查看完整热度喵"
-}
-
 /**
  * 搜索页：类型 + 排序 + 筛选面板 + 标签墙 + 滚动加载。
  *
@@ -283,26 +210,34 @@ fun SearchScreen(
     val density = LocalDensity.current
 
     var editing by remember { mutableStateOf(false) }
-    val jobs = remember { SearchJobs() }
-    var loading by remember { mutableStateOf(false) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var loadMoreFailed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
-    var tags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
-    // 小说分类自己的热门标签墙（和插画分开拉，切到小说才加载）
-    var novelTags by remember { mutableStateOf<List<RecommendedTag>>(emptyList()) }
-    // 标签墙一屏放 8 个，「显示更多」再拉一批
-    var tagLimit by remember { mutableIntStateOf(8) }
-    /** 当前搜索词的标签信息（pixpedia 词条），没有词条为 null。 */
-    var tagInfo by remember { mutableStateOf<com.nexio.pixiv.data.TagInfo?>(null) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
-    // 「用户」分类还没搜过时展示官方同款「推荐用户」（按账号口味，v1/user/recommended）
-    var recUsers by remember { mutableStateOf<List<PixivUser>>(emptyList()) }
-    var recUsersLoading by remember { mutableStateOf(false) }
-    var recUsersNext by remember { mutableStateOf<String?>(null) }
-    var recUsersEnd by remember { mutableStateOf(false) }
-    var recUsersLoaded by remember { mutableStateOf(false) }
+    // 搜索流程（发起搜索、翻页、借号会话、标签墙 / 推荐用户加载）在 SearchController 里；
+    // 界面只读它暴露的状态、调它的方法，不再直接写网络流程。
+    val latestOnOpenDetail = rememberUpdatedState(onOpenDetail)
+    val controller = remember(scope) {
+        SearchController(
+            scope = scope,
+            repository = repository,
+            history = history,
+            onOpenDetail = { latestOnOpenDetail.value(it) },
+            onStartSearch = {
+                editing = false
+                expanded = false
+                focus.clearFocus()
+            },
+        )
+    }
+    val loading = controller.loading
+    val loadingMore = controller.loadingMore
+    val loadMoreFailed = controller.loadMoreFailed
+    val tags = controller.tags
+    val novelTags = controller.novelTags
+    val tagInfo = controller.tagInfo
+    val recUsers = controller.recUsers
+    val recUsersLoading = controller.recUsersLoading
+    val recUsersEnd = controller.recUsersEnd
     val recUsersState = rememberLazyListState()
     // 手机横屏（参考 MGAide）：宽度变大后沿用竖屏列数会显得稀疏，至少 3 列
     val isPhoneLandscape = rememberIsPhoneLandscape()
@@ -337,39 +272,12 @@ fun SearchScreen(
     val novelCategory = SearchSession.searchType == 2
 
     LaunchedEffect(AuthManager.isLoggedIn, novelCategory) {
-        if (novelCategory) {
-            if (novelTags.isNotEmpty()) return@LaunchedEffect
-            novelTags = if (AuthManager.isLoggedIn) {
-                runCatching { repository.recommendedTags(tagLimit, novel = true) }.getOrDefault(emptyList())
-            } else {
-                runCatching { repository.fallbackTags(tagLimit, novel = true) }.getOrElse {
-                    FallbackNovelTags.map { RecommendedTag(it, "", 0) }
-                }
-            }
-        } else {
-            if (tags.isNotEmpty()) return@LaunchedEffect
-            tags = if (AuthManager.isLoggedIn) {
-                runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
-            } else {
-                // 未登录没有官方标签接口，用固定标签各取一张搜索结果首图当缩略图
-                runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
-                    FallbackTags.map { RecommendedTag(it, "", 0) }
-                }
-            }
-        }
+        controller.ensureTagWall(novel = novelCategory)
     }
 
     // 推荐用户：切到「用户」分类且还没搜过时拉一次；登录后才有
     LaunchedEffect(SearchSession.searchType, SearchSession.searched, AuthManager.isLoggedIn) {
-        if (SearchSession.searchType != 1 || SearchSession.searched || !AuthManager.isLoggedIn) return@LaunchedEffect
-        if (recUsersLoaded || recUsersLoading) return@LaunchedEffect
-        recUsersLoading = true
-        val batch = runCatching { repository.recommendedUsers() }.getOrDefault(com.nexio.pixiv.data.UserBatch(emptyList(), null))
-        recUsers = batch.users
-        recUsersNext = batch.nextUrl
-        recUsersEnd = batch.nextUrl == null
-        recUsersLoaded = true
-        recUsersLoading = false
+        controller.ensureRecommendedUsers()
     }
     // 推荐用户触底续页
     LaunchedEffect(recUsersState, SearchSession.searchType) {
@@ -378,312 +286,15 @@ fun SearchScreen(
             (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             if (SearchSession.searchType == 1 && !SearchSession.searched && total > 0 && last >= total - 3) {
-                val cursor = recUsersNext ?: return@collect
-                if (recUsersLoading || recUsersEnd) return@collect
-                recUsersLoading = true
-                val batch = runCatching { repository.recommendedUsers(cursor) }
-                    .getOrDefault(com.nexio.pixiv.data.UserBatch(emptyList(), null))
-                if (batch.users.isNotEmpty()) {
-                    val seen = recUsers.mapTo(HashSet()) { it.userId }
-                    recUsers = recUsers + batch.users.filter { seen.add(it.userId) }
-                }
-                recUsersNext = batch.nextUrl?.takeIf { it != cursor }
-                if (recUsersNext == null) recUsersEnd = true
-                recUsersLoading = false
+                controller.loadMoreRecommendedUsers()
             }
         }
     }
 
-    // 首屏封面偶发被限流拉空：停几秒后只对空的那几格低并发补一轮
-    LaunchedEffect(tags) {
-        if (tags.isEmpty() || tags.none { it.thumbUrl.isEmpty() }) return@LaunchedEffect
-        delay(3500)
-        val filled = runCatching { repository.fillTagCovers(tags) }.getOrDefault(tags)
-        if (filled.any { it.thumbUrl.isNotEmpty() }) tags = filled
-    }
-    LaunchedEffect(novelTags) {
-        if (novelTags.isEmpty() || novelTags.none { it.thumbUrl.isEmpty() }) return@LaunchedEffect
-        delay(3500)
-        val filled = runCatching { repository.fillTagCovers(novelTags, novel = true) }.getOrDefault(novelTags)
-        if (filled.any { it.thumbUrl.isNotEmpty() }) novelTags = filled
-    }
-
-    fun doSearch(word: String, bypassCache: Boolean = false) {
-        val w = word.trim()
-        if (w.isEmpty()) return
-        val parsed = SearchQuery.parse(w)
-        if (parsed.isEmpty) {
-            jobs.cancel()
-            editing = false
-            loading = false
-            loadingMore = false
-            focus.clearFocus()
-            SearchSession.error = "请输入关键词，或用 #标签 搜索"
-            SearchSession.searched = true
-            SearchSession.results = emptyList()
-            SearchSession.users = emptyList()
-            SearchSession.novels = emptyList()
-            SearchSession.endReached = true
-            return
-        }
-        editing = false
-        expanded = false
-        jobs.cancel()
-        loadingMore = false
-        loadMoreFailed = false
-        focus.clearFocus()
-        SearchSession.query = word
-        SearchSession.error = null
-        // 新搜索一律重建借号会话；降级与收尾提示也清掉
-        SearchSession.borrowSession = null
-        SearchSession.borrowTelemetry = null
-        SearchSession.usedBorrow = false
-        SearchSession.borrowPaginationEnded = false
-        SearchSession.borrowFallbackNotice = null
-        // 单个 #标签 时顺手拉一下标签词条；关键词或多标签没有对应词条
-        tagInfo = null
-        val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
-        val wantNovel = SearchSession.searchType == 2
-        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师模式不拦）
-        if (!wantUser && !wantNovel && parsed.isKeywordOnly && parsed.keywords.size == 1 &&
-            parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
-        ) {
-            loading = true
-            SearchSession.resetResults()
-            jobs.search = scope.launch {
-                val illust = repository.illustDetail(parsed.keywordWord.toLongOrNull() ?: 0L)
-                ensureActive()
-                loading = false
-                when {
-                    illust == null -> SearchSession.error = "没找到 PID $w 的作品"
-                    MuteStore.hidden(illust.id, illust.userId, illust.tags) -> SearchSession.error = "此作品已被本地屏蔽"
-                    else -> onOpenDetail(illust)
-                }
-            }
-            return
-        }
-        if (!wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.size == 1) {
-            jobs.info = scope.launch {
-                val info = runCatching { repository.tagInfo(parsed.tags[0]) }.getOrNull()
-                ensureActive()
-                tagInfo = info
-            }
-        }
-        history.add(w)
-        SearchSession.lastQuery = w
-        // 只记分类属性：搜索类型 / 排序 / 时间范围，不记搜索词本身
-        Analytics.log(
-            "search",
-            mapOf(
-                "kind" to when {
-                    wantNovel -> "novel"
-                    wantUser -> "user"
-                    else -> "illust"
-                },
-                "type" to when {
-                    parsed.isTagOnly -> "tag"
-                    parsed.isMixed -> "mixed"
-                    else -> "keyword"
-                },
-                "sort" to AppSettings.searchSort,
-                "range" to AppSettings.searchPeriod,
-            ),
-        )
-        FeatureLog.trace(
-            "搜索",
-            "submit",
-            "kind=${when {
-                wantNovel -> "novel"
-                wantUser -> "user"
-                else -> "illust"
-            }} type=${when {
-                parsed.isTagOnly -> "tag"
-                parsed.isMixed -> "mixed"
-                else -> "keyword"
-            }} sort=${AppSettings.searchSort} range=${AppSettings.searchPeriod}",
-        )
-        loading = true
-        SearchSession.searched = true
-        SearchSession.page = 1
-        SearchSession.nextUrl = null
-        SearchSession.endReached = false
-        SearchSession.users = emptyList()
-        SearchSession.topicArtists = emptyList()
-        SearchSession.results = emptyList()
-        SearchSession.novels = emptyList()
-        jobs.search = scope.launch {
-            // 小说走独立接口：支持排序 / 时间范围 / 借号热度，但还没有收藏数、浏览量筛选
-            if (wantNovel) {
-                val sort = AppSettings.searchSort
-                val range = SearchPeriod.range(AppSettings.searchPeriod)
-                // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
-                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
-                    PremiumBorrowManager.newSession()
-                } else {
-                    null
-                }
-                val activeBorrowTelemetry = if (activeBorrowSession != null) {
-                    PremiumBorrowManager.beginTelemetryFlow(
-                        requesterUid = AuthManager.userId,
-                        contentType = SearchCacheKind.NOVEL,
-                        query = PixivUrls.novelSearchParams(w).first,
-                    )
-                } else {
-                    null
-                }
-                SearchSession.borrowSession = activeBorrowSession
-                SearchSession.borrowTelemetry = activeBorrowTelemetry
-                runCatching {
-                    repository.searchNovelPage(
-                        query = w,
-                        page = 1,
-                        sort = sort,
-                        startDate = range?.first,
-                        endDate = range?.second,
-                        borrowSession = activeBorrowSession,
-                        borrowTelemetry = activeBorrowTelemetry,
-                        onBorrowFallback = { reason ->
-                            val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
-                        },
-                        onBorrowPaginationEnded = { reason ->
-                            val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
-                                SearchSession.borrowPaginationEnded = true
-                                SearchSession.borrowFallbackNotice = notice
-                            }
-                        },
-                        bypassCache = bypassCache,
-                    )
-                }.onSuccess { batch ->
-                    ensureActive()
-                    SearchSession.novels = batch.items.distinctBy { novel -> novel.id }
-                    SearchSession.page = batch.nextPage
-                    SearchSession.nextUrl = batch.nextUrl
-                    SearchSession.usedBorrow = batch.borrowed
-                    SearchSession.endReached = batch.endReached
-                }.onFailure {
-                    ensureActive()
-                    SearchSession.error = ErrorText.of(it)
-                }
-                loading = false
-                return@launch
-            }
-            // 现读设置：刚点完排序时组合还没重组，读旧值会导致要点两下
-            val sort = AppSettings.searchSort
-            val range = SearchPeriod.range(AppSettings.searchPeriod)
-            val minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0
-            val minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0
-            if (wantUser) {
-                val found = runCatching { repository.searchUsers(w) }
-                    .onFailure {
-                        ensureActive()
-                        SearchSession.error = ErrorText.of(it)
-                    }
-                    .getOrDefault(emptyList())
-                ensureActive()
-                SearchSession.users = found
-                if (found.isNotEmpty()) {
-                    val filled = repository.fillUserAvatars(found)
-                    ensureActive()
-                    SearchSession.users = filled
-                }
-                // 画师页顺手按题材找：PixShaft 的题材代表画师（标签名或关键词）
-                val topicTag = (parsed.tags.firstOrNull() ?: parsed.keywords.firstOrNull())
-                    ?.trim()
-                    ?.take(PixShaftApi.MAX_TAG_LENGTH)
-                    .orEmpty()
-                val artists = if (topicTag.isEmpty()) {
-                    emptyList()
-                } else {
-                    runCatching { PixShaftApi.topicAuthors(topicTag).artists }
-                        .getOrDefault(emptyList())
-                        .filter { it.id > 0L }
-                }
-                SearchSession.topicArtists = artists
-                // PixShaft 不带头像：拿画师 ID 去 pixiv 网页补头像（并发、失败留空走首字兜底）
-                if (artists.isNotEmpty()) {
-                    val withAvatars = coroutineScope {
-                        artists.map { artist ->
-                            async { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
-                        }.awaitAll()
-                    }
-                    ensureActive()
-                    SearchSession.topicArtists = withAvatars
-                }
-            } else {
-                // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
-                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
-                    PremiumBorrowManager.newSession()
-                } else {
-                    null
-                }
-                val activeBorrowTelemetry = if (activeBorrowSession != null) {
-                    PremiumBorrowManager.beginTelemetryFlow(
-                        requesterUid = AuthManager.userId,
-                        contentType = SearchCacheKind.ILLUST,
-                        query = PixivUrls.illustSearchParams(w).first,
-                    )
-                } else {
-                    null
-                }
-                SearchSession.borrowSession = activeBorrowSession
-                SearchSession.borrowTelemetry = activeBorrowTelemetry
-                runCatching {
-                    repository.searchFiltered(
-                        query = w,
-                        startPage = 1,
-                        sort = sort,
-                        minBookmarks = minBookmarks,
-                        minViews = minViews,
-                        startDate = range?.first,
-                        endDate = range?.second,
-                        borrowSession = activeBorrowSession,
-                        borrowTelemetry = activeBorrowTelemetry,
-                        onBorrowFallback = { reason ->
-                            val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
-                        },
-                        onBorrowPaginationEnded = { reason ->
-                            val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
-                                SearchSession.borrowPaginationEnded = true
-                                SearchSession.borrowFallbackNotice = notice
-                            }
-                        },
-                        bypassCache = bypassCache,
-                    )
-                }.onSuccess { batch ->
-                    ensureActive()
-                    SearchSession.results = batch.items
-                    SearchSession.page = batch.nextPage
-                    SearchSession.nextUrl = batch.nextUrl
-                    SearchSession.usedBorrow = batch.borrowed
-                    SearchSession.endReached = batch.endReached
-                }.onFailure {
-                    ensureActive()
-                    SearchSession.error = ErrorText.of(it)
-                }
-            }
-            loading = false
-        }
-    }
+    fun doSearch(word: String, bypassCache: Boolean = false) = controller.doSearch(word, bypassCache)
 
     /** 把标签拼进当前搜索词：标签写成 #标签，多个标签空格分隔即同时满足。 */
-    fun searchWithTag(tag: String) {
-        val token = SearchQuery.tagToken(tag)
-        if (token.isEmpty()) return
-        val parts = SearchSession.query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val next = if (parts.any { it.equals(token, ignoreCase = true) }) {
-            SearchSession.query
-        } else {
-            (parts + token).joinToString(" ")
-        }
-        SearchSession.query = next
-        doSearch(next)
-    }
+    fun searchWithTag(tag: String) = controller.searchWithTag(tag)
 
     // 从排行页点热门标签进来：自动按这个标签搜（热度已在跳转前切好）
     LaunchedEffect(Unit) {
@@ -704,135 +315,20 @@ fun SearchScreen(
 
     /** 搜索栏右侧取消键：退出输入、清掉当前搜索词并回到标签墙。 */
     fun cancelSearchInput() {
-        jobs.cancel()
         editing = false
         expanded = false
         showFilter = false
-        loading = false
-        loadingMore = false
-        loadMoreFailed = false
-        tagInfo = null
         focus.clearFocus()
-        if (SearchSession.query.isNotEmpty()) SearchSession.query = ""
-        SearchSession.resetResults()
+        controller.cancelSearchInput()
     }
 
     /** 排序 / 时间 / 筛选变了就重跑同一次搜索；现读设置，避免拿到旧值。 */
-    fun rerunSearch() {
-        val word = SearchSession.lastQuery.ifBlank { SearchSession.query }
-        if (SearchSession.searched && word.isNotBlank()) doSearch(word)
-    }
+    fun rerunSearch() = controller.rerunSearch()
 
     /** 菜单里的「刷新当前结果」：搜过就重搜，没搜过就重拉一遍标签墙。 */
-    fun refreshResults() {
-        if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-            // 用户主动点击「刷新当前结果」时跳过共享搜索缓存，拉取最新一页
-            doSearch(SearchSession.lastQuery, bypassCache = true)
-        } else {
-            scope.launch {
-                if (novelCategory) {
-                    novelTags = if (AuthManager.isLoggedIn) {
-                        runCatching { repository.recommendedTags(tagLimit, novel = true) }.getOrDefault(emptyList())
-                    } else {
-                        runCatching { repository.fallbackTags(tagLimit, novel = true) }.getOrElse {
-                            FallbackNovelTags.map { RecommendedTag(it, "", 0) }
-                        }
-                    }
-                } else {
-                    tags = if (AuthManager.isLoggedIn) {
-                        runCatching { repository.recommendedTags(tagLimit) }.getOrDefault(emptyList())
-                    } else {
-                        runCatching { repository.fallbackTags(tagLimit) }.getOrElse {
-                            FallbackTags.map { RecommendedTag(it, "", 0) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    fun refreshResults() = controller.refreshResults(novelCategory)
 
-    fun loadMore() {
-        if (loading || loadingMore || !SearchSession.searched ||
-            SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
-        ) return
-        loadingMore = true
-        loadMoreFailed = false
-        val wantNovel = SearchSession.searchType == 2
-        val page = SearchSession.page
-        jobs.more = scope.launch {
-            try {
-                if (wantNovel) {
-                    val range = SearchPeriod.range(AppSettings.searchPeriod)
-                    val sort = AppSettings.searchSort
-                    val batch = repository.searchNovelPage(
-                        query = SearchSession.lastQuery,
-                        page = page,
-                        sort = sort,
-                        startDate = range?.first,
-                        endDate = range?.second,
-                        startNextUrl = SearchSession.nextUrl,
-                        // 翻页复用同一次搜索的借号会话与遥测流
-                        borrowSession = if (sort == 0) SearchSession.borrowSession else null,
-                        borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
-                        onBorrowPaginationEnded = { reason ->
-                            val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
-                                SearchSession.borrowPaginationEnded = true
-                                SearchSession.borrowFallbackNotice = notice
-                            }
-                        },
-                    )
-                    ensureActive()
-                    val seen = SearchSession.novels.map { it.id }.toHashSet()
-                    SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
-                    SearchSession.page = batch.nextPage
-                    SearchSession.nextUrl = batch.nextUrl
-                    SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
-                    if (batch.endReached) SearchSession.endReached = true
-                } else {
-                    val range = SearchPeriod.range(AppSettings.searchPeriod)
-                    val sort = AppSettings.searchSort
-                    val batch = repository.searchFiltered(
-                        query = SearchSession.lastQuery,
-                        startPage = page,
-                        sort = sort,
-                        minBookmarks = if (AuthManager.isLoggedIn) AppSettings.minBookmarks else 0,
-                        minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
-                        startDate = range?.first,
-                        endDate = range?.second,
-                        startNextUrl = SearchSession.nextUrl,
-                        // 翻页复用同一次搜索的借号会话与遥测流
-                        borrowSession = if (sort == 0) SearchSession.borrowSession else null,
-                        borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
-                        onBorrowPaginationEnded = { reason ->
-                            val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
-                                SearchSession.borrowPaginationEnded = true
-                                SearchSession.borrowFallbackNotice = notice
-                            }
-                        },
-                    )
-                    ensureActive()
-                    val seen = SearchSession.results.map { it.id }.toHashSet()
-                    val base = SearchSession.results.size
-                    // 序号接着已有结果续编，不按每页从 1 重排
-                    val appended = batch.items.filter { seen.add(it.id) }
-                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                    SearchSession.results = SearchSession.results + appended
-                    SearchSession.page = batch.nextPage
-                    SearchSession.nextUrl = batch.nextUrl
-                    SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
-                    if (batch.endReached) SearchSession.endReached = true
-                }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                loadMoreFailed = true
-            } finally {
-                loadingMore = false
-            }
-        }
-    }
+    fun loadMore() = controller.loadMore()
 
     // 筛选可能把整页都滤掉，结果条数与列表下标都不变，靠下标变化不会再触发；
     // 这里接住用户在列表底部的上滑手势，只有真的上滑才取下一页，不自动反复刷新。
@@ -1345,7 +841,11 @@ fun SearchScreen(
                         )
                         if (!SearchSession.endReached) {
                             FlatTextButton(
-                                text = if (loadingMore) "继续查找中…" else if (loadMoreFailed) "加载失败，点此重试" else "继续往后找",
+                                text = when {
+                                    loadingMore -> "继续查找中…"
+                                    loadMoreFailed -> "加载失败，点此重试"
+                                    else -> "继续往后找"
+                                },
                                 onClick = { loadMore() },
                             )
                         }
@@ -1572,13 +1072,7 @@ fun SearchScreen(
                                                         editing = text.isNotBlank()
                                                         SearchSession.query = text
                                                         // 点输入框里的清除叉＝回到标签墙
-                                                        if (text.isBlank()) {
-                                                            jobs.cancel()
-                                                            loading = false
-                                                            loadingMore = false
-                                                            tagInfo = null
-                                                            SearchSession.resetResults()
-                                                        }
+                                                        if (text.isBlank()) controller.clearInput()
                                                     }
                                                 },
                                                 onSearch = { doSearch(it) },
@@ -1830,18 +1324,6 @@ private fun SearchResultTail(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
         }
-    }
-}
-
-private class SearchJobs {
-    var search: Job? = null
-    var more: Job? = null
-    var info: Job? = null
-
-    fun cancel() {
-        search?.cancel()
-        more?.cancel()
-        info?.cancel()
     }
 }
 

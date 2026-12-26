@@ -121,19 +121,21 @@ unset PEXIOV_STOREPASS
 
 請使用自己的金鑰庫簽署發行版，別名為 `pexiov`，金鑰與金鑰庫使用相同密碼。不同簽章的安裝檔無法直接覆蓋安裝。
 
-專案直接使用官方 NexioUI 0.1.16（JitPack 的 `com.github.HaoZai000.NexioUI:nexioui:0.1.16`，iOS 變體走 maven-repo 分支），不再打本地補丁。底欄橫排 `horizontalItems` 已納入 0.1.16；詳情頁形變改用函式庫官方形變 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` 與 `morphSourceExclusion`），預測性返回統一走 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。本地除錯時可用 `mavenLocal` 裡的 0.1.16 製品。
+專案依賴 NexioUI `0.2.2-pexiov1`：基於官方 NexioUI 0.2.2 打了本機補丁 `docs/nexioui-0.2.2-pexiov1.patch`（修正二級選單錨點錯位），**JitPack 上沒有這個版本**，建置前需要先執行一次 `bash tools/build-nexioui-patch.sh` 把補丁版發佈到 `mavenLocal`（會 clone 上游 0.2.2 並在本機建置）。SoftGlass `0.1.12` 透過 `includeBuild("renderer")` 從本倉庫的 `renderer/` 模組建置，不走 JitPack。底欄橫排 `horizontalItems` 等函式庫特性在 0.2.2 已內建；詳情頁形變改用函式庫官方形變 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` 與 `morphSourceExclusion`），預測性返回統一走 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.1.14、SoftGlass 0.1.11（JitPack）、OkHttp、Gson、Coil、Palette、Miuix
+- NexioUI 0.2.2-pexiov1（mavenLocal，見上）、SoftGlass 0.1.12（本倉庫 `renderer/`）、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
 
-借號與 PixShaft 資料介面都走自建 VPS 中轉（`pixshaft-relay/`，位址見 `data/PixShaftRelay.kt`），用戶端不內嵌也不快取任何開發者憑證；中轉連不上時，非會員熱度搜尋退回熱門預覽前 30 筆。
+借號與 PixShaft 資料介面都直連上游（借號 pixshaft.com、資料 open.pixshaft.com）；開發者憑證建置時從 `local.properties` / 環境變數 `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` 注入、隨包內嵌，已與作者確認；沒有憑證的建置不借號，非會員熱度搜尋直接退回熱門預覽前 30 筆（上游按裝置 5 小時 5 次借號限流）。注意：借用共享工作階段會向 pixshaft.com 傳送你的 pixiv 帳號 UID 和搜尋關鍵詞（不屬於匿名統計），詳見應用程式內隱私權政策第五節。
 
 ## 檢查與測試
 
 ```bash
 bash tools/check_rules.sh
-./gradlew :app:ktlintCheck :app:testDebugUnitTest
+./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
+
+GitHub Actions（`.github/workflows/verify.yml`）在 push / PR 到 `main` 時自動執行同樣的檢查（護欄 + ktlint + 單測 + assembleDebug）。
 
 ## 致謝
 
