@@ -89,6 +89,7 @@ class RankingViewModel(
         get() = featured != null && featuredLoadingMore
 
     private var job: Job? = null
+    private var loaded = false
 
     /**
      * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
@@ -101,7 +102,9 @@ class RankingViewModel(
         pendingScrollReset = false
     }
 
-    init {
+    /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
+    fun ensureLoaded() {
+        if (loaded || isLoading || job?.isActive == true) return
         refresh()
     }
 
@@ -153,7 +156,10 @@ class RankingViewModel(
                 if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
             }
             if (!isActive) return@launch
-            result.onSuccess { items = it }.onFailure { error = ErrorText.of(it) }
+            result.onSuccess {
+                items = it
+                loaded = true
+            }.onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
     }
