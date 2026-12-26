@@ -91,8 +91,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,8 +166,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 顶栏与底栏给正文留出的高度（正文不会钻到玻璃控件下面）。 */
@@ -636,8 +641,19 @@ internal fun NovelReaderScreen(
         val contentHeight = with(density) {
             (maxHeight - verticalPad * 2 - topInset - bottomInset).roundToPx().coerceAtLeast(0)
         }
-        val isRtlPager = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val pages = remember(
+        val layoutDirection = LocalLayoutDirection.current
+        val isRtlPager = layoutDirection == LayoutDirection.Rtl
+        var pages by remember(novel.id) { mutableStateOf<List<ReaderPage>>(emptyList()) }
+        var paginating by remember(novel.id) { mutableStateOf(false) }
+        val paginationMutex = remember(novel.id) { Mutex() }
+        val paginationToken = remember(novel.id) { mutableIntStateOf(0) }
+        // 分页单独用一份 TextMeasurer + FontFamily.Resolver，只在后台协程里串行访问，
+        // 不和组合期主线程上的 measurer 共用缓存。
+        val paginationFontResolver = remember { createFontFamilyResolver(context.applicationContext) }
+        val paginationMeasurer = remember(paginationFontResolver, density, layoutDirection) {
+            TextMeasurer(paginationFontResolver, density, layoutDirection)
+        }
+        LaunchedEffect(
             blocks,
             displayLines,
             layoutStyle,
@@ -658,38 +674,51 @@ internal fun NovelReaderScreen(
             seriesRef != null,
         ) {
             if (!layoutStyle.paged || blocks.isEmpty() || contentWidth <= 0 || contentHeight <= 0) {
-                emptyList()
-            } else {
-                paginateNovel(
-                    blocks = blocks,
-                    displayLines = displayLines,
-                    lineIndexOfBlock = lineIndexOfBlock,
-                    style = layoutStyle,
-                    hasExplicitAuthorIndent = authorIndent,
-                    widthPx = contentWidth,
-                    heightPx = contentHeight,
-                    density = density,
-                    measurer = measurer,
-                    bodyStyle = baseBodyStyle,
-                    chapterStyle = baseChapterStyle,
-                    headingTitle = headingTitle.primary,
-                    headingAuthor = shown.userName,
-                    headingStyle = baseHeadingStyle,
-                    linkColor = ReaderLinkColor,
-                    highlightQuery = activeHighlightQuery,
-                    highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
-                    onJumpPage = { page ->
-                        NovelBlocks.blockIndexForSectionPage(blocks, page)?.let { jumpToBlock(it) }
-                    },
-                    onJumpUri = ::openUri,
-                    headingOriginalTitle = headingTitle.originalSubtitle,
-                    imageUrls = resolvedImageUrls,
-                    imageRatios = resolvedImageRatios,
-                    hasSeriesEnd = seriesRef != null,
-                    sourceBodyStyle = baseSourceStyle,
-                    sourceChapterStyle = baseSourceChapterStyle,
-                    pairedBodyStyle = basePairedBodyStyle,
-                )
+                paginationToken.intValue++
+                pages = emptyList()
+                paginating = false
+                return@LaunchedEffect
+            }
+            val token = ++paginationToken.intValue
+            paginating = true
+            val computed = withContext(Dispatchers.Default) {
+                paginationMutex.withLock {
+                    ensureActive()
+                    paginateNovel(
+                        blocks = blocks,
+                        displayLines = displayLines,
+                        lineIndexOfBlock = lineIndexOfBlock,
+                        style = layoutStyle,
+                        hasExplicitAuthorIndent = authorIndent,
+                        widthPx = contentWidth,
+                        heightPx = contentHeight,
+                        density = density,
+                        measurer = paginationMeasurer,
+                        bodyStyle = baseBodyStyle,
+                        chapterStyle = baseChapterStyle,
+                        headingTitle = headingTitle.primary,
+                        headingAuthor = shown.userName,
+                        headingStyle = baseHeadingStyle,
+                        linkColor = ReaderLinkColor,
+                        highlightQuery = activeHighlightQuery,
+                        highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
+                        onJumpPage = { page ->
+                            NovelBlocks.blockIndexForSectionPage(blocks, page)?.let { jumpToBlock(it) }
+                        },
+                        onJumpUri = ::openUri,
+                        headingOriginalTitle = headingTitle.originalSubtitle,
+                        imageUrls = resolvedImageUrls,
+                        imageRatios = resolvedImageRatios,
+                        hasSeriesEnd = seriesRef != null,
+                        sourceBodyStyle = baseSourceStyle,
+                        sourceChapterStyle = baseSourceChapterStyle,
+                        pairedBodyStyle = basePairedBodyStyle,
+                    )
+                }
+            }
+            if (paginationToken.intValue == token) {
+                pages = computed
+                paginating = false
             }
         }
         val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
@@ -860,8 +889,10 @@ internal fun NovelReaderScreen(
         LaunchedEffect(pages, chrome, palette, displayLines, headingTitle, searchActive) { recordTick++ }
 
         // 断点恢复：进来只做一次
-        LaunchedEffect(blocks, pages.size, style.paged) {
+        LaunchedEffect(blocks, pages.size, style.paged, paginating) {
             if (blocks.isEmpty() || restored) return@LaunchedEffect
+            // 分页还在后台计算时先别置 restored，等 pages 出来后再恢复断点页。
+            if (style.paged && pages.isEmpty() && paginating) return@LaunchedEffect
             val entry = session ?: HistoryStore.openNovel(shown).also { session = it }
             val saved = entry.progress
             if (saved != null) {
@@ -1364,6 +1395,14 @@ internal fun NovelReaderScreen(
                                     seriesEnd = seriesEnd,
                                 )
                             }
+                        }
+                    }
+                    if (pages.isEmpty() && paginating) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(top = topInset + 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NexioText(text = rememberLoadingNote(), color = palette.subtle)
                         }
                     }
                 } else {
