@@ -1,20 +1,50 @@
-# Pexiov
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="Pexiov logo">
+</p>
 
-Pexiov は非公式の Android 用 pixiv クライアントです。イラストの閲覧、うごイラの再生、漫画・小説シリーズの新着確認に対応しています。
-Kotlin + Jetpack Compose、UI は [NexioUI](https://github.com/HaoZai000/NexioUI) と [SoftGlass](https://github.com/HaoZai000/SoftGlass) のリキッドグラスで構成しています。
-iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI による書き直し、未署名 IPA を配布）。
-その他のプラットフォーム向けのコミュニティ非公式移植：HarmonyOS NEXT 版 [trusts3596-create/Pexiov-ohos](https://github.com/trusts3596-create/Pexiov-ohos)（ArkTS / ArkUI でネイティブ再構築、デバッグ署名 HAP）、Windows 版 [Linglu233/Pexiov-Windows](https://github.com/Linglu233/Pexiov-Windows)（Electron デスクトップ移植、ポータブル版）。
+<h1 align="center">Pexiov</h1>
 
-**[English](README_en.md)** ｜ **[简体中文](README.md)** ｜ **[繁體中文](README_zh-TW.md)** ｜ **日本語**
+<p align="center"><b>非公式 Android 用 pixiv クライアント · リキッドグラス UI · イラスト・漫画・小説をひとつに</b></p>
 
-**[ダウンロード · Pexiov-1.6.133.apk](https://github.com/Rinrroy/Pexiov/releases/download/v1.6.133/Pexiov-1.6.133.apk)**  ·  Android 13+  ·  [更新内容と SHA-256](https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.133)
+<p align="center">
+  <a href="https://github.com/Rinrroy/Pexiov/releases/latest"><img src="https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60" alt="version"></a>
+  <a href="https://github.com/Rinrroy/Pexiov"><img src="https://img.shields.io/badge/platform-Android%2013%2B-3DDC84" alt="platform"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="license"></a>
+  <a href="https://github.com/Rinrroy/Pexiov/releases/latest"><img src="https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated&cacheSeconds=60" alt="updated"></a>
+  <a href="https://github.com/Rinrroy/Pexiov/releases"><img src="https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60" alt="downloads"></a>
+  <a href="https://github.com/Rinrroy/Pexiov/stargazers"><img src="https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60" alt="stars"></a>
+</p>
 
-[![version](https://img.shields.io/github/v/release/Rinrroy/Pexiov?label=version&color=blue&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
-[![platform](https://img.shields.io/badge/platform-Android%2013%2B-3DDC84)](https://github.com/Rinrroy/Pexiov)
-[![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![updated](https://img.shields.io/github/release-date/Rinrroy/Pexiov?label=updated&cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/Rinrroy/Pexiov/total?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/releases)
-[![stars](https://img.shields.io/github/stars/Rinrroy/Pexiov?cacheSeconds=60)](https://github.com/Rinrroy/Pexiov/stargazers)
+<p align="center">
+  <a href="https://github.com/Rinrroy/Pexiov/releases/download/v1.6.134/Pexiov-1.6.134.apk"><b>⬇️ ダウンロード Pexiov-1.6.134.apk</b></a>
+  &nbsp;·&nbsp; Android 13+
+  &nbsp;·&nbsp; <a href="https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.134">更新内容と SHA-256</a>
+</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a> ｜ <a href="README_en.md">English</a> ｜ <a href="README_zh-TW.md">繁體中文</a> ｜ <b>日本語</b>
+</p>
+
+---
+
+Pexiov は非公式の Android 用 pixiv クライアントです。Kotlin + Jetpack Compose で書かれており、UI は [NexioUI](https://github.com/HaoZai000/NexioUI) と [SoftGlass](https://github.com/HaoZai000/SoftGlass) のリキッドグラスで構成しています。イラストの閲覧、うごイラの再生、漫画・小説シリーズの新着確認に対応しています。
+
+### ハイライト
+
+- **リキッドグラス UI**：ガラス調のナビゲーションバー、段階的なぼかしの上部バー、モーフ遷移と予測型戻る操作、4 種類の質感と壁紙の色、5 つのホームタブそれぞれが上部バーの状態を保持します。
+- **おすすめ・ランキング・検索**：個人向けのおすすめと pixivision の特集、日間 / 週間 / 月間 / オリジナルのランキングと PixShaft スペシャルランキング、作品・作者・小説の検索、タグの組み合わせ、入力補完、並び替えと絞り込み。
+- **お気に入りとブックマーク**：星をタップすると端末に保存して pixiv にも同期、長押しで公開範囲とタグを変更でき、ブックマークボタンのタップ動作もカスタマイズできます。
+- **読書体験**：ピンチ拡大、うごイラの元のフレーム再生、漫画の横読み／縦読み、1〜5 列のウォーターフォールと行間調整。
+- **新着チェックとコメント**：シリーズの新着確認、pixiv クラウドの小説追跡、フォロー中の「イラスト・漫画 / 小説」切り替え。詳細ページでコメントを閲覧でき、コメント・返信・スタンプ送信や自分のコメント削除も可能です。
+- **AI 翻訳**：小説の対訳表示と中断再開；漫画のセリフを認識して吹き出しへ元の位置に組み込み、横書き・縦書き・つながった吹き出し・変形した吹き出しに対応。
+- **FANBOX ネイティブページ**：アプリ内で FANBOX のおすすめとフォロー中フィード、検索、クリエイターのプランと投稿詳細を閲覧し、本文を翻訳できます。
+- **ネットワークとプライバシー**：プロキシ不要の直結（ECH）はシステムの VPN / プロキシ使用時に自動で回避；匿名の利用統計は個別にオフ可能；API キーとトークンは端末で暗号化して保存します。
+
+### コミュニティ移植
+
+- iOS：[Akina114/Pexiov-iOS](https://github.com/Akina114/Pexiov-iOS)（SwiftUI で書き直し、別リポジトリ、未署名 IPA を配布）
+- HarmonyOS NEXT：[trusts3596-create/Pexiov-ohos](https://github.com/trusts3596-create/Pexiov-ohos)（ArkTS / ArkUI でネイティブ再構築、デバッグ署名 HAP）
+- Windows：[Linglu233/Pexiov-Windows](https://github.com/Linglu233/Pexiov-Windows)（Electron デスクトップ移植、ポータブル版）
 
 > 本プロジェクトは pixiv 公式とは無関係です。データは pixiv の公開 Web API と app-api から取得します。pixiv の利用規約を守り、リクエスト頻度は控えめにしてください。
 
@@ -23,6 +53,23 @@ iOS 版は別リポジトリの非公式移植です：[Akina114/Pexiov-iOS](htt
 Web 認証にはシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。ログインページは読み込み完了までテーマに合わせた背景と進行表示になり、開くときも戻るときも白くちらつきません。ログインページの読み込みに失敗またはタイムアウトした場合はメッセージを表示し、再試行または Refresh Token でのログインを選べます。
 
 ## スクリーンショット（一部は旧バージョン）
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/detail-live.webp" width="200" alt="作品詳細"></td>
+    <td><img src="docs/screenshots/feed.webp" width="200" alt="新着 · フォロー中"></td>
+    <td><img src="docs/screenshots/novel-reader.webp" width="200" alt="小説リーダー"></td>
+    <td><img src="docs/screenshots/manga-a.webp" width="200" alt="漫画翻訳"></td>
+    <td><img src="docs/screenshots/home.webp" width="200" alt="おすすめ"></td>
+  </tr>
+  <tr>
+    <td align="center">作品詳細</td>
+    <td align="center">新着 · フォロー中</td>
+    <td align="center">小説リーダー</td>
+    <td align="center">漫画のセリフ翻訳</td>
+    <td align="center">おすすめ</td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -89,7 +136,7 @@ v1.6.85 からは GitHub のリリースページを優先し、必要なとき�
 - ログイン後は好みに合わせたおすすめを表示します。日間・週間・月間・オリジナルのランキングはカレンダーから日付を選べます。画像の縦横比を保ち、1〜5 列と行間を設定できます。ランキングには PixShaft の「スペシャルランキング」も追加：一目惚れ・無廃作絵師・壁紙・単図・複数枚の 5 つで、それぞれ絞り込み（隠れた佳作、達成率、スマホ / デスクトップなど）と追加読み込みに対応します。
 - 作品・作者・小説の検索や PID による直接表示に対応。作品検索は既定でキーワード検索です。タグを検索するときは語の前に `#` を付け、`#猫 #女の子` のように複数のタグを同時に指定できます。作品検索は人気順・日付順・期間指定に対応し、閲覧数とブックマーク数で絞り込めます。小説検索も人気順・日付順と期間指定に対応します。ログイン中は入力に合わせてタグ候補を取得し、未ログイン時や通信失敗時は端末の候補を表示します。検索の並び順と期間は前回の選択を記憶します。1 列表示・ウォーターフォール・小説の検索結果は末尾に近づくと自動で続きを読み込み、失敗時は再試行できます。人気順では、ログイン中は 1 ページ目で会員状態を更新します。会員は応答のカーソルをたどって人気順の結果を読み進められます。非会員は pixshaft.com から共有セッションを借りて続きを読み込み、借りられない場合は人気プレビューの先頭 30 件に切り替わります。「ユーザー」タブで検索すると、PixShaft のジャンル別代表絵師も表示します（各最大 3 作品、絵師ページへ移動可能）。
 - 人気タグは長押しで保存し、保存済みタグをタップして組み合わせ検索ができます。検索履歴は長押しで一件ずつ削除できます。
-- 作品詳細や作者ページで作者・タグ・作品をミュートし、「マイページ → ミュート管理」で解除できます。設定はこの端末の全アカウントで共通です。R-18、R-18G、AI 生成作品の表示も制御でき、成人向けランキングにはログインと設定が必要です。
+- 作品詳細や作者ページで作者・タグ・作品をミュートし、「マイページ → ミュート管理」で解除できます。設定はこの端末の全アカウントで共通です。R-18、R-18G、AI 生成作品の表示も制御でき、成人向けランキングにはログインと設定が必要です。R-18 / R-18G の切り替えは pixiv アカウントの Web 閲覧設定にも同期されます（アプリ内 Web ログインが必要）。
 - pixivision の特集はアプリ内で読めます。特集の上部バーから元のリンクを共有できます。「この記事のタグ」にある漫画関連のタグは強調され「漫画特集」と表示され、タップすると検索できます。コレクションはタグ絞り込み、引いて更新、ページ送りに対応。コレクション内のイラストはアプリ、小説はブラウザで開きます。
 
 ### 読書・シリーズ・翻訳
@@ -97,6 +144,9 @@ v1.6.85 からは GitHub のリリースページを優先し、必要なとき�
 - 画像はピンチで拡大できます。漫画は横読みと縦読みに対応し、サムネイルでページ移動できます。うごイラは作品詳細でタップすると一時停止・再生できます。保存できるのは表紙の静止画のみです。
 - 小説は TXT に書き出せます。「マイページ → 閲覧履歴」から前回の段落に戻れます。**履歴を消去すると小説の読書位置も消えます。**
 - ログイン後、漫画・小説の詳細で「シリーズの目次と新着チェック」を開きます。登録情報はアカウント別に端末に保存します。「マイページ → シリーズの新着」を開くと更新を確認し、手動でも再確認できます。作者の新作通知は別途設定します。
+- 「新着」にはフォロー中の「イラスト・漫画 / 小説」の切り替えがあり、シリーズの新着には pixiv アカウントで追っている小説シリーズを読む「pixiv クラウド追跡」も表示されます（アプリ内 Web ログインが必要）。
+- イラスト・小説の詳細ページにコメント欄を組み込みました。コメントの閲覧、返信の展開、コメントページ全体の表示に対応し、アプリ内 Web で pixiv にログインしていればコメント・返信・スタンプ（4 種 40 個）の投稿と自分のコメントの削除もできます。
+- 「マイページ → FANBOX」または fanbox.cc のリンクからネイティブの FANBOX ページを開けます。おすすめとフォロー中フィード、検索とタグ、クリエイターのプランと投稿一覧、投稿詳細（会員限定は加入案内を表示）、投稿本文の翻訳に対応します。
 - OpenAI 互換サービスを 2 件と Ollama を設定でき、`prompt-inject.md` と dsh-purge の `/override` JSON を読み込めます。中断した翻訳の再開、翻訳拒否の検出、段落ごとの再試行に対応。翻訳時は原文を選択したサービスへ送信し、API キーは端末で暗号化して保存します。
 - 漫画と判定された作品は、全画面ビューアーでページごとに対白を AI 翻訳し、訳文を吹き出しの元の位置へ組み込めます。横書き・縦書き、つながった吹き出しや変形した吹き出し、暗い吹き出しの白抜き文字にも対応。原文と訳文の切り替え、現在のページの再翻訳、全ページ翻訳、抜けの補訳、ページごとの進捗保存ができます。特集本文は翻訳せず、漫画ページ内の対白だけを対象にします。
 
@@ -104,7 +154,7 @@ v1.6.85 からは GitHub のリリースページを優先し、必要なとき�
 
 - 作品詳細から現在のページまたは全ページを保存できます。全画面表示ではページ指定も可能です。「マイページ → ダウンロードキュー」では一時停止、再開、個別・一括再試行ができます。アプリを開き直すと待機中の処理を再開します。完了履歴を消しても画像は残ります。
 - 画像は `Pictures/NexioPixiv`、小説は `Download/NexioPixiv` に保存します。種類別のフォルダーや作者・タイトル・ページ番号を使ったファイル名も選べます。
-- pixiv リンクや選択したテキストをアプリで開けます。簡体字中国語、繁体字中国語、英語、日本語に対応。ガラス調のナビゲーション、段階的なぼかし、4 種類の質感、壁紙の色を使った配色を選べます。5 つのホームタブはそれぞれ上部バーの状態を保持し、切り替え・更新・スワイプ後も段階的なぼかしが安定します。ナビゲーションの選択状態も左右スワイプと同期します。
+- pixiv リンクや選択したテキストをアプリで開けます。簡体字中国語、繁体字中国語、英語、日本語に対応。ガラス調のナビゲーション、段階的なぼかし、4 種類の質感、壁紙の色を使った配色を選べます。5 つのホームタブはそれぞれ上部バーの状態を保持し、切り替え・更新・スワイプ後も段階的なぼかしが安定します。ナビゲーションの選択状態も左右スワイプと同期します。プロキシ不要の直結（ECH）は「設定 → データ → ネットワーク」でオンにでき、システムの VPN やプロキシを検出すると自動で回避し、切断後に元に戻ります。
 
 ## ビルド
 
