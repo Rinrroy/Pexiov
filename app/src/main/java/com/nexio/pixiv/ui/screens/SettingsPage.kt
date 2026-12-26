@@ -66,7 +66,7 @@ fun SettingsPage(
             SettingsGroup(title = t("连接与通知")) {
                 ArrowPreference(
                     title = t("网络"),
-                    summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 网络自检" else "免代理直连与网络自检"),
+                    summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 代理/VPN 下自动让路" else "免代理直连与网络自检"),
                     onClick = onOpenNetwork,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )

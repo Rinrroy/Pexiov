@@ -312,10 +312,10 @@ internal object OnboardingText {
     }
     val ech get() = text("免代理直连（ECH）", "免代理直連（ECH）", "Direct connection (ECH)", "直接接続（ECH）")
     val echHint get() = text(
-        "为 pixiv 接口和图片连接加密握手信息。网页授权仍使用系统网络。",
-        "為 pixiv 介面和圖片連線加密交握資訊。網頁授權仍使用系統網路。",
-        "Encrypts the client hello for pixiv API and image connections. Web sign-in still uses the system network.",
-        "pixiv の API と画像の接続時にハンドシェイク情報を暗号化します。ウェブ認証にはシステムのネットワークを使います。",
+        "为 pixiv 接口和图片连接加密握手信息；开着系统 VPN 或代理时会自动走普通连接。网页授权仍使用系统网络。",
+        "為 pixiv 介面和圖片連線加密交握資訊；開著系統 VPN 或代理時會自動走普通連線。網頁授權仍使用系統網路。",
+        "Encrypts the client hello for pixiv API and image connections. When a system VPN or proxy is active it automatically uses the normal connection. Web sign-in still uses the system network.",
+        "pixiv の API と画像の接続時にハンドシェイク情報を暗号化します。システム VPN やプロキシが有効な間は自動的に通常接続になります。ウェブ認証にはシステムのネットワークを使います。",
     )
     val echUnsupported get() = text("需要 Android 17 或更高版本", "需要 Android 17 以上版本", "Requires Android 17 or later", "Android 17 以降が必要です")
     val enabled get() = text("开启", "開啟", "On", "オン")

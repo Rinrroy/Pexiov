@@ -37,7 +37,9 @@ internal object EchCheck {
     }
 
     suspend fun run(wifiOnly: Boolean, report: (String) -> Unit) {
-        val useEch = wifiOnly || AppHttp.directEnabled
+        // 开关开着但系统 VPN / 代理在跑时，请求实际走普通连接（和 AppHttp.client 一致）
+        val useEch = wifiOnly || AppHttp.echActive
+        val bypassed = !wifiOnly && AppHttp.directEnabled && AppHttp.directBypassed
         val base = AppHttp.base.newBuilder().callTimeout(15, TimeUnit.SECONDS)
             .connectionPool(okhttp3.ConnectionPool()).build()
         val client = if (wifiOnly) {
@@ -46,7 +48,10 @@ internal object EchCheck {
             report(t("Wi-Fi 直连对照 · 仅匿名请求"))
             EchTransport.build(base, network)
         } else {
-            report(networkLabel() + if (useEch) " · ECH" else " · " + t("系统模式"))
+            report(
+                networkLabel() + if (useEch) " · ECH" else " · " + t("系统模式") +
+                    if (bypassed) " · " + t("代理/VPN 在跑，免代理直连自动让路") else "",
+            )
             if (useEch && AppHttp.supported) EchTransport.build(base) else base
         }
         try {

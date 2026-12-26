@@ -161,7 +161,9 @@ object I18n {
         "免代理直连与网络自检" to "免代理直連與網路自我檢測",
         "连接方式" to "連線方式",
         "免代理直连（ECH）" to "免代理直連（ECH）",
-        "给 pixiv 的接口和图片套上加密握手，换完只对新请求生效喵" to "為 pixiv 的介面和圖片套上加密交握，切換後只對新請求生效喵",
+        "给 pixiv 的接口和图片套上加密握手；检测到系统 VPN 或代理时自动走普通连接，断开后自动恢复喵" to "給 pixiv 的介面和圖片套上加密交握；偵測到系統 VPN 或代理時自動走普通連線，斷開後自動恢復喵",
+        "现在系统 VPN 或系统代理在跑，免代理直连已自动让路；断开后会自动恢复喵" to "目前系統 VPN 或系統代理在執行，免代理直連已自動讓路；斷開後會自動恢復喵",
+        "代理/VPN 在跑，免代理直连自动让路" to "代理/VPN 在執行，免代理直連自動讓路",
         "要 Android 17 以上才给开喵" to "要 Android 17 以上才給開喵",
         "网页授权走系统 WebView。网络卡住时，能到「我的」用 Refresh Token 进喵" to "網頁授權走系統 WebView。網路卡住時，可到「我的」用 Refresh Token 進去喵",
         "网络自检" to "網路自我檢測",
@@ -723,6 +725,7 @@ object I18n {
         "云盘上传失败" to "雲端硬碟上傳失敗",
         "等待上传云盘" to "等待上傳雲端硬碟",
         "已排队上传谷歌云盘喵" to "已排隊上傳 Google 雲端硬碟喵",
+        "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH 直連已開啟 · 代理/VPN 下自動讓路",
     )
 
     private val en = mapOf(
@@ -819,8 +822,11 @@ object I18n {
         "免代理直连与网络自检" to "Direct connection and diagnostics",
         "连接方式" to "Connection",
         "免代理直连（ECH）" to "Direct connection (ECH)",
-        "给 pixiv 的接口和图片套上加密握手，换完只对新请求生效喵" to
-            "Wrap pixiv APIs and images in encrypted handshakes. New requests only after switching.",
+        "给 pixiv 的接口和图片套上加密握手；检测到系统 VPN 或代理时自动走普通连接，断开后自动恢复喵" to
+            "Wraps pixiv APIs and images in an encrypted handshake. When a system VPN or proxy is active, requests automatically use the normal connection and switch back once it's gone.",
+        "现在系统 VPN 或系统代理在跑，免代理直连已自动让路；断开后会自动恢复喵" to
+            "A system VPN or proxy is active, so direct connection (ECH) is stepped aside automatically and will resume once disconnected.",
+        "代理/VPN 在跑，免代理直连自动让路" to "Proxy/VPN active — ECH stepped aside",
         "要 Android 17 以上才给开喵" to "Only Android 17 or later can be switched on",
         "网页授权走系统 WebView。网络卡住时，能到「我的」用 Refresh Token 进喵" to
             "Web sign-in goes through the system WebView. If the network balks, use a refresh token under Profile.",
@@ -1498,6 +1504,7 @@ object I18n {
         "云盘上传失败" to "Drive upload failed",
         "等待上传云盘" to "Waiting to upload to Drive",
         "已排队上传谷歌云盘喵" to "Queued for Google Drive upload",
+        "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH enabled · Steps aside under proxy/VPN",
     )
 
     private val ja = mapOf(
@@ -1594,7 +1601,9 @@ object I18n {
         "免代理直连与网络自检" to "直接接続と通信診断",
         "连接方式" to "接続方法",
         "免代理直连（ECH）" to "直接接続（ECH）",
-        "给 pixiv 的接口和图片套上加密握手，换完只对新请求生效喵" to "pixiv の API と画像に暗号化ハンドシェイクをかけます。切り替え後は新しい通信だけに効きますにゃ",
+        "给 pixiv 的接口和图片套上加密握手；检测到系统 VPN 或代理时自动走普通连接，断开后自动恢复喵" to "pixiv の API と画像に暗号化ハンドシェイクをかけます。システム VPN やプロキシを検出すると自動的に通常接続になり、切断すると元に戻りますにゃ",
+        "现在系统 VPN 或系统代理在跑，免代理直连已自动让路；断开后会自动恢复喵" to "現在システム VPN またはプロキシが動作中のため、直接接続（ECH）は自動でお休みしています。切断すると自動で戻りますにゃ",
+        "代理/VPN 在跑，免代理直连自动让路" to "プロキシ/VPN 動作中のため ECH は自動でお休み",
         "要 Android 17 以上才给开喵" to "Android 17 以上でないと開けませんにゃ",
         "网页授权走系统 WebView。网络卡住时，能到「我的」用 Refresh Token 进喵" to "Web 認証はシステムの WebView 経由です。ネットワークが詰まったら、マイページからトークンで入れますにゃ",
         "网络自检" to "接続診断",
@@ -2264,5 +2273,6 @@ object I18n {
         "云盘上传失败" to "ドライブへのアップロード失敗",
         "等待上传云盘" to "ドライブへのアップロード待ち",
         "已排队上传谷歌云盘喵" to "Google ドライブへのアップロードを予約しましたにゃ",
+        "ECH 直连已开启 · 代理/VPN 下自动让路" to "ECH 有効 · プロキシ/VPN 下では自動でお休み",
     )
 }

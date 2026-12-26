@@ -30,6 +30,7 @@ internal fun NetworkScreen(onBack: () -> Unit) {
     var test by remember { mutableStateOf<Boolean?>(null) }
     val enabled = AppHttp.directEnabled
     val supported = AppHttp.supported
+    val bypassed = AppHttp.directBypassed
     val busy = test != null
     LaunchedEffect(test) {
         val wifi = test ?: return@LaunchedEffect
@@ -44,12 +45,18 @@ internal fun NetworkScreen(onBack: () -> Unit) {
             test = null
         }
     }
-    NexioSubPage(title = t("网络"), onBack = onBack, recordKey = Triple(output.size, busy, enabled)) { behavior, _, _ ->
+    NexioSubPage(title = t("网络"), onBack = onBack, recordKey = listOf(output.size, busy, enabled, bypassed)) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t("连接方式")) {
                 SwitchPreference(
                     title = t("免代理直连（ECH）"),
-                    summary = t(if (supported) "给 pixiv 的接口和图片套上加密握手，换完只对新请求生效喵" else "要 Android 17 以上才给开喵"),
+                    summary = t(
+                        if (supported) {
+                            "给 pixiv 的接口和图片套上加密握手；检测到系统 VPN 或代理时自动走普通连接，断开后自动恢复喵"
+                        } else {
+                            "要 Android 17 以上才给开喵"
+                        },
+                    ),
                     checked = enabled,
                     enabled = supported && !busy,
                     onCheckedChange = {
@@ -58,6 +65,9 @@ internal fun NetworkScreen(onBack: () -> Unit) {
                     },
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
+            }
+            if (enabled && bypassed) {
+                Hint(t("现在系统 VPN 或系统代理在跑，免代理直连已自动让路；断开后会自动恢复喵"))
             }
             Hint(t("网页授权走系统 WebView。网络卡住时，能到「我的」用 Refresh Token 进喵"))
             SettingsGroup(title = t("网络自检")) {
