@@ -126,7 +126,7 @@ class CommentsTest {
     }
 
     @Test
-    fun parseComments_stamp_only_comment_gets_placeholder() {
+    fun parseComments_keeps_stamp_id_for_sticker_comment() {
         val body = """
             {"error":false,"message":"","body":{"comments":[
               {"userId":"1","userName":"Bobby","img":"","id":"9001","comment":"","stampId":"203",
@@ -135,6 +135,14 @@ class CommentsTest {
         """.trimIndent()
         val page = CommentsApi.parseComments(body)
         assertEquals(1, page.items.size)
-        assertEquals("（发了一个表情贴纸）", page.items[0].text)
+        assertEquals("203", page.items[0].stampId)
+        assertEquals("", page.items[0].text)
+        assertEquals("https://s.pximg.net/common/images/stamp/generated-stamps/203_s.jpg", CommentsApi.stampUrl("203"))
+    }
+
+    @Test
+    fun parseComments_plain_comment_has_no_stamp() {
+        val page = CommentsApi.parseComments(rootsBody)
+        assertNull(page.items[0].stampId)
     }
 }

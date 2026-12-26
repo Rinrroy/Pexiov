@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,7 +94,6 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Messages
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
@@ -131,12 +131,14 @@ import com.nexio.pixiv.ui.components.CardCache
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.InlineCommentsSection
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.formatCount
+import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -346,6 +348,10 @@ private fun DetailContent(
     ) {
         ContentFilter.visible(otherWorks).distinctBy { it.id }
     }
+
+    // 详情页内嵌评论区（作者的其他作品下面、相关推荐上面，同官方布局）：转场落定后再拉前 3 条
+    val inlineComments = rememberInlineComments(novel = false, id = detail.id, enabled = contentReady.value)
+    val context = LocalContext.current
 
     fun showSaveNotice(message: String) {
         noticeJob?.cancel()
@@ -624,6 +630,21 @@ private fun DetailContent(
                     }
                 }
 
+                // ── 评论（参考官方布局：作者的其他作品下方、相关推荐上方） ─────────
+                item(key = "comments", span = StaggeredGridItemSpan.FullLine) {
+                    InlineCommentsSection(
+                        state = inlineComments,
+                        onAddComment = {
+                            Toast.makeText(context, "发评论要在网页版喵，已帮你打开", Toast.LENGTH_SHORT).show()
+                            com.nexio.pixiv.data.ExternalOpen.open(
+                                context,
+                                com.nexio.pixiv.data.CommentsApi.workUrl(novel = false, id = detail.id),
+                            )
+                        },
+                        onOpenAll = onOpenComments,
+                    )
+                }
+
                 // ── 相关推荐 ───────────────────────────────────────────────
                 if (related.isNotEmpty()) {
                     item(key = "related-title", span = StaggeredGridItemSpan.FullLine) {
@@ -704,16 +725,6 @@ private fun DetailContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                IconButton(
-                                    onClick = onOpenComments,
-                                    backdrop = backdrop,
-                                    icon = NexioIcons.Messages,
-                                    contentDescription = t("评论"),
-                                    performHapticFeedback = false,
-                                    iconSize = 22.dp,
-                                    backdropAlpha = backdropAlpha,
-                                    shadowAlpha = shadowAlpha,
-                                )
                                 IconButton(
                                     onClick = onOpenSearch,
                                     backdrop = backdrop,
@@ -838,7 +849,6 @@ private fun TransitionFrozenBar(
         content()
     }
 }
-
 
 /**
  * 转场落定后的详情页副作用：只记作品类型、历史和系列足迹；放在独立节点里读取 [contentReady]，

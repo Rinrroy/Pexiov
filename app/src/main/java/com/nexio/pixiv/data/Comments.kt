@@ -18,6 +18,8 @@ data class WorkComment(
     val date: String,
     val hasReplies: Boolean,
     val replyToName: String? = null,
+    /** 表情贴纸评论的贴纸 id（如 "203"）；有值时正文为空，界面画贴纸图。 */
+    val stampId: String? = null,
 )
 
 /** 评论一页：`hasNext` 来自接口；回复列表也复用这个结构。 */
@@ -49,6 +51,10 @@ internal object CommentsApi {
         val kind = if (novel) "novels" else "illusts"
         return "$WEB/ajax/$kind/comments/replies?comment_id=$commentId&page=$page"
     }
+
+    /** 表情贴纸图（pixiv 公开 CDN，`_s` 小图）。 */
+    fun stampUrl(stampId: String): String =
+        "https://s.pximg.net/common/images/stamp/generated-stamps/${stampId}_s.jpg"
 
     /** 一页顶层评论。 */
     suspend fun roots(novel: Boolean, id: Long, offset: Int, limit: Int = 30): CommentsPage =
@@ -95,18 +101,18 @@ internal object CommentsApi {
         val deleted = obj.get("isDeletedUser")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
         val name = obj.str("userName").ifBlank { if (deleted) "已注销用户" else "匿名用户" }
         val replyTo = obj.str("replyToUserName").takeIf { it.isNotBlank() }
-        // 表情贴纸评论没有正文，只有一个 stampId，给个占位提示免得卡片只剩名字
+        // 表情贴纸评论没有正文，只有一个 stampId；界面画贴纸图，不靠文字占位
         val stamp = obj.str("stampId").takeIf { it.isNotBlank() }
-        val text = obj.str("comment").ifBlank { if (stamp != null) "（发了一个表情贴纸）" else "" }
         return WorkComment(
             id = id,
             userId = obj.str("userId").toLongOrNull() ?: 0L,
             userName = name,
             avatarUrl = obj.str("img"),
-            text = text,
+            text = obj.str("comment"),
             date = obj.str("commentDate"),
             hasReplies = obj.get("hasReplies")?.takeIf { it.isJsonPrimitive }?.asBoolean == true,
             replyToName = replyTo,
+            stampId = stamp,
         )
     }
 }

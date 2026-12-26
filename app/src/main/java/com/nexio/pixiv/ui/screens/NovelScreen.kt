@@ -65,7 +65,6 @@ import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Messages
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
@@ -83,6 +82,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteEntry
@@ -95,10 +95,12 @@ import com.nexio.pixiv.ui.NovelViewModel
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
+import com.nexio.pixiv.ui.components.InlineCommentsSection
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -213,6 +215,8 @@ fun NovelScreen(
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
+    // 小说详情内嵌评论区（同插画详情：简介 / 系列 / 标签下方），转场落定后拉前 3 条
+    val inlineComments = rememberInlineComments(novel = true, id = shown.id, enabled = detail != null)
     ResampleOnChange(resampleEpoch, { listState.isScrollInProgress }, { detail != null }, { showMore }, { descExpanded }, { hint })
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -388,6 +392,17 @@ fun NovelScreen(
                         }
                     }
 
+                    item(key = "comments") {
+                        InlineCommentsSection(
+                            state = inlineComments,
+                            onAddComment = {
+                                Toast.makeText(context, "发评论要在网页版喵，已帮你打开", Toast.LENGTH_SHORT).show()
+                                ExternalOpen.open(context, CommentsApi.workUrl(novel = true, id = shown.id))
+                            },
+                            onOpenAll = onOpenComments,
+                        )
+                    }
+
                     item(key = "mute") {
                         MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
                     }
@@ -484,16 +499,6 @@ fun NovelScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     IconButton(
-                                        onClick = onOpenComments,
-                                        backdrop = backdrop,
-                                        icon = NexioIcons.Messages,
-                                        contentDescription = t("评论"),
-                                        performHapticFeedback = false,
-                                        iconSize = 22.dp,
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                    IconButton(
                                         onClick = {
                                             val nowLiked = NovelFavorites.toggle(shown)
                                             toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
@@ -542,7 +547,6 @@ fun NovelScreen(
                 )
             },
         )
-
     }
 }
 

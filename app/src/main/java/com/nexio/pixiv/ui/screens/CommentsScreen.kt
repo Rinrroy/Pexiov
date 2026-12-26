@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +43,8 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.WorkComment
+import com.nexio.pixiv.ui.components.CommentCard
+import com.nexio.pixiv.ui.components.CommentItem
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -188,7 +190,7 @@ internal fun CommentsScreen(
                 }
                 else -> {
                     items(items, key = { it.id }) { comment ->
-                        CommentCard(
+                        FullCommentCard(
                             comment = comment,
                             replies = replies[comment.id].orEmpty(),
                             replyExpanded = replyExpanded[comment.id] == true,
@@ -230,7 +232,7 @@ internal fun CommentsScreen(
 }
 
 @Composable
-private fun CommentCard(
+private fun FullCommentCard(
     comment: WorkComment,
     replies: List<WorkComment>,
     replyExpanded: Boolean,
@@ -241,93 +243,35 @@ private fun CommentCard(
     onLoadReplies: () -> Unit,
     onLoadMoreReplies: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CommentRow(comment, onOpenUser)
-            if (comment.hasReplies && !replyExpanded) {
+    CommentCard {
+        CommentItem(comment = comment, onOpenUser = onOpenUser)
+        if (comment.hasReplies && !replyExpanded) {
+            if (replyBusy) {
+                LoadingMoreNote()
+            } else {
+                FlatTextButton(
+                    text = if (replyFailed) "回复没读到，点我重试" else "查看回复",
+                    onClick = onLoadReplies,
+                )
+            }
+        }
+        if (replyExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NexioTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                replies.forEach { reply ->
+                    CommentItem(comment = reply, onOpenUser = onOpenUser, avatarSize = 26.dp, small = true)
+                }
                 if (replyBusy) {
                     LoadingMoreNote()
-                } else {
-                    FlatTextButton(
-                        text = if (replyFailed) "回复没读到，点我重试" else "查看回复",
-                        onClick = onLoadReplies,
-                    )
+                } else if (replyHasNext) {
+                    FlatTextButton(text = "更多回复", onClick = onLoadMoreReplies)
                 }
             }
-            if (replyExpanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(NexioTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    replies.forEach { reply -> CommentRow(reply, onOpenUser, small = true) }
-                    if (replyBusy) {
-                        LoadingMoreNote()
-                    } else if (replyHasNext) {
-                        FlatTextButton(text = "更多回复", onClick = onLoadMoreReplies)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CommentRow(comment: WorkComment, onOpenUser: (Long) -> Unit, small: Boolean = false) {
-    val scheme = NexioTheme.colorScheme
-    val avatar = if (small) 26.dp else 34.dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = comment.userId > 0L) { onOpenUser(comment.userId) },
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier = Modifier.size(avatar).clip(CircleShape).background(scheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            NexioText(
-                text = comment.userName.take(1),
-                style = NexioTheme.textStyles.footnote2,
-                color = scheme.onPrimaryContainer,
-            )
-            if (comment.avatarUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = comment.avatarUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NexioText(
-                    text = comment.userName,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (comment.date.isNotBlank()) {
-                    NexioText(
-                        text = comment.date,
-                        style = NexioTheme.textStyles.footnote2,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        maxLines = 1,
-                    )
-                }
-            }
-            val prefix = comment.replyToName?.let { "回复 @$it：" } ?: ""
-            NexioText(
-                text = prefix + comment.text,
-                style = if (small) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
-                color = scheme.onSurface,
-            )
         }
     }
 }
