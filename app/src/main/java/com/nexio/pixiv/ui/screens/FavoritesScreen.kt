@@ -204,10 +204,17 @@ fun FavoritesScreen(
             if (kind == 1) loadNovels()
         }
         // 标签筛选弹层打开期间让主界面底栏回避（动画同编辑底栏），不再和弹层叠在一起。
-        LaunchedEffect(picker) { onPickerVisibilityChange(picker) }
+        // 回避 / 恢复跟着弹层的 showing 走：点「取消」或选中标签的那一刻就让底栏开始回来（100ms），
+        // 不用等 OverlayDialog 退场动画（约 260ms，其中后段面板已滑出屏幕看不见）跑完才恢复。
         DisposableEffect(Unit) { onDispose { onPickerVisibilityChange(false) } }
         if (owner > 0 && picker && visibility != null) {
-            BookmarkTagPicker(owner, visibility, filtering = true, onDismiss = { picker = false }) {
+            BookmarkTagPicker(
+                owner = owner,
+                visibility = visibility,
+                filtering = true,
+                onDismiss = { picker = false },
+                onShowingChange = onPickerVisibilityChange,
+            ) {
                 tag = it
                 picker = false
             }
@@ -627,6 +634,8 @@ internal fun BookmarkTagPicker(
     visibility: BookmarkVisibility,
     filtering: Boolean,
     onDismiss: () -> Unit,
+    /** 弹层开始显示 / 开始退场（点取消、选标签、点蒙层或返回）时回调，不等退场动画结束。 */
+    onShowingChange: (Boolean) -> Unit = {},
     onPick: (String?) -> Unit,
 ) {
     val query = remember(owner, visibility) { BookmarkQuery(owner, visibility, listTags = true) }
@@ -636,6 +645,8 @@ internal fun BookmarkTagPicker(
         scope.launch { pages.more(owner) { BookmarkApi.tags(query, it) } }
     }
     var showing by remember(query) { mutableStateOf(true) }
+    // 一关闭就通知（退场动画进行中），外层据此立刻恢复底栏
+    LaunchedEffect(showing) { onShowingChange(showing) }
     var selection by remember(query) { mutableStateOf<String?>(null) }
     var picked by remember(query) { mutableStateOf(false) }
     fun choose(tag: String?) {
