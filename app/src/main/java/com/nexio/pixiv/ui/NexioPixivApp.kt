@@ -45,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.icon.NexioIcons
@@ -520,11 +523,13 @@ private fun NexioPixivAppContent(
             // 登录态是后续设置、星标等初始化的前置条件，先同步读完。
             AuthManager.init(app)
             coroutineScope {
+                // AppSettings 持有 app_settings 偏好句柄（AppMaterialSettings.load 等会直接读它），
+                // 依赖别的初始化之前先等它完成，别把顺序藏在协程调度里。
+                com.nexio.pixiv.data.AppSettings.init(app)
                 // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程。
                 val favorites = async { FavoritesStore(app, scope) }
                 // 互不依赖的存储并行初始化，缩短冷启动首帧前的串行等待。
                 listOf(
-                    async { com.nexio.pixiv.data.AppSettings.init(app) },
                     async { com.nexio.pixiv.data.NotifySettings.load(app) },
                     async { com.nexio.pixiv.data.HistoryStore.init(app) },
                     async { com.nexio.pixiv.data.NovelBookmarks.init(app) },
@@ -576,6 +581,16 @@ private fun NexioPixivAppContent(
         return
     }
     val favorites = loadedFavorites ?: return
+    // 收藏写盘改成 IO 线程 + 合并通道后，退到后台时把还没写的快照补落盘，
+    // 别让刚点完星标就从最近任务划掉 App 时丢掉最后一条。
+    val appLifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(favorites, appLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) favorites.flush()
+        }
+        appLifecycle.addObserver(observer)
+        onDispose { appLifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
     var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }

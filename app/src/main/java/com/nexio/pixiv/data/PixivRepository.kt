@@ -1406,7 +1406,7 @@ class PixivRepository(
         /** 网页接口 UA：口径收在 [UserAgents]，这里留别名给既有调用点。 */
         const val WEB_UA = UserAgents.DESKTOP
 
-        /** App 接口与图片下载沿用同一份桌面 UA。 */
+        /** 网页接口（排行、pixiv.me）与图片下载用的桌面 UA；app-api 请求走 [APP_UA]。 */
         const val UA = UserAgents.DESKTOP
 
         /** app-api 的 Android 客户端 UA（部分接口按它返回完整字段）。 */

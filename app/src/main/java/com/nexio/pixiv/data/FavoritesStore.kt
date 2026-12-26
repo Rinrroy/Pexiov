@@ -12,6 +12,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,20 +41,47 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private var unconfirmed by mutableStateOf(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty().toSet())
 
     // 星标列表可能很大，整表 JSON 序列化放到 IO 线程；CONFLATED 通道只保留最新一份，连续点星标不会堆积写盘。
-    private val deviceWrites = Channel<List<Illust>>(Channel.CONFLATED)
-    private val copyWrites = Channel<Map<Long, List<Illust>>>(Channel.CONFLATED)
+    // pending 里存最新快照：IO 写入协程被唤醒后取走写盘；[flush] 可在退后台时直接把它补落盘。
+    private val deviceWrites = Channel<Unit>(Channel.CONFLATED)
+    private val copyWrites = Channel<Unit>(Channel.CONFLATED)
+    private val devicePending = AtomicReference<List<Illust>?>(null)
+    private val copyPending = AtomicReference<Map<Long, List<Illust>>?>(null)
+    private val deviceWriteLock = Any()
+    private val copyWriteLock = Any()
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
-        val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         writer.launch {
-            for (value in deviceWrites) {
-                local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
-            }
+            for (unused in deviceWrites) writeDevice()
         }
         writer.launch {
-            for (value in copyWrites) {
-                imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
-            }
+            for (unused in copyWrites) writeCopies()
+        }
+    }
+
+    /** 取走最新的星标快照写盘；同文件同一把锁，IO 协程与 [flush] 不会乱序互相覆盖。 */
+    private fun writeDevice() {
+        synchronized(deviceWriteLock) {
+            val value = devicePending.getAndSet(null) ?: return
+            local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+        }
+    }
+
+    private fun writeCopies() {
+        synchronized(copyWriteLock) {
+            val value = copyPending.getAndSet(null) ?: return
+            imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+        }
+    }
+
+    /**
+     * 把还没写到 SharedPreferences 的收藏快照立刻补落盘（App 退到后台时调用）。
+     * 序列化仍在 IO 线程做；apply() 会进系统的 QueuedWork，Activity 停止时系统会等它刷完。
+     */
+    fun flush() {
+        writer.launch {
+            writeDevice()
+            writeCopies()
         }
     }
 
@@ -79,7 +107,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     private fun saveDevice(value: List<Illust>) {
         device = value
-        deviceWrites.trySend(value)
+        devicePending.set(value)
+        deviceWrites.trySend(Unit)
     }
 
     private fun dropCopy(owner: Long, id: Long) {
@@ -87,7 +116,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (list.none { it.id == id }) return
         val updated = copies + (owner to list.filterNot { it.id == id })
         copies = updated
-        copyWrites.trySend(updated)
+        copyPending.set(updated)
+        copyWrites.trySend(Unit)
     }
 
     internal fun removeLocal(owner: Long, id: Long) {
@@ -402,7 +432,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 check(BookmarkLibrary.canPublish(owner, BookmarkApi.owner, version, revision, editor != null))
                 check(before === copies)
                 copies = updated
-                copyWrites.trySend(updated)
+                copyPending.set(updated)
+                copyWrites.trySend(Unit)
                 if (unconfirmed.isNotEmpty()) rememberUnconfirmed(unconfirmed - works.map { "$owner/${it.id}" }.toSet())
                 revision++
                 Result.success(works.size)

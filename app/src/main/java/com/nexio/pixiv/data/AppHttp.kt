@@ -108,6 +108,11 @@ object AppHttp {
         return EchPolicy.hasProxy(info.host, info.pacFileUrl?.toString())
     }
 
+    /** API 的 HTTP 磁盘缓存（20MB）：排行、详情等 GET 在服务端缓存有效期内直接复用。 */
+    private val httpCache: Cache? by lazy {
+        appCacheDir?.let { Cache(File(it, "http_cache"), 20L * 1024 * 1024) }
+    }
+
     /** AI、更新和 ECH 配置查询都从普通客户端派生，避免循环解析。 */
     internal val base: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -115,10 +120,15 @@ object AppHttp {
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             // 遵循服务端缓存头的 HTTP 缓存：排行、详情等 GET 在有效期内直接复用，减少重复请求。
-            .apply {
-                appCacheDir?.let { cache(Cache(File(it, "http_cache"), 20L * 1024 * 1024)) }
-            }
+            .apply { httpCache?.let { cache(it) } }
             .build()
+    }
+
+    /** 退出登录 / 换号后清空 API 缓存，别把上一个账号上下文下的响应留给下一个账号。 */
+    fun clearCache() {
+        // init 之前不碰 httpCache：它按 appCacheDir 懒创建，提前读会把 null 记死
+        if (appCacheDir == null) return
+        runCatching { httpCache?.evictAll() }
     }
 
     private val ech by lazy {
@@ -128,6 +138,8 @@ object AppHttp {
     /**
      * 图片请求（Coil）专用：API 与图片共用默认每 host 5 并发会限制 i.pximg.net 的缩略图加载，
      * 单独放宽 Dispatcher 上限；仍复用同一连接池，并跟随 ECH 开关切换。
+     *
+     * 图片不吃 API 的 HTTP 缓存（cache(null)）：Coil 自己有磁盘缓存，别让缩略图把 20MB 的 API 条目挤掉。
      */
     private val imageDispatcher = okhttp3.Dispatcher().apply {
         maxRequests = 64
@@ -135,11 +147,11 @@ object AppHttp {
     }
 
     private val imageBase: OkHttpClient by lazy {
-        base.newBuilder().dispatcher(imageDispatcher).build()
+        base.newBuilder().cache(null).dispatcher(imageDispatcher).build()
     }
 
     private val imageEch: OkHttpClient by lazy {
-        if (supported) ech.newBuilder().dispatcher(imageDispatcher).build() else imageBase
+        if (supported) ech.newBuilder().cache(null).dispatcher(imageDispatcher).build() else imageBase
     }
 
     val client: OkHttpClient get() = if (echActive) ech else base

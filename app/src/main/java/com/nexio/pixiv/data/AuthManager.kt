@@ -271,6 +271,7 @@ object AuthManager {
         premiumCheckedAtMs = 0L
         premiumCheckedUid = 0L
         prefs.edit().clear().apply()
+        AppHttp.clearCache()
         isLoggedIn = false
         userName = ""
         userId = 0L
@@ -346,6 +347,8 @@ object AuthManager {
         if (!same) {
             premiumCheckedAtMs = 0L
             premiumCheckedUid = 0L
+            // 新账号 / 首次登录：清掉之前（未登录或别的账号）留下的 API HTTP 缓存
+            AppHttp.clearCache()
         }
         userName = name
         userId = id
