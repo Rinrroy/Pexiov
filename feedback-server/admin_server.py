@@ -53,8 +53,18 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class ClosingConnection(sqlite3.Connection):
+    """`with connect() as conn:` 结束时把连接也关掉（sqlite3 自带的只提交不关闭，会漏文件描述符）。"""
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=8)
+    conn = sqlite3.connect(DB_PATH, timeout=8, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
     return conn

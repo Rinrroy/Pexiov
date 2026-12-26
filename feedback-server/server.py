@@ -102,6 +102,8 @@ ANALYTICS_RETENTION_DAYS = 90  # 原始事件保留天数，过期自动清理
 ANALYTICS_RATE_SHORT_WINDOW = 600
 ANALYTICS_RATE_SHORT_LIMIT = 30  # 10 分钟内最多 30 批
 ANALYTICS_RATE_DAY_LIMIT = 300  # 一天最多 300 批
+ANALYTICS_IP_RATE_SHORT_LIMIT = 60  # 同一 IP 10 分钟最多 60 批（正常家庭/校园网多设备上限）
+ANALYTICS_IP_RATE_DAY_LIMIT = 1500  # 同一 IP 一天最多 1500 批
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 EVENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 EVENT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -115,8 +117,23 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class ClosingConnection(sqlite3.Connection):
+    """`with connect() as conn:` 结束时不仅提交/回滚，还把连接关掉。
+
+    sqlite3 自带的连接上下文管理器只提交不关闭；以前每次请求都漏一个连接，
+    被频繁调用（比如统计上报刷量）时会把进程的文件描述符（默认上限 1024）耗光，
+    之后所有请求报 unable to open database file → 502。
+    """
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=8)
+    conn = sqlite3.connect(DB_PATH, timeout=8, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
@@ -361,20 +378,32 @@ def check_rate(device_id: str) -> str | None:
     return None
 
 
-def check_analytics_rate(device_id: str) -> str | None:
-    """统计上报节奏：10 分钟最多 30 批，一天最多 300 批。超限返回提示文案。"""
+def check_analytics_bucket(key: str, short_limit: int, day_limit: int) -> str | None:
+    """按桶统计上报节奏：10 分钟最多 short_limit 批、一天最多 day_limit 批；通过就记一次。"""
     now = time.time()
     with _lock:
-        stamps = [t for t in _arate.get(device_id, []) if now - t < 86400]
+        stamps = [t for t in _arate.get(key, []) if now - t < 86400]
         short = [t for t in stamps if now - t < ANALYTICS_RATE_SHORT_WINDOW]
-        if len(short) >= ANALYTICS_RATE_SHORT_LIMIT:
-            _arate[device_id] = stamps
+        if len(short) >= short_limit:
+            _arate[key] = stamps
             return "上报太频繁了喵"
-        if len(stamps) >= ANALYTICS_RATE_DAY_LIMIT:
-            _arate[device_id] = stamps
+        if len(stamps) >= day_limit:
+            _arate[key] = stamps
             return "今天上报够多啦喵"
         stamps.append(now)
-        _arate[device_id] = stamps
+        _arate[key] = stamps
+    return None
+
+
+def check_analytics_rate(device_id: str, ip: str = "") -> str | None:
+    """设备维度限流（10 分钟 30 批 / 一天 300 批）+ IP 维度兜底（10 分钟 60 批 / 一天 1500 批，防止随机设备标识刷量）。"""
+    limited = check_analytics_bucket(device_id, ANALYTICS_RATE_SHORT_LIMIT, ANALYTICS_RATE_DAY_LIMIT)
+    if limited:
+        return limited
+    if ip:
+        limited = check_analytics_bucket("ip:" + ip, ANALYTICS_IP_RATE_SHORT_LIMIT, ANALYTICS_IP_RATE_DAY_LIMIT)
+        if limited:
+            return limited
     return None
 
 
@@ -719,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(events) > MAX_ANALYTICS_EVENTS:
             self.error(400, "一次最多 50 条事件喵")
             return
-        limited = check_analytics_rate(device_id)
+        limited = check_analytics_rate(device_id, self.headers.get("X-Real-IP", "").strip())
         if limited:
             self.error(429, limited)
             return
