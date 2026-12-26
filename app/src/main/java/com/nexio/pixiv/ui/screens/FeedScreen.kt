@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -190,14 +191,12 @@ internal fun FeedScreen(
         // ── 关注者 ────────────────────────────────────────────
         val page = viewModel.page
         val entries = remember(page, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-            page?.entries.orEmpty().filter { ContentFilter.visible(it.work) }
+            ContentFilter.visibleEntries(page?.entries.orEmpty())
         }
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
-        val followNovels = remember(viewModel.followNovels, MuteStore.version) {
-            viewModel.followNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-        }
+        val followNovels = rememberUnmutedNovels(viewModel.followNovels)
 
         // ── 追更列表 ──────────────────────────────────────────
         val shelfOwner = SeriesApi.owner
@@ -224,36 +223,16 @@ internal fun FeedScreen(
             if (tab == 3) viewModel.ensureNewLoaded()
         }
         val mypixivSub = viewModel.mypixivTab
-        val mypixivWorks = remember(
-            viewModel.mypixivWorks,
-            MuteStore.version,
-            AppSettings.r18Enabled,
-            AppSettings.r18gEnabled,
-            AppSettings.showAi,
-        ) {
-            ContentFilter.visible(viewModel.mypixivWorks)
-        }
-        val mypixivNovels = remember(viewModel.mypixivNovels, MuteStore.version) {
-            viewModel.mypixivNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-        }
+        val mypixivWorks = rememberVisibleWorks(viewModel.mypixivWorks)
+        val mypixivNovels = rememberUnmutedNovels(viewModel.mypixivNovels)
         val mypixivLoading = if (mypixivSub == 0) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub == 0) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub == 0) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
         val mypixivEmpty = if (mypixivSub == 0) mypixivWorks.isEmpty() else mypixivNovels.isEmpty()
 
         val newSub = viewModel.newTab
-        val newWorks = remember(
-            viewModel.newWorks,
-            MuteStore.version,
-            AppSettings.r18Enabled,
-            AppSettings.r18gEnabled,
-            AppSettings.showAi,
-        ) {
-            ContentFilter.visible(viewModel.newWorks)
-        }
-        val newNovels = remember(viewModel.newNovels, MuteStore.version) {
-            viewModel.newNovels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-        }
+        val newWorks = rememberVisibleWorks(viewModel.newWorks)
+        val newNovels = rememberUnmutedNovels(viewModel.newNovels)
 
         // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
         LaunchedEffect(listState, tab) {
@@ -419,6 +398,7 @@ internal fun FeedScreen(
                             }
                             feedItems(
                                 emit = LazyEmit(grid = this),
+                                gridState = gridState,
                                 tab = tab,
                                 columns = columns,
                                 viewModel = viewModel,
@@ -518,6 +498,7 @@ private fun FeedGlassTabs(
 @Suppress("LongParameterList")
 private fun feedItems(
     emit: LazyEmit,
+    gridState: LazyStaggeredGridState? = null,
     tab: Int,
     columns: Int,
     viewModel: FeedViewModel,
@@ -577,6 +558,7 @@ private fun feedItems(
                 } else {
                     IllustTile(
                         illust = work,
+                        gridState = gridState,
                         favorites = favorites,
                         onClick = { selection.onTap(work) { onOpenDetail(work) } },
                         selectionMode = selection.editing,
@@ -639,6 +621,7 @@ private fun feedItems(
                     } else {
                         IllustTile(
                             illust = work,
+                            gridState = gridState,
                             favorites = favorites,
                             onClick = { selection.onTap(work) { onOpenDetail(work) } },
                             selectionMode = selection.editing,
@@ -678,6 +661,7 @@ private fun feedItems(
                     } else {
                         IllustTile(
                             illust = work,
+                            gridState = gridState,
                             favorites = favorites,
                             onClick = { selection.onTap(work) { onOpenDetail(work) } },
                             selectionMode = selection.editing,

@@ -42,9 +42,7 @@ import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.RecommendViewModel
@@ -138,27 +136,9 @@ fun RecommendScreen(
         return
     }
 
-    val shown = remember(viewModel.items, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visible(viewModel.items)
-    }
-    val shownManga = remember(
-        viewModel.mangaItems,
-        MuteStore.version,
-        AppSettings.r18Enabled,
-        AppSettings.r18gEnabled,
-        AppSettings.showAi,
-    ) {
-        ContentFilter.visible(viewModel.mangaItems)
-    }
-    val shownNovels = remember(
-        viewModel.novels,
-        MuteStore.version,
-        AppSettings.r18Enabled,
-        AppSettings.r18gEnabled,
-        AppSettings.showAi,
-    ) {
-        viewModel.novels.filterNot { MuteStore.hidden(it.id, it.userId, it.tags, novel = true) }
-    }
+    val shown = rememberVisibleWorks(viewModel.items)
+    val shownManga = rememberVisibleWorks(viewModel.mangaItems)
+    val shownNovels = rememberUnmutedNovels(viewModel.novels)
 
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
     val surface = NexioTheme.colorScheme.surface
@@ -341,6 +321,7 @@ fun RecommendScreen(
                                     items(items, key = { it.id }) { illust ->
                                         IllustTile(
                                             illust = illust,
+                                            gridState = gridState,
                                             favorites = favorites,
                                             onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
                                             selectionMode = selection.editing,

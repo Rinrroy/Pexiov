@@ -25,6 +25,7 @@ import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.TagInfo
 import com.nexio.pixiv.data.UserBatch
+import com.nexio.pixiv.ui.PagedItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -150,8 +151,8 @@ internal class SearchController(
         private set
 
     /** 「用户」分类还没搜过时展示官方同款「推荐用户」（按账号口味，v1/user/recommended）。 */
-    var recUsers by mutableStateOf<List<PixivUser>>(emptyList())
-        private set
+    private val recUserPages = PagedItems(PixivUser::userId)
+    val recUsers: List<PixivUser> get() = recUserPages.items
     var recUsersLoading by mutableStateOf(false)
         private set
     var recUsersEnd by mutableStateOf(false)
@@ -214,7 +215,7 @@ internal class SearchController(
         recUsersLoading = true
         scope.launch {
             val batch = runCatching { repository.recommendedUsers() }.getOrDefault(UserBatch(emptyList(), null))
-            recUsers = batch.users
+            recUserPages.replace(batch.users, keepAsIs = true)
             recUsersNext = batch.nextUrl
             recUsersEnd = batch.nextUrl == null
             recUsersLoaded = true
@@ -230,10 +231,7 @@ internal class SearchController(
         recUsersLoading = true
         scope.launch {
             val batch = runCatching { repository.recommendedUsers(cursor) }.getOrDefault(UserBatch(emptyList(), null))
-            if (batch.users.isNotEmpty()) {
-                val seen = recUsers.mapTo(HashSet()) { it.userId }
-                recUsers = recUsers + batch.users.filter { seen.add(it.userId) }
-            }
+            recUserPages.append(batch.users)
             recUsersNext = batch.nextUrl?.takeIf { it != cursor }
             if (recUsersNext == null) recUsersEnd = true
             recUsersLoading = false
@@ -253,9 +251,9 @@ internal class SearchController(
             loadingMore = false
             SearchSession.error = "请输入关键词，或用 #标签 搜索"
             SearchSession.searched = true
-            SearchSession.results = emptyList()
+            SearchSession.resultPages.clear()
             SearchSession.users = emptyList()
-            SearchSession.novels = emptyList()
+            SearchSession.novelPages.clear()
             SearchSession.endReached = true
             return
         }
@@ -342,8 +340,8 @@ internal class SearchController(
         SearchSession.endReached = false
         SearchSession.users = emptyList()
         SearchSession.topicArtists = emptyList()
-        SearchSession.results = emptyList()
-        SearchSession.novels = emptyList()
+        SearchSession.resultPages.clear()
+        SearchSession.novelPages.clear()
         jobs.search = scope.launch {
             // 小说走独立接口：支持排序 / 时间范围 / 借号热度，但还没有收藏数、浏览量筛选
             if (wantNovel) {
@@ -391,7 +389,7 @@ internal class SearchController(
                     )
                 }.onSuccess { batch ->
                     ensureActive()
-                    SearchSession.novels = batch.items.distinctBy { novel -> novel.id }
+                    SearchSession.novelPages.replace(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = batch.borrowed
@@ -493,7 +491,7 @@ internal class SearchController(
                     )
                 }.onSuccess { batch ->
                     ensureActive()
-                    SearchSession.results = batch.items
+                    SearchSession.resultPages.replace(batch.items, keepAsIs = true)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = batch.borrowed
@@ -611,8 +609,7 @@ internal class SearchController(
                         },
                     )
                     ensureActive()
-                    val seen = SearchSession.novels.map { it.id }.toHashSet()
-                    SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
+                    SearchSession.novelPages.append(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
@@ -641,12 +638,7 @@ internal class SearchController(
                         },
                     )
                     ensureActive()
-                    val seen = SearchSession.results.map { it.id }.toHashSet()
-                    val base = SearchSession.results.size
-                    // 序号接着已有结果续编，不按每页从 1 重排
-                    val appended = batch.items.filter { seen.add(it.id) }
-                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                    SearchSession.results = SearchSession.results + appended
+                    SearchSession.resultPages.append(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed

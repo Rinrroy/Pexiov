@@ -1,6 +1,8 @@
 package com.nexio.pixiv.ui.components
 
-import androidx.compose.animation.animateColorAsState
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,36 +18,49 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
-import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.transition.CrossfadeTransition
+import coil.transition.Transition
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
@@ -54,26 +69,23 @@ import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.continuousSurface
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 网格卡片：照搬 MGAide「近期上新」卡片的倒影玻璃口径，并按瀑布流改成「完整封面 + 下方倒影带」：
- *
- * · 封面按作品自身比例完整铺满上方，不裁切；
- * · 封面 2/3 高度处起柔化淡入倒影（封面镜像 + mesh 扭曲 + 模糊），接缝处不硬切；
- * · 信息区底色 = 封面主色压暗 48%，倒影淡出后露出底色衬托文字；
- * · 文字（标题 / 名次 / 作者 / 收藏数）全部编排在倒影带内，不压在封面图上。
- *
- * 加载渐进（像戴眼镜一样从模糊到清晰）：
- * 1. 占位：直接按作品自身比例占位，加载完成前为灰卡 + 脉冲；
- * 2. 预览：64px 极小图先回来 → 淡入一层模糊色块，信息带底色渐染成主色；
- * 3. 完整：512px 封面 + 倒影 + 主色全部就绪后，整卡淡入清晰样式。
+ * 瀑布流卡片按作品宽高比为封面占位。封面由 Coil 加载，下方信息栏的底色渐变到封面主色。
  */
 @Composable
 fun IllustTile(
@@ -88,6 +100,7 @@ fun IllustTile(
     selected: Boolean = false,
     /** 长按回调（收藏页长按进入编辑态）。 */
     onLongClick: (() -> Unit)? = null,
+    gridState: LazyStaggeredGridState? = null,
     onClick: () -> Unit = {},
 ) {
     // 封面比例：严格用作品原始宽高比。
@@ -111,63 +124,91 @@ fun IllustTile(
     val bandHeight = (if (dense) 42.dp else 54.dp) * scale
 
     val context = LocalContext.current
-    // 全局单例由 PexiovApplication 提供（带 Referer），直接取即可；图片交给 Coil AsyncImage 管线
-    // （硬件位图 + 统一内存/磁盘缓存），不再自走 CardCache 64px 预览 → 512px 软位图两段流程，
-    // 避免列表/详情相关推荐卡在 64px 模糊预览上、或因共享图层双录而花屏。
     val imageLoader = context.imageLoader
     val master = AppSettings.masterImage
     val url = remember(illust.thumbUrl, master) { if (master) illust.masterUrl else illust.coverUrl }
-
-    // 信息栏主色：从同一封面取一次（96px 后台解码），按 URL 缓存；信息栏始终显示，底色平滑过渡。
-    var infoColor by remember(url) { mutableStateOf(TileColors.peek(url)) }
-    LaunchedEffect(url) {
-        if (infoColor == null) infoColor = TileColors.load(context, imageLoader, url)
+    // 在图片实际加载完成时再按当前滚动状态决定是否淡入：滑动中完成省去逐帧混合，滑入后已停稳的慢网卡片仍保留柔和淡入。
+    val transitionFactory = remember(gridState) {
+        val crossfade = CrossfadeTransition.Factory()
+        Transition.Factory { target, result ->
+            if (Snapshot.withoutReadObservation { gridState?.isScrollInProgress == true }) {
+                Transition.Factory.NONE.create(target, result)
+            } else {
+                crossfade.create(target, result)
+            }
+        }
     }
-    val ratio = targetRatio
+    val request = remember(context, url, transitionFactory) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .transitionFactory(transitionFactory)
+            .build()
+    }
+
+    // 等封面加载成功再取色，避免两个请求同时下载同一张图。换图或离屏时取消旧任务。
+    var infoColor by remember(url) { mutableStateOf(TileColors.peek(url)) }
+    val colorScope = key(url) { rememberCoroutineScope() }
     val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
     val placeholderColor = if (isDark) Color(0xFF2B2B30) else Color(0xFFE7E7EC)
-    val bandColor = animateColorAsState(
-        targetValue = infoColor ?: if (isDark) Color(0xFF3F3F46) else Color(0xFF6B7280),
-        animationSpec = tween(durationMillis = 280),
-        label = "tileBandColor",
-    )
+    val bandPlaceholder = if (isDark) Color(0xFF3F3F46) else Color(0xFF6B7280)
     val accent = NexioTheme.colorScheme.primary
-    // 一镜到底源只挂一个稳定节点：图片槽外层 Box 或整张卡片，不再同时挂在预览图和正式图两层上。
     // 一镜到底源挂在整张卡片上（封面 + 信息栏一起形变）
     val morphBounds = rememberMorphSourceBounds(20f)
-    val cardMorphModifier = Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
-    Card(
-        onClick = {
-            if (!selectionMode) morphBounds.register(illust.id)
-            onClick()
-        },
-        onLongPress = onLongClick,
-        modifier = modifier.fillMaxWidth().then(cardMorphModifier),
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(color = placeholderColor, contentColor = Color.White),
+    // 内层图片和色带可以独立重绘。等两者完成再预热，避免慢网下把占位帧一直当作转场快照。
+    val coverReady = remember(url) { CompletableDeferred<Unit>() }
+    // 沿用连续圆角遮罩。瀑布流不使用按压缩放，不为每个格子创建按压动画和交互收集器。
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .hiddenWhileMorphSource(illust.id)
+            .morphSourceBounds(morphBounds, gridState, coverReady)
+            .semantics { isTraversalGroup = true }
+            .continuousSurface(placeholderColor, CardDefaults.CornerRadius),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
+        Box(
+            modifier = Modifier.fillMaxWidth().combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onClick = {
+                    if (!selectionMode) morphBounds.register(illust.id)
+                    onClick()
+                },
+                onLongClick = onLongClick,
+            ),
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
+                AsyncImage(
+                    model = request,
+                    contentDescription = illust.title,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.Medium,
+                    onError = { coverReady.complete(Unit) },
+                    onSuccess = { state ->
+                        if (infoColor != null) {
+                            coverReady.complete(Unit)
+                        } else {
+                            colorScope.launch {
+                                // 快速滑过的卡片离屏时由 colorScope 取消，停稳后只给留下的封面取色。
+                                if (gridState != null && gridState.isScrollInProgress) {
+                                    snapshotFlow { gridState.isScrollInProgress }.first { !it }
+                                }
+                                val color = TileColors.load(imageLoader, url, state.result)
+                                animate(0f, 1f, animationSpec = tween(280)) { fraction, _ ->
+                                    infoColor = lerp(bandPlaceholder, color, fraction)
+                                }
+                                coverReady.complete(Unit)
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(ratio)
-                        .background(placeholderColor),
-                ) {
-                    AsyncImage(
-                        model = url,
-                        contentDescription = illust.title,
-                        contentScale = ContentScale.Crop,
-                        filterQuality = FilterQuality.Medium,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                        .aspectRatio(targetRatio),
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bandHeight)
-                        // 280ms 取色过渡在绘制阶段读值：不触发整张卡片重组，颜色与动画效果完全不变。
-                        .drawBehind { drawRect(bandColor.value) }
+                        .drawBehind { drawRect(infoColor ?: bandPlaceholder) }
                         .padding(
                             start = if (dense) 8.dp else 12.dp,
                             end = if (dense) 8.dp else 12.dp,
@@ -454,33 +495,48 @@ private fun compactDecimal(value: Int, unit: Int): String {
     return "${tenths / 10}.${tenths % 10}"
 }
 
-/**
- * 卡片信息栏主色缓存：从同一 URL 解码 32px 小图取主色，按 URL 记忆，滚动回来不重算。
- * 4 列网格一屏约 16 张卡，200 条只够十几屏；放宽到 512 条（每条只占一个颜色值），
- * 长列表来回滚动时尽量命中，减少重复取色解码。
- */
+/** 信息栏主色按 URL 缓存。软件位图直接交给 Palette 缩小采样，硬件位图优先从磁盘缓存解码小图。 */
 private object TileColors {
     private val cache = android.util.LruCache<String, Color>(512)
+    private val dispatcher = Dispatchers.Default.limitedParallelism(2)
 
     fun peek(url: String): Color? = cache.get(url)
 
-    suspend fun load(context: android.content.Context, imageLoader: coil.ImageLoader, url: String): Color {
+    suspend fun load(imageLoader: ImageLoader, url: String, cover: SuccessResult): Color {
         cache.get(url)?.let { return it }
-        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val request = coil.request.ImageRequest.Builder(context)
-                    .data(url)
-                    // 取主色只需要很小的降采样图，避免为取色再完整解码一张 96px 图。
-                    .size(32)
-                    .allowHardware(false)
-                    .build()
-                val drawable = (imageLoader.execute(request) as? coil.request.SuccessResult)?.drawable
-                    ?: return@runCatching null
-                dominantCardColor(drawable.toBitmap())
-            }.getOrNull()
+        val color = try {
+            withContext(dispatcher) {
+                val bitmap = (cover.drawable as? BitmapDrawable)?.bitmap
+                if (bitmap != null && bitmap.config != Bitmap.Config.HARDWARE) {
+                    return@withContext dominantCardColor(bitmap)
+                }
+                val sample = cover.diskCacheKey?.let { diskKey ->
+                    val request = ImageRequest.Builder(cover.request.context)
+                        .data(url)
+                        .diskCacheKey(diskKey)
+                        .size(32)
+                        .allowHardware(false)
+                        .memoryCachePolicy(CachePolicy.DISABLED)
+                        .networkCachePolicy(CachePolicy.DISABLED)
+                        .build()
+                    (imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
+                }
+                if (sample != null) return@withContext dominantCardColor(sample)
+
+                // 封面不允许落盘或缓存已淘汰时，只读回本次显示的位图，不再下载。
+                val copy = bitmap?.copy(Bitmap.Config.ARGB_8888, false) ?: return@withContext null
+                try {
+                    dominantCardColor(copy)
+                } finally {
+                    copy.recycle()
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
         }
-        val color = loaded ?: Color(0xFF454C58)
-        cache.put(url, color)
-        return color
+        if (color != null) cache.put(url, color)
+        return color ?: Color(0xFF454C58)
     }
 }

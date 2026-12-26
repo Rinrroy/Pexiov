@@ -77,6 +77,7 @@ import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.UserPreviewThumb
+import com.nexio.pixiv.ui.PagedItems
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
@@ -93,6 +94,7 @@ import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.rankedIllustPages
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -106,12 +108,14 @@ internal object SearchSession {
     var pendingQuery by mutableStateOf<String?>(null)
     var lastQuery by mutableStateOf("")
     var searched by mutableStateOf(false)
-    var results by mutableStateOf<List<Illust>>(emptyList())
+    val resultPages = rankedIllustPages()
+    val results: List<Illust> get() = resultPages.items
     var users by mutableStateOf<List<PixivUser>>(emptyList())
     /** 「画师」分类里按题材找的 PixShaft 代表画师。 */
     var topicArtists by mutableStateOf<List<PixShaftArtist>>(emptyList())
     /** 小说搜索结果（searchType == 2）。 */
-    var novels by mutableStateOf<List<Novel>>(emptyList())
+    val novelPages = PagedItems(Novel::id)
+    val novels: List<Novel> get() = novelPages.items
     var page by mutableIntStateOf(1)
     /** 会员热度分页游标（响应 next_url），为空时按页码翻。 */
     var nextUrl by mutableStateOf<String?>(null)
@@ -138,10 +142,10 @@ internal object SearchSession {
     fun resetResults() {
         searched = false
         lastQuery = ""
-        results = emptyList()
+        resultPages.clear()
         users = emptyList()
         topicArtists = emptyList()
-        novels = emptyList()
+        novelPages.clear()
         error = null
         page = 1
         nextUrl = null
@@ -313,7 +317,9 @@ fun SearchScreen(
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
                 if (available.y > -0.5f) return androidx.compose.ui.geometry.Offset.Zero
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastAt < 600L) return androidx.compose.ui.geometry.Offset.Zero
@@ -328,9 +334,7 @@ fun SearchScreen(
     }
 
     val muteVersion = MuteStore.version
-    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visible(SearchSession.results)
-    }
+    val shown = rememberVisibleWorks(SearchSession.results)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
     val novels = remember(
         SearchSession.novels,
@@ -939,6 +943,7 @@ fun SearchScreen(
                                 items(shown, key = { it.id }) { illust ->
                                     IllustTile(
                                         illust = illust,
+                                        gridState = gridState,
                                         favorites = favorites,
                                         onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
                                         selectionMode = selection.editing,
