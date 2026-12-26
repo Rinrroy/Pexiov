@@ -224,6 +224,9 @@ internal fun AboutScreen(
                             ThanksRow("技术支持", "SoxiaLiSA") {
                                 uriHandler.openUri("https://github.com/SoxiaLiSA")
                             }
+                            ThanksRow("社区贡献", "suiren0219 · tanxue0118 · SystemTemp") {
+                                uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
+                            }
                             ThanksRow("Gson", "Google") {
                                 uriHandler.openUri("https://github.com/google/gson")
                             }

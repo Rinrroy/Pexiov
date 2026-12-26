@@ -200,6 +200,7 @@ CI 工作流在 `.github/workflows/verify.yml`：push / PR 到 `main` 时自动�
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | 技术支持 | [SoxiaLiSA](https://github.com/SoxiaLiSA) |
+| 社区贡献 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / [Google](https://github.com/google/gson) |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
 | kotlinx-datetime | [JetBrains](https://github.com/Kotlin/kotlinx-datetime) |

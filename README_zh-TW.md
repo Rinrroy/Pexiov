@@ -194,6 +194,7 @@ CI 工作流在 `.github/workflows/verify.yml`：push / PR 到 `main` 時自動�
 | 圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能與資料層參考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整與橫向適配 | [Sennagi](https://github.com/Sennagi) |
+| 社群貢獻 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
 | 首次引導設計參考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |

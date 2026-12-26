@@ -194,6 +194,7 @@ A CI workflow lives at `.github/workflows/verify.yml`: pushes and pull requests 
 | App icon | [Alittlejelly](https://github.com/Alittlejelly) |
 | Feature & data-layer reference | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI tweaks & landscape | [Sennagi](https://github.com/Sennagi) |
+| Community contributions | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
 | Setup guide design reference | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
