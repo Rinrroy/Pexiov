@@ -321,6 +321,7 @@ fun RecommendScreen(
                                     items(items, key = { it.id }) { illust ->
                                         IllustTile(
                                             illust = illust,
+                                            gridState = gridState,
                                             favorites = favorites,
                                             onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
                                             selectionMode = selection.editing,

@@ -7,7 +7,7 @@ package com.nexio.pixiv.ui.morph
  * 临时做会占住主线程（还会引起首帧前的停顿）。这里在卡片内容稳定（连续一段时间没重绘）后于空闲帧里
  * 提前冻结，点击时 `frozen` 已就绪，形变立即起步。
  *
- * 只保留少量最近预热的位图（单张约 2-3MB），并限制同一帧只冻结一张，避免滚动停下后集中掉帧。
+ * 同时限制预热张数与按当前视口面积换算的总像素预算，并限制同一帧只冻结一张，避免滚动停下后集中掉帧。
  */
 internal object MorphSnapshotPrewarm {
     /** 内容最后一次重绘后安静多久才值得冻结（图片加载、信息栏颜色过渡结束之后）。 */
@@ -19,11 +19,19 @@ internal object MorphSnapshotPrewarm {
     /** 两次冻结之间至少间隔约 6 帧：滚动刚停下的衔接窗口不连续占主线程光栅化，给下一次轻触/点击让路。 */
     private const val FreezeGapNanos = 96_000_000L
 
-    /** 最多同时保留几张预热位图。 */
+    /** 最多同时保留几张预热位图，总像素预算随屏幕分辨率动态伸缩（保底 3 MiPx，适配 1.5K / 2K 屏）。 */
     private const val MaxPrewarmed = 4
+    private const val MinPoolPixels = 3L * 1024 * 1024
 
     private val pooled = ArrayDeque<MorphSourceBounds>()
+    private var freezing = false
     private var nextFreezeAt = 0L
+
+    internal fun maxPoolPixels(viewportPixels: Long): Long =
+        maxOf(MinPoolPixels, viewportPixels * 2L)
+
+    internal fun maxCardPixels(viewportPixels: Long): Long =
+        maxOf(MinPoolPixels, viewportPixels * 3L / 2L)
 
     fun detach(holder: MorphSourceBounds) {
         pooled.remove(holder)
@@ -41,13 +49,36 @@ internal object MorphSnapshotPrewarm {
             return false
         }
         if (!holder.quietFor(now, QuietNanos) || !holder.needsPrewarm()) return false
-        if (now < nextFreezeAt) return false
-        // 池满后不再给新卡片预热（滚动离开后 detach 腾出位置，后面的卡片才有机会），
-        // 已经在池里的卡片内容变了可以重新冻结。
+        if (freezing || now < nextFreezeAt) return false
+
+        // 先清退已被点击固定或已滑出屏幕但尚未轮询到的旧卡片，避免占满名额阻塞新可视卡片预热。
+        val iterator = pooled.iterator()
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            if (item.pinned) {
+                iterator.remove()
+            } else if (!item.isOnScreen()) {
+                iterator.remove()
+                item.dropPrewarm()
+            }
+        }
+
         if (pooled.size >= MaxPrewarmed && holder !in pooled) return false
+        val viewport = holder.viewportPixels
+        val pixels = holder.layer.size.run { width.toLong() * height }
+        if (pixels <= 0 || pixels > maxCardPixels(viewport)) return false
+        val retained = pooled.sumOf {
+            if (it === holder) 0L else it.snapshot.frozen?.run { width.toLong() * height } ?: 0L
+        }
+        if (pixels + retained > maxPoolPixels(viewport)) return false
         nextFreezeAt = now + FreezeGapNanos
-        holder.prewarm()
-        if (holder.snapshot.frozen != null) {
+        freezing = true
+        try {
+            holder.prewarm()
+        } finally {
+            freezing = false
+        }
+        if (!holder.pinned && holder.isOnScreen() && holder.snapshot.frozen != null) {
             pooled.remove(holder)
             pooled.addLast(holder)
         }

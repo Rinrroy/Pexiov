@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -278,6 +279,7 @@ fun RankingScreen(
                 ) {
                     rankingItems(
                         emit = LazyEmit(grid = this),
+                        gridState = gridState,
                         viewModel = viewModel,
                         header = header,
                         showHeader = !selection.editing,
@@ -307,6 +309,7 @@ fun RankingScreen(
  */
 private fun rankingItems(
     emit: LazyEmit,
+    gridState: LazyStaggeredGridState? = null,
     viewModel: RankingViewModel,
     header: @Composable () -> Unit,
     featured: FeaturedRanking?,
@@ -385,6 +388,7 @@ private fun rankingItems(
                 } else {
                     IllustTile(
                         illust = illust,
+                        gridState = gridState,
                         favorites = favorites,
                         onClick = { onOpenDetail(illust) },
                         selectionMode = selectionMode,

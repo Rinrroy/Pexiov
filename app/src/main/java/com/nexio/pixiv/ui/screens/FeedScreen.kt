@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -397,6 +398,7 @@ internal fun FeedScreen(
                             }
                             feedItems(
                                 emit = LazyEmit(grid = this),
+                                gridState = gridState,
                                 tab = tab,
                                 columns = columns,
                                 viewModel = viewModel,
@@ -496,6 +498,7 @@ private fun FeedGlassTabs(
 @Suppress("LongParameterList")
 private fun feedItems(
     emit: LazyEmit,
+    gridState: LazyStaggeredGridState? = null,
     tab: Int,
     columns: Int,
     viewModel: FeedViewModel,
@@ -555,6 +558,7 @@ private fun feedItems(
                 } else {
                     IllustTile(
                         illust = work,
+                        gridState = gridState,
                         favorites = favorites,
                         onClick = { selection.onTap(work) { onOpenDetail(work) } },
                         selectionMode = selection.editing,
@@ -617,6 +621,7 @@ private fun feedItems(
                     } else {
                         IllustTile(
                             illust = work,
+                            gridState = gridState,
                             favorites = favorites,
                             onClick = { selection.onTap(work) { onOpenDetail(work) } },
                             selectionMode = selection.editing,
@@ -656,6 +661,7 @@ private fun feedItems(
                     } else {
                         IllustTile(
                             illust = work,
+                            gridState = gridState,
                             favorites = favorites,
                             onClick = { selection.onTap(work) { onOpenDetail(work) } },
                             selectionMode = selection.editing,

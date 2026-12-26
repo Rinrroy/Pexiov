@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -126,7 +128,6 @@ import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.ui.components.AuthorRow
-import com.nexio.pixiv.ui.components.CardCache
 import com.nexio.pixiv.ui.components.CommentDialogs
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ExpandToggle
@@ -676,7 +677,8 @@ private fun DetailContent(
                         val item = related[index]
                         // 一镜到底从整张卡片起手（与排行 / 推荐等列表同一套源），不再只从封面图起手
                         IllustTile(
-                            illust = item.copy(rank = 0),
+                            illust = remember(item) { if (item.rank == 0) item else item.copy(rank = 0) },
+                            gridState = gridState,
                             showRank = false,
                             favorites = favorites,
                             onClick = { onOpenDetail(item) },
@@ -1009,48 +1011,24 @@ private fun ArtworkPage(
     val artworkModifier = artwork.pointerInput(detail, page) {
         detectTapGestures { onOpenViewer(detail, page, false) }
     }
-    val cover = remember(detail.masterUrl, detail.coverUrl, detail.thumbUrl, page) {
-        if (page == 0 && detail.thumbUrl.isNotBlank()) {
-            val cached = CardCache.peek(detail.masterUrl) ?: CardCache.peek(detail.coverUrl)
-            cached?.let { BitmapPainter(it.bitmap.asImageBitmap()) }
-        } else null
-    }
-    // 卡片封面（540 等比小图）：列表卡片用 Coil 加载的就是这个地址，动画期间多半命中缓存。
-    // 请求关掉 crossfade（Coil 默认 200ms 渐显，在形变/落定切换时会先白再显出来），
-    // 并要原尺寸解码：与列表卡片解出的图同尺寸，能直接复用内存缓存里的那一张。
-    val coverModel = remember(detail.masterUrl, detail.coverUrl, detail.thumbUrl, page) {
-        if (page == 0) {
-            if (AppSettings.masterImage) detail.masterUrl else detail.coverUrl
-        } else {
-            detail.pageUrl(page, thumb = true)
-        }
-    }
-    val coverRequest = remember(coverModel, context) {
-        if (coverModel.isBlank()) null else ImageRequest.Builder(context)
-            .data(coverModel)
-            .size(coil.size.Size.ORIGINAL)
-            .crossfade(false)
-            .build()
-    }
-    val masterModel = remember(detail.masterUrl, detail.thumbUrl, page) { detail.pageUrl(page) }
-    val masterRequest = remember(masterModel, context) {
-        if (masterModel.isBlank()) null else ImageRequest.Builder(context)
+    val masterModel = remember(detail.thumbUrl, page) { detail.pageUrl(page) }
+    val masterRequest = remember(masterModel, detail.isUgoira, context) {
+        if (detail.isUgoira || masterModel.isBlank()) null else ImageRequest.Builder(context)
             .data(masterModel)
+            .placeholderMemoryCacheKey(masterModel)
             .crossfade(false)
             .build()
     }
-    var masterLoaded by remember(detail.id, page) { mutableStateOf(false) }
-
-    // 结构从组合起就固定（封面垫底 + 原图叠在上面），不按 ready 分支重建：
-    // ready 翻转只做「底栏解冻 / 详情补齐提交」，不再触发主图节点重建与二次加载。
-    Box(modifier = artworkModifier, contentAlignment = Alignment.Center) {
-        ArtworkCover(
-            detail = detail,
-            cover = cover,
-            request = coverRequest,
-            modifier = Modifier.fillMaxSize(),
-            visible = !masterLoaded,
-        )
+    var masterReady by remember(masterRequest) { mutableStateOf(false) }
+    var masterFailed by remember(masterRequest) { mutableStateOf(false) }
+    // 主图节点独立于落定状态。清晰图就绪后移除底图，释放画笔与位图引用。
+    Box(
+        modifier = artworkModifier.background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!masterReady) {
+            ArtworkCover(detail, page, masterModel, masterFailed)
+        }
         if (detail.isUgoira) {
             if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
         } else if (masterRequest != null) {
@@ -1060,7 +1038,12 @@ private fun ArtworkPage(
                 contentDescription = detail.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
+                onError = {
+                    masterReady = false
+                    masterFailed = true
+                },
                 onSuccess = { state ->
+                    masterReady = true
                     val drawable = state.result.drawable
                     val w = drawable.intrinsicWidth
                     val h = drawable.intrinsicHeight
@@ -1068,7 +1051,6 @@ private fun ArtworkPage(
                         val loaded = w.toFloat() / h
                         if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
                     }
-                    masterLoaded = true
                     onArtworkLoaded()
                 },
             )
@@ -1079,34 +1061,41 @@ private fun ArtworkPage(
 @Composable
 private fun ArtworkCover(
     detail: Illust,
-    cover: BitmapPainter?,
-    request: ImageRequest?,
-    modifier: Modifier,
-    visible: Boolean = true,
+    page: Int,
+    masterModel: String,
+    masterFailed: Boolean,
 ) {
-    Box(
-        modifier = modifier.background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        // 主图原图落定后撤掉底层封面绘制（背景色 Box 保留，Fit 留白处颜色逐像素一致），
-        // 避免两张全尺寸图每帧叠画两次，也释放封面 Coil 订阅。
-        if (!visible) return@Box
-        if (cover != null) {
-            Image(
-                painter = cover,
-                contentDescription = detail.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = detail.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+    // 高清封面与主图同址时由主图直接复用列表缓存，加载失败再尝试小图。动图仍要保留封面。
+    val useMaster = page == 0 && AppSettings.masterImage && !masterFailed
+    val url = remember(masterModel, page, useMaster) {
+        if (useMaster) masterModel else detail.pageUrl(page, thumb = true)
+    }
+    if (url.isBlank() || (!detail.isUgoira && url == masterModel)) return
+    // 列表已显示过的预览无需再按详情页宽度加载一遍，直到主图就绪前直接用这张小图。
+    val context = LocalContext.current
+    val cover = remember(context, url) {
+        context.imageLoader.memoryCache?.get(MemoryCache.Key(url))?.bitmap?.let {
+            BitmapPainter(it.asImageBitmap())
         }
     }
+    if (cover != null) {
+        Image(
+            painter = cover,
+            contentDescription = detail.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val request = remember(url, context) {
+        ImageRequest.Builder(context).data(url).crossfade(false).build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = detail.title,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

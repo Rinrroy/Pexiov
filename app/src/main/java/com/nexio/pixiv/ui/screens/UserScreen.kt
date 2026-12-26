@@ -290,6 +290,7 @@ fun UserScreen(
                             val illust = shownWorks[index]
                             IllustTile(
                                 illust = illust,
+                                gridState = gridState,
                                 onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
                                 selectionMode = selection.editing,
                                 selected = illust.id in selection.selectedIds,

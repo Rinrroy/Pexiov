@@ -487,6 +487,7 @@ fun FavoritesScreen(
                     items(visible, key = { "i-${it.id}" }) { work ->
                         IllustTile(
                             illust = work,
+                            gridState = grid,
                             modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
                             favorites = favorites,
                             showRank = false,
