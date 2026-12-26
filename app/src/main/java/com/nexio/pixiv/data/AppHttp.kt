@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 
 /** 普通请求和 Pixiv ECH 各自复用连接。已发出的请求继续使用原客户端。 */
@@ -113,12 +114,19 @@ object AppHttp {
         appCacheDir?.let { Cache(File(it, "http_cache"), 20L * 1024 * 1024) }
     }
 
+    /**
+     * 默认 ConnectionPool 只保留 5 条空闲连接；图片 Dispatcher 放宽到每 host 12 并发后，
+     * 多出来的连接用完就被回收，下一屏缩略图又得重新握手。放宽到 20 条让图片并发连接可以复用。
+     */
+    private val connectionPool = ConnectionPool(20, 5, TimeUnit.MINUTES)
+
     /** AI、更新和 ECH 配置查询都从普通客户端派生，避免循环解析。 */
     internal val base: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .connectionPool(connectionPool)
             // 遵循服务端缓存头的 HTTP 缓存：排行、详情等 GET 在有效期内直接复用，减少重复请求。
             .apply { httpCache?.let { cache(it) } }
             .build()
