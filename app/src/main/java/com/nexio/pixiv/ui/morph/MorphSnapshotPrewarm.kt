@@ -16,8 +16,8 @@ internal object MorphSnapshotPrewarm {
     /** 轮询间隔。 */
     const val PollMillis = 60L
 
-    /** 两次冻结之间至少间隔一帧。 */
-    private const val FreezeGapNanos = 16_000_000L
+    /** 两次冻结之间至少间隔约 6 帧：滚动刚停下的衔接窗口不连续占主线程光栅化，给下一次轻触/点击让路。 */
+    private const val FreezeGapNanos = 96_000_000L
 
     /** 最多同时保留几张预热位图。 */
     private const val MaxPrewarmed = 4

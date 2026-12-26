@@ -73,6 +73,8 @@ object ImageSaver {
                 val temp = File(context.cacheDir, "ugoira-gif-$illustId-${System.nanoTime()}.tmp")
                 val total: Long
                 try {
+                    // 逐像素改 alpha、调色板量化和 LZW 是纯 CPU 活：限并发跑在 Default 上，不再挤占 IO/网络线程池。
+                    val encodeContext = Dispatchers.Default.limitedParallelism(2)
                     withUgoira(context, illustId) { decoder ->
                         require(decoder.frames.isNotEmpty()) { "动图没有可用的帧" }
                         val first = decoder.decode(0)
@@ -85,10 +87,12 @@ object ImageSaver {
                                     currentCoroutineContext().ensureActive()
                                     val frame = decoder.decode(index)
                                     check(frame.width == width && frame.height == height) { "动图帧尺寸不一致" }
-                                    frame.getPixels(pixels, 0, width, 0, 0, width, height)
-                                    // GIF 没有透明度：Alpha 一律铺满
-                                    for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
-                                    encoder.addFrame(pixels, decoder.frames[index].delayMs)
+                                    withContext(encodeContext) {
+                                        frame.getPixels(pixels, 0, width, 0, 0, width, height)
+                                        // GIF 没有透明度：Alpha 一律铺满
+                                        for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
+                                        encoder.addFrame(pixels, decoder.frames[index].delayMs)
+                                    }
                                     onProgress(temp.length(), -1L)
                                 }
                             }

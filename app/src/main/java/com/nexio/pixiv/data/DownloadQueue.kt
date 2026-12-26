@@ -20,6 +20,10 @@ internal data class DownloadProgress(val key: String, val bytes: Long = 0, val t
 /** 进程内单消费者。所有磁盘写入串行执行，网络、文件和相册 I/O 均不占用界面线程。 */
 object DownloadQueue {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // 通知同步含通知栏/渠道 Binder IPC：放到独立 FIFO 单线程执行，既不在主线程/业务锁内卡 IPC，也不丢中间完成事件。
+    private val notifyExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Pexiov-DownloadNotify").apply { isDaemon = true }
+    }
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val writes = Mutex()
     private lateinit var store: DownloadStore
@@ -158,7 +162,9 @@ object DownloadQueue {
     private fun update(next: DownloadState) {
         stateFlow.value = next
         // 通知栏跟着队列走：有等待页就挂进度条，队列清空后补一条完成 / 失败
-        if (::appContext.isInitialized) DownloadNotify.sync(appContext, next)
+        if (::appContext.isInitialized) {
+            notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, next) } }
+        }
         wake()
     }
 

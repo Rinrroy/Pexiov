@@ -78,7 +78,8 @@ private suspend fun <T> OkHttpClient.read(request: Request, limit: Long, block: 
     }
 
 internal class UgoiraDecoder(val frames: List<UgoiraFrame>, private val archive: UgoiraArchive) {
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    // 单帧可达 4–6MB，12MB 只能容 2–3 帧导致每帧都 miss；48MB 可容纳约 8–12 帧配合预取流水线。
+    private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 

@@ -206,7 +206,7 @@ internal object PixShaftApi {
     }
 
     suspend fun conversionWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(conversionUrl(scope, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(conversionUrl(scope, cursor))) }
 
     suspend fun consistentArtists(
         sort: String = "p50",
@@ -214,19 +214,21 @@ internal object PixShaftApi {
         minWorks: String = "20",
         cursor: String? = null,
     ): PixShaftArtistRankFeed =
-        PixShaftParsers.parseArtistRanks(request(consistentArtistsUrl(sort, type, minWorks, cursor)))
+        withContext(Dispatchers.Default) {
+            PixShaftParsers.parseArtistRanks(request(consistentArtistsUrl(sort, type, minWorks, cursor)))
+        }
 
     suspend fun wallpapers(screen: String = "phone", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(wallpapersUrl(screen, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(wallpapersUrl(screen, cursor))) }
 
     suspend fun singleWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(singleWorksUrl(scope, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(singleWorksUrl(scope, cursor))) }
 
     suspend fun galleryWorks(tier: String = "8p", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(galleryWorksUrl(tier, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(galleryWorksUrl(tier, cursor))) }
 
     suspend fun topicAuthors(tag: String): PixShaftArtists =
-        PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag))) }
 
     /** 短时缓存（60 秒、最多 64 条）：切筛选来回看同一榜单不再重复打上游。 */
     private val cache = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
