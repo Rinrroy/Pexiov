@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 /** 珍藏册（pixiv 网页的 collections，一册里可以混放插画、漫画、小说）。 */
+@Immutable
 data class CollectionItem(
     val id: String,
     val title: String,
@@ -25,6 +27,7 @@ data class CollectionItem(
 }
 
 /** 珍藏册里的一件作品（插画或小说）。 */
+@Immutable
 data class CollectionWork(
     val id: Long,
     val kind: String,

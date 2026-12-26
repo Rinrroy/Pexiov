@@ -172,6 +172,9 @@ fun LoginScreen(
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.userAgentString = loginUserAgent
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 // 登录页要靠 cookie 保持会话：不显式打开的话，部分 ROM 的 WebView 会拒绝第三方 cookie，
                                 // 点完登录又被弹回登录页，看起来就是一直循环。
                                 CookieManager.getInstance().setAcceptCookie(true)
@@ -237,6 +240,8 @@ fun LoginScreen(
                                             }
                                             return true
                                         }
+                                        // 登录页只允许 https / http 跳转，拦截 file:// 等本地协议。
+                                        if (!url.startsWith("https://") && !url.startsWith("http://")) return true
                                         return false
                                     }
                                 }

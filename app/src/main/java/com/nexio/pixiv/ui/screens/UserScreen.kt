@@ -121,11 +121,22 @@ fun UserScreen(
     )
 
     val muted = MuteStore.hiddenUser(userId)
-    val shownWorks = if (muted) emptyList() else ContentFilter.visible(works)
-    val shownNovels = if (muted) {
-        emptyList()
-    } else {
-        novels.filterNot { MuteStore.hidden(it.id, userId, it.tags, novel = true) }
+    val shownWorks = remember(
+        works,
+        muted,
+        MuteStore.version,
+        com.nexio.pixiv.data.AppSettings.r18Enabled,
+        com.nexio.pixiv.data.AppSettings.r18gEnabled,
+        com.nexio.pixiv.data.AppSettings.showAi,
+    ) {
+        if (muted) emptyList() else ContentFilter.visible(works)
+    }
+    val shownNovels = remember(novels, userId, muted, MuteStore.version) {
+        if (muted) {
+            emptyList()
+        } else {
+            novels.filterNot { MuteStore.hidden(it.id, userId, it.tags, novel = true) }
+        }
     }
     val anyLoading = if (tab == 1) novelsLoading else loading
     val anyMore = if (tab == 1) novelsLoadingMore else loadingMore

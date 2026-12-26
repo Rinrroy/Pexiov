@@ -1,11 +1,28 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.PixShaftArtistRank
+import java.util.Locale
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 /** 无废片画师卡第二行文案的纯规则单测。 */
 class ArtistRankStatsTest {
+
+    private val originalLocale = Locale.getDefault()
+
+    @Before
+    fun setUp() {
+        // 固定为简体中文，避免 CI 默认英文环境影响“万”单位断言。
+        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
+    }
+
+    @After
+    fun tearDown() {
+        I18n.applyLocale(originalLocale)
+    }
 
     @Test
     fun formatsAllStatsWithCompactCounts() {

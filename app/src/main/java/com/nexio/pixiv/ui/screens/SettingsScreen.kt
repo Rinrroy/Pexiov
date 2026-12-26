@@ -69,7 +69,15 @@ fun SettingsScreen(
     val repository = remember { com.nexio.pixiv.data.PixivRepository() }
     var profile by remember { mutableStateOf<com.nexio.pixiv.data.MyProfile?>(null) }
     var loadedWorks by remember { mutableStateOf<List<com.nexio.pixiv.data.Illust>>(emptyList()) }
-    val myWorks = com.nexio.pixiv.data.ContentFilter.visible(loadedWorks)
+    val myWorks = remember(
+        loadedWorks,
+        com.nexio.pixiv.data.MuteStore.version,
+        com.nexio.pixiv.data.AppSettings.r18Enabled,
+        com.nexio.pixiv.data.AppSettings.r18gEnabled,
+        com.nexio.pixiv.data.AppSettings.showAi,
+    ) {
+        com.nexio.pixiv.data.ContentFilter.visible(loadedWorks)
+    }
     LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId) {
         profile = null
         loadedWorks = emptyList()

@@ -1,11 +1,13 @@
 package com.nexio.pixiv.data
 
+import androidx.compose.runtime.Immutable
 import java.util.concurrent.atomic.AtomicReferenceArray
 
 private val pageSuffix = Regex("_p\\d+_")
 private val croppedSuffix = Regex("_(square|custom)1200(\\.\\w+)$")
 
 /** 排行榜里的一条作品。字段与 ranking.php?format=json 的 contents 一一对应。 */
+@Immutable
 data class Illust(
     val rank: Int,
     val id: Long,
@@ -150,12 +152,14 @@ private class PageUrls(private val base: String, override val size: Int) : Abstr
 }
 
 /** 一次推荐批量：本页作品 + 下一页地址（响应 next_url，为空/缺失表示到底）。 */
+@Immutable
 data class RecommendBatch(
     val items: List<Illust>,
     val nextUrl: String?,
 )
 
 /** 一次搜索批量：结果 + 下一批起始页 + 是否到底；会员热度分页会带上响应游标。 */
+@Immutable
 data class SearchBatch(
     val items: List<Illust>,
     val nextPage: Int,
@@ -166,6 +170,7 @@ data class SearchBatch(
 )
 
 /** 推荐标签：标签名 + 代表缩略图 + 该标签热度最高作品的收藏数。 */
+@Immutable
 data class RecommendedTag(
     val tag: String,
     val thumbUrl: String,
@@ -173,6 +178,7 @@ data class RecommendedTag(
 )
 
 /** 热门标签的官方预览图 + 预览作品的分级（0 全年龄 / 1 R-18 / 2 R-18G）。 */
+@Immutable
 data class TrendingTagPreview(
     val tag: String,
     val thumbUrl: String,

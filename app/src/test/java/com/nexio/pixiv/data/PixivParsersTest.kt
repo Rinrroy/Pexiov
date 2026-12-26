@@ -464,4 +464,14 @@ class PixivParsersTest {
         assertEquals(emptyList<TagCandidate>(), PixivParsers.parseTagCandidates("not json"))
         assertEquals(emptyList<TagCandidate>(), PixivParsers.parseTagCandidates("""{"candidates":[]}"""))
     }
+
+    @Test
+    fun parseFollowDetailReadsNestedAndTopLevelFlag() {
+        assertEquals(true, PixivParsers.parseFollowDetail("""{"error":false,"body":{"is_followed":true}}"""))
+        assertEquals(false, PixivParsers.parseFollowDetail("""{"body":{"is_followed":false}}"""))
+        assertEquals(true, PixivParsers.parseFollowDetail("""{"is_followed":true}"""))
+        assertNull(PixivParsers.parseFollowDetail("""{"body":{}}"""))
+        assertNull(PixivParsers.parseFollowDetail("not json"))
+        assertNull(PixivParsers.parseFollowDetail(""))
+    }
 }

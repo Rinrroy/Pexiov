@@ -16,6 +16,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -36,6 +38,24 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private val pending = mutableStateMapOf<Long, Job>()
     // 仅记待核对的账号和作品 ID。重启后显示重试入口，不自行重放写请求。
     private var unconfirmed by mutableStateOf(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty().toSet())
+
+    // 星标列表可能很大，整表 JSON 序列化放到 IO 线程；CONFLATED 通道只保留最新一份，连续点星标不会堆积写盘。
+    private val deviceWrites = Channel<List<Illust>>(Channel.CONFLATED)
+    private val copyWrites = Channel<Map<Long, List<Illust>>>(Channel.CONFLATED)
+
+    init {
+        val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        writer.launch {
+            for (value in deviceWrites) {
+                local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+            }
+        }
+        writer.launch {
+            for (value in copyWrites) {
+                imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+            }
+        }
+    }
 
     private fun rememberUnconfirmed(next: Set<String>) {
         if (unconfirmed == next) return
@@ -58,15 +78,16 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private val starredIds by derivedStateOf { items.mapTo(HashSet(items.size)) { it.id } }
 
     private fun saveDevice(value: List<Illust>) {
-        local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
         device = value
+        deviceWrites.trySend(value)
     }
 
     private fun dropCopy(owner: Long, id: Long) {
         val list = copies[owner] ?: return
         if (list.none { it.id == id }) return
-        copies = copies + (owner to list.filterNot { it.id == id })
-        imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(copies)).apply()
+        val updated = copies + (owner to list.filterNot { it.id == id })
+        copies = updated
+        copyWrites.trySend(updated)
     }
 
     internal fun removeLocal(owner: Long, id: Long) {
@@ -371,17 +392,17 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             val version = revision
             val before = copies
             check(owner > 0 && editor == null && pending.isEmpty())
-            val (works, updated, json) = withContext(Dispatchers.IO) {
+            val (works, updated) = withContext(Dispatchers.IO) {
                 val works = BookmarkLibrary.pullPublic(owner, BookmarkApi::works)
                 val updated = BookmarkLibrary.replacePublic(before, owner, works)
-                Triple(works, updated, AppJson.gson.toJson(updated))
+                works to updated
             }
             currentCoroutineContext().ensureActive()
             synchronized(AuthManager) {
                 check(BookmarkLibrary.canPublish(owner, BookmarkApi.owner, version, revision, editor != null))
                 check(before === copies)
-                imports.edit().putString(PrefsKeys.ITEMS, json).apply()
                 copies = updated
+                copyWrites.trySend(updated)
                 if (unconfirmed.isNotEmpty()) rememberUnconfirmed(unconfirmed - works.map { "$owner/${it.id}" }.toSet())
                 revision++
                 Result.success(works.size)

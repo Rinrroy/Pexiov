@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ 的云备份 / 设备迁移规则：登录凭证依赖本机 Keystore 密钥，不能跨设备恢复。 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="pixiv_auth.xml" />
+        <exclude domain="sharedpref" path="pixiv_bookmark_imports.xml" />
+        <exclude domain="sharedpref" path="feature_log_prefs.xml" />
+        <exclude domain="file" path="feature_logs" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="pixiv_auth.xml" />
+        <exclude domain="sharedpref" path="pixiv_bookmark_imports.xml" />
+        <exclude domain="sharedpref" path="feature_log_prefs.xml" />
+        <exclude domain="file" path="feature_logs" />
+    </device-transfer>
+</data-extraction-rules>
