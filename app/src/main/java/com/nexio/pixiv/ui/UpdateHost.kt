@@ -45,6 +45,8 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 
+private val bulletRegex = Regex("^- ")
+
 /** 首次引导后才挂载。ON_START 覆盖冷启动及从后台重新打开，切换标签页不会重新检查。 */
 @Composable
 internal fun UpdateHost(updates: UpdateViewModel, allowPrompt: Boolean) {
@@ -113,7 +115,7 @@ private fun UpdateContent(info: UpdateInfo, updates: UpdateViewModel, dismiss: (
     val asset = info.asset
     val notes = remember(info) {
         info.notes.lineSequence().take(100).map { line ->
-            line.trim().trimStart('#').trim().replace("**", "").replace("`", "").replace(Regex("^- "), "• ")
+            line.trim().trimStart('#').trim().replace("**", "").replace("`", "").replace(bulletRegex, "• ")
         }.joinToString("\n").trim().take(6000)
     }
     val ready = updates.apk != null

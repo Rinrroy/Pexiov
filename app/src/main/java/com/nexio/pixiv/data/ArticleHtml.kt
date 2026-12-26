@@ -71,12 +71,19 @@ object ArticleHtml {
         """<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>""",
         RegexOption.DOT_MATCHES_ALL,
     )
+    private val amTagsRegex = Regex("am__tags")
+    private val tagListRegex = Regex("_tag-list")
+    private val scriptRegex = Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
+    private val styleRegex = Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
+    private val originRegex = Regex("^(https?://[^/]+)")
+    private val horizontalSpaceRegex = Regex("[ \\t]+")
+    private val blankLinesRegex = Regex("\\n{3,}")
 
     /** 「本文标签」区块里的标签链接（/t/ 或 /tags/ 路径），站点改版时取不到就返回空。 */
     internal fun parseTags(html: String): List<String> {
         // 页面顶部导航也有 _tag-list，先认 am__tags；逐个区块找，取第一个真有标签链接的。
-        val markers = Regex("am__tags").findAll(html).map { it.range.first } +
-            Regex("_tag-list").findAll(html).map { it.range.first }
+        val markers = amTagsRegex.findAll(html).map { it.range.first } +
+            tagListRegex.findAll(html).map { it.range.first }
         for (start in markers) {
             val end = html.indexOf("</ul>", start).takeIf { it > start } ?: continue
             val region = html.substring(start, end)
@@ -93,8 +100,8 @@ object ArticleHtml {
 
     private fun parse(html: String, baseUrl: String): List<ArticleNode> {
         val body = articleRegion(html)
-            .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+            .replace(scriptRegex, " ")
+            .replace(styleRegex, " ")
 
         val out = ArrayList<ArticleNode>()
         val buffer = StringBuilder()
@@ -222,7 +229,7 @@ object ArticleHtml {
         url.startsWith("//") -> "https:$url"
         url.startsWith("http") -> url
         url.startsWith("/") -> {
-            val root = Regex("^(https?://[^/]+)").find(base)?.groupValues?.getOrNull(1).orEmpty()
+            val root = originRegex.find(base)?.groupValues?.getOrNull(1).orEmpty()
             root + url
         }
 
@@ -237,8 +244,8 @@ object ArticleHtml {
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&nbsp;", " ")
-        .replace(Regex("[ \\t]+"), " ")
-        .replace(Regex("\\n{3,}"), "\n\n")
+        .replace(horizontalSpaceRegex, " ")
+        .replace(blankLinesRegex, "\n\n")
         .trim()
 
     private fun List<ArticleNode>.distinctAdjacent(): List<ArticleNode> =

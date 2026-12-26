@@ -26,6 +26,8 @@ object PixivisionApi {
         """arc__title[^>]*>\s*<a[^>]*>(.*?)</a>""",
         RegexOption.DOT_MATCHES_ALL,
     )
+    private val htmlTagRegex = Regex("<[^>]+>")
+    private val spacesRegex = Regex("\\s+")
 
     suspend fun list(limit: Int = 10): List<PixivisionItem> = withContext(Dispatchers.IO) {
         runCatching {
@@ -66,14 +68,14 @@ object PixivisionApi {
 
     /** 首页给的是 html 实体与多余空白，标题要洗一遍。 */
     private fun clean(raw: String): String = raw
-        .replace(Regex("<[^>]+>"), "")
+        .replace(htmlTagRegex, "")
         .replace("&amp;", "&")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&nbsp;", " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(spacesRegex, " ")
         .trim()
 
     /** 站点分 zh / zh-tw / en / ja 四套语言目录。 */

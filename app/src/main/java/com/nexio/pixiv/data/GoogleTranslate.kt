@@ -15,6 +15,7 @@ internal object GoogleTranslate {
     private const val ENDPOINT = "https://translate.googleapis.com/translate_a/single"
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) Pexiov"
     private const val CHUNK_SIZE = 1600
+    private val languageTagRegex = Regex("[A-Za-z]{2}(-[A-Za-z]{2,4})?")
 
     /** 应用里的目标语言名 → 谷歌语言码；认不出的语言名回落简体中文。 */
     fun languageCode(language: String): String {
@@ -24,7 +25,7 @@ internal object GoogleTranslate {
             "繁體中文" -> "zh-TW"
             "English" -> "en"
             "日本語" -> "ja"
-            else -> if (name.matches(Regex("[A-Za-z]{2}(-[A-Za-z]{2,4})?"))) name else "zh-CN"
+            else -> if (name.matches(languageTagRegex)) name else "zh-CN"
         }
     }
 

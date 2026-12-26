@@ -10,6 +10,7 @@ import com.google.gson.JsonParser
  * 数组缺失 / 结构不符时返回空列表或 null，不抛异常（字段缺省按 0 / 空串处理）。
  */
 internal object PixivParsers {
+    private val newlineSpacesRegex = Regex("\\s*\\n\\s*")
 
     /** 网页排行 `ranking.php?format=json` 的 `contents`。 */
     fun parseRankingWeb(body: String): List<Illust> {
@@ -298,7 +299,7 @@ internal object PixivParsers {
             if (content.isEmpty()) return@mapNotNull null
             if (obj.stringOrEmpty("type") == "tag") "#$content" else content
         }.joinToString("")
-            .replace(Regex("\\s*\\n\\s*"), "\n")
+            .replace(newlineSpacesRegex, "\n")
             .trim()
     }
 
