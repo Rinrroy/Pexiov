@@ -144,7 +144,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
             headerOverlay = { _, backdrop ->
                 Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }) {
                     SegmentedControl(
-                        options = listOf(t("公开"), t("匿名")),
+                        options = listOf(t("公开"), t("非公开")),
                         selectedIndex = selected,
                         onSelect = { selected = it },
                         backdrop = backdrop,

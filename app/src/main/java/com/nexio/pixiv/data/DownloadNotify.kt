@@ -31,8 +31,7 @@ internal object DownloadNotify {
     private val failedSeen = mutableSetOf<String>()
     private var seeded = false
 
-    @Volatile
-    private var channelsReady = false
+    private var channelLocale: java.util.Locale? = null
 
     /** 队列状态变化时调用（下载开始、每页结束、暂停、重试、清空）。 */
     @Synchronized
@@ -119,7 +118,7 @@ internal object DownloadNotify {
         ensureChannels(context)
         val first = pages.first()
         val title = if (pages.size == 1) I18n.t("有张图没存上喵") else I18n.t("%d 张没存上喵").format(pages.size)
-        val text = "${first.title}：${first.failure ?: I18n.t("下载失败")}"
+        val text = "${first.title}：${I18n.t(first.failure ?: "下载失败")}"
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -153,25 +152,19 @@ internal object DownloadNotify {
             PackageManager.PERMISSION_GRANTED
 
     private fun ensureChannels(context: Context) {
-        // 通知渠道创建后在系统内常驻，避免每次进度更新都对 NotificationManager 做 2 次 Binder 查询。
-        if (channelsReady) return
+        // 同一语言只注册一次，切换语言后用原渠道 ID 更新名称和说明。
+        val locale = I18n.locale
+        if (channelLocale == locale) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_PROGRESS) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_PROGRESS, I18n.t("下载进度"), NotificationManager.IMPORTANCE_LOW)
-                    .apply {
-                        description = I18n.t("后台下载时的进度条")
-                        setSound(null, null)
-                        enableVibration(false)
-                    },
-            )
-        }
-        if (manager.getNotificationChannel(CHANNEL_RESULT) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_RESULT, I18n.t("下载结果"), NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = I18n.t("下载完成或失败时提醒") },
-            )
-        }
-        channelsReady = true
+        val progress = NotificationChannel(CHANNEL_PROGRESS, I18n.t("下载进度"), NotificationManager.IMPORTANCE_LOW)
+            .apply {
+                description = I18n.t("后台下载时的进度条")
+                setSound(null, null)
+                enableVibration(false)
+            }
+        val result = NotificationChannel(CHANNEL_RESULT, I18n.t("下载结果"), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = I18n.t("下载完成或失败时提醒") }
+        manager.createNotificationChannels(listOf(progress, result))
+        channelLocale = locale
     }
 }

@@ -182,7 +182,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (!contains(illust.id)) saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
         if (owner <= 0) {
-            notify(if (visibility == BookmarkVisibility.PUBLIC) "已存到本地，登录后会同步公开收藏" else "已存到本地，登录后会同步私密收藏")
+            notify("已存到本地，登录后可长按爱心同步")
             return
         }
         rememberUnconfirmed(unconfirmed + "$owner/${illust.id}")
@@ -211,7 +211,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 throw cancel
             } catch (_: Exception) {
                 if (owner == BookmarkApi.owner && contains(illust.id)) {
-                    notify("已存到本地，pixiv 同步未确认，可在本地星标重试")
+                    notify("已存到本地，pixiv 同步未确认，长按爱心可重试")
                 }
             } finally {
                 if (pending[illust.id] === coroutineContext[Job]) {
@@ -306,7 +306,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 throw cancel
             } catch (_: Exception) {
                 if (owner == BookmarkApi.owner && contains(id) && !quiet) {
-                    notify("已存到本地，pixiv 同步未确认，可在本地星标重试")
+                    notify("已存到本地，pixiv 同步未确认，长按爱心可重试")
                 }
             } finally {
                 if (pending[id] === coroutineContext[Job]) {
