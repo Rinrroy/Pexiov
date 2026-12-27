@@ -25,11 +25,15 @@ fun buildSecret(name: String): String =
 fun String.asBuildConfigString(): String =
     "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// 本地签名：用环境变量传入，避免把密钥信息写进仓库
+// 本地 / CI 签名：用环境变量传入，避免把密钥信息写进仓库
 //   PEXIOV_KEYSTORE   keystore 绝对路径
-//   PEXIOV_STOREPASS  store 与 key 密码
+//   PEXIOV_STOREPASS  store 密码（缺 Key 密码时也用它）
+//   KEY_ALIAS         key 别名，缺省 pexiov（CI 对应 GitHub secrets）
+//   KEY_PASSWORD      key 密码，缺省同 PEXIOV_STOREPASS
 val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
 val sharedPass = System.getenv("PEXIOV_STOREPASS")
+val signingAlias = System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() } ?: "pexiov"
+val signingKeyPass = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: sharedPass
 val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
 
 android {
@@ -58,8 +62,8 @@ android {
             create("shared") {
                 storeFile = sharedKeystore
                 storePassword = sharedPass
-                keyAlias = "pexiov"
-                keyPassword = sharedPass
+                keyAlias = signingAlias
+                keyPassword = signingKeyPass
             }
         }
     }
