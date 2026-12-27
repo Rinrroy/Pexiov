@@ -4,6 +4,8 @@ import android.graphics.BitmapFactory
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -47,8 +49,8 @@ object AiTranslator {
         only: Int?,
         checkpoint: suspend (TranslationProgress) -> Unit,
     ): TranslationProgress = withContext(Dispatchers.IO) {
-        check(engine.ready) { "请先配置当前翻译引擎" }
-        check(initial.lines.size == source.size) { "翻译进度与原文段数不一致" }
+        check(engine.ready) { t(R.string.engine_not_configured) }
+        check(initial.lines.size == source.size) { t(R.string.translation_progress_mismatch) }
         // 纯符号分隔行（***、――――、◇ 等）不需要翻译：直接记为原文，
         // 既不会发给模型改写，也不会在双语模式里重复显示。
         val seededLines = initial.lines.toMutableList().also { list ->
@@ -203,7 +205,7 @@ object AiTranslator {
         rules: String,
         supplement: Boolean = false,
     ): String {
-        check(engine.ready) { "请先配置当前翻译引擎" }
+        check(engine.ready) { t(R.string.engine_not_configured) }
         val instructions = mangaPrompt(language, hints, supplement)
         var disableThinking = engine.noThinking
         while (true) {
@@ -315,7 +317,7 @@ object AiTranslator {
         encode: (ByteArray) -> String = { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) },
         checkpoint: suspend (TranslationProgress) -> Unit,
     ): TranslationProgress = withContext(Dispatchers.IO) {
-        check(engine.ready) { "请先配置当前翻译引擎" }
+        check(engine.ready) { t(R.string.engine_not_configured) }
         val targets = if (only != null) listOf(only) else pages.indices.filter { initial.lines[it] == null }
         if (targets.isEmpty()) return@withContext initial
         val workers = minOf(if (engine.ollama) 1 else MANGA_WORKERS, targets.size)
@@ -459,7 +461,7 @@ object AiTranslator {
     ): List<String> {
         val pieces = content.split(marker).map(::clean)
         if (pieces.size != expected || (!allowMissing && pieces.any { it.isBlank() })) {
-            val hint = if (rules.isBlank()) "译文段落数不匹配" else "译文段落数不匹配，请检查自定义规则"
+            val hint = if (rules.isBlank()) t(R.string.paragraph_mismatch) else t(R.string.paragraph_mismatch_check_rules)
             throw TranslationFailure(TranslationIssue.FORMAT, hint)
         }
         return pieces.map { it.lineSequence().joinToString(" ") { line -> line.trim() } }
@@ -515,7 +517,7 @@ object AiTranslator {
     }
 
     internal suspend fun testConnection(engine: TranslationEngine): Result<List<String>> = probe {
-        check(engine.ready) { "请检查地址、密钥和模型 ID" }
+        check(engine.ready) { t(R.string.check_url_key_model_id) }
         translateBatch(listOf("こんにちは、世界。"), engine, AiSettings.resolvedTargetLang, "")
     }
 
@@ -526,7 +528,7 @@ object AiTranslator {
     }
 
     internal fun parseModels(body: String, ollama: Boolean = false): List<String> {
-        val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: error("响应不是 JSON")
+        val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: error(t(R.string.response_not_json))
         val data = root.get(if (ollama) "models" else "data")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
         return data.mapNotNull { item ->
             val row = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null

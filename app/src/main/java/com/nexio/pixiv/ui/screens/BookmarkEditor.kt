@@ -42,6 +42,7 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkDetail
@@ -50,23 +51,15 @@ import com.nexio.pixiv.data.BookmarkIntent
 import com.nexio.pixiv.data.BookmarkSelection
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.FavoritesStore
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.bookmarkTags
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal fun bookmarkText(hans: String, hant: String, en: String, ja: String): String = when (I18n.locale.language) {
-    "en" -> en
-    "ja" -> ja
-    "zh" -> if (I18n.locale.country in listOf("TW", "HK", "MO") || I18n.locale.script == "Hant") hant else hans
-    else -> hans
-}
-
 internal val BookmarkVisibility.label: String
     get() = when (this) {
-        BookmarkVisibility.PUBLIC -> bookmarkText("公开", "公開", "Public", "公開")
-        BookmarkVisibility.PRIVATE -> bookmarkText("私密", "私人", "Private", "非公開")
+        BookmarkVisibility.PUBLIC -> t(R.string.label_public)
+        BookmarkVisibility.PRIVATE -> t(R.string.bookmark_private)
     }
 
 /** 收藏页 / 收藏编辑里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
@@ -147,12 +140,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            failure = bookmarkText(
-                "无法读取收藏详情，未提交更改。",
-                "無法讀取收藏詳情，未提交變更。",
-                "Couldn’t load the bookmark. Nothing was sent.",
-                "ブックマークを取得できません。変更は送信されていません。",
-            )
+            failure = t(R.string.bookmark_load_failed)
         }
     }
     OverlayDialog(
@@ -178,9 +166,9 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             val error = failure
             val intent = favorites.retryIntent(edit)
             val retryLabel = when (intent) {
-                BookmarkIntent.Ensure -> t("重试同步")
-                BookmarkIntent.Public -> bookmarkText("重试公开收藏", "重試公開收藏", "Retry public bookmark", "公開ブックマークを再試行")
-                BookmarkIntent.Private -> bookmarkText("重试私密收藏", "重試私人收藏", "Retry private bookmark", "非公開ブックマークを再試行")
+                BookmarkIntent.Ensure -> t(R.string.retry_sync)
+                BookmarkIntent.Public -> t(R.string.bookmark_retry_public_bookmark)
+                BookmarkIntent.Private -> t(R.string.bookmark_retry_private_bookmark)
                 BookmarkIntent.Remove, BookmarkIntent.Legacy, null -> null
             }
             if (!saving && (loaded != null || error != null) && retryLabel != null && favorites.needsRetry(edit.work.id)) {
@@ -197,7 +185,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                 error != null -> {
                     BookmarkNote(error, error = true)
                     FlatTextButton(
-                        text = bookmarkText("重新读取", "重新讀取", "Reload bookmark", "再読み込み"),
+                        text = t(R.string.bookmark_reload_bookmark),
                         onClick = { attempt++ },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -213,12 +201,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                                 throw cancel
                             } catch (_: Exception) {
                                 detail = null
-                                failure = bookmarkText(
-                                    "无法确认更改，请重新读取收藏后再操作。",
-                                    "無法確認變更，請重新讀取收藏後再操作。",
-                                    "Change not confirmed. Reload before editing again.",
-                                    "変更を確認できません。再読み込みしてください。",
-                                )
+                                failure = t(R.string.bookmark_change_unconfirmed)
                             } finally {
                                 if (showing) saving = false
                             }
@@ -227,7 +210,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                 }
                 else -> CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
             }
-            FlatTextButton(text = t("取消"), onClick = dismiss, enabled = !saving, modifier = Modifier.fillMaxWidth())
+            FlatTextButton(text = t(R.string.cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -247,32 +230,27 @@ private fun BookmarkForm(
     var deleting by remember { mutableStateOf(false) }
     var chooseTag by remember { mutableStateOf(false) }
     if (saving) {
-        BookmarkNote(bookmarkText("正在核对收藏和标签，稍等一下喵…", "正在核對收藏和標籤，稍等一下喵…", "Verifying bookmark…", "ブックマークを確認中…"))
+        BookmarkNote(t(R.string.bookmark_verifying_bookmark))
         return
     }
     if (deleting) {
         BookmarkNote(
-            bookmarkText(
-                "确定从 pixiv 删除这条收藏及其标签？",
-                "確定從 pixiv 刪除這筆收藏及其標籤？",
-                "Delete this bookmark and its tags from pixiv?",
-                "pixiv のブックマークとタグを削除しますか？",
-            ),
+            t(R.string.bookmark_delete_confirm),
             error = true,
         )
         FlatTextButton(
-            text = bookmarkText("确认删除", "確認刪除", "Delete bookmark", "削除する"),
+            text = t(R.string.bookmark_delete_bookmark),
             onClick = { submit(null) },
             textColor = NexioTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth(),
         )
-        FlatTextButton(text = t("返回"), onClick = { deleting = false }, modifier = Modifier.fillMaxWidth())
+        FlatTextButton(text = t(R.string.back), onClick = { deleting = false }, modifier = Modifier.fillMaxWidth())
         return
     }
     val modes = BookmarkVisibility.entries
     BookmarkOptions(modes.map { it.label }, modes.indexOf(mode)) { mode = modes[it] }
     if (mode == BookmarkVisibility.PUBLIC) {
-        BookmarkNote(bookmarkText("其他人可看到这条收藏。", "其他人可看到這筆收藏。", "Others can see this bookmark.", "他の人にも表示されます。"))
+        BookmarkNote(t(R.string.bookmark_public_hint))
     }
     val typed = bookmarkTags(draft)
     val target = BookmarkSelection(mode, selected + typed)
@@ -282,24 +260,19 @@ private fun BookmarkForm(
     TextField(
         value = draft,
         onValueChange = { draft = it },
-        label = bookmarkText("收藏标签之间留个空格喵", "收藏標籤之間留個空格喵", "Tags separated by spaces", "タグをスペースで区切る"),
+        label = t(R.string.bookmark_tag_separator),
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     if (!target.valid) {
         BookmarkNote(
-            bookmarkText(
-                "请移除含空格或控制字符的标签。",
-                "請移除含空格或控制字元的標籤。",
-                "Remove tags containing spaces or control characters.",
-                "空白や制御文字を含むタグを取り除いてください。",
-            ),
+            t(R.string.bookmark_tag_invalid),
             error = true,
         )
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FlatTextButton(
-            text = bookmarkText("添加", "新增", "Add", "追加"),
+            text = t(R.string.add_tag),
             enabled = typed.isNotEmpty() && target.valid,
             onClick = {
                 selected = target.tags
@@ -308,7 +281,7 @@ private fun BookmarkForm(
             modifier = Modifier.weight(1f),
         )
         FlatTextButton(
-            text = bookmarkText("已有标签", "現有標籤", "My tags", "保存済みタグ"),
+            text = t(R.string.bookmark_my_tags),
             onClick = { chooseTag = true },
             modifier = Modifier.weight(1f),
         )
@@ -335,8 +308,8 @@ private fun BookmarkForm(
     }
     FlatTextButton(
         text = when (mode) {
-            BookmarkVisibility.PUBLIC -> bookmarkText("保存为公开收藏", "儲存為公開收藏", "Save publicly", "公開で保存")
-            BookmarkVisibility.PRIVATE -> bookmarkText("保存为私密收藏", "儲存為私人收藏", "Save privately", "非公開で保存")
+            BookmarkVisibility.PUBLIC -> t(R.string.bookmark_save_publicly)
+            BookmarkVisibility.PRIVATE -> t(R.string.bookmark_save_privately)
         },
         enabled = target.valid && target != original,
         onClick = { submit(target) },
@@ -346,9 +319,9 @@ private fun BookmarkForm(
     if (original != null) {
         FlatTextButton(
             text = if (intent == BookmarkIntent.Remove) {
-                bookmarkText("重试删除账号收藏", "重試刪除帳號收藏", "Retry removal from pixiv", "ブックマークの削除を再試行")
+                t(R.string.bookmark_retry_removal)
             } else {
-                bookmarkText("删除账号收藏", "刪除帳號收藏", "Remove from pixiv", "ブックマークを削除")
+                t(R.string.bookmark_remove_from_pixiv)
             },
             onClick = { deleting = true },
             modifier = Modifier.fillMaxWidth(),

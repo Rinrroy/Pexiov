@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 错误提示单测：PixShaft 接口的 403 不再套 pixiv 的文案。 */
-class ErrorTextTest {
+class ErrorTextTest : LocalizedTest() {
 
     @Test
     fun pixshaft403MentionsCloudflareAndNetwork() {

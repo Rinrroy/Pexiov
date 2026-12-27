@@ -6,7 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MangaRepairTest {
+class MangaRepairTest : LocalizedTest() {
     private val first = MangaBox(291, 166, 343, 283)
     private val second = MangaBox(159, 254, 275, 371)
     private val hints = listOf(first, second)

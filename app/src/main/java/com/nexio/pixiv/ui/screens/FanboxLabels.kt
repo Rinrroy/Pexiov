@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.FanboxPost
 import com.nexio.pixiv.data.I18n.t
@@ -17,38 +18,38 @@ internal fun fanboxDateLabel(raw: String): String {
 }
 
 internal fun fanboxFeeLabel(feeRequired: Int, restricted: Boolean): String = when {
-    feeRequired > 0 -> "¥$feeRequired · " + t("会员限定")
-    restricted -> t("会员限定")
-    else -> t("免费")
+    feeRequired > 0 -> "¥$feeRequired · " + t(R.string.members_only)
+    restricted -> t(R.string.members_only)
+    else -> t(R.string.free)
 }
 
 internal fun fanboxFeeLabel(post: FanboxPost): String = fanboxFeeLabel(post.feeRequired, post.isRestricted)
 
-/** 官网创作者分类的中文名（fanbox.cc 的 creator.category.names）。 */
+/** 官网创作者分类的显示名（fanbox.cc 的 creator.category.names）。 */
 internal fun fanboxCategoryLabel(category: String): String = when (category) {
-    "illustrations" -> "插画"
-    "manga" -> "漫画"
-    "novels" -> "小说"
-    "vtuber" -> "虚拟主播"
-    "youtuber_or_streamer" -> "YouTuber / 主播"
+    "illustrations" -> t(R.string.illustration)
+    "manga" -> t(R.string.manga)
+    "novels" -> t(R.string.novel)
+    "vtuber" -> t(R.string.vtuber)
+    "youtuber_or_streamer" -> t(R.string.tuber_streamer)
     "three_d" -> "3D"
-    "games" -> "游戏"
-    "software_or_hardware" -> "软件 / 硬件"
-    "music" -> "音乐"
-    "audibles" -> "音频作品"
-    "singer_or_voice_actor" -> "声优 / 歌手"
-    "merch_or_handmade" -> "手工 / 周边"
+    "games" -> t(R.string.games)
+    "software_or_hardware" -> t(R.string.software_hardware)
+    "music" -> t(R.string.music)
+    "audibles" -> t(R.string.audio_works)
+    "singer_or_voice_actor" -> t(R.string.voice_actors_singers)
+    "merch_or_handmade" -> t(R.string.handmade_merchandise)
     "cosplay" -> "cosplay"
-    "movies_or_anime" -> "电影 / 动画"
-    "art_or_painting_or_photography" -> "绘画 / 摄影 / 艺术"
-    "other" -> "其他"
+    "movies_or_anime" -> t(R.string.films_animation)
+    "art_or_painting_or_photography" -> t(R.string.painting_photography_art)
+    "other" -> t(R.string.other)
     else -> ""
 }
 
 /** 外部浏览器打开（不变回应用内原生页）：会员/订阅、资源文件、外链等；找不到浏览器时提示一句。 */
 internal fun openFanboxBrowser(context: android.content.Context, url: String) {
     if (!ExternalOpen.openBrowser(context, url)) {
-        android.widget.Toast.makeText(context, t("没找到可用的浏览器喵"), android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, t(R.string.no_browser_found), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

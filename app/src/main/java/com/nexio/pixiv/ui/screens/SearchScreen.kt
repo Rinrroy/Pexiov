@@ -65,6 +65,7 @@ import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -535,9 +536,9 @@ fun SearchScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            StateCard(text = SearchSession.error ?: t("搜索失败"))
+                            StateCard(text = SearchSession.error ?: t(R.string.search_failed))
                             FlatTextButton(
-                                text = t("再试一次"),
+                                text = t(R.string.try_again),
                                 onClick = {
                                     val retry = SearchSession.lastQuery.ifBlank { SearchSession.query }
                                     if (retry.isNotBlank()) doSearch(retry)
@@ -568,12 +569,12 @@ fun SearchScreen(
                             item(key = "rec-users-head") {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     NexioText(
-                                        text = t("推荐用户"),
+                                        text = t(R.string.recommended_users),
                                         style = NexioTheme.textStyles.headline2,
                                         color = NexioTheme.colorScheme.onSurface,
                                     )
                                     NexioText(
-                                        text = t("按你的口味挑的，点进去逛逛吧喵"),
+                                        text = t(R.string.picked_taste_tap_explore),
                                         style = NexioTheme.textStyles.footnote1,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -587,7 +588,7 @@ fun SearchScreen(
                                     ) { LoadingNote() }
                                 }
                                 shownRecUsers.isEmpty() -> item(key = "rec-users-empty") {
-                                    StateCard(text = t("暂时没有推荐用户，待会儿再来看看"))
+                                    StateCard(text = t(R.string.no_recommended_users_yet_check))
                                 }
                                 else -> {
                                     items(shownRecUsers, key = { "ru-${it.userId}" }) { user ->
@@ -608,12 +609,12 @@ fun SearchScreen(
                                             when {
                                                 recUsersLoading -> LoadingMoreNote()
                                                 recUsersEnd -> NexioText(
-                                                    text = t("推荐用户都在这儿了喵"),
+                                                    text = t(R.string.thats_all_recommended_users),
                                                     style = NexioTheme.textStyles.footnote1,
                                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 else -> NexioText(
-                                                    text = t("继续上滑看更多推荐用户喵"),
+                                                    text = t(R.string.user_paging_hint),
                                                     style = NexioTheme.textStyles.footnote1,
                                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -655,7 +656,7 @@ fun SearchScreen(
                         }
                         if (users.isEmpty() && topicArtists.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp)) {
-                                StateCard(text = t("没有找到相关画师"))
+                                StateCard(text = t(R.string.no_matching_artists_found))
                             }
                         } else {
                             LazyColumn(
@@ -676,12 +677,12 @@ fun SearchScreen(
                                     item(key = "topic-artists-head") {
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             NexioText(
-                                                text = t("题材画师"),
+                                                text = t(R.string.theme_artists),
                                                 style = NexioTheme.textStyles.headline2,
                                                 color = NexioTheme.colorScheme.onSurface,
                                             )
                                             NexioText(
-                                                text = t("按题材标签从 PixShaft 挑的代表画师，点进去逛逛喵"),
+                                                text = t(R.string.theme_artists_summary),
                                                 style = NexioTheme.textStyles.footnote1,
                                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -705,7 +706,7 @@ fun SearchScreen(
                                 if (users.isNotEmpty() && topicArtists.isNotEmpty()) {
                                     item(key = "users-head") {
                                         NexioText(
-                                            text = t("画师"),
+                                            text = t(R.string.artist),
                                             style = NexioTheme.textStyles.headline2,
                                             color = NexioTheme.colorScheme.onSurface,
                                         )
@@ -729,14 +730,14 @@ fun SearchScreen(
                     SearchSession.searchType == 2 -> {
                         val novelEndText = when {
                             sortMode == 0 && AuthManager.isLoggedIn -> when {
-                                SearchSession.borrowPaginationEnded -> t("借号会话已失效 · 重新搜索可继续查看完整热度")
-                                AuthManager.isPremium || SearchSession.usedBorrow -> t("已加载全部热度结果")
-                                !AuthManager.premiumKnown -> t("会员状态未确认 · 已显示热门小说前 30 条")
-                                else -> t("热门小说前 30 条已加载完 · 会员可看全部")
+                                SearchSession.borrowPaginationEnded -> t(R.string.search_session_expired)
+                                AuthManager.isPremium || SearchSession.usedBorrow -> t(R.string.all_popularity_results_loaded)
+                                !AuthManager.premiumKnown -> t(R.string.membership_unknown_preview)
+                                else -> t(R.string.top_30_popular_novels_loaded)
                             }
-                            sortMode == 1 -> t("已按最新排序加载到底")
-                            sortMode == 2 -> t("已按最早排序加载到底")
-                            else -> t("没有更多小说了")
+                            sortMode == 1 -> t(R.string.reached_end_newest_first)
+                            sortMode == 2 -> t(R.string.reached_end_oldest_first)
+                            else -> t(R.string.no_more_novels)
                         }
                         if (novels.isEmpty()) {
                             Column(
@@ -745,19 +746,19 @@ fun SearchScreen(
                             ) {
                                 StateCard(
                                     text = if (SearchSession.novels.isNotEmpty()) {
-                                        t("本页作品已被当前设置过滤")
+                                        t(R.string.filtered_by_settings)
                                     } else {
-                                        t("没有找到相关小说")
+                                        t(R.string.no_matching_novels_found)
                                     },
                                 )
                                 if (!SearchSession.endReached) {
                                     FlatTextButton(
                                         text = if (loadingMore) {
-                                            t("继续查找中…")
+                                            t(R.string.still_searching)
                                         } else if (loadMoreFailed) {
-                                            t("加载失败，点此重试")
+                                            t(R.string.load_retry_message)
                                         } else {
-                                            t("继续往后找")
+                                            t(R.string.keep_searching)
                                         },
                                         onClick = { loadMore() },
                                     )
@@ -807,23 +808,23 @@ fun SearchScreen(
                     ) {
                         StateCard(
                             text = when {
-                                SearchSession.results.isNotEmpty() -> t("本页作品已被当前设置过滤")
+                                SearchSession.results.isNotEmpty() -> t(R.string.filtered_by_settings)
                                 AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
                                     if (AppSettings.searchSort != 0) {
-                                        t("按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试")
+                                        t(R.string.high_threshold_works_are_rare)
                                     } else {
-                                        t("没有满足筛选条件的作品，试试放宽门槛")
+                                        t(R.string.empty_filter_hint)
                                     }
                                 }
-                                else -> t("没有找到相关作品")
+                                else -> t(R.string.no_matching_works_found)
                             },
                         )
                         if (!SearchSession.endReached) {
                             FlatTextButton(
                                 text = when {
-                                    loadingMore -> t("继续查找中…")
-                                    loadMoreFailed -> t("加载失败，点此重试")
-                                    else -> t("继续往后找")
+                                    loadingMore -> t(R.string.still_searching)
+                                    loadMoreFailed -> t(R.string.load_retry_message)
+                                    else -> t(R.string.keep_searching)
                                 },
                                 onClick = { loadMore() },
                             )
@@ -833,13 +834,13 @@ fun SearchScreen(
                     else -> {
                         val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
                         val endText = when {
-                            !AuthManager.isLoggedIn -> t("到底啦")
-                            sortMode == 1 -> t("已按最新排序加载到底")
-                            sortMode == 2 -> t("已按最早排序加载到底")
-                            SearchSession.borrowPaginationEnded -> t("借号会话已失效 · 重新搜索可继续查看完整热度")
-                            AuthManager.isPremium || SearchSession.usedBorrow -> t("已加载全部热度结果")
-                            !AuthManager.premiumKnown -> t("会员状态未确认 · 已显示热度前 30 条")
-                            else -> t("热度前 30 条已加载完 · 会员可看全部")
+                            !AuthManager.isLoggedIn -> t(R.string.youve_reached_end)
+                            sortMode == 1 -> t(R.string.reached_end_newest_first)
+                            sortMode == 2 -> t(R.string.reached_end_oldest_first)
+                            SearchSession.borrowPaginationEnded -> t(R.string.search_session_expired)
+                            AuthManager.isPremium || SearchSession.usedBorrow -> t(R.string.all_popularity_results_loaded)
+                            !AuthManager.premiumKnown -> t(R.string.membership_unknown_top_results)
+                            else -> t(R.string.top_30_popular_loaded_members)
                         }
                         if (columns <= 1) {
                             LazyColumn(
@@ -1034,7 +1035,7 @@ fun SearchScreen(
                                         },
                                         backdrop = backdrop,
                                         icon = NexioIcons.ChevronBackward,
-                                        contentDescription = t("返回"),
+                                        contentDescription = t(R.string.back),
                                         performHapticFeedback = false,
                                         buttonHeight = 40.dp,
                                         iconSize = (24f - 3f * actionAlpha).dp,
@@ -1061,7 +1062,7 @@ fun SearchScreen(
                                                     expanded = it
                                                     showFilter = false
                                                 },
-                                                label = t("关键词 / #标签 / PID"),
+                                                label = t(R.string.keyword_tag_pid),
                                                 // 输入框自带的清除叉已经由右侧水滴取消键代替，这里不再重复显示
                                                 trailingIcon = {},
                                                 backdrop = backdrop,
@@ -1085,7 +1086,7 @@ fun SearchScreen(
                                 }
                                 // 类型切换：照 pixiv 官方 App 的顺序 —— 插画·漫画 / 小说 / 用户
                                 SegmentedControl(
-                                    options = listOf(t("插画·漫画"), t("小说"), t("用户")),
+                                    options = listOf(t(R.string.illustrations_manga), t(R.string.novel), t(R.string.users)),
                                     selectedIndex = when (SearchSession.searchType) {
                                         2 -> 1
                                         1 -> 2
@@ -1129,7 +1130,7 @@ fun SearchScreen(
                                     },
                                     backdrop = backdrop,
                                     icon = NexioIcons.Filter,
-                                    contentDescription = t("筛选"),
+                                    contentDescription = t(R.string.filters),
                                     buttonHeight = 40.dp,
                                     iconSize = (24f - 3f * actionAlpha).dp,
                                     backdropAlpha = actionAlpha,

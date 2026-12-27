@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** 反馈附件规则（图片 / 压缩包分类、大小上限、文件名清洗）的纯 JVM 单测。 */
-class FeedbackAttachmentsTest {
+class FeedbackAttachmentsTest : LocalizedTest() {
 
     @Test
     fun kindOf_detects_images_and_archives() {

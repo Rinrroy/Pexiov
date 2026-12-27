@@ -3,6 +3,8 @@ package com.nexio.pixiv.data
 import android.content.ContentValues
 import android.content.Context
 import android.provider.MediaStore
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -29,11 +31,11 @@ object NovelSaver {
                 }
                 val resolver = context.contentResolver
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: error("MediaStore 插入失败")
+                    ?: error(t(R.string.couldnt_create_media_entry))
                 try {
                     resolver.openOutputStream(uri)?.use { out ->
                         out.write(text.toByteArray(Charsets.UTF_8))
-                    } ?: error("无法写入")
+                    } ?: error(t(R.string.couldnt_write_file))
                     values.clear()
                     values.put(MediaStore.Downloads.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)

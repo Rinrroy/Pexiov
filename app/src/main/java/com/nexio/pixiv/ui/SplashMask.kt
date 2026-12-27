@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 
 /**
@@ -32,7 +34,7 @@ internal fun SplashMask() {
         ) {
             AppIcon(96.dp, Modifier.continuousClip(26.dp))
             NexioText(
-                text = "Pexiov",
+                text = t(R.string.app_name),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = NexioTheme.colorScheme.onSurface,

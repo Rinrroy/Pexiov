@@ -48,6 +48,7 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -222,7 +223,7 @@ fun UserScreen(
                                 config = GlassMeltConfig(enabled = false),
                             ) {
                                 SegmentedControl(
-                                    options = listOf(t("插画"), t("小说")),
+                                    options = listOf(t(R.string.illustration), t(R.string.novel)),
                                     selectedIndex = tab.coerceIn(0, 1),
                                     onSelect = { viewModel.selectTab(it) },
                                     backdrop = tabsBackdrop,
@@ -238,7 +239,7 @@ fun UserScreen(
                     if (!selection.editing && !novelsLoaded && viewModel.novelsMoreFailed) {
                         item(key = "novels-retry", span = StaggeredGridItemSpan.FullLine) {
                             FlatTextButton(
-                                text = t("小说") + " · " + t("加载失败，点此重试"),
+                                text = t(R.string.novel) + " · " + t(R.string.load_retry_message),
                                 onClick = viewModel::ensureNovelsLoaded,
                             )
                         }
@@ -268,17 +269,18 @@ fun UserScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexioText(
                                     text = when {
-                                        muted -> t("已在本机屏蔽这位画师")
-                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t("作品已被当前设置过滤")
-                                        AuthManager.isLoggedIn -> if (tab == 1) t("这位画师还没有公开的小说") else t("这位画师还没有公开的插画作品")
-                                        else -> t("登录后才能拉取画师的作品列表")
+                                        muted -> t(R.string.this_artist_muted_this_device)
+                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t(R.string.settings_hide_these_works)
+                                        AuthManager.isLoggedIn ->
+                                            t(if (tab == 1) R.string.no_public_novels else R.string.no_public_illustrations)
+                                        else -> t(R.string.sign_load_this_artists_works)
                                     },
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (!muted && !AuthManager.isLoggedIn) {
                                     FlatTextButton(
-                                        text = t("去登录"),
+                                        text = t(R.string.go_to_login),
                                         onClick = onOpenLogin,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                     )
@@ -323,8 +325,8 @@ fun UserScreen(
                                 failed = failed,
                                 onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::loadMore,
                                 endReached = allEnd,
-                                endText = if (tab == 1) t("小说都在这儿了喵") else t("作品都在这儿了喵"),
-                                moreText = if (tab == 1) t("继续上滑看更早的小说喵") else t("继续上滑看更早的作品喵"),
+                                endText = if (tab == 1) t(R.string.thats_all_novels) else t(R.string.thats_all_their_works),
+                                moreText = if (tab == 1) t(R.string.more_novels_hint) else t(R.string.more_works_hint),
                             )
                         }
                     }
@@ -345,8 +347,8 @@ fun UserScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
-                    title = profile?.name ?: t("画师"),
-                    largeTitle = profile?.name ?: t("画师"),
+                    title = profile?.name ?: t(R.string.artist),
+                    largeTitle = profile?.name ?: t(R.string.artist),
                     showLargeTitle = false,
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
@@ -356,7 +358,7 @@ fun UserScreen(
                             onClick = onBack,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = t("返回"),
+                            contentDescription = t(R.string.back),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -374,7 +376,7 @@ fun UserScreen(
                             },
                             backdrop = backdrop,
                             icon = NexioIcons.Link,
-                            contentDescription = t("在浏览器打开"),
+                            contentDescription = t(R.string.open_browser),
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
@@ -420,15 +422,15 @@ private fun UserProfileCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     NexioText(
-                        text = profile?.name ?: t("画师 %d").format(userId),
+                        text = profile?.name ?: t(R.string.artist_with_id, userId),
                         style = NexioTheme.textStyles.headline2,
                         maxLines = 1,
                     )
                     NexioText(
                         text = buildString {
                             append("UID $userId")
-                            profile?.let { append(t(" · 关注 %d").format(it.following)) }
-                            if (worksCount > 0) append(t(" · 作品 %d").format(worksCount))
+                            profile?.let { append(t(R.string.following_count, it.following)) }
+                            if (worksCount > 0) append(t(R.string.works_count, worksCount))
                         },
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -462,7 +464,7 @@ private fun UserListTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
-            failed -> FlatTextButton(text = t("重试"), onClick = onRetry)
+            failed -> FlatTextButton(text = t(R.string.retry), onClick = onRetry)
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote1,

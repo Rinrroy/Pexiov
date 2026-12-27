@@ -28,13 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RoadmapRecord
@@ -78,7 +79,7 @@ internal fun FeedbackRoadmapScreen(
     }
 
     NexioSubPage(
-        title = t("开发进度"),
+        title = t(R.string.development_progress),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore),
@@ -89,7 +90,7 @@ internal fun FeedbackRoadmapScreen(
                     .onSizeChanged { headerHeightPx = it.height },
             ) {
                 SegmentedControl(
-                    options = listOf(t("全部"), t("新功能"), t("Bug 修复")),
+                    options = listOf(t(R.string.all), t(R.string.new_features), t(R.string.bug_fixes)),
                     selectedIndex = when (vm.filter) {
                         null -> 0
                         FeedbackKind.Feature -> 1
@@ -137,14 +138,14 @@ internal fun FeedbackRoadmapScreen(
                 vm.error != null && vm.records.isEmpty() -> item(key = "error") {
                     FeedbackPlaceholder(
                         text = vm.error.orEmpty(),
-                        actionText = t("重试"),
+                        actionText = t(R.string.retry),
                         onAction = vm::loadFirst,
                     )
                 }
 
                 visible.isEmpty() -> item(key = "empty") {
                     FeedbackPlaceholder(
-                        text = if (vm.filter == null) t("暂无公开进度喵") else t("没有符合筛选的条目喵"),
+                        text = if (vm.filter == null) t(R.string.nothing_published_yet) else t(R.string.nothing_matches_this_filter),
                     )
                 }
 
@@ -184,7 +185,7 @@ private fun RoadmapCard(record: RoadmapRecord) {
             val day = remember(record.updatedAt) { feedbackFormatDay(record.updatedAt) }
             val meta = remember(record.version, day) {
                 buildString {
-                    if (record.version.isNotBlank()) append("${t("版本")} ${record.version}")
+                    if (record.version.isNotBlank()) append("${t(R.string.version)} ${record.version}")
                     if (day.isNotBlank()) {
                         if (isNotEmpty()) append(" · ")
                         append(day)

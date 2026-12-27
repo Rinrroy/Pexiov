@@ -63,6 +63,8 @@ import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.data.ChangelogEntry
@@ -264,7 +266,7 @@ internal fun HeroCardFront(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 NexioText(
-                    text = "Pexiov",
+                    text = t(R.string.app_name),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.1).sp,
@@ -300,7 +302,8 @@ internal fun HeroCardFront(
                         color = onCard.copy(alpha = 0.42f),
                         maxLines = 1,
                     )
-                    if (entry.changes.isNotEmpty()) {
+                    val changes = I18n.array(entry.changes)
+                    if (changes.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
@@ -310,7 +313,7 @@ internal fun HeroCardFront(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         NexioText(
-                            text = "${entry.changes.size} ${t("项更新")}",
+                            text = I18n.quantity(R.plurals.changes, changes.size),
                             fontSize = 12.sp,
                             color = onCard.copy(alpha = 0.42f),
                             maxLines = 1,
@@ -423,9 +426,9 @@ internal fun UpdateStatusAction(
     val isLightTheme = !isDark
     val tint = if (actionable) Color.White else colorScheme.onSurface.copy(alpha = 0.85f)
     val label = when {
-        checking -> t("检查中…")
-        hasUpdate -> t("发现新版本")
-        else -> t("暂无更新")
+        checking -> t(R.string.checking)
+        hasUpdate -> t(R.string.update_available)
+        else -> t(R.string.up_to_date)
     }
     val containerColor = if (actionable) {
         colorScheme.primary.copy(
@@ -559,7 +562,7 @@ internal fun ChangelogLink(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
-            text = t("更新日志"),
+            text = t(R.string.changelog),
             fontSize = 13.5.sp,
             color = summary,
             maxLines = 1,

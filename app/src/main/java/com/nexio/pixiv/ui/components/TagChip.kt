@@ -40,8 +40,9 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
 import com.nexio.pixiv.data.TagInfo
 
@@ -214,7 +215,6 @@ fun TagInfoCard(
     onPickTag: ((String) -> Unit)? = null,
 ) {
     if (!info.hasPixpedia) return
-    val t: (String) -> String = { I18n.t(it) }
     val context = LocalContext.current
     var expanded by remember(info.tag) { mutableStateOf(false) }
     val related = remember(info.tag, info.children, info.siblings) {
@@ -233,7 +233,7 @@ fun TagInfoCard(
         if (!result.isNullOrBlank()) translated = result
     }
     val abstractText = translated ?: info.abstract
-    val autoNote = if (translated != null) t("已自动翻译至") + language else ""
+    val autoNote = if (translated != null) t(R.string.translated_to) + language else ""
     val hasMore = info.description.isNotBlank() || related.isNotEmpty() || abstractText.length > 72
 
     fun shareTag() {
@@ -247,7 +247,7 @@ fun TagInfoCard(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        runCatching { context.startActivity(Intent.createChooser(send, t("分享标签"))) }
+        runCatching { context.startActivity(Intent.createChooser(send, t(R.string.share_tag))) }
     }
 
     val surface = NexioTheme.colorScheme.surfaceContainer
@@ -301,7 +301,7 @@ fun TagInfoCard(
                     }
                     if (info.workCount > 0) {
                         NexioText(
-                            text = "${t("作品数量")} ${formatCount(info.workCount)}",
+                            text = "${t(R.string.works)} ${formatCount(info.workCount)}",
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -310,9 +310,9 @@ fun TagInfoCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     onToggleFavorite?.let { toggle ->
-                        PillButton(text = if (favorite) t("已收藏") else t("收藏标签"), onClick = toggle)
+                        PillButton(text = if (favorite) t(R.string.bookmarked) else t(R.string.bookmark_tags), onClick = toggle)
                     }
-                    PillButton(text = t("分享标签"), onClick = { shareTag() })
+                    PillButton(text = t(R.string.share_tag), onClick = { shareTag() })
                 }
                 HorizontalDivider()
                 if (abstractText.isNotBlank()) {
@@ -360,7 +360,7 @@ fun TagInfoCard(
                 if (expanded && related.isNotEmpty()) {
                     HorizontalDivider()
                     NexioText(
-                        text = t("相关标签"),
+                        text = t(R.string.related_tags),
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )

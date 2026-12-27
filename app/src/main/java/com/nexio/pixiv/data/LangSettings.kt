@@ -1,57 +1,52 @@
 package com.nexio.pixiv.data
 
+import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.os.LocaleList
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.Locale
+import com.nexio.pixiv.R
 
-/** 应用内语言。 */
-enum class AppLanguage(val tag: String, val label: String, val nativeLabel: String) {
-    System("", "跟随系统", "跟随系统"),
-    ZhHans("zh-CN", "简体中文", "简体中文"),
-    ZhHant("zh-TW", "繁體中文", "繁體中文"),
-    English("en", "English", "English"),
-    Japanese("ja", "日本語", "日本語"),
+/** 空语言列表表示跟随系统。 */
+enum class AppLanguage(val tag: String, @StringRes val label: Int) {
+    System("", R.string.follow_system),
+    ZhHans("zh-CN", R.string.language_simplified_chinese),
+    ZhHant("zh-TW", R.string.language_traditional_chinese),
+    English("en", R.string.language_english),
+    Japanese("ja", R.string.language_japanese),
 }
 
-/**
- * 语言选择与落地。
- *
- * Android 13+ 有系统级的「应用语言」API（LocaleManager），改完系统会重建 Activity；
- * 语言本身的翻译在 [I18n] 里按源文案查表，缺条目就回落到简体中文。
- */
 object LangSettings {
     var current by mutableStateOf(AppLanguage.System)
         private set
 
-    fun init(context: Context) {
-        val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-        val tag = prefs.getString(PrefsKeys.APP_LANGUAGE, "").orEmpty()
-        current = AppLanguage.entries.firstOrNull { it.tag == tag } ?: AppLanguage.System
-        I18n.applyLocale(resolveLocale(current))
-    }
-
-    /** 选择语言：先落盘，再交给系统应用语言 API。 */
-    fun select(context: Context, language: AppLanguage) {
-        current = language
-        context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-            .edit().putString(PrefsKeys.APP_LANGUAGE, language.tag).apply()
-        val applied = resolveLocale(language)
-        I18n.applyLocale(applied)
-        runCatching {
-            context.getSystemService(android.app.LocaleManager::class.java)
-                ?.applicationLocales = if (language.tag.isEmpty()) {
-                LocaleList.getEmptyLocaleList()
-            } else {
-                LocaleList(applied)
+    fun init(app: Application) {
+        I18n.init(app)
+        val manager = app.getSystemService(LocaleManager::class.java) ?: return
+        // 旧版同时记录了偏好与应用语言。只迁移一次，之后以系统「应用语言」为准。
+        val prefs = app.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        if (prefs.contains(PrefsKeys.APP_LANGUAGE)) {
+            val tag = prefs.getString(PrefsKeys.APP_LANGUAGE, "")
+            if (manager.applicationLocales.isEmpty && AppLanguage.entries.any { it.tag == tag }) {
+                manager.applicationLocales = LocaleList.forLanguageTags(tag)
             }
+            prefs.edit().remove(PrefsKeys.APP_LANGUAGE).apply()
         }
+        refresh(manager)
     }
 
-    private fun resolveLocale(language: AppLanguage): Locale = when (language) {
-        AppLanguage.System -> Locale.getDefault()
-        else -> Locale.forLanguageTag(language.tag)
+    fun select(context: Context, language: AppLanguage) {
+        val manager = context.getSystemService(LocaleManager::class.java) ?: return
+        manager.applicationLocales = LocaleList.forLanguageTags(language.tag)
+        refresh(manager)
+    }
+
+    fun refresh(manager: LocaleManager) {
+        val selected = manager.applicationLocales[0]
+        current = AppLanguage.entries.firstOrNull { it.tag == selected?.toLanguageTag() } ?: AppLanguage.System
+        I18n.applyLocale(selected ?: manager.systemLocales[0])
     }
 }

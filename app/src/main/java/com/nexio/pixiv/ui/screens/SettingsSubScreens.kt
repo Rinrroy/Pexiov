@@ -24,6 +24,7 @@ import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -75,9 +76,9 @@ internal fun SettingsSubScaffold(
 /** 主题模式在界面上的名字。 */
 private fun themeModeLabel(mode: ThemeMode): String = t(
     when (mode) {
-        ThemeMode.SYSTEM -> "跟随系统"
-        ThemeMode.LIGHT -> "浅色"
-        ThemeMode.DARK -> "深色"
+        ThemeMode.SYSTEM -> R.string.follow_system
+        ThemeMode.LIGHT -> R.string.light
+        ThemeMode.DARK -> R.string.dark
     },
 )
 
@@ -92,7 +93,7 @@ internal fun AppearanceSettingsScreen(
     val columns = AppSettings.gridColumns
     val rowScale = AppSettings.gridRowScale
     SettingsSubScaffold(
-        title = t("外观"),
+        title = t(R.string.appearance),
         onBack = onBack,
         recordKey = listOf(
             AppSettings.themeMode,
@@ -106,7 +107,7 @@ internal fun AppearanceSettingsScreen(
             AppSettings.disablePredictiveBack,
         ),
     ) { backdrop ->
-        SettingsGroup(title = t("主题与语言")) {
+        SettingsGroup(title = t(R.string.theme_language)) {
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
@@ -119,7 +120,7 @@ internal fun AppearanceSettingsScreen(
                         },
                     ),
                 ),
-                title = t("主题模式"),
+                title = t(R.string.theme_mode),
                 summary = themeModeLabel(AppSettings.themeMode),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -130,7 +131,7 @@ internal fun AppearanceSettingsScreen(
                     DropdownEntry(
                         items = AppLanguage.entries.map { lang ->
                             DropdownItem(
-                                text = lang.nativeLabel,
+                                text = t(lang.label),
                                 selected = LangSettings.current == lang,
                                 onClick = {
                                     LangSettings.select(context.applicationContext, lang)
@@ -139,8 +140,8 @@ internal fun AppearanceSettingsScreen(
                         },
                     ),
                 ),
-                title = t("语言"),
-                summary = LangSettings.current.nativeLabel,
+                title = t(R.string.language),
+                summary = t(LangSettings.current.label),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
@@ -148,24 +149,24 @@ internal fun AppearanceSettingsScreen(
             SwitchPreference(
                 checked = AppSettings.monetColor,
                 onCheckedChange = { AppSettings.updateMonetColor(it) },
-                title = t("莫奈取色"),
+                title = t(R.string.monet_colors),
                 summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    t("跟着系统壁纸取色，Android 12 以上才会动")
+                    t(R.string.wallpaper_color_hint)
                 } else {
-                    t("需要 Android 12 及以上")
+                    t(R.string.requires_android_12_or_newer)
                 },
                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("材质与排列")) {
+        SettingsGroup(title = t(R.string.material_layout)) {
             val materialLocked = !AppMaterialSettings.isMaterialSelectable()
             val softTierAvailable = AppMaterialSettings.isGlassCapable()
             ArrowPreference(
-                title = t("应用材质效果"),
+                title = t(R.string.app_material_effect),
                 summary = when {
-                    materialLocked -> t("当前系统版本不支持其他效果")
-                    !softTierAvailable -> t("当前系统版本仅支持清透磨砂")
+                    materialLocked -> t(R.string.material_unsupported)
+                    !softTierAvailable -> t(R.string.material_frosted_only)
                     else -> AppMaterialSettings.labelOf(AppMaterialSettings.level)
                 },
                 onClick = onOpenMaterial,
@@ -176,11 +177,11 @@ internal fun AppearanceSettingsScreen(
                 entries = listOf(
                     DropdownEntry(
                         items = listOf(
-                            "1" to t("单列大卡"),
-                            "2" to t("两列"),
-                            "3" to t("三列"),
-                            "4" to t("四列"),
-                            "5" to t("五列"),
+                            "1" to t(R.string.single_column_large_cards),
+                            "2" to t(R.string.two_columns),
+                            "3" to t(R.string.three_columns),
+                            "4" to t(R.string.four_columns),
+                            "5" to t(R.string.five_columns),
                         ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
@@ -190,13 +191,13 @@ internal fun AppearanceSettingsScreen(
                         },
                     ),
                 ),
-                title = t("排列列数"),
+                title = t(R.string.grid_columns),
                 summary = when (columns) {
-                    1 -> t("单列大卡")
-                    2 -> t("两列")
-                    3 -> t("三列")
-                    4 -> t("四列")
-                    else -> t("五列")
+                    1 -> t(R.string.single_column_large_cards)
+                    2 -> t(R.string.two_columns)
+                    3 -> t(R.string.three_columns)
+                    4 -> t(R.string.four_columns)
+                    else -> t(R.string.five_columns)
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -205,7 +206,11 @@ internal fun AppearanceSettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = listOf("0" to t("紧凑"), "1" to t("标准"), "2" to t("宽松")).map { (value, name) ->
+                        items = listOf(
+                            "0" to t(R.string.tight),
+                            "1" to t(R.string.standard),
+                            "2" to t(R.string.loose),
+                        ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
                                 selected = value == rowScale.toString(),
@@ -214,30 +219,30 @@ internal fun AppearanceSettingsScreen(
                         },
                     ),
                 ),
-                title = t("排列行高"),
+                title = t(R.string.row_height),
                 summary = when (rowScale) {
-                    0 -> t("紧凑")
-                    2 -> t("宽松")
-                    else -> t("标准")
+                    0 -> t(R.string.tight)
+                    2 -> t(R.string.loose)
+                    else -> t(R.string.standard)
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("启动与操作")) {
+        SettingsGroup(title = t(R.string.startup_controls)) {
             SwitchPreference(
                 checked = AppSettings.haptic,
                 onCheckedChange = { AppSettings.updateHaptic(it) },
-                title = t("触感反馈"),
-                summary = t("拖底栏、按卡片的时候轻轻震一下喵"),
+                title = t(R.string.haptic_feedback),
+                summary = t(R.string.haptics_summary),
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
                 checked = AppSettings.disablePredictiveBack,
                 onCheckedChange = { AppSettings.updateDisablePredictiveBack(it) },
-                title = t("关闭预测性返回"),
-                summary = t("返回时不再跟手预览页面；返回键和侧滑照常可用喵"),
+                title = t(R.string.turn_off_predictive_back),
+                summary = t(R.string.no_follow_finger_preview_when),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             OptionDropdownMenu(
@@ -252,15 +257,15 @@ internal fun AppearanceSettingsScreen(
                         },
                     ),
                 ),
-                title = t("默认启动页"),
-                summary = t("下次启动时生效喵"),
+                title = t(R.string.start_page),
+                summary = t(R.string.applies_next_launch),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("使用引导"),
-                summary = t("重选启动页，顺便练练收藏手势喵"),
+                title = t(R.string.setup_guide),
+                summary = t(R.string.onboarding_summary),
                 onClick = onOpenGuide,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
@@ -291,17 +296,17 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             val result = runCatching { AccountSettings.setViewingRestrict(level) }.getOrNull()
             val text = when {
-                result?.isSuccess == true -> t("已同步到账号的浏览设置喵")
+                result?.isSuccess == true -> t(R.string.browsing_settings_synced)
                 else -> {
                     val why = result?.exceptionOrNull()?.message
-                    if (why.isNullOrBlank()) t("账号浏览设置没同步，晚点再试喵") else t("账号浏览设置没同步：%s").format(why)
+                    if (why.isNullOrBlank()) t(R.string.sync_settings_failed) else t(R.string.sync_settings_error, why)
                 }
             }
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
     SettingsSubScaffold(
-        title = t("浏览与内容"),
+        title = t(R.string.browsing_content),
         onBack = onBack,
         recordKey = listOf(
             AppSettings.r18Enabled,
@@ -313,7 +318,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.bookmarkQuickAction,
         ),
     ) { backdrop ->
-        SettingsGroup(title = t("内容过滤")) {
+        SettingsGroup(title = t(R.string.content_filtered)) {
             SwitchPreference(
                 checked = AppSettings.r18Enabled,
                 onCheckedChange = {
@@ -321,11 +326,11 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                     // 关 R-18 会连带关掉 R-18G，一起同步到账号
                     pushViewingRestrict()
                 },
-                title = t("R-18 作品"),
+                title = t(R.string.r_18_works),
                 summary = if (AuthManager.isLoggedIn) {
-                    t("允许显示 R-18 内容和 R-18 排行，切换会同步到账号的浏览设置喵")
+                    t(R.string.allow_r_18_content_r)
                 } else {
-                    t("先登录才有得看喵")
+                    t(R.string.sign_first_view)
                 },
                 enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.First),
@@ -336,8 +341,8 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                     AppSettings.updateR18GEnabled(it)
                     pushViewingRestrict()
                 },
-                title = t("R-18G 作品"),
-                summary = t("比 R-18 更重一档，打开会顺手把 R-18 也开上，同样同步到账号喵"),
+                title = t(R.string.r_18g_works),
+                summary = t(R.string.one_level_above_r_18),
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
@@ -348,12 +353,12 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                     // 不用开关：AI 展示直接同步到账号
                     pushShowAi()
                 },
-                title = t("AI 作品"),
-                summary = t("关掉就把 AI 生成的家伙筛掉"),
+                title = t(R.string.ai_works),
+                summary = t(R.string.turn_off_filter_out_ai),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("收藏按钮")) {
+        SettingsGroup(title = t(R.string.bookmark_button)) {
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
@@ -366,46 +371,46 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                         },
                     ),
                 ),
-                title = t("点按收藏按钮的快捷动作"),
+                title = t(R.string.bookmark_quick_action),
                 summary = bookmarkQuickLabel(AppSettings.bookmarkQuickAction),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
-        SettingsGroup(title = t("浏览")) {
+        SettingsGroup(title = t(R.string.browse)) {
             SwitchPreference(
                 checked = AppSettings.masterImage,
                 onCheckedChange = { AppSettings.updateMasterImage(it) },
-                title = t("加载大图"),
-                summary = t("列表用 1200px 的长边大图，关掉就退回 540px 小图喵～"),
+                title = t(R.string.load_larger_images),
+                summary = t(R.string.lists_load_1200px_long_edge),
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
                 checked = AppSettings.detailDefaultExpanded,
                 onCheckedChange = { AppSettings.updateDetailDefaultExpanded(it) },
-                title = t("详情页默认展开"),
-                summary = t("进作品详情就把标签和简介摊开，不用再点「展开」喵"),
+                title = t(R.string.expand_details_by_default),
+                summary = t(R.string.show_tags_description_right_away),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
                 checked = AppSettings.detailCommentsCollapsed,
                 onCheckedChange = { AppSettings.updateDetailCommentsCollapsed(it) },
-                title = t("评论区默认折叠"),
-                summary = t("进作品详情先把评论区收起来，点评论标题行的「展开评论」再看喵"),
+                title = t(R.string.collapse_comments_by_default),
+                summary = t(R.string.comments_collapse_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("pixiv 网页版浏览设置"),
-                summary = t("和上面的 R-18 / R-18G 开关是账号里的同一份设置，点了打开网页版喵"),
+                title = t(R.string.pixiv_web_browsing_settings),
+                summary = t(R.string.this_same_account_setting_as),
                 onClick = {
                     ExternalOpen.open(context, "https://www.pixiv.net/settings/viewing")
                 },
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             BasicComponent(
-                title = t("排行来源"),
-                summary = t("pixiv.net 的 ranking.php 呀"),
+                title = t(R.string.ranking_source),
+                summary = t(R.string.its_pixiv_nets_ranking_php),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
@@ -417,42 +422,42 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
 internal fun DynamicSettingsScreen(onBack: () -> Unit) {
     val columns = AppSettings.feedColumns
     SettingsSubScaffold(
-        title = t("动态"),
+        title = t(R.string.feed),
         onBack = onBack,
         recordKey = listOf(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew, columns),
     ) { backdrop ->
-        SettingsGroup(title = t("动态页标签")) {
+        SettingsGroup(title = t(R.string.feed_tabs)) {
             SwitchPreference(
                 checked = AppSettings.feedShowShelf,
                 onCheckedChange = { AppSettings.updateFeedShowShelf(it) },
-                title = t("追更列表"),
-                summary = t("追的漫画和小说连载有没有新篇，关掉就不显示这一栏喵"),
+                title = t(R.string.followed_series_list),
+                summary = t(R.string.series_tab_summary),
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
                 checked = AppSettings.feedShowUsers,
                 onCheckedChange = { AppSettings.updateFeedShowUsers(it) },
-                title = t("好P友"),
-                summary = t("好P友（互关好友）的新作品，关掉就不显示这一栏喵"),
+                title = t(R.string.my_pixiv),
+                summary = t(R.string.new_works_from_my_pixiv),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
                 checked = AppSettings.feedShowNew,
                 onCheckedChange = { AppSettings.updateFeedShowNew(it) },
-                title = t("最新"),
-                summary = t("全站最新投稿的插画、漫画和小说，关掉就不显示这一栏喵"),
+                title = t(R.string.label_new),
+                summary = t(R.string.new_works_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("动态页排列")) {
+        SettingsGroup(title = t(R.string.feed_layout)) {
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
                         items = listOf(
-                            "1" to "单列",
-                            "2" to t("两列"),
-                            "3" to t("三列"),
-                            "4" to t("四列"),
+                            "1" to t(R.string.single_column),
+                            "2" to t(R.string.two_columns),
+                            "3" to t(R.string.three_columns),
+                            "4" to t(R.string.four_columns),
                         ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
@@ -462,12 +467,12 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                         },
                     ),
                 ),
-                title = t("动态页列数"),
+                title = t(R.string.feed_columns),
                 summary = when (columns) {
-                    2 -> t("两列")
-                    3 -> t("三列")
-                    4 -> t("四列")
-                    else -> t("单列")
+                    2 -> t(R.string.two_columns)
+                    3 -> t(R.string.three_columns)
+                    4 -> t(R.string.four_columns)
+                    else -> t(R.string.single_column)
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -481,33 +486,34 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
 @Composable
 internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) {
     val context = LocalContext.current
-    var cacheSummary by remember { mutableStateOf(t("正在数喵…")) }
+    var cacheSize by remember { mutableStateOf<String?>(null) }
     // 缓存页清完会 bump revision，回到这里时摘要跟着刷新
     LaunchedEffect(CacheStore.revision) {
         val report = withContext(Dispatchers.IO) {
             CacheStore.scan(context.applicationContext)
         }
-        cacheSummary = "${cacheSizeLabel(report.totalBytes)} · ${t("点进去按分类清理喵")}"
+        cacheSize = cacheSizeLabel(report.totalBytes)
     }
+    val cacheSummary = cacheSize?.let { "$it · ${t(R.string.open_clear_by_category)}" } ?: t(R.string.counting)
     SettingsSubScaffold(
-        title = t("保存与缓存"),
+        title = t(R.string.saving_cache),
         onBack = onBack,
         recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveOrder, AppSettings.saveByType, cacheSummary),
     ) { backdrop ->
-        SettingsGroup(title = t("保存")) {
+        SettingsGroup(title = t(R.string.save)) {
             SwitchPreference(
                 checked = AppSettings.renameOnSave,
                 onCheckedChange = { AppSettings.updateRenameOnSave(it) },
-                title = t("保存时用标题命名"),
-                summary = t("存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦"),
+                title = t(R.string.use_title_saved_file_names),
+                summary = t(R.string.saves_as_artist_title_id),
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
                         items = listOf(
-                            GallerySaveOrder.PAGE_ORDER to t("正序（和软件页序一致）"),
-                            GallerySaveOrder.REVERSE to t("倒序（最后一页在前）"),
+                            GallerySaveOrder.PAGE_ORDER to t(R.string.forward_matches_app_page_order),
+                            GallerySaveOrder.REVERSE to t(R.string.reverse_last_page_first),
                         ).map { (value, label) ->
                             DropdownItem(
                                 text = label,
@@ -517,11 +523,11 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
                         },
                     ),
                 ),
-                title = t("保存到相册的顺序"),
+                title = t(R.string.gallery_save_order),
                 summary = if (AppSettings.saveOrder == GallerySaveOrder.PAGE_ORDER) {
-                    t("相册按最新保存在前排序时，第一页在最上面")
+                    t(R.string.first_page_top_when_gallery)
                 } else {
-                    t("相册按最新保存在前排序时，最后一页在最上面")
+                    t(R.string.last_page_top_when_gallery)
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -530,14 +536,14 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
             SwitchPreference(
                 checked = AppSettings.saveByType,
                 onCheckedChange = { AppSettings.updateSaveByType(it) },
-                title = t("按类型分文件夹"),
-                summary = t("插画、漫画各自归到同名子文件夹，小说进 小说 那一格，找起来方便喵"),
+                title = t(R.string.sort_into_folders_by_type),
+                summary = t(R.string.save_by_type_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("缓存")) {
+        SettingsGroup(title = t(R.string.cache)) {
             ArrowPreference(
-                title = t("缓存管理"),
+                title = t(R.string.cache_management),
                 summary = cacheSummary,
                 onClick = onOpenCache,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
@@ -551,28 +557,28 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
 internal fun LinkSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     SettingsSubScaffold(
-        title = t("外部链接与跳转"),
+        title = t(R.string.links_opening),
         onBack = onBack,
         recordKey = listOf(AppSettings.linkProcessText, AppSettings.linkHandleExternal),
     ) { _ ->
-        SettingsGroup(title = t("外部链接")) {
+        SettingsGroup(title = t(R.string.external_links)) {
             SwitchPreference(
                 checked = AppSettings.linkProcessText,
                 onCheckedChange = { AppSettings.updateLinkProcessText(it) },
-                title = t("划词菜单显示「用 Pexiov 打开」"),
-                summary = t("在别的应用里长按选中 pixiv 链接或 PID 时，菜单里会冒出这个入口喵"),
+                title = t(R.string.show_open_with_pexiov_text),
+                summary = t(R.string.selection_menu_hint),
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
                 checked = AppSettings.linkHandleExternal,
                 onCheckedChange = { AppSettings.updateLinkHandleExternal(it) },
-                title = t("响应外部 pixiv 链接"),
-                summary = t("从浏览器点到 pixiv、FANBOX、pixiv.me、pixivision 的链接，直接钻进应用里打开喵"),
+                title = t(R.string.handle_external_pixiv_links),
+                summary = t(R.string.links_pixiv_fanbox_pixiv_me),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("默认打开 pixiv 链接"),
-                summary = t("得去系统「默认打开 → 添加链接」里勾上 Pexiov 的域名哦，不然点网页链接会先跑浏览器"),
+                title = t(R.string.default_app_pixiv_links),
+                summary = t(R.string.default_links_hint),
                 onClick = {
                     SystemSettings.openAppLinkSettings(context.applicationContext)
                 },
@@ -584,10 +590,10 @@ internal fun LinkSettingsScreen(onBack: () -> Unit) {
 
 /** 收藏按钮快捷动作的显示名。 */
 internal fun bookmarkQuickLabel(value: Int): String = when (value) {
-    BookmarkQuick.PUBLIC -> t("点按直接收藏为公开")
-    BookmarkQuick.PRIVATE -> t("点按直接收藏为私密")
-    BookmarkQuick.REMOVE -> t("点按直接取消收藏")
-    else -> t("默认（点按切换星标）")
+    BookmarkQuick.PUBLIC -> t(R.string.bookmark_publicly)
+    BookmarkQuick.PRIVATE -> t(R.string.bookmark_privately)
+    BookmarkQuick.REMOVE -> t(R.string.remove_bookmark)
+    else -> t(R.string.default_tap_toggle_bookmark)
 }
 
 /** 顶栏「渐进模糊样式」行：默认样式（AGSL 逐像素渐变） / COUI 样式（两遍可变半径高斯）；无材质档下不可用。 */
@@ -600,20 +606,24 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
             DropdownEntry(
                 items = listOf(
                     DropdownItem(
-                        text = t("默认样式"),
+                        text = t(R.string.default_style),
                         selected = defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(true) },
                     ),
                     DropdownItem(
-                        text = t("COUI 样式"),
+                        text = t(R.string.coui_style),
                         selected = !defaultStyle,
                         onClick = { AppMaterialSettings.persistProgressiveBlurStyle(false) },
                     ),
                 ),
             ),
         ),
-        title = t("渐进模糊样式"),
-        summary = if (blurDisabled) t("无材质档下不可用") else if (defaultStyle) t("默认样式") else t("COUI 样式"),
+        title = t(R.string.progressive_blur_style),
+        summary = when {
+            blurDisabled -> t(R.string.blur_unavailable)
+            defaultStyle -> t(R.string.default_style)
+            else -> t(R.string.coui_style)
+        },
         enabled = !blurDisabled,
         renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,

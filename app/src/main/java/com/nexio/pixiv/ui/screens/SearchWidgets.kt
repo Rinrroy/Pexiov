@@ -43,7 +43,9 @@ import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
@@ -78,9 +80,9 @@ internal fun TagWall(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallTitle(text = "我的标签", modifier = Modifier.weight(1f))
+                    SmallTitle(text = t(R.string.my_tags), modifier = Modifier.weight(1f))
                     NexioText(
-                        text = "点选叠加 · 长按移除",
+                        text = t(R.string.tap_combine_hold_remove),
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -121,14 +123,14 @@ internal fun TagWall(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallTitle(text = "搜索历史", modifier = Modifier.weight(1f))
+                    SmallTitle(text = t(R.string.search_history), modifier = Modifier.weight(1f))
                     NexioText(
-                        text = "长按删除",
+                        text = t(R.string.hold_delete),
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    FlatTextButton(text = "清空", onClick = { history.clear() })
+                    FlatTextButton(text = t(R.string.clear), onClick = { history.clear() })
                 }
             }
             item(key = "history-flow") {
@@ -166,7 +168,7 @@ internal fun TagWall(
             stickyHeader(key = "tag-block") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SmallTitle(
-                        text = if (AuthManager.isLoggedIn) "热门标签" else "推荐标签",
+                        text = if (AuthManager.isLoggedIn) t(R.string.popular_tags) else t(R.string.suggested_tags),
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     tags.chunked(6).forEachIndexed { _, chunk ->

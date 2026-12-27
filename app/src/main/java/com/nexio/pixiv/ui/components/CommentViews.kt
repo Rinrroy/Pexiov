@@ -55,6 +55,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
@@ -143,7 +144,7 @@ internal fun InlineCommentsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SmallTitle(text = t("评论"))
+        SmallTitle(text = t(R.string.comments))
         if (open) {
             Card(
                 onClick = onAddComment,
@@ -166,7 +167,7 @@ internal fun InlineCommentsSection(
                         )
                     }
                     NexioText(
-                        text = t("添加评论…"),
+                        text = t(R.string.add_comment),
                         style = NexioTheme.textStyles.body2,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -182,7 +183,7 @@ internal fun InlineCommentsSection(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 state.items.isEmpty() && state.loaded -> NexioText(
-                    text = t("还没有评论喵"),
+                    text = t(R.string.no_comments_yet),
                     style = NexioTheme.textStyles.footnote2,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -198,16 +199,16 @@ internal fun InlineCommentsSection(
             }
             if (state.items.isNotEmpty() || state.hasNext) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    FlatTextButton(text = t("查看更多"), onClick = onOpenAll)
+                    FlatTextButton(text = t(R.string.view_more), onClick = onOpenAll)
                 }
             }
         } else {
             // 折叠时只露一行摘要，省掉「添加评论」入口和评论卡片占的高度
             val summary = when {
-                state.loading && state.items.isEmpty() -> t("正在加载评论…")
+                state.loading && state.items.isEmpty() -> t(R.string.loading_comments)
                 state.error != null && state.items.isEmpty() -> state.error.orEmpty()
-                state.loaded && state.items.isEmpty() -> t("还没有评论喵")
-                else -> "${state.items.size}${if (state.hasNext) "+" else ""} ${t("条评论")}"
+                state.loaded && state.items.isEmpty() -> t(R.string.no_comments_yet)
+                else -> "${state.items.size}${if (state.hasNext) "+" else ""} ${t(R.string.comment_unit)}"
             }
             NexioText(
                 text = summary,
@@ -220,8 +221,8 @@ internal fun InlineCommentsSection(
             ExpandToggle(
                 expanded = open,
                 onToggle = { expanded = !open },
-                expandLabel = t("展开评论"),
-                collapseLabel = t("收起评论"),
+                expandLabel = t(R.string.show_comments),
+                collapseLabel = t(R.string.hide_comments),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -261,14 +262,14 @@ internal fun CommentActions(
     ) {
         if (onReply != null) {
             CommentActionText(
-                text = t("回复"),
+                text = t(R.string.reply),
                 color = scheme.primary,
                 onClick = { onReply(comment) },
             )
         }
         if (showDelete) {
             CommentActionText(
-                text = t("删除"),
+                text = t(R.string.delete),
                 color = scheme.onSurfaceVariant,
                 onClick = { onDelete?.invoke(comment) },
             )
@@ -354,14 +355,14 @@ internal fun CommentItem(
                 // 表情贴纸评论：官方 App 画贴纸图（方块大图），没有文字
                 AsyncImage(
                     model = CommentsApi.stampUrl(comment.stampId.orEmpty()),
-                    contentDescription = t("表情贴纸"),
+                    contentDescription = t(R.string.stickers),
                     modifier = Modifier
                         .size(112.dp)
                         .clip(RoundedCornerShape(10.dp)),
                     contentScale = ContentScale.Fit,
                 )
             } else {
-                val prefix = comment.replyToName?.let { t("回复 @%s：").format(it) } ?: ""
+                val prefix = comment.replyToName?.let { t(R.string.reply_prefix, it) } ?: ""
                 if (prefix.isNotEmpty() || comment.text.isNotBlank()) {
                     NexioText(
                         text = prefix + comment.text,
@@ -445,10 +446,10 @@ internal fun CommentDialogs(
     fun succeed(parentId: Long?, stamp: Boolean) {
         val reply = parentId != null
         val text = when {
-            stamp && reply -> t("贴纸回复已发送喵")
-            stamp -> t("贴纸已发送喵")
-            reply -> t("回复已发送喵")
-            else -> t("评论已发送喵")
+            stamp && reply -> t(R.string.sticker_reply_sent)
+            stamp -> t(R.string.sticker_sent)
+            reply -> t(R.string.reply_sent)
+            else -> t(R.string.comment_sent)
         }
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         state.text = ""
@@ -497,7 +498,7 @@ internal fun CommentDialogs(
                         }
                         .onFailure { err ->
                             state.sending = false
-                            state.error = (err as? CommentFailure)?.message ?: t("评论没发出去，晚点再试喵")
+                            state.error = (err as? CommentFailure)?.message ?: t(R.string.couldnt_post_comment_try_again)
                             state.needLogin = (err as? CommentFailure)?.needLogin == true
                         }
                 }
@@ -532,7 +533,7 @@ internal fun CommentDialogs(
                         }
                         .onFailure { err ->
                             state.stickerSending = false
-                            state.stickerError = (err as? CommentFailure)?.message ?: t("贴纸没发出去，晚点再试喵")
+                            state.stickerError = (err as? CommentFailure)?.message ?: t(R.string.couldnt_send_sticker_try_again)
                             state.stickerNeedLogin = (err as? CommentFailure)?.needLogin == true
                         }
                 }
@@ -555,7 +556,7 @@ internal fun CommentDialogs(
                         .onSuccess {
                             state.deleting = false
                             state.pendingDelete = null
-                            Toast.makeText(context, "评论已删除喵", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, t(R.string.comment_deleted), Toast.LENGTH_SHORT).show()
                             onDeleted(target)
                         }
                         .onFailure { err ->
@@ -563,7 +564,7 @@ internal fun CommentDialogs(
                             state.pendingDelete = null
                             Toast.makeText(
                                 context,
-                                (err as? CommentFailure)?.message ?: t("删除失败，晚点再试喵"),
+                                (err as? CommentFailure)?.message ?: t(R.string.delete_failed_try_again_later),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -593,8 +594,8 @@ internal fun CommentComposerDialog(
     val reply = replyToName != null
     OverlayDialog(
         show = show,
-        title = if (reply) t("回复 @%s").format(replyToName) else t("发表评论"),
-        summary = if (reply) t("回复会挂在对方评论下面喵") else t("评论最多 %d 个字喵").format(CommentsApi.MAX_LENGTH),
+        title = if (reply) t(R.string.reply_to, replyToName) else t(R.string.post_comment),
+        summary = if (reply) t(R.string.reply_hint) else t(R.string.comment_max_length, CommentsApi.MAX_LENGTH),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = { if (!sending) onDismiss() },
@@ -606,7 +607,7 @@ internal fun CommentComposerDialog(
             TextField(
                 value = text,
                 onValueChange = onTextChange,
-                label = if (reply) t("写回复…") else t("写评论…"),
+                label = if (reply) t(R.string.write_reply) else t(R.string.write_comment),
                 useLabelAsPlaceholder = true,
                 enabled = !sending,
                 singleLine = false,
@@ -627,7 +628,7 @@ internal fun CommentComposerDialog(
                 )
                 Spacer(Modifier.weight(1f))
                 FlatTextButton(
-                    text = t("贴纸"),
+                    text = t(R.string.sticker),
                     enabled = !sending,
                     onClick = onOpenSticker,
                 )
@@ -638,13 +639,13 @@ internal fun CommentComposerDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FlatTextButton(
-                    text = t("取消"),
+                    text = t(R.string.cancel),
                     enabled = !sending,
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 FlatTextButton(
-                    text = if (sending) t("发送中…") else t("发送"),
+                    text = if (sending) t(R.string.sending_progress) else t(R.string.send),
                     enabled = !sending && text.isNotBlank(),
                     textColor = scheme.primary,
                     onClick = { onSend(text) },
@@ -679,12 +680,12 @@ internal fun CommentStickerDialog(
         loadError = null
         runCatching { CommentsApi.stampSeries() }
             .onSuccess { series = it }
-            .onFailure { err -> loadError = (err as? CommentFailure)?.message ?: t("贴纸清单没读到，晚点再试喵") }
+            .onFailure { err -> loadError = (err as? CommentFailure)?.message ?: t(R.string.couldnt_load_stickers_try_again) }
     }
     OverlayDialog(
         show = show,
-        title = if (replyToName != null) t("回复 @%s · 贴纸").format(replyToName) else t("发表情贴纸"),
-        summary = t("点一个贴纸直接发送喵"),
+        title = if (replyToName != null) t(R.string.reply_sticker, replyToName) else t(R.string.send_sticker),
+        summary = t(R.string.tap_sticker_send_right_away),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = { if (!sending) onDismiss() },
@@ -708,8 +709,8 @@ internal fun CommentStickerDialog(
                         color = scheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatTextButton(text = t("重试"), onClick = { reloadToken++ })
-                        FlatTextButton(text = t("去网页登录"), onClick = onOpenLogin)
+                        FlatTextButton(text = t(R.string.retry), onClick = { reloadToken++ })
+                        FlatTextButton(text = t(R.string.sign_web), onClick = onOpenLogin)
                     }
                 }
                 else -> {
@@ -750,7 +751,7 @@ internal fun CommentStickerDialog(
                         list[index].stamps.forEach { stamp ->
                             AsyncImage(
                                 model = CommentsApi.stampUrl(stamp),
-                                contentDescription = t("表情贴纸"),
+                                contentDescription = t(R.string.stickers),
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
@@ -765,7 +766,7 @@ internal fun CommentStickerDialog(
             }
             CommentErrorNote(error, needLogin, sending, onOpenLogin)
             FlatTextButton(
-                text = t("取消"),
+                text = t(R.string.cancel),
                 enabled = !sending,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
@@ -785,8 +786,8 @@ internal fun CommentDeleteDialog(
 ) {
     OverlayDialog(
         show = show,
-        title = t("删除这条评论？"),
-        summary = t("删掉就找不回来了喵"),
+        title = t(R.string.delete_this_comment),
+        summary = t(R.string.this_cant_be_undone),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = { if (!deleting) onDismiss() },
@@ -796,13 +797,13 @@ internal fun CommentDeleteDialog(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlatTextButton(
-                text = t("取消"),
+                text = t(R.string.cancel),
                 enabled = !deleting,
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
             FlatTextButton(
-                text = if (deleting) t("删除中…") else t("删除"),
+                text = if (deleting) t(R.string.deleting) else t(R.string.delete),
                 enabled = !deleting,
                 textColor = androidx.compose.ui.graphics.Color(0xFFF44336),
                 onClick = onConfirm,
@@ -834,7 +835,7 @@ private fun CommentErrorNote(
             color = scheme.error,
         )
         if (needLogin && !sending) {
-            FlatTextButton(text = t("去网页登录"), onClick = onOpenLogin)
+            FlatTextButton(text = t(R.string.sign_web), onClick = onOpenLogin)
         }
     }
 }
@@ -874,14 +875,14 @@ internal fun CommentInputBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NexioText(
-                    text = t("回复 @%s").format(replyToName),
+                    text = t(R.string.reply_to, replyToName),
                     style = NexioTheme.textStyles.footnote1,
                     color = scheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                CommentActionText(text = t("取消回复"), color = scheme.onSurfaceVariant, onClick = onCancelReply)
+                CommentActionText(text = t(R.string.cancel_reply), color = scheme.onSurfaceVariant, onClick = onCancelReply)
             }
         }
         Row(
@@ -892,7 +893,7 @@ internal fun CommentInputBar(
             TextField(
                 value = text,
                 onValueChange = onTextChange,
-                label = if (replyToName != null) t("写回复…") else t("写评论…"),
+                label = if (replyToName != null) t(R.string.write_reply) else t(R.string.write_comment),
                 useLabelAsPlaceholder = true,
                 enabled = !sending,
                 singleLine = false,
@@ -902,9 +903,9 @@ internal fun CommentInputBar(
                 insideMargin = DpSize(14.dp, 10.dp),
                 modifier = Modifier.weight(1f),
             )
-            CompactTextButton(text = t("贴纸"), enabled = !sending, onClick = onOpenSticker)
+            CompactTextButton(text = t(R.string.sticker), enabled = !sending, onClick = onOpenSticker)
             CompactTextButton(
-                text = if (sending) t("发送中") else t("发送"),
+                text = if (sending) t(R.string.sending) else t(R.string.send),
                 enabled = !sending && text.isNotBlank(),
                 color = scheme.primary,
                 onClick = onSend,

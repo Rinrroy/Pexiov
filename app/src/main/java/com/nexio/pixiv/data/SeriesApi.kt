@@ -2,6 +2,8 @@ package com.nexio.pixiv.data
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivParsers.obj
 import java.time.OffsetDateTime
 import kotlinx.coroutines.Dispatchers
@@ -290,4 +292,4 @@ internal object SeriesApi {
 internal class SeriesLoginError : IllegalStateException()
 
 internal fun seriesError(error: Exception): String =
-    if (error is SeriesLoginError) "无法验证登录状态，请检查网络或重新登录" else ErrorText.of(error)
+    if (error is SeriesLoginError) t(R.string.session_check_failed) else ErrorText.of(error)

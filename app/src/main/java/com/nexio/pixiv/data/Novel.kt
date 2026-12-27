@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 
 private val brTagRegex = Regex("<br\\s*/?>")
 private val htmlTagRegex = Regex("<[^>]+>")
@@ -116,7 +118,7 @@ data class Novel(
     val charLabel: String
         get() {
             val count = if (characterCount > 0) characterCount else textCount
-            return if (count > 0) "$count 字" else ""
+            return if (count > 0) t(R.string.novel_character_count, count) else ""
         }
 
     /** 阅读时长（分钟），不足一分钟返回 0。 */

@@ -43,8 +43,10 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.screens.homePadding
@@ -135,8 +137,8 @@ fun rememberIllustEditActionSet(
     val enabled = selectedWorks.isNotEmpty()
     val actions = remember(enabled, favorites) {
         listOf(
-            EditBarAction(t("收藏"), NexioIcons.Favorites, enabled && favorites != null),
-            EditBarAction(t("下载"), NexioIcons.Download, enabled),
+            EditBarAction(t(R.string.bookmark), NexioIcons.Favorites, enabled && favorites != null),
+            EditBarAction(t(R.string.download), NexioIcons.Download, enabled),
         )
     }
     // 点击分发器每次用最新闭包：EditBarHost.onAction 是普通 var，绝不能缓存进入编辑那一刻的旧选中集
@@ -147,7 +149,7 @@ fun rememberIllustEditActionSet(
         fun favorite(works: List<Illust>, store: FavoritesStore?) {
             if (store == null) return
             val added = store.favoriteBatch(works)
-            val message = if (added > 0) "${t("已加入星标")} $added" else t("所选作品已在星标中")
+            val message = if (added > 0) "${t(R.string.added_saved)} $added" else t(R.string.already_saved)
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             latestOnFavorited()
         }
@@ -161,10 +163,10 @@ fun rememberIllustEditActionSet(
                 }
             }
             val message = when {
-                DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-                added == 0 -> t("所选页已在下载记录中")
-                DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
-                else -> "${t("已加入下载队列")} · $added ${t("页")}"
+                DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                added == 0 -> t(R.string.pages_already_queued)
+                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+                else -> I18n.quantity(R.plurals.queue_pages, added)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -237,9 +239,9 @@ fun IllustEditHeader(
         modifier = modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FlatTextButton(text = t("取消"), onClick = onCancel, enabled = !busy)
+        FlatTextButton(text = t(R.string.cancel), onClick = onCancel, enabled = !busy)
         NexioText(
-            text = "${t("已选")} $count ${t("项")}",
+            text = I18n.quantity(R.plurals.selected_items, count),
             style = NexioTheme.textStyles.footnote1,
             color = NexioTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -247,7 +249,7 @@ fun IllustEditHeader(
             modifier = Modifier.weight(1f),
         )
         FlatTextButton(
-            text = t(if (allSelected) "取消全选" else "全选"),
+            text = t(if (allSelected) R.string.deselect_all else R.string.select_all),
             onClick = onToggleAll,
             enabled = !busy,
         )
@@ -324,7 +326,7 @@ fun IllustSelectionCheck(
         if (selected) {
             Icon(
                 imageVector = NexioIcons.Basic.Check,
-                contentDescription = t("已选"),
+                contentDescription = t(R.string.selected),
                 tint = NexioTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(iconSize),
             )

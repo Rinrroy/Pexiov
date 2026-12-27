@@ -33,6 +33,7 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxErrors
@@ -77,7 +78,7 @@ internal fun FanboxFollowingScreen(
     }
 
     NexioSubPage(
-        title = t("我关注的作者"),
+        title = t(R.string.artists_followed),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(loggedIn, loading, error, creators.size),
@@ -95,8 +96,8 @@ internal fun FanboxFollowingScreen(
             if (!loggedIn) {
                 item(key = "login") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = t("登录 pixiv 后，这里会列出你在 pixiv 关注的、开了 FANBOX 的作者喵"))
-                        FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                        StateCard(text = t(R.string.login_for_following))
+                        FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                     }
                 }
                 return@LazyColumn
@@ -117,13 +118,13 @@ internal fun FanboxFollowingScreen(
                 item(key = "error") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
+                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
                     }
                 }
                 return@LazyColumn
             }
             if (creators.isEmpty()) {
-                item(key = "empty") { StateCard(text = t("你关注的作者里还没有开 FANBOX 的喵")) }
+                item(key = "empty") { StateCard(text = t(R.string.none_artists_follow_have_fanbox)) }
             } else {
                 items(creators, key = { "fc-${it.creatorId}" }) { c ->
                     FanboxFollowedCreatorRow(c = c, onClick = { onOpenCreator(c.creatorId) })

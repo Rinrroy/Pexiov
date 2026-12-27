@@ -1,11 +1,13 @@
 package com.nexio.pixiv.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixShaftApi
@@ -20,12 +22,12 @@ import kotlinx.coroutines.launch
  * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自带一排筛选选项。
  * [options] 的顺序就是筛选下标（见 [RankingViewModel.selectFeatureFilter]）。
  */
-internal enum class FeaturedRanking(val label: String, val options: List<String>) {
-    CONVERSION("一眼沦陷", listOf("全部", "小众佳作")),
-    CONSISTENT("无废片", listOf("中位数", "达标率", "下四分位")),
-    WALLPAPER("壁纸", listOf("手机", "桌面")),
-    SINGLE("单图", listOf("全部", "原创", "近180天")),
-    GALLERY("多图", listOf("至少8页", "至少15页", "故事")),
+internal enum class FeaturedRanking(@StringRes val label: Int, val options: List<Int>) {
+    CONVERSION(R.string.instant_love, listOf(R.string.all, R.string.hidden_gems)),
+    CONSISTENT(R.string.no_duds, listOf(R.string.median, R.string.hit_rate, R.string.p25)),
+    WALLPAPER(R.string.wallpapers, listOf(R.string.phone, R.string.desktop)),
+    SINGLE(R.string.single_image, listOf(R.string.all, R.string.original, R.string.last_180_days)),
+    GALLERY(R.string.multi_image, listOf(R.string.label_8_pages, R.string.label_15_pages, R.string.story)),
 }
 
 class RankingViewModel(

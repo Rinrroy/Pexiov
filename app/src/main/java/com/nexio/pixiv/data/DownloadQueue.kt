@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
+import com.nexio.pixiv.R
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +38,7 @@ object DownloadQueue {
     private var interrupted = false
     private val stateFlow = MutableStateFlow(DownloadState())
     private val progressFlow = MutableStateFlow<DownloadProgress?>(null)
-    private val errorFlow = MutableStateFlow<String?>(null)
+    private val errorFlow = MutableStateFlow<Int?>(null)
     internal val state = stateFlow.asStateFlow()
     internal val progress = progressFlow.asStateFlow()
     internal val errorMessage = errorFlow.asStateFlow()
@@ -63,7 +64,7 @@ object DownloadQueue {
                     errorFlow.value = null
                     startNext(app)
                 } catch (_: Exception) {
-                    errorFlow.value = if (persisted == null) "无法读取下载记录" else "无法写入下载记录，请检查剩余空间"
+                    errorFlow.value = if (persisted == null) R.string.download_read_error else R.string.download_write_error
                 }
             }
         }
@@ -278,10 +279,10 @@ object DownloadQueue {
     }
 
     private fun failureLabel(cause: Throwable?): String = when (cause) {
-        is java.net.UnknownHostException -> "无法连接图片服务器"
-        is java.net.SocketTimeoutException -> "连接超时"
-        is IOException -> "传输中断，请检查网络和剩余空间"
-        is IllegalStateException -> cause.message?.take(100) ?: "图片保存失败"
-        else -> "图片保存失败"
+        is java.net.UnknownHostException -> downloadKey(R.string.couldnt_connect_image_server)
+        is java.net.SocketTimeoutException -> downloadKey(R.string.connection_timed_out)
+        is IOException -> downloadKey(R.string.download_interrupted)
+        is IllegalStateException -> cause.message?.take(100) ?: downloadKey(R.string.couldnt_save_image)
+        else -> downloadKey(R.string.couldnt_save_image)
     }
 }

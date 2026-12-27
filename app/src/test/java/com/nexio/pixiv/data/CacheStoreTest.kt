@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class CacheStoreTest {
+class CacheStoreTest : LocalizedTest() {
     @Test
     fun sizePartsFollowTheReferenceFormat() {
         assertEquals("8.8" to "GB", cacheSizeParts((8.8 * 1024 * 1024 * 1024).toLong()))

@@ -4,6 +4,8 @@ import android.os.Build
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -89,10 +91,10 @@ internal object FeedbackAttachments {
 
     /** 超出限制时返回提示文案，否则 null。 */
     fun validate(existing: List<FeedbackDraftAttachment>, incomingCount: Int, incomingBytes: Long): String? {
-        if (existing.size + incomingCount > MAX_COUNT) return "最多只能附带 $MAX_COUNT 个附件喵"
-        if (incomingBytes > MAX_TOTAL_BYTES) return "附件加起来太大了喵（最多 20MB）"
+        if (existing.size + incomingCount > MAX_COUNT) return t(R.string.add_up_attachments, MAX_COUNT)
+        if (incomingBytes > MAX_TOTAL_BYTES) return t(R.string.attachments_exceed_20_mb_total)
         val total = existing.sumOf { it.bytes.size.toLong() } + incomingBytes
-        if (total > MAX_TOTAL_BYTES) return "附件加起来太大了喵（最多 20MB）"
+        if (total > MAX_TOTAL_BYTES) return t(R.string.attachments_exceed_20_mb_total)
         return null
     }
 
@@ -194,10 +196,10 @@ object FeedbackClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = content.trim()
-            if (trimmed.length < 5) throw IllegalArgumentException(I18n.t("反馈内容太短了喵，至少写 5 个字"))
+            if (trimmed.length < 5) throw IllegalArgumentException(t(R.string.please_write_at_least_5))
             val mail = email.trim()
             if (mail.isNotEmpty() && !EMAIL_PATTERN.matches(mail)) {
-                throw IllegalArgumentException(I18n.t("邮箱格式看起来不对喵"))
+                throw IllegalArgumentException(t(R.string.that_email_doesnt_look_right))
             }
             FeedbackAttachments.validate(
                 existing = emptyList(),
@@ -205,10 +207,10 @@ object FeedbackClient {
                 incomingBytes = attachments.sumOf { it.bytes.size.toLong() },
             )?.let { throw IllegalArgumentException(it) }
             attachments.forEach { a ->
-                if (a.bytes.isEmpty()) throw IllegalArgumentException(I18n.t("附件是空的喵：") + a.name)
+                if (a.bytes.isEmpty()) throw IllegalArgumentException(t(R.string.attachment_empty_filename, a.name))
                 if (a.bytes.size > FeedbackAttachments.maxBytes(a.kind)) {
                     throw IllegalArgumentException(
-                        I18n.t(if (a.kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "文件太大了喵，单个最多 15MB"),
+                        t(if (a.kind == FeedbackAttachments.KIND_IMAGE) R.string.image_too_large else R.string.file_too_large),
                     )
                 }
             }
@@ -247,7 +249,7 @@ object FeedbackClient {
             if (!resp.second) {
                 throw IllegalStateException(
                     json?.stringOrEmpty("error")?.ifBlank { null }
-                        ?: I18n.t("提交失败（HTTP %d）").format(resp.third),
+                        ?: t(R.string.submit_failed_http, resp.third),
                 )
             }
             json?.stringOrEmpty("id").orEmpty()
@@ -269,7 +271,7 @@ object FeedbackClient {
     /** 删除自己提交的一条反馈：服务端按 device_id 校验归属，别人的删不掉。 */
     suspend fun deleteMine(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            if (id.isBlank()) throw IllegalArgumentException(I18n.t("缺少反馈编号喵"))
+            if (id.isBlank()) throw IllegalArgumentException(t(R.string.missing_feedback_id))
             val payload = JsonObject().apply {
                 addProperty("device_id", deviceId())
                 addProperty("id", id)
@@ -280,7 +282,7 @@ object FeedbackClient {
                 .build()
             val json = parseOrThrow(execute(request))
             if (json.get("ok")?.takeIf { it.isJsonPrimitive }?.asBoolean != true) {
-                throw IllegalStateException(I18n.t("删除失败喵"))
+                throw IllegalStateException(t(R.string.delete_failed))
             }
         }.friendly()
     }
@@ -318,10 +320,10 @@ object FeedbackClient {
         if (!resp.second) {
             throw IllegalStateException(
                 json?.stringOrEmpty("error")?.ifBlank { null }
-                    ?: I18n.t("服务器开小差了（HTTP %d）").format(resp.third),
+                    ?: t(R.string.server_error_http, resp.third),
             )
         }
-        return json ?: throw IllegalStateException(I18n.t("返回数据无法解析喵"))
+        return json ?: throw IllegalStateException(t(R.string.malformed_response))
     }
 
     private fun parseObject(text: String): JsonObject? = runCatching {
@@ -380,7 +382,7 @@ object FeedbackClient {
 
     /** 网络层失败（连不上 / 超时）换成一句能直接给用户看的话。 */
     private fun <T> Result<T>.friendly(): Result<T> = recoverCatching { error ->
-        if (error is IOException) throw IllegalStateException(I18n.t("连不上反馈服务器喵，检查下网络再试试"), error)
+        if (error is IOException) throw IllegalStateException(t(R.string.cant_reach_feedback_server_check), error)
         throw error
     }
 

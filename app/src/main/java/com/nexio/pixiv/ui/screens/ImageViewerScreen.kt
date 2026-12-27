@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -18,8 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,8 +61,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,15 +94,17 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaLettering
 import com.nexio.pixiv.data.MangaPlan
@@ -245,7 +248,7 @@ fun ImageViewerScreen(
         val cache = store ?: return
         if (translateJob != null || (only == null && progress.complete)) return
         if (!AiSettings.isReady()) {
-            android.widget.Toast.makeText(context, t("先启用翻译并配置当前引擎喵"), android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, t(R.string.translation_setup_hint), Toast.LENGTH_SHORT).show()
             onOpenAi()
             return
         }
@@ -274,7 +277,7 @@ fun ImageViewerScreen(
                         val persisted = keepOld || cache.save(snapshot, replacePage = only)
                         withContext(Dispatchers.Main.immediate) {
                             if (keepOld) {
-                                android.widget.Toast.makeText(context, t("重译失败，已保留原译文"), android.widget.Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, t(R.string.translation_retry_failed), Toast.LENGTH_SHORT).show()
                             } else {
                                 if (only != null && previous.lines[only] != snapshot.lines[only]) missed.remove(only)
                                 progress = snapshot
@@ -287,7 +290,7 @@ fun ImageViewerScreen(
                 throw cancel
             } catch (_: Exception) {
                 paused = true
-                android.widget.Toast.makeText(context, t("翻译中断，请检查当前服务配置"), android.widget.Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, t(R.string.translation_stopped), Toast.LENGTH_SHORT).show()
             } finally {
                 translateJob = null
             }
@@ -330,11 +333,11 @@ fun ImageViewerScreen(
         val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices)
         saveNotice?.cancel()
         saveState = when {
-            indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t("没有可用的原图地址")
-            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-            added == 0 -> t("所选页已在下载记录中")
-            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
-            else -> "${t("已加入下载队列")} · $added ${t("页")}"
+            indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t(R.string.no_original_image_url_available)
+            DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+            added == 0 -> t(R.string.pages_already_queued)
+            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+            else -> I18n.quantity(R.plurals.queue_pages, added)
         }
         saveNotice = scope.launch {
             delay(2600)
@@ -437,7 +440,7 @@ fun ImageViewerScreen(
                 RoundIconButton(onClick = { dismiss() }) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = t("关闭"),
+                        contentDescription = t(R.string.close),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -453,7 +456,7 @@ fun ImageViewerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Translate,
-                            contentDescription = t("漫画翻译"),
+                            contentDescription = t(R.string.manga_translation),
                             tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -462,7 +465,7 @@ fun ImageViewerScreen(
                 RoundIconButton(onClick = { saveMenuOpen = true }) {
                     Icon(
                         imageVector = Icons.Filled.Download,
-                        contentDescription = t("保存"),
+                        contentDescription = t(R.string.save),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -473,7 +476,7 @@ fun ImageViewerScreen(
                     ) {
                         Icon(
                             imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
-                            contentDescription = if (vertical) t("切换为侧翻") else t("切换为竖读"),
+                            contentDescription = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -483,7 +486,7 @@ fun ImageViewerScreen(
                     RoundIconButton(onClick = { showThumbs = !showThumbs }) {
                         Icon(
                             imageVector = Icons.Filled.GridView,
-                            contentDescription = if (showThumbs) t("收起缩略图") else t("展开缩略图"),
+                            contentDescription = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -513,7 +516,7 @@ fun ImageViewerScreen(
                         val selected = index == current
                         AsyncImage(
                             model = url,
-                            contentDescription = t("第 %d 页").format(index + 1),
+                            contentDescription = t(R.string.page_number, index + 1),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .width(44.dp)
@@ -561,7 +564,7 @@ fun ImageViewerScreen(
 
         // 底部状态：保存进度优先，其次页码 + 方向
         val bottomText = saveState ?: run {
-            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(" · 竖读") else t(" · 左右翻页")
+            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(R.string.vertical) else t(R.string.swipe)
         }
         if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
             Text(
@@ -581,7 +584,7 @@ fun ImageViewerScreen(
         // 保存菜单：和详情页下载按钮同一套 NexioUI 弹窗，不再用 Material 下拉。
         OverlayDialog(
             show = saveMenuOpen,
-            title = t("下载"),
+            title = t(R.string.download),
             summary = title.takeIf { it.isNotBlank() }?.take(64),
             liquidGlassBackdrop = dialogBackdrop,
             renderInRootScaffold = false,
@@ -594,8 +597,8 @@ fun ImageViewerScreen(
             ) {
                 FlatTextButton(
                     text = when {
-                        pages.size <= 1 -> t("保存原图")
-                        else -> "${t("保存当前页")} · ${current + 1} / ${pages.size}"
+                        pages.size <= 1 -> t(R.string.save_original)
+                        else -> "${t(R.string.save_current_page)} · ${current + 1} / ${pages.size}"
                     },
                     onClick = {
                         saveMenuOpen = false
@@ -607,7 +610,7 @@ fun ImageViewerScreen(
                 )
                 if (pages.size > 1) {
                     FlatTextButton(
-                        text = t("选择页码下载"),
+                        text = t(R.string.select_pages_download),
                         onClick = {
                             saveMenuOpen = false
                             choosePages = true
@@ -616,7 +619,7 @@ fun ImageViewerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FlatTextButton(
-                        text = "${t("保存全部")} · ${pages.size} ${t("页")}",
+                        text = I18n.quantity(R.plurals.save_all_pages, pages.size),
                         onClick = {
                             saveMenuOpen = false
                             savePages(pages.indices.toList())
@@ -626,7 +629,7 @@ fun ImageViewerScreen(
                     )
                 }
                 FlatTextButton(
-                    text = t("取消"),
+                    text = t(R.string.cancel),
                     onClick = { saveMenuOpen = false },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -650,13 +653,13 @@ private fun DownloadPagePicker(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NexioText(
-                        text = t("选择页码下载"),
+                        text = t(R.string.select_pages_download),
                         style = NexioTheme.textStyles.headline2,
                         modifier = Modifier.weight(1f),
                     )
                     val all = selected.size == thumbs.size
                     FlatTextButton(
-                        text = t(if (all) "取消全选" else "全选"),
+                        text = t(if (all) R.string.deselect_all else R.string.select_all),
                         onClick = { selected = if (all) emptySet() else thumbs.indices.toSet() },
                     )
                 }
@@ -701,9 +704,9 @@ private fun DownloadPagePicker(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlatTextButton(text = t("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                    FlatTextButton(text = t(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
                     FlatTextButton(
-                        text = "${t("下载")} (${selected.size}/${thumbs.size})",
+                        text = "${t(R.string.download)} (${selected.size}/${thumbs.size})",
                         onClick = { onConfirm(selected.sorted()) },
                         enabled = selected.isNotEmpty(),
                         colors = ButtonDefaults.textButtonColorsPrimary(),

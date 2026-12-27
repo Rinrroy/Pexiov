@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -12,6 +13,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -170,20 +172,20 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     internal fun needsRetry(id: Long) = !syncing(id) && "${BookmarkApi.owner}/$id" in unconfirmed
 
-    private fun notify(message: String) = Toast.makeText(app, I18n.t(message), Toast.LENGTH_SHORT).show()
+    private fun notify(@StringRes message: Int) = Toast.makeText(app, I18n.t(message), Toast.LENGTH_SHORT).show()
 
     fun toggle(illust: Illust) {
         if (illust.id <= 0 || editor != null) return
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) {
-            notify("这幅作品正在同步喵")
+            notify(R.string.this_work_syncing)
             return
         }
         if (contains(illust.id)) {
             removeLocal(owner, illust.id)
             Analytics.log("bookmark_remove")
-            if (owner > 0) notify("已移除本地星标，pixiv 收藏不变")
+            if (owner > 0) notify(R.string.remove_local_only)
             return
         }
         saveDevice(listOf(illust) + device)
@@ -211,13 +213,13 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) {
-            notify("这幅作品正在同步喵")
+            notify(R.string.this_work_syncing)
             return
         }
         if (!contains(illust.id)) saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
         if (owner <= 0) {
-            notify("已存到本地，登录后可长按爱心同步")
+            notify(R.string.saved_locally_sign_hold_heart)
             return
         }
         val intent = if (visibility == BookmarkVisibility.PRIVATE) BookmarkIntent.Private else BookmarkIntent.Public
@@ -241,18 +243,18 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                         dropCopy(owner, illust.id, keepStar)
                     }
                     when {
-                        saved == null && visibility == BookmarkVisibility.PUBLIC -> notify("已收藏为公开收藏")
-                        saved == null -> notify("已收藏为私密收藏")
-                        saved.visibility == visibility -> notify("已经在收藏里了喵")
-                        visibility == BookmarkVisibility.PUBLIC -> notify("已改为公开收藏")
-                        else -> notify("已改为私密收藏")
+                        saved == null && visibility == BookmarkVisibility.PUBLIC -> notify(R.string.added_public_bookmarks)
+                        saved == null -> notify(R.string.added_private_bookmarks)
+                        saved.visibility == visibility -> notify(R.string.already_bookmarked)
+                        visibility == BookmarkVisibility.PUBLIC -> notify(R.string.bookmark_changed_public)
+                        else -> notify(R.string.bookmark_changed_private)
                     }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
                 if (owner == BookmarkApi.owner && contains(illust.id)) {
-                    notify("已存到本地，pixiv 同步未确认，长按爱心可重试")
+                    notify(R.string.saved_locally_hold_heart_retry)
                 }
             } finally {
                 if (pending[illust.id] === coroutineContext[Job]) {
@@ -272,7 +274,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) {
-            notify("这幅作品正在同步喵")
+            notify(R.string.this_work_syncing)
             return
         }
         removeLocal(owner, illust.id)
@@ -287,12 +289,12 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
                     dropCopy(owner, illust.id)
-                    notify("已取消收藏")
+                    notify(R.string.removed_from_bookmarks)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                if (owner == BookmarkApi.owner) notify("pixiv 收藏没能取消，星标已移除")
+                if (owner == BookmarkApi.owner) notify(R.string.remove_local_sync_failed)
             } finally {
                 if (pending[illust.id] === coroutineContext[Job]) {
                     pending.remove(illust.id)
@@ -355,13 +357,13 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 }
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
-                    if (!quiet) notify(if (added) "已存到本地和 pixiv 公开收藏" else "已存到本地，原收藏和标签不变")
+                    if (!quiet) notify(if (added) R.string.saved_locally_publicly_pixiv else R.string.save_existing_bookmark)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
                 if (owner == BookmarkApi.owner && contains(id) && !quiet) {
-                    notify("已存到本地，pixiv 同步未确认，长按爱心可重试")
+                    notify(R.string.saved_locally_hold_heart_retry)
                 }
             } finally {
                 if (pending[id] === coroutineContext[Job]) {
@@ -379,7 +381,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (owner <= 0L) {
-            notify("登录后，长按就能选公开或私密喵")
+            notify(R.string.sign_then_hold_star_choose)
             return
         }
         if (editor == null) editor = BookmarkEdit(owner, illust)

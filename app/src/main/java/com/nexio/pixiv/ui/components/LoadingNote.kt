@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,25 +19,26 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import kotlinx.coroutines.delay
 
-/** 加载时轮换的猫娘小字（简体中文原文为 key，显示时走 I18n）。 */
+/** 加载时轮换的提示文案，显示时按当前语言读取。 */
 internal val loadingNotes = listOf(
-    "正在翻找，稍等一下喵…",
-    "网络有点慢，再等等喵…",
-    "正在把作品搬过来喵…",
-    "快好了，别急喵…",
+    R.string.digging_around_one_moment,
+    R.string.network_bit_slow_hang,
+    R.string.carrying_works_over,
+    R.string.almost_there_no_rush,
 )
 
 /** 每次翻页 / 续页时的小字。 */
-internal const val LOADING_MORE_NOTE = "再翻一页喵…"
+internal val LOADING_MORE_NOTE = R.string.turning_one_more_page
 
 private const val NOTE_INTERVAL_MS = 2600L
 
 /** 每 2.6 秒换一句的加载小字。 */
 @Composable
-fun rememberLoadingNote(notes: List<String> = loadingNotes): String {
+fun rememberLoadingNote(notes: List<Int> = loadingNotes): String {
     var index by remember { mutableIntStateOf(0) }
     LaunchedEffect(notes) {
         while (true) {
@@ -70,7 +72,7 @@ fun LoadingNote(modifier: Modifier = Modifier) {
 @Composable
 fun LoadingMoreNote(
     modifier: Modifier = Modifier,
-    text: String = LOADING_MORE_NOTE,
+    @StringRes text: Int = LOADING_MORE_NOTE,
 ) {
     Row(
         modifier = modifier,

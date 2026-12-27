@@ -4,6 +4,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
@@ -15,7 +16,7 @@ internal fun Modifier.bookmarkGesture(store: FavoritesStore, work: Illust): Modi
     interactionSource = null,
     indication = null,
     role = Role.Button,
-    onLongClickLabel = t("选择公开或私密，编辑收藏标签"),
+    onLongClickLabel = t(R.string.bookmark_edit_hint),
     hapticFeedbackEnabled = AppSettings.haptic,
     onLongClick = { store.edit(work) },
     onClick = { store.quickBookmark(work) },

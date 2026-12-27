@@ -66,8 +66,10 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.internal.drawBlurredPathShadow
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
-import kotlinx.coroutines.CoroutineScope
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * COUI 开关：44×24 轨道、18dp thumb，跟手拖拽 + 甩动吸附 + thumb 拉伸形变。
@@ -204,7 +206,7 @@ fun Switch(
             .then(interactionInput)
             .hoverable(interactionSource = source, enabled = enabled)
             .focusable(interactionSource = source, enabled = enabled)
-            .semantics { if (state.stretch > 1f) stateDescription = "切换中" }
+            .semantics { if (state.stretch > 1f) stateDescription = t(R.string.switching) }
             .wrapContentSize(Alignment.Center)
             .requiredSize(SwitchDefaults.width, SwitchDefaults.height)
             .drawWithCache {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_updated">更新日期：2026 年 12 月 26 日</string>
+    <string name="privacy_scope_title">一、适用范围</string>
+    <string name="privacy_scope_paragraph_1">本政策说明 Pexiov（非官方 pixiv 客户端）会处理哪些信息、为什么处理，以及你可以怎样控制。Pexiov 没有账号体系，也没有广告和第三方统计 SDK。</string>
+    <string name="privacy_analytics_title">二、匿名使用统计（默认开启）</string>
+    <string name="privacy_analytics_paragraph_1">为了了解功能使用情况并改进体验，应用会记录：随机生成的设备标识（UUID，与反馈共用）、应用版本、系统版本、机型和界面语言，以及打开应用、搜索、查看详情、添加或移除星标、下载、提交反馈这些事件和分类属性（搜索类型、排序、时间范围、作品类型）。</string>
+    <string name="privacy_analytics_paragraph_2">这份匿名统计不记录搜索词、账号、具体作品和作者，也不包含广告标识。数据发送到开发者自建服务器，原始事件保留 90 天。可以在「设置 → 其他 → 隐私与统计」关闭，关掉后立刻停止收集并清空待发送队列。注意：非会员按热度搜索时向 pixshaft.com 借用共享会话会发送搜索词和 pixiv 账号 UID，那不属于这份匿名统计，详见第五节。</string>
+    <string name="privacy_storage_title">三、本机保存的数据</string>
+    <string name="privacy_storage_paragraph_1">登录令牌、浏览和搜索记录、收藏、下载记录、屏蔽规则、追更列表和翻译密钥只保存在本机；翻译密钥用系统 Keystore 加密。卸载应用会一并清除。</string>
+    <string name="privacy_in_app_feedback_title">四、应用内反馈</string>
+    <string name="privacy_in_app_feedback_paragraph_1">提交反馈时会附带你填写的标题、内容和可选邮箱，以及应用版本、系统版本和机型，保存在自建服务器上用于跟进。邮箱可留空；留空时反馈只关联设备标识。</string>
+    <string name="privacy_network_title">五、联网请求与第三方服务</string>
+    <string name="privacy_network_paragraph_1">浏览、搜索和收藏会向 pixiv（pixiv.net）发送请求。已登录的非会员按热度排序搜索（含默认排序）时，应用会直接向 pixshaft.com 借用共享会员会话来完成这次搜索（不经过开发者服务器；每台设备 5 小时最多借用 5 次），并会向 pixshaft.com 发送你的 pixiv 账号 UID、搜索关键词原文、应用版本与渠道，以及这次借号请求的类型、结果和耗时（用于结算借用额度、隔离失效账号和排查限流）；借不到时只显示热门预览前 30 条。翻译时原文会发给你配置的翻译服务；开启 ECH 直连会向阿里 DNS（223.5.5.5）查询加密配置；自动检查更新默认访问 GitHub，可在设置中关闭。</string>
+    <string name="privacy_your_choices_title">六、你的选择</string>
+    <string name="privacy_your_choices_paragraph_1">可以随时在「设置 → 其他 → 隐私与统计」关闭匿名使用统计，或撤回隐私政策同意。撤回后会停止统计、清空待发送数据，需要重新同意隐私政策才能继续使用。</string>
+    <string name="privacy_contact_title">七、联系我们</string>
+    <string name="privacy_contact_paragraph_1">对隐私政策或数据处理有疑问，可以在应用内「问题反馈」提交，或在 GitHub（github.com/Rinrroy/Pexiov）提 issue。</string>
+</resources>

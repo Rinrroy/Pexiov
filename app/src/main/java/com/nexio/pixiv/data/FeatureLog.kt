@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -275,13 +277,13 @@ object FeatureLog {
             val uri = FileProvider.getUriForFile(app, "${app.packageName}.updates", out)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Pexiov 功能日志")
+                putExtra(Intent.EXTRA_SUBJECT, t(R.string.pexiov_activity_log))
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                putExtra(Intent.EXTRA_TEXT, if (body.length > 20_000) body.take(20_000) + "\n（完整内容见附件）" else body)
+                putExtra(Intent.EXTRA_TEXT, if (body.length > 20_000) body.take(20_000) + "\n" + t(R.string.full_log_attached) else body)
             }
             app.startActivity(
-                Intent.createChooser(send, "分享功能日志").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+                Intent.createChooser(send, t(R.string.share_activity_log)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
             )
             true
         }.getOrDefault(false)

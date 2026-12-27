@@ -26,6 +26,9 @@ import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -55,7 +58,11 @@ fun TopBarDateRow(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onSheetVisibilityChange(false) }
     }
-    val label = if (date == null) "最新一期" else current.format(DateTimeFormatter.ofPattern("M月d日"))
+    val label = if (date == null) {
+        t(R.string.latest_issue)
+    } else {
+        current.format(DateTimeFormatter.ofPattern(t(R.string.month_day_pattern), I18n.locale))
+    }
 
     Row(
         modifier = modifier
@@ -72,7 +79,7 @@ fun TopBarDateRow(
         ) {
             Icon(
                 imageVector = NexioIcons.ChevronBackward,
-                contentDescription = "前一天",
+                contentDescription = t(R.string.previous_day),
                 tint = NexioTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -97,7 +104,7 @@ fun TopBarDateRow(
         ) {
             Icon(
                 imageVector = NexioIcons.ChevronForward,
-                contentDescription = "后一天",
+                contentDescription = t(R.string.next_day),
                 tint = if (date != null) {
                     NexioTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -149,7 +156,7 @@ fun TopBarDateRow(
             )
             // 回最新一期放最下方，留出底部间距保证在屏内
             com.haooz.nexioui.button.FlatTextButton(
-                text = "回到最新一期",
+                text = t(R.string.back_latest_issue),
                 onClick = {
                     onSelectDate(null)
                     showCalendar = false

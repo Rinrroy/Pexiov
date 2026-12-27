@@ -30,13 +30,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.haooz.nexioui.basiccomponent.BasicComponent
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NotifySettings
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 
 /**
  * 通知管理（二级页）：来自 pixiv / 来自本应用 / 后台省电策略 / 后台检查频率。
@@ -76,20 +77,20 @@ internal fun NotifyScreen(onBack: () -> Unit) {
         granted,
         loggedIn,
     )
-    NexioSubPage(title = t("通知管理"), onBack = onBack, recordKey = recordKey) { behavior, _, _ ->
+    NexioSubPage(title = t(R.string.notifications), onBack = onBack, recordKey = recordKey) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t("来自 pixiv")) {
+            SettingsGroup(title = t(R.string.from_pixiv)) {
                 SwitchPreference(
                     checked = NotifySettings.followArtists,
                     onCheckedChange = { on ->
                         if (on) askPermission()
                         NotifySettings.setFollowArtists(appContext, on)
                     },
-                    title = t("追踪列表中的作品已更新"),
+                    title = t(R.string.new_works_from_followed_artists),
                     summary = if (loggedIn) {
-                        t("关注作者发布新插画、漫画或小说时发送通知喵")
+                        t(R.string.get_notified_when_artist_follow)
                     } else {
-                        t("登录之后才能替你盯着喵")
+                        t(R.string.log_first_ill_keep_eye)
                     },
                     enabled = loggedIn,
                     modifier = Modifier.preferenceClip(RowPosition.First),
@@ -100,11 +101,11 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                         if (on) askPermission()
                         NotifySettings.setSeriesUpdates(appContext, on)
                     },
-                    title = t("追更小说/漫画连载更新"),
+                    title = t(R.string.series_updates),
                     summary = if (loggedIn) {
-                        t("追更的小说或漫画连载发布新章节时发送提醒喵")
+                        t(R.string.get_notified_when_series_follow)
                     } else {
-                        t("登录之后才能替你盯着喵")
+                        t(R.string.log_first_ill_keep_eye)
                     },
                     enabled = loggedIn,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
@@ -115,20 +116,20 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                         if (on) askPermission()
                         NotifySettings.setPixivisionUpdates(appContext, on)
                     },
-                    title = t("Pixivision 特辑更新"),
-                    summary = t("应用内检测到官方专题特辑更新时发送提醒喵"),
+                    title = t(R.string.new_pixivision_features),
+                    summary = t(R.string.get_notified_when_app_finds),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            SettingsGroup(title = t("来自本应用")) {
+            SettingsGroup(title = t(R.string.from_this_app)) {
                 SwitchPreference(
                     checked = NotifySettings.downloadNotify,
                     onCheckedChange = { on ->
                         if (on) askPermission()
                         NotifySettings.setDownloadNotify(appContext, on)
                     },
-                    title = t("下载通知"),
-                    summary = t("显示后台下载进度条，下完或失败都会说一声喵"),
+                    title = t(R.string.download_notifications),
+                    summary = t(R.string.download_progress_summary),
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 SwitchPreference(
@@ -137,34 +138,34 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                         if (on) askPermission()
                         NotifySettings.setAppUpdates(appContext, on)
                     },
-                    title = t("更新通知"),
-                    summary = t("后台定期检查，发现新版本时提醒你喵"),
+                    title = t(R.string.update_notifications),
+                    summary = t(R.string.check_background_let_know_when),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            SettingsGroup(title = t("后台省电策略")) {
+            SettingsGroup(title = t(R.string.background_battery_saving)) {
                 SwitchPreference(
                     checked = NotifySettings.wifiOnly,
                     onCheckedChange = { NotifySettings.setWifiOnly(appContext, it) },
-                    title = t("仅在 Wi-Fi 下检查更新"),
-                    summary = t("只在连 Wi-Fi 时唤醒后台轮询，省点电量和流量喵"),
+                    title = t(R.string.only_check_wi_fi),
+                    summary = t(R.string.skip_mobile_checks),
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 SwitchPreference(
                     checked = NotifySettings.quietHours,
                     onCheckedChange = { NotifySettings.setQuietHours(appContext, it) },
-                    title = t("夜间静默时段（23:00–07:00）"),
-                    summary = t("夜里 11 点到早上 7 点不拉取也不响，白天再继续喵"),
+                    title = t(R.string.quiet_hours_23_00_07),
+                    summary = t(R.string.quiet_hours_summary),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
             val intervals = listOf(
-                30 to "每 30 分钟",
-                60 to "每 1 小时",
-                120 to "每 2 小时（推荐）",
-                240 to "每 4 小时",
+                30 to R.string.every_30_minutes,
+                60 to R.string.every_hour,
+                120 to R.string.every_2_hours_recommended,
+                240 to R.string.every_4_hours,
             )
-            SettingsGroup(title = t("后台检查频率")) {
+            SettingsGroup(title = t(R.string.background_check_frequency)) {
                 intervals.forEachIndexed { index, (minutes, label) ->
                     val position = when (index) {
                         0 -> RowPosition.First
@@ -179,9 +180,9 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Hint(t("频率越低越省电；应用会借用系统的弹性维护窗口合并唤醒，特辑与追更按更长的冷却期分开检查喵"))
+            Hint(t(R.string.polling_interval_summary))
             if (!granted) {
-                Hint(t("系统通知权限还没开，去系统设置里打开才能收到提醒喵"))
+                Hint(t(R.string.notification_permission_hint))
             }
         }
     }

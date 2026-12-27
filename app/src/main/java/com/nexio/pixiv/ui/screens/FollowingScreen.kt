@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
@@ -53,7 +52,9 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FollowVisibility
@@ -127,7 +128,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
             scope.launch { list.load(repository, owner, offset) }
         }
         NexioSubPage(
-            title = t("关注的作者"),
+            title = t(R.string.followed_artists),
             onBack = onBack,
             recordKey = listOf(selected, authors.size, MuteStore.version, list.failedOffset, list.loading, headerHeight),
             endAction = { backdrop, alpha, shadow ->
@@ -136,7 +137,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                     enabled = !list.loading,
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = t("刷新关注列表"),
+                    contentDescription = t(R.string.refresh_following_list),
                     backdropAlpha = alpha,
                     shadowAlpha = shadow,
                 )
@@ -144,7 +145,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
             headerOverlay = { _, backdrop ->
                 Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }) {
                     SegmentedControl(
-                        options = listOf(t("公开"), t("非公开")),
+                        options = listOf(t(R.string.label_public), t(R.string.visibility_private)),
                         selectedIndex = selected,
                         onSelect = { selected = it },
                         backdrop = backdrop,
@@ -185,9 +186,9 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                                     LaunchedEffect(list, next) { request(next) }
                                     LoadingMoreNote()
                                 }
-                                page.authors.isEmpty() -> Hint(t("这里还没有关注的作者喵"))
-                                authors.isEmpty() -> Hint(t("已屏蔽所有关注的作者"))
-                                else -> Hint(t("关注的作者都在这里了喵"))
+                                page.authors.isEmpty() -> Hint(t(R.string.no_authors_followed_here_yet))
+                                authors.isEmpty() -> Hint(t(R.string.all_artists_follow_are_muted))
+                                else -> Hint(t(R.string.youve_reached_end_this_list))
                             }
                         }
                     }
@@ -200,8 +201,8 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
 @Composable
 private fun RetryFollowing(retry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Hint(t("关注列表没加载好，再试一次喵"))
-        FlatTextButton(text = t("重试"), onClick = retry)
+        Hint(t(R.string.couldnt_load_list_try_again))
+        FlatTextButton(text = t(R.string.retry), onClick = retry)
     }
 }
 

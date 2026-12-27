@@ -28,7 +28,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.NexioSubPage
 
@@ -62,7 +63,7 @@ fun ShiroScreen(
     val listState = remember { LazyListState() }
 
     NexioSubPage(
-        title = "白",
+        title = t(R.string.shiro),
         onBack = onBack,
         modifier = modifier,
         recordKey = artUrl.isNotEmpty() || bundled != null,
@@ -106,7 +107,7 @@ fun ShiroScreen(
             }
             item(key = "line") {
                 NexioText(
-                    text = I18n.t("白也喜欢你哟！"),
+                    text = t(R.string.shiro_likes_too),
                     style = NexioTheme.textStyles.body1,
                     textAlign = TextAlign.Start,
                     modifier = Modifier

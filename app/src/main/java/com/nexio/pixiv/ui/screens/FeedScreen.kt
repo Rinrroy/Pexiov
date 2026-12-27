@@ -60,12 +60,14 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.FeedEntry
 import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
@@ -139,16 +141,11 @@ internal fun FeedScreen(
             if (owner <= 0L) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     NexioText(
-                        text = feedText(
-                            "登录后就能看到关注作者的新作喵",
-                            "登入後就能看到追蹤作者的新作喵",
-                            "Sign in to see new works from artists you follow",
-                            "ログインしてフォロー中の作者の新作を表示",
-                        ),
+                        text = t(R.string.feed_login_hint),
                         style = NexioTheme.textStyles.body2,
                         color = color,
                     )
-                    FlatTextButton(text = I18n.t("登录"), onClick = onOpenLogin)
+                    FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                 }
             } else {
                 LoadingNote()
@@ -308,10 +305,10 @@ internal fun FeedScreen(
                     contentPadding = homePadding(scrollBehavior),
                     color = color,
                     refreshTexts = listOf(
-                        feedText("下拉刷新", "下拉重新整理", "Pull to refresh", "引いて更新"),
-                        feedText("松手刷新", "放開以重新整理", "Release to refresh", "離して更新"),
-                        feedText("刷新中…", "重新整理中…", "Refreshing…", "更新中…"),
-                        feedText("刷新完成", "重新整理完成", "Refreshed", "更新完了"),
+                        t(R.string.feed_pull_refresh),
+                        t(R.string.feed_release_refresh),
+                        t(R.string.refreshing),
+                        t(R.string.feed_refreshed),
                     ),
                     refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color),
                 ) {
@@ -475,7 +472,7 @@ private fun FeedGlassTabs(
             }
             if (subSelected >= 0) {
                 SegmentedControl(
-                    options = listOf("插画·漫画", "小说"),
+                    options = listOf(t(R.string.illustrations_manga), t(R.string.novel)),
                     selectedIndex = subSelected,
                     onSelect = { index ->
                         when (viewModel.tab) {
@@ -578,7 +575,7 @@ private fun feedItems(
             if (shelfRows.isEmpty()) {
                 emit.item(key = "shelf-empty", fullSpan = true) {
                     NexioText(
-                        text = I18n.t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦"),
+                        text = t(R.string.series_shelf_empty),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -698,15 +695,15 @@ private fun FollowTail(
             viewModel.refreshing -> Unit
             next == null -> NexioText(
                 text = if (entries.isEmpty()) {
-                    feedText("暂时没看到新作，晚点再来喵", "暫時沒看到新作，晚點再來喵", "No new works to show yet", "表示できる新作はまだありません")
+                    t(R.string.feed_no_new_works_show_yet)
                 } else {
-                    feedText("新作都看完啦，歇歇眼睛喵", "新作都看完啦，歇歇眼睛喵", "You’re all caught up", "すべての新作を表示しました")
+                    t(R.string.feed_caught_up)
                 },
                 style = NexioTheme.textStyles.footnote2,
                 color = color,
             )
             viewModel.manualMore -> FlatTextButton(
-                text = feedText("加载更多", "載入更多", "Load more", "もっと見る"),
+                text = t(R.string.feed_load_more),
                 onClick = viewModel::loadMore,
             )
             else -> LaunchedEffect(next) { viewModel.loadMore() }
@@ -725,18 +722,18 @@ private fun SeriesShelfSummary(
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         NexioText(
-            text = "${I18n.t("最新篇未读")} ${rows.count { it.unread }} / ${rows.size}  ·  ${I18n.t("未读排前面，再按更新排喵")}",
+            text = t(R.string.series_unread_progress, rows.count { it.unread }, rows.size),
             style = NexioTheme.textStyles.footnote2,
             color = NexioTheme.colorScheme.onSurfaceVariant,
         )
         when {
             busy -> NexioText(
-                text = I18n.t("看看有没有新篇喵…"),
+                text = t(R.string.let_me_check_new_chapters),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             else -> FlatTextButton(
-                text = I18n.t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
+                text = t(if (rows.any { it.key in issues }) R.string.check_again else R.string.check_updates),
                 onClick = { scope.launch { onCheckUpdates() } },
             )
         }
@@ -745,11 +742,11 @@ private fun SeriesShelfSummary(
 
 @Composable
 private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit) {
-    val kind = I18n.t(if (row.ref.novel) "小说" else "漫画")
+    val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
     val status = when {
-        row.latest == null -> I18n.t("暂无可显示的最新篇")
-        row.unread -> I18n.t("最新篇未读")
-        else -> I18n.t("最新篇已读")
+        row.latest == null -> t(R.string.latest_chapter_unavailable)
+        row.unread -> t(R.string.latest_chapter_unread)
+        else -> t(R.string.latest_chapter_read)
     }
     Card(
         onClick = { onOpenSeries(row.ref) },
@@ -794,27 +791,27 @@ private fun CloudWatchHeader(
     val color = NexioTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         NexioText(
-            text = "pixiv 云端追更" + (list?.let { " · ${it.size} 部" } ?: ""),
+            text = t(R.string.followed_series_pixiv) + (list?.let { t(R.string.series_count, it.size) } ?: ""),
             style = NexioTheme.textStyles.body2,
             fontWeight = FontWeight.Bold,
         )
         when {
             error != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NexioText(error, style = NexioTheme.textStyles.footnote2, color = color)
-                FlatTextButton(text = "重试", onClick = { viewModel.refreshCloudWatch() })
+                FlatTextButton(text = t(R.string.retry), onClick = { viewModel.refreshCloudWatch() })
             }
             loading || list == null -> NexioText(
-                text = "正在读取 pixiv 云端追更喵…",
+                text = t(R.string.watchlist_loading),
                 style = NexioTheme.textStyles.footnote2,
                 color = color,
             )
             list.isEmpty() -> NexioText(
-                text = "pixiv 账号里还没有追更的小说系列喵",
+                text = t(R.string.youre_not_following_any_novel),
                 style = NexioTheme.textStyles.footnote2,
                 color = color,
             )
             else -> NexioText(
-                text = "来自 pixiv 账号的追更列表，和官网保持同步喵",
+                text = t(R.string.synced_with_pixiv_watchlist),
                 style = NexioTheme.textStyles.footnote2,
                 color = color,
             )
@@ -832,9 +829,9 @@ private fun CloudWatchCard(series: WatchSeries, onOpenSeries: (SeriesRef) -> Uni
         insideMargin = PaddingValues(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(text = "小说  ·  云端追更", style = NexioTheme.textStyles.footnote2, color = color)
+            NexioText(text = t(R.string.novel_pixiv_watchlist), style = NexioTheme.textStyles.footnote2, color = color)
             NexioText(
-                text = series.ref.title.ifBlank { "小说系列 #${series.ref.id}" },
+                text = series.ref.title.ifBlank { t(R.string.novel_series_number, series.ref.id) },
                 style = NexioTheme.textStyles.body1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -861,22 +858,22 @@ private fun FollowNovelTail(viewModel: FeedViewModel, empty: Boolean) {
         when {
             loading && empty -> LoadingMoreNote()
             viewModel.followNovelsEnd -> NexioText(
-                text = if (empty) "关注的人暂时没有新小说喵" else "关注者的新小说都看完啦喵",
+                text = if (empty) t(R.string.no_new_novels_from_artists) else t(R.string.youve_seen_all_new_novels),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             loading -> LoadingMoreNote()
-            else -> FlatTextButton(text = "加载更多", onClick = viewModel::loadMoreFollowNovels)
+            else -> FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreFollowNovels)
         }
     }
 }
 
 /** 动态页主标签：追更列表 / 好P友 / 最新 可以在设置→动态里单独关掉；三个全关时只剩「关注者」，不再画分段控件。 */
 internal fun feedTabs(): List<Pair<Int, String>> = buildList {
-    add(0 to "关注者")
-    if (AppSettings.feedShowShelf) add(1 to "追更列表")
-    if (AppSettings.feedShowUsers) add(2 to "好P友")
-    if (AppSettings.feedShowNew) add(3 to "最新")
+    add(0 to t(R.string.feed_following))
+    if (AppSettings.feedShowShelf) add(1 to t(R.string.followed_series_list))
+    if (AppSettings.feedShowUsers) add(2 to t(R.string.my_pixiv))
+    if (AppSettings.feedShowNew) add(3 to t(R.string.label_new))
 }
 
 @Composable
@@ -885,12 +882,12 @@ private fun MyPixivTail(loading: Boolean, loadingMore: Boolean, end: Boolean, em
         when {
             (loading || loadingMore) && empty -> LoadingMoreNote()
             end -> NexioText(
-                text = if (empty) "好P友还没有新作品喵" else "好P友的新作都看完啦喵",
+                text = if (empty) t(R.string.my_pixiv_friends_havent_posted) else t(R.string.friends_feed_end),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             loadingMore -> LoadingMoreNote()
-            else -> FlatTextButton(text = "加载更多", onClick = onMore)
+            else -> FlatTextButton(text = t(R.string.load_more), onClick = onMore)
         }
     }
 }
@@ -907,12 +904,12 @@ private fun NewTail(viewModel: FeedViewModel, subTab: Int, empty: Boolean) {
         when {
             loading && empty -> LoadingMoreNote()
             end -> NexioText(
-                text = if (empty) "暂时没有最新作品，晚点再来喵" else "最新作品都看完啦喵",
+                text = if (empty) t(R.string.no_recent_works_check_back) else t(R.string.youve_seen_all_recent_works),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             loading -> LoadingMoreNote()
-            else -> FlatTextButton(text = "加载更多", onClick = viewModel::loadMoreNew)
+            else -> FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreNew)
         }
     }
 }
@@ -921,11 +918,11 @@ private fun NewTail(viewModel: FeedViewModel, subTab: Int, empty: Boolean) {
 private fun FeedRetry(onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         NexioText(
-            text = feedText("动态加载失败", "動態載入失敗", "Couldn’t load the feed", "新作を読み込めませんでした"),
+            text = t(R.string.feed_couldnt_load_feed),
             style = NexioTheme.textStyles.body2,
             color = NexioTheme.colorScheme.onSurfaceVariant,
         )
-        FlatTextButton(text = I18n.t("重试"), onClick = onClick)
+        FlatTextButton(text = t(R.string.retry), onClick = onClick)
     }
 }
 
@@ -1008,7 +1005,7 @@ private fun FeedCard(
                     } else {
                         Icon(
                             imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                            contentDescription = I18n.t(if (starred) "取消星标" else "加星标"),
+                            contentDescription = t(if (starred) R.string.remove_favorite else R.string.add_favorite),
                             modifier = Modifier.size(48.dp).clip(CircleShape).bookmarkGesture(favorites, work).padding(12.dp),
                             tint = if (starred) colors.primary else colors.onSurfaceVariant,
                         )
@@ -1045,11 +1042,4 @@ private fun FeedCard(
         }
         IllustSelectedScrim(selected = selectionMode && selected)
     }
-}
-
-private fun feedText(hans: String, hant: String, en: String, ja: String): String = when (I18n.locale.language) {
-    "en" -> en
-    "ja" -> ja
-    "zh" -> if (I18n.locale.country in listOf("TW", "HK", "MO") || I18n.locale.script == "Hant") hant else hans
-    else -> hans
 }

@@ -32,8 +32,10 @@ import com.haooz.nexioui.tabletnav.TabletNavState
 import com.haooz.nexioui.tabletnav.TabletNavigation
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PrefsKeys
 import com.nexio.pixiv.ui.navigationItem
 import kotlin.math.roundToInt
@@ -299,7 +301,7 @@ fun PexiovNavigationRail(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Left)),
         screenCornerRadiusPx = 0f,
-        navigationLabel = "导航",
+        navigationLabel = t(R.string.navigation),
         backToNow = null,
     )
 }

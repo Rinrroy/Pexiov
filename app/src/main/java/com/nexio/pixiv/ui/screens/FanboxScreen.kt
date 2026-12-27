@@ -56,6 +56,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxApi
@@ -189,7 +190,7 @@ internal fun FanboxHomeScreen(
                     config = GlassMeltConfig(enabled = false),
                 ) {
                     SegmentedControl(
-                        options = listOf(t("关注"), t("推荐")),
+                        options = listOf(t(R.string.follow), t(R.string.recommendations)),
                         selectedIndex = tab,
                         onSelect = { index ->
                             if (index != tab) {
@@ -206,7 +207,7 @@ internal fun FanboxHomeScreen(
             }
             item(key = "search") {
                 FanboxEntryCard(
-                    text = "🔍 " + t("搜索创作者・标签"),
+                    text = "🔍 " + t(R.string.search_creators_tags),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onOpenSearch,
                 )
@@ -218,11 +219,11 @@ internal fun FanboxHomeScreen(
                         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexioText(
-                                    text = t("登录 pixiv 后，这里先显示你关注的、开了 FANBOX 的作者和他们的最新投稿喵"),
+                                    text = t(R.string.login_recommendations),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
-                                FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                                FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                             }
                         }
                     }
@@ -238,11 +239,11 @@ internal fun FanboxHomeScreen(
                     followError != null && followCreators.isEmpty() -> item(key = "follow-error") {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             StateCard(text = followError.orEmpty())
-                            FlatTextButton(text = t("重试"), onClick = { followAttempt += 1 })
+                            FlatTextButton(text = t(R.string.retry), onClick = { followAttempt += 1 })
                         }
                     }
                     followCreators.isEmpty() && !followLoading -> item(key = "follow-empty") {
-                        StateCard(text = t("你关注的作者里还没有开 FANBOX 的喵"))
+                        StateCard(text = t(R.string.none_artists_follow_have_fanbox))
                     }
                     else -> {
                         item(key = "follow-head") {
@@ -251,8 +252,11 @@ internal fun FanboxHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SmallTitle(text = t("我关注的作者") + " · ${followCreators.size}", modifier = Modifier.weight(1f))
-                                FlatTextButton(text = t("查看全部"), onClick = onOpenFollowing)
+                                SmallTitle(
+                                    text = t(R.string.artists_followed) + " · ${followCreators.size}",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FlatTextButton(text = t(R.string.view_all), onClick = onOpenFollowing)
                             }
                         }
                         item(key = "follow-row") {
@@ -278,14 +282,14 @@ internal fun FanboxHomeScreen(
                             }
                         }
                         if (followPosts.isNotEmpty()) {
-                            item(key = "follow-posts-head") { SmallTitle(text = t("关注作者的最新投稿")) }
+                            item(key = "follow-posts-head") { SmallTitle(text = t(R.string.latest_posts_from_artists_follow)) }
                             items(followPosts, key = { "fp-${it.id}" }) { post ->
                                 FanboxPostCard(post = post, onClick = { onOpenPost(post.id, post.title) })
                             }
                         } else if (!followLoading) {
                             item(key = "follow-posts-empty") {
                                 NexioText(
-                                    text = t("关注的作者最近还没发投稿喵"),
+                                    text = t(R.string.following_feed_empty),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -309,12 +313,12 @@ internal fun FanboxHomeScreen(
                     item(key = "error") {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             StateCard(text = error.orEmpty())
-                            FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
+                            FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
                         }
                     }
                 }
                 if (creators.isNotEmpty()) {
-                    item(key = "rec-head") { SmallTitle(text = t("为您推荐的创作者")) }
+                    item(key = "rec-head") { SmallTitle(text = t(R.string.creators_picked)) }
                     items(creators, key = { "c-${it.creatorId}" }) { c ->
                         FanboxCreatorTile(c = c, onClick = { onOpenCreator(c.creatorId) })
                     }
@@ -328,14 +332,14 @@ internal fun FanboxHomeScreen(
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 } else {
-                                    FlatTextButton(text = t("查看更多"), onClick = { loadMore() })
+                                    FlatTextButton(text = t(R.string.view_more), onClick = { loadMore() })
                                 }
                             }
                         }
                     }
                 }
                 if (official.isNotEmpty()) {
-                    item(key = "official-head") { SmallTitle(text = t("来自 FANBOX 的最新消息")) }
+                    item(key = "official-head") { SmallTitle(text = t(R.string.latest_from_fanbox)) }
                     items(official, key = { "o-${it.id}" }) { post ->
                         FanboxPostCard(post = post, onClick = { onOpenPost(post.id, post.title) })
                     }
@@ -433,7 +437,7 @@ internal fun FanboxSearchScreen(
     }
 
     NexioSubPage(
-        title = t("搜索 FANBOX"),
+        title = t(R.string.search_fanbox),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(searched, loading, error, tags.size, creators.size, totalCount, endReached, loadMoreError),
@@ -454,13 +458,13 @@ internal fun FanboxSearchScreen(
                         TextField(
                             value = input,
                             onValueChange = { input = it },
-                            label = t("搜索创作者或标签，例如 猫"),
+                            label = t(R.string.search_creators_or_tags_e),
                             useLabelAsPlaceholder = true,
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         FlatTextButton(
-                            text = t("搜索"),
+                            text = t(R.string.search),
                             onClick = { doSearch(input) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
@@ -471,7 +475,7 @@ internal fun FanboxSearchScreen(
             if (!searched) {
                 item(key = "hint") {
                     NexioText(
-                        text = t("像官网一样搜索 FANBOX 的创作者和标签喵"),
+                        text = t(R.string.search_fanbox_creators_tags_just),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -492,12 +496,12 @@ internal fun FanboxSearchScreen(
                 item(key = "error") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { doSearch(query) })
+                        FlatTextButton(text = t(R.string.retry), onClick = { doSearch(query) })
                     }
                 }
             }
             if (!loading && error == null && tags.isNotEmpty()) {
-                item(key = "tags-head") { SmallTitle(text = t("标签")) }
+                item(key = "tags-head") { SmallTitle(text = t(R.string.tags)) }
                 item(key = "tags") {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -512,7 +516,7 @@ internal fun FanboxSearchScreen(
             }
             if (!loading && error == null && creators.isNotEmpty()) {
                 item(key = "creators-head") {
-                    SmallTitle(text = t("创作者") + " · $totalCount")
+                    SmallTitle(text = t(R.string.creators) + " · $totalCount")
                 }
                 items(creators, key = { "cr-${it.creatorId}" }) { c ->
                     FanboxCreatorRow(c = c, onClick = { onOpenCreator(c.creatorId) })
@@ -521,7 +525,7 @@ internal fun FanboxSearchScreen(
                     FanboxListTail(
                         loadingMore = loadingMore,
                         endReached = endReached,
-                        endText = t("没有更多创作者了"),
+                        endText = t(R.string.no_more_creators),
                         error = loadMoreError,
                         onMore = { loadMore() },
                         loadingNote = loadingNote,
@@ -529,7 +533,7 @@ internal fun FanboxSearchScreen(
                 }
             }
             if (searched && !loading && error == null && tags.isEmpty() && creators.isEmpty()) {
-                item(key = "empty") { StateCard(text = t("没有找到相关创作者或标签")) }
+                item(key = "empty") { StateCard(text = t(R.string.no_matching_creators_or_tags)) }
             }
         }
     }
@@ -671,7 +675,7 @@ internal fun FanboxCreatorScreen(
                 item(key = "error") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
+                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
                     }
                 }
             }
@@ -680,7 +684,7 @@ internal fun FanboxCreatorScreen(
                 if (c.isStopped) {
                     item(key = "stopped") {
                         NexioText(
-                            text = t("这个创作者的页面已停止公开，仅赞助者可见喵"),
+                            text = t(R.string.this_creators_page_no_longer),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -693,9 +697,9 @@ internal fun FanboxCreatorScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            SmallTitle(text = t("方案"), modifier = Modifier.weight(1f))
+                            SmallTitle(text = t(R.string.plans), modifier = Modifier.weight(1f))
                             FlatTextButton(
-                                text = t("加入会员 / 订阅"),
+                                text = t(R.string.join_subscribe),
                                 onClick = { openFanboxBrowser(context, FanboxUrls.plansWebUrl(creatorId)) },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
@@ -708,7 +712,7 @@ internal fun FanboxCreatorScreen(
                     }
                 }
                 if (featuredTags.isNotEmpty()) {
-                    item(key = "tags-head") { SmallTitle(text = t("推荐标签")) }
+                    item(key = "tags-head") { SmallTitle(text = t(R.string.suggested_tags)) }
                     item(key = "tags") {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -727,9 +731,9 @@ internal fun FanboxCreatorScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SmallTitle(text = t("投稿"), modifier = Modifier.weight(1f))
-                        FanboxChip(text = t("最新"), selected = sort == 0, onClick = { if (sort != 0) sort = 0 })
-                        FanboxChip(text = t("最早"), selected = sort == 1, onClick = { if (sort != 1) sort = 1 })
+                        SmallTitle(text = t(R.string.posts), modifier = Modifier.weight(1f))
+                        FanboxChip(text = t(R.string.label_new), selected = sort == 0, onClick = { if (sort != 0) sort = 0 })
+                        FanboxChip(text = t(R.string.oldest), selected = sort == 1, onClick = { if (sort != 1) sort = 1 })
                     }
                 }
                 items(posts, key = { "p-${it.id}" }) { post ->
@@ -740,7 +744,7 @@ internal fun FanboxCreatorScreen(
                         FanboxListTail(
                             loadingMore = loadingMore,
                             endReached = endReached,
-                            endText = if (posts.isEmpty()) t("还没有发表任何投稿") else t("没有更多投稿了"),
+                            endText = if (posts.isEmpty()) t(R.string.no_posts_yet) else t(R.string.no_more_posts),
                             error = tailError,
                             onMore = { loadMore() },
                             loadingNote = loadingNote,
@@ -902,15 +906,15 @@ internal fun FanboxTagScreen(
                 item(key = "error") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
+                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
                     }
                 }
             }
             if (!loading && error == null) {
                 item(key = "summary") {
                     NexioText(
-                        text = t("在所有创作者的投稿中，找到了") + " $totalCount " +
-                            t("条添加了「#%s」标签的投稿").format(tag),
+                        text = t(R.string.found) + " $totalCount " +
+                            t(R.string.posts_tagged, tag),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -923,14 +927,14 @@ internal fun FanboxTagScreen(
                         FanboxListTail(
                             loadingMore = loadingMore,
                             endReached = endReached,
-                            endText = t("没有更多投稿了"),
+                            endText = t(R.string.no_more_posts),
                             error = tailError,
                             onMore = { loadMore() },
                             loadingNote = loadingNote,
                         )
                     }
                 } else if (posts.isEmpty()) {
-                    item(key = "empty") { StateCard(text = t("这个标签下暂时没有投稿")) }
+                    item(key = "empty") { StateCard(text = t(R.string.no_posts_under_this_tag)) }
                 }
             }
         }
@@ -999,7 +1003,7 @@ internal fun FanboxPostScreen(
             result.fold(
                 onSuccess = { (title, excerpt, blocks) ->
                     if (title.isBlank() && blocks.isEmpty()) {
-                        android.widget.Toast.makeText(context, t("翻译失败，稍后再试喵"), android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, t(R.string.translation_failed), android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         translatedTitle = title.takeIf { it.isNotBlank() }
                         translatedExcerpt = excerpt
@@ -1008,7 +1012,7 @@ internal fun FanboxPostScreen(
                     }
                 },
                 onFailure = {
-                    android.widget.Toast.makeText(context, t("翻译失败，稍后再试喵"), android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, t(R.string.translation_failed), android.widget.Toast.LENGTH_SHORT).show()
                 },
             )
         }
@@ -1025,7 +1029,7 @@ internal fun FanboxPostScreen(
     }
 
     NexioSubPage(
-        title = detail?.title?.takeIf { it.isNotBlank() } ?: initialTitle.ifBlank { t("FANBOX 投稿") },
+        title = detail?.title?.takeIf { it.isNotBlank() } ?: initialTitle.ifBlank { t(R.string.fanbox_posts) },
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(postId, loading, error, detail?.id),
@@ -1034,7 +1038,7 @@ internal fun FanboxPostScreen(
                 onClick = { openFanboxBrowser(context, FanboxUrls.postWebUrl(postId)) },
                 backdrop = backdrop,
                 icon = NexioIcons.Link,
-                contentDescription = t("在浏览器打开"),
+                contentDescription = t(R.string.open_browser),
                 performHapticFeedback = false,
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
@@ -1060,7 +1064,7 @@ internal fun FanboxPostScreen(
                 error != null -> item(key = "error") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
+                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
                     }
                 }
                 detail != null -> {
@@ -1089,10 +1093,10 @@ internal fun FanboxPostScreen(
                                         val translatedOnce = translatedTitle != null || translatedBlocks.isNotEmpty()
                                         FanboxChip(
                                             text = when {
-                                                translating -> t("翻译中") + "…"
-                                                translatedOnce && showTranslated -> t("看原文")
-                                                translatedOnce -> t("看译文")
-                                                else -> t("翻译")
+                                                translating -> t(R.string.translating) + "…"
+                                                translatedOnce && showTranslated -> t(R.string.view_original_text)
+                                                translatedOnce -> t(R.string.translation)
+                                                else -> t(R.string.translate)
                                             },
                                             selected = showTranslated,
                                             onClick = { translatePost(d) },
@@ -1125,7 +1129,7 @@ internal fun FanboxPostScreen(
                                                 fanboxFeeLabel(d.feeRequired, d.isRestricted),
                                                 "♥ ${d.likeCount}",
                                                 "💬 ${d.commentCount}",
-                                                if (d.isPinned) t("置顶") else null,
+                                                if (d.isPinned) t(R.string.pinned) else null,
                                             ).joinToString(" · "),
                                             style = NexioTheme.textStyles.footnote2,
                                             color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -1133,7 +1137,7 @@ internal fun FanboxPostScreen(
                                     }
                                     if (d.creatorId.isNotBlank()) {
                                         FlatTextButton(
-                                            text = t("看主页"),
+                                            text = t(R.string.view_profile),
                                             onClick = { onOpenCreator(d.creatorId) },
                                             colors = ButtonDefaults.textButtonColorsPrimary(),
                                         )
@@ -1158,12 +1162,12 @@ internal fun FanboxPostScreen(
                             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     NexioText(
-                                        text = t("这条投稿是会员限定内容，应用内只显示公开简介；加入会员后就能在浏览器里看全文喵"),
+                                        text = t(R.string.this_post_members_only_app),
                                         style = NexioTheme.textStyles.footnote2,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                     FlatTextButton(
-                                        text = t("加入会员查看"),
+                                        text = t(R.string.join_view),
                                         onClick = {
                                             val url = if (d.creatorId.isNotBlank()) {
                                                 FanboxUrls.plansWebUrl(d.creatorId)
@@ -1209,7 +1213,7 @@ internal fun FanboxPostScreen(
                         if (!d.isRestricted && d.feeRequired == 0) {
                             item(key = "empty") {
                                 NexioText(
-                                    text = t("这条投稿没有可显示的正文喵"),
+                                    text = t(R.string.this_post_has_no_body),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1228,7 +1232,7 @@ internal fun FanboxPostScreen(
                     d.prevPost?.let { prev ->
                         item(key = "prev") {
                             FlatTextButton(
-                                text = t("上一篇") + " · " + prev.title.take(28),
+                                text = t(R.string.previous) + " · " + prev.title.take(28),
                                 onClick = { onOpenPost(prev.id, prev.title) },
                             )
                         }
@@ -1236,7 +1240,7 @@ internal fun FanboxPostScreen(
                     d.nextPost?.let { next ->
                         item(key = "next") {
                             FlatTextButton(
-                                text = t("下一篇") + " · " + next.title.take(28),
+                                text = t(R.string.next) + " · " + next.title.take(28),
                                 onClick = { onOpenPost(next.id, next.title) },
                             )
                         }
@@ -1285,7 +1289,7 @@ private fun FanboxBlockView(
                                 )
                             }
                         }
-                        NexioText(text = t("打开"), style = NexioTheme.textStyles.footnote1, color = theme.primary)
+                        NexioText(text = t(R.string.open), style = NexioTheme.textStyles.footnote1, color = theme.primary)
                     }
                 }
             }
@@ -1300,7 +1304,7 @@ private fun FanboxBlockView(
                         onClick = { onOpenPost(embed.postId, embed.postTitle) },
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            NexioText(text = t("引用投稿"), style = NexioTheme.textStyles.footnote2, color = theme.primary)
+                            NexioText(text = t(R.string.quoted_post), style = NexioTheme.textStyles.footnote2, color = theme.primary)
                             NexioText(
                                 text = embed.postTitle.ifBlank { "#${embed.postId}" },
                                 style = NexioTheme.textStyles.body2,

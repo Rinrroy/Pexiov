@@ -70,8 +70,10 @@ import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousSurface
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -291,12 +293,12 @@ fun IllustTile(
                 ) {
                     Icon(
                         imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = com.nexio.pixiv.data.I18n.t(
+                        contentDescription = t(
                             when {
-                                retry -> "同步未确认，长按爱心可重试"
-                                syncing -> "同步中…"
-                                starred -> "取消星标"
-                                else -> "加星标"
+                                retry -> R.string.sync_retry_hint
+                                syncing -> R.string.syncing
+                                starred -> R.string.remove_favorite
+                                else -> R.string.add_favorite
                             },
                         ),
                         tint = if (starred) Color.White else Color.White.copy(alpha = 0.9f),
@@ -347,7 +349,7 @@ fun IllustTile(
                     if (selected) {
                         Icon(
                             imageVector = NexioIcons.Basic.Check,
-                            contentDescription = com.nexio.pixiv.data.I18n.t("已选"),
+                            contentDescription = t(R.string.selected),
                             tint = NexioTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(if (dense) 13.dp else 14.dp),
                         )
@@ -441,7 +443,7 @@ fun TagTile(
             if (favorite) {
                 Icon(
                     imageVector = NexioIcons.FavoritesFill,
-                    contentDescription = "已收藏",
+                    contentDescription = t(R.string.bookmarked),
                     tint = Color.White,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -463,7 +465,7 @@ fun TagTile(
                 )
                 if (bookmarkCount > 0) {
                     NexioText(
-                        text = "${formatCount(bookmarkCount)} 收藏",
+                        text = t(R.string.bookmark_count, formatCount(bookmarkCount)),
                         fontSize = 9.sp,
                         color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1,
@@ -477,12 +479,12 @@ fun TagTile(
 /** 1.2万 / 12.3K / 1.2M 这类紧凑数字，按当前界面语言选择单位。 */
 fun formatCount(value: Int): String = when {
     I18n.locale.language == "en" -> when {
-        value >= 1_000_000 -> compactDecimal(value, 1_000_000) + "M"
-        value >= 1_000 -> compactDecimal(value, 1_000) + "K"
+        value >= 1_000_000 -> compactDecimal(value, 1_000_000) + t(R.string.million_unit)
+        value >= 1_000 -> compactDecimal(value, 1_000) + t(R.string.thousand_unit)
         else -> value.toString()
     }
-    value >= 10000 -> compactDecimal(value, 10000) + "万"
-    value >= 1000 -> compactDecimal(value, 1000) + "k"
+    value >= 10000 -> compactDecimal(value, 10000) + t(R.string.count_ten_thousand)
+    value >= 1000 -> compactDecimal(value, 1000) + t(R.string.thousand_unit)
     else -> value.toString()
 }
 

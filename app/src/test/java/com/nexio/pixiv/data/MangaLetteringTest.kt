@@ -10,7 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class MangaLetteringTest {
+class MangaLetteringTest : LocalizedTest() {
     @get:Rule val folder = TemporaryFolder()
 
     private val sample = MangaBubble(MangaBox(110, 150, 195, 335), "早上好！", true, false)

@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
@@ -115,7 +117,7 @@ internal class UserViewModel(
                 nextUrl = batch.nextUrl
                 endReached = nextUrl == null
             }
-            if (loaded == null && works.isEmpty()) error = ErrorText.of("加载失败")
+            if (loaded == null && works.isEmpty()) error = ErrorText.of(t(R.string.failed_load))
             loading = false
             // 首屏就拉小说 id：作者发过小说才显示「插画 / 小说」分页
             ensureNovelsLoaded()

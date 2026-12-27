@@ -2,13 +2,16 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 
 internal enum class EngineSlot(
     val id: String,
-    val label: String,
+    @StringRes private val labelRes: Int,
     val endpointKey: String,
     val apiKeyKey: String,
     val modelKey: String,
@@ -17,23 +20,25 @@ internal enum class EngineSlot(
 ) {
     PRIMARY(
         "primary",
-        "兼容服务 1",
+        R.string.compatible_service_1,
         PrefsKeys.AI_ENDPOINT,
         PrefsKeys.AI_KEY,
         PrefsKeys.AI_MODEL,
         AiSettings.DEFAULT_ENDPOINT,
         AiSettings.DEFAULT_MODEL,
     ),
-    SECONDARY("secondary", "兼容服务 2", PrefsKeys.AI_SECOND_ENDPOINT, PrefsKeys.AI_SECOND_KEY, PrefsKeys.AI_SECOND_MODEL),
+    SECONDARY("secondary", R.string.compatible_service_2, PrefsKeys.AI_SECOND_ENDPOINT, PrefsKeys.AI_SECOND_KEY, PrefsKeys.AI_SECOND_MODEL),
     OLLAMA(
         "ollama",
-        "Ollama 本地服务",
+        R.string.local_ollama_server,
         PrefsKeys.AI_OLLAMA_ENDPOINT,
         PrefsKeys.AI_OLLAMA_KEY,
         PrefsKeys.AI_OLLAMA_MODEL,
         "http://127.0.0.1:11434",
     ),
     ;
+
+    val label: String get() = t(labelRes)
 
     companion object {
         fun fromId(id: String?): EngineSlot = entries.firstOrNull { it.id == id } ?: PRIMARY

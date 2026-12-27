@@ -473,8 +473,8 @@ internal object RankingWidget {
         }
 
         if (snapshot != null) {
-            views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
-            views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t("（无标题）") })
+            views.setTextViewText(R.id.widget_rank, "${I18n.t(R.string.daily_ranking)} · #1")
+            views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t(R.string.untitled) })
             if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, snapshot.author)
                 val stamp = if (snapshot.updatedAt > 0L) {
@@ -484,7 +484,7 @@ internal object RankingWidget {
                 }
                 views.setTextViewText(
                     R.id.widget_updated,
-                    if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
+                    if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
                 )
             }
             val bitmap = runCatching {
@@ -509,11 +509,11 @@ internal object RankingWidget {
             if (bitmap != null) views.setImageViewBitmap(R.id.widget_image, bitmap)
             views.setOnClickPendingIntent(R.id.widget_root, detailIntent(context, widgetId, snapshot.illustId))
         } else {
-            views.setTextViewText(R.id.widget_rank, "${I18n.t("日排行")} · #1")
-            views.setTextViewText(R.id.widget_title, I18n.t("正在获取今天的日榜第一喵…"))
+            views.setTextViewText(R.id.widget_rank, "${I18n.t(R.string.daily_ranking)} · #1")
+            views.setTextViewText(R.id.widget_title, I18n.t(R.string.fetching_todays_1))
             if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, "")
-                views.setTextViewText(R.id.widget_updated, I18n.t("点一下打开 Pexiov"))
+                views.setTextViewText(R.id.widget_updated, I18n.t(R.string.tap_open_pexiov))
             }
             views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, widgetId))
         }

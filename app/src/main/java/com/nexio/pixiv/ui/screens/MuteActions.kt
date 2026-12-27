@@ -35,14 +35,15 @@ import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 
 @Composable
 internal fun MuteActions(illust: Illust) {
@@ -69,9 +70,9 @@ internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names
         Icon(if (active) NexioIcons.Show else NexioIcons.Hide, null, Modifier.size(18.dp), tint = tint)
         NexioText(
             when {
-                active -> t("屏蔽管理")
-                work == null -> muteText("屏蔽画师", "封鎖繪師", "Mute artist", "作者をミュート")
-                else -> muteText("屏蔽", "封鎖", "Mute", "ミュート")
+                active -> t(R.string.manage_mutes)
+                work == null -> t(R.string.mute_mute_artist)
+                else -> t(R.string.mute_mute)
             },
             color = tint,
             style = NexioTheme.textStyles.footnote1,
@@ -92,7 +93,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
     }
     OverlayDialog(
         show = showing,
-        title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
+        title = t(R.string.mute_local_mutes),
         renderInRootScaffold = false,
         // 二级页弹层：共用页面顶层采样源（DetailPageBackdrop 透出的那一份）；无页面采样层时保持实色。
         liquidGlassBackdrop = LocalOverlayDialogBackdrop.current,
@@ -105,9 +106,9 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                     val artist = entry.kind == MuteKind.USER
                     SwitchPreference(
                         title = if (artist) {
-                            muteText("屏蔽画师", "封鎖繪師", "Mute artist", "作者をミュート")
+                            t(R.string.mute_mute_artist)
                         } else {
-                            muteText("屏蔽这篇作品", "封鎖這篇作品", "Mute this work", "この作品をミュート")
+                            t(R.string.mute_mute_this_work)
                         },
                         summary = if (artist) entry.label else null,
                         checked = entry in selected,
@@ -118,7 +119,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                 if (tags.isNotEmpty()) {
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     NexioText(
-                        muteText("屏蔽标签 · 可多选", "封鎖標籤 · 可複選", "Mute tags · Select any", "タグをミュート・複数選択可"),
+                        t(R.string.mute_mute_tags_select_any),
                         style = NexioTheme.textStyles.footnote1,
                         color = colors.onSurfaceVariant,
                     )
@@ -144,16 +145,16 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                     }
                 }
                 NexioText(
-                    muteText("只在这台设备生效，可到「我的 → 屏蔽管理」解除喵", "只在這台裝置生效，可到「我的 → 封鎖管理」解除喵", "Applies on this device. Undo in Profile → Manage mutes.", "この端末のみ有効です。マイページのミュート管理で解除できます。"),
+                    t(R.string.mute_device_only),
                     modifier = Modifier.padding(vertical = 12.dp),
                     style = NexioTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariant,
                 )
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlatTextButton(text = t("取消"), onClick = { showing = false }, modifier = Modifier.weight(1f))
+                FlatTextButton(text = t(R.string.cancel), onClick = { showing = false }, modifier = Modifier.weight(1f))
                 FlatTextButton(
-                    text = muteText("完成", "完成", "Done", "完了"),
+                    text = t(R.string.mute_done),
                     enabled = selected != initial && showing,
                     onClick = {
                         val changed = entries.filter { (it in initial) != (it in selected) }

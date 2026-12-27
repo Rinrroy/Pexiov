@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [SearchRules] 的纯 JVM 单测：门槛过滤、去重、翻页预算与到底判定。 */
-class SearchRulesTest {
+class SearchRulesTest : LocalizedTest() {
 
     private fun illust(id: Long, bookmarks: Int = 0, views: Int = 0) = Illust(
         rank = 0,

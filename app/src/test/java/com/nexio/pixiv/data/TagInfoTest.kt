@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.Assert.assertTrue
 
-class TagInfoTest {
+class TagInfoTest : LocalizedTest() {
     @Test
     fun webIllustKeepsTagTranslations() {
         val body = """

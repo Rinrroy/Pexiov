@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 
 /**
@@ -69,13 +70,13 @@ class WebViewActivity : ComponentActivity() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NexioText(
-                    text = "返回",
+                    text = t(R.string.back),
                     style = NexioTheme.textStyles.body1,
                     color = NexioTheme.colorScheme.primary,
                     modifier = Modifier.clickable(onClick = onBack),
                 )
                 NexioText(
-                    text = "网页",
+                    text = t(R.string.web_page),
                     style = NexioTheme.textStyles.headline2,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,

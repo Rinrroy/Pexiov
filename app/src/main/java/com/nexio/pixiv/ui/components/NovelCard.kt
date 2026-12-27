@@ -36,6 +36,7 @@ import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
@@ -71,7 +72,7 @@ fun NovelCard(
                         .continuousClip(10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = t("小说"), color = Color.Gray, fontSize = 11.sp)
+                    Text(text = t(R.string.novel), color = Color.Gray, fontSize = 11.sp)
                 }
             }
             Column(
@@ -97,11 +98,11 @@ fun NovelCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NovelMetaBadge(
-                        text = novel.charLabel.ifEmpty { "— " + t("字") },
+                        text = novel.charLabel.ifEmpty { "— " + t(R.string.chars) },
                         primary = true,
                     )
                     if (novel.bookmarkCount > 0) {
-                        NovelMetaBadge(text = formatCount(novel.bookmarkCount) + " " + t("收藏"), primary = false)
+                        NovelMetaBadge(text = formatCount(novel.bookmarkCount) + " " + t(R.string.bookmark), primary = false)
                     }
                 }
                 if (novel.tags.isNotEmpty()) {
@@ -158,7 +159,7 @@ internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
                 val nowLiked = NovelFavorites.toggle(novel)
                 Toast.makeText(
                     context.applicationContext,
-                    if (nowLiked) t("已喜欢") else t("已取消喜欢"),
+                    if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked),
                     Toast.LENGTH_SHORT,
                 ).show()
             },
@@ -166,7 +167,7 @@ internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
     ) {
         Icon(
             imageVector = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-            contentDescription = if (liked) t("取消喜欢") else t("喜欢"),
+            contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
             tint = if (liked) scheme.primary else scheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )

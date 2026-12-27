@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FeedPage
 import com.nexio.pixiv.data.FollowFeed
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
@@ -293,10 +295,10 @@ class FeedViewModel(
                 throw cancel
             } catch (_: com.nexio.pixiv.data.WatchWebLoginError) {
                 if (account == FollowFeed.owner) {
-                    cloudWatchError = "云端追更需要网页登录态：到「我的」里用浏览器登录一次再回来喵"
+                    cloudWatchError = t(R.string.sign_pixiv_web_from_profile)
                 }
             } catch (_: Exception) {
-                if (account == FollowFeed.owner) cloudWatchError = "云端追更没读到，晚点再试喵"
+                if (account == FollowFeed.owner) cloudWatchError = t(R.string.watchlist_unavailable)
             } finally {
                 if (coroutineContext[Job] == cloudWatchJob) cloudWatchLoading = false
             }

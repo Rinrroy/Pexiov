@@ -29,6 +29,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.PexiovBottomBar
@@ -46,7 +47,7 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
     val softTierAvailable = AppMaterialSettings.isGlassCapable()
     val materialLocked = !AppMaterialSettings.isMaterialSelectable()
     SettingsSubScaffold(
-        title = t("材质"),
+        title = t(R.string.material),
         onBack = onBack,
         recordKey = listOf(level, softTierAvailable, materialLocked),
         scrollable = false,
@@ -54,12 +55,12 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
     ) {
         MaterialPreviewCard()
         NexioText(
-            text = t("切换材质后，上面的底栏预览会立刻跟着变喵"),
+            text = t(R.string.material_preview_hint),
             style = NexioTheme.textStyles.footnote2,
             color = NexioTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        SettingsGroup(title = t("应用材质效果")) {
+        SettingsGroup(title = t(R.string.app_material_effect)) {
             val options = if (materialLocked) {
                 listOf(AppMaterialSettings.NONE)
             } else {
@@ -87,7 +88,7 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
                         if (level == value) {
                             Icon(
                                 imageVector = NexioIcons.Basic.Check,
-                                contentDescription = t("当前"),
+                                contentDescription = t(R.string.current),
                                 tint = NexioTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -157,8 +158,8 @@ private val PreviewBackdropColor = Color(0xFF3D7BFF)
 
 /** 材质档的说明小字。 */
 private fun materialSummary(level: String): String = when (level) {
-    AppMaterialSettings.BEST -> "最通透：柔光加折射边光"
-    AppMaterialSettings.LIQUID -> "流动液态：折射位移更明显"
-    AppMaterialSettings.BALANCED -> "清透磨砂：只做模糊，不折射"
-    else -> "关闭玻璃：纯实色，最省电"
+    AppMaterialSettings.BEST -> t(R.string.material_best_summary)
+    AppMaterialSettings.LIQUID -> t(R.string.liquid_stronger_refraction_shift)
+    AppMaterialSettings.BALANCED -> t(R.string.frosted_blur_only_no_refraction)
+    else -> t(R.string.no_glass_solid_colors_saves)
 }

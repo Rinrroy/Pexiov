@@ -1,5 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -109,8 +113,8 @@ import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.interaction.ProvideGlassPressLight
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.motion.ArcBendAxis
-import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.ArcBendShape
+import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT
@@ -144,21 +148,19 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 import com.nexio.pixiv.ui.UpdateViewModel
-import com.nexio.pixiv.ui.rememberScreenCornerRadiiPx
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.widget.Toast
+import com.nexio.pixiv.ui.rememberScreenCornerRadiiPx
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -186,7 +188,7 @@ internal fun UpdateScreen(
     val hasUpdate = updates.hasUpdate
     val info = updates.info
     val heroHasUpdate = hasUpdate && info != null && !checking
-    val changelogCard = remember(heroEntry, info) { changelogCardContent(heroEntry, info) }
+    val changelogCard = remember(heroEntry, info, I18n.locale) { changelogCardContent(heroEntry, info) }
 
     // ── 日志页翻转：与 NexioSchedule 同一套进度（flip 翻转 / grow 展开 / 实时背景缩放模糊）──
     var origin by remember { mutableStateOf<UpdateChangelogOrigin?>(null) }
@@ -339,7 +341,7 @@ internal fun UpdateScreen(
         toastSerial = updates.checkSerial
         when {
             updates.failed -> Toast.makeText(context, t(updates.failure), Toast.LENGTH_SHORT).show()
-            !updates.hasUpdate -> Toast.makeText(context, t("已是最新版本"), Toast.LENGTH_SHORT).show()
+            !updates.hasUpdate -> Toast.makeText(context, t(R.string.already_up_to_date), Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(updates.error) {
@@ -477,7 +479,7 @@ private fun UpdatePageContent(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val haptics = LocalHapticFeedback.current
-    val title = t("更新")
+    val title = t(R.string.update)
 
     DetailPageBackdrop(
         recordKey = listOf(heroHasUpdate, checking, changelogCard, stage),
@@ -559,7 +561,7 @@ private fun UpdatePageContent(
                             onClick = onBack,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
+                            contentDescription = t(R.string.back),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -618,11 +620,11 @@ private fun UpdateActionButton(
         derivedStateOf { (currentCover.value() * 100f).roundToInt() }
     }
     val label = when (stage) {
-        UpdateActionStage.Check -> t("检查更新")
-        UpdateActionStage.Checking -> t("检查中…")
-        UpdateActionStage.UpdateAvailable -> t("立即更新")
-        UpdateActionStage.Downloading -> if (fading) t("立即更新") else "${t("下载中")} $percent%"
-        UpdateActionStage.Install -> t("立即安装")
+        UpdateActionStage.Check -> t(R.string.check_updates)
+        UpdateActionStage.Checking -> t(R.string.checking)
+        UpdateActionStage.UpdateAvailable -> t(R.string.update_now)
+        UpdateActionStage.Downloading -> if (fading) t(R.string.update_now) else t(R.string.download_percent, percent)
+        UpdateActionStage.Install -> t(R.string.install_now)
     }
     val enabled = stage == UpdateActionStage.Check ||
         stage == UpdateActionStage.UpdateAvailable ||
@@ -845,7 +847,7 @@ private fun changelogCardContent(
         )
     }
     return entry?.let {
-        ChangelogCardContent(it.version, it.date, it.changes)
+        ChangelogCardContent(it.version, it.date, I18n.array(it.changes))
     }
 }
 
@@ -899,7 +901,7 @@ private fun ChangelogCard(content: ChangelogCardContent) {
                         )
                         Spacer(modifier = Modifier.width(9.dp))
                         NexioText(
-                            text = t(item),
+                            text = item,
                             fontSize = 13.5.sp,
                             lineHeight = 19.sp,
                             color = onCard.copy(alpha = 0.88f),
@@ -1128,7 +1130,7 @@ internal fun UpdateChangelogMorphLayer(
 /** 更新日志整页（翻转层的背面）：顶栏 + 可展开的日志列表。 */
 @Composable
 private fun ChangelogPage(onClose: () -> Unit) {
-    val title = t("更新日志")
+    val title = t(R.string.changelog)
     DetailPageBackdrop(
         recordKey = Unit,
         content = { scrollBehavior, _ ->
@@ -1173,7 +1175,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
                             onClick = onClose,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
+                            contentDescription = t(R.string.back),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -1275,7 +1277,7 @@ private fun ChangelogList() {
                     Column(
                         modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
                     ) {
-                        entry.changes.forEach { change ->
+                        I18n.array(entry.changes).forEach { change ->
                             Row(modifier = Modifier.padding(bottom = 2.dp)) {
                                 NexioText(
                                     text = "• ",
@@ -1284,7 +1286,7 @@ private fun ChangelogList() {
                                     color = NexioTheme.colorScheme.onSurfaceVariantActions,
                                 )
                                 NexioText(
-                                    text = t(change),
+                                    text = change,
                                     fontSize = 14.sp,
                                     lineHeight = 22.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantActions,

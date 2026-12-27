@@ -26,6 +26,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 
 /** 隐私政策全文页：标题 + 更新日期 + 分节卡片。 */
@@ -46,7 +47,7 @@ internal fun PrivacyPolicyScreen(onBack: () -> Unit) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     NexioText(
-                        text = t("Pexiov 隐私政策"),
+                        text = t(R.string.pexiov_privacy_policy),
                         style = NexioTheme.textStyles.title2,
                         color = NexioTheme.colorScheme.onSurface,
                     )
@@ -83,7 +84,7 @@ internal fun PrivacyPolicyScreen(onBack: () -> Unit) {
             onClick = onBack,
             backdrop = pageBackdrop,
             icon = NexioIcons.ChevronBackward,
-            contentDescription = t("返回"),
+            contentDescription = t(R.string.back),
             performHapticFeedback = false,
             iconSize = 25.dp,
             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),

@@ -31,8 +31,10 @@ import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
@@ -66,8 +68,8 @@ internal fun DetailSeriesCard(
         val work = repository.illustDetail(id)
         requested = 0L
         when {
-            work == null || work.id != id -> error = t("加载失败，请重试")
-            !ContentFilter.visible(work) -> error = t("此章节已被过滤或屏蔽")
+            work == null || work.id != id -> error = t(R.string.couldnt_load_try_again)
+            !ContentFilter.visible(work) -> error = t(R.string.this_chapter_filtered_or_muted)
             else -> {
                 morphBounds.register(work.id)
                 onOpenDetail(work)
@@ -89,7 +91,7 @@ internal fun DetailSeriesCard(
                 overflow = TextOverflow.Ellipsis,
             )
             FlatTextButton(
-                text = t("系列目录与追更"),
+                text = t(R.string.chapters_tracking),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onOpenSeries(series) },
                 enabled = requested == 0L,
@@ -98,20 +100,20 @@ internal fun DetailSeriesCard(
             if (detail.seriesPrevId > 0L || detail.seriesNextId > 0L) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlatTextButton(
-                        text = t("上一话"),
+                        text = t(R.string.previous_chapter),
                         enabled = detail.seriesPrevId > 0L && requested == 0L,
                         onClick = { requested = detail.seriesPrevId },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = t("下一话"),
+                        text = t(R.string.next_chapter),
                         enabled = detail.seriesNextId > 0L && requested == 0L,
                         onClick = { requested = detail.seriesNextId },
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-            val status = if (requested > 0L) t("加载中…") else error
+            val status = if (requested > 0L) t(R.string.loading) else error
             if (status != null) {
                 NexioText(
                     text = status,
@@ -139,10 +141,10 @@ internal fun DetailDownloadButton(
         show = false
         val added = DownloadQueue.enqueue(detail, indices)
         val message = when {
-            DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-            added == 0 -> t("所选页已在下载记录中")
-            DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
-            else -> "${t("已加入下载队列")} · $added ${t("页")}"
+            DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+            added == 0 -> t(R.string.pages_already_queued)
+            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+            else -> I18n.quantity(R.plurals.queue_pages, added)
         }
         onNotice(message)
     }
@@ -150,14 +152,14 @@ internal fun DetailDownloadButton(
         onClick = { show = true },
         backdrop = backdrop,
         icon = NexioIcons.Download,
-        contentDescription = t("下载"),
+        contentDescription = t(R.string.download),
     )
     OverlayDialog(
         show = show,
-        title = t("下载"),
+        title = t(R.string.download),
         summary = when {
-            !canSave -> t("没有可用的原图地址")
-            detail.isUgoira -> t("动图既能保存成会动的 GIF，也能只存静态封面喵")
+            !canSave -> t(R.string.no_original_image_url_available)
+            detail.isUgoira -> t(R.string.ugoira_can_be_saved_as)
             else -> detail.title.takeIf { it.isNotBlank() }?.take(64)
         },
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
@@ -175,10 +177,10 @@ internal fun DetailDownloadButton(
             onOpenDownloads = onOpenDownloads,
             onGifEnqueue = { added ->
                 val message = when {
-                    DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-                    added == 0 -> t("这个动图已在下载记录中")
-                    DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · ${t("动图 GIF")} · ${t("已暂停")}"
-                    else -> "${t("已加入下载队列")} · ${t("动图 GIF")}"
+                    DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                    added == 0 -> t(R.string.this_ugoira_already_downloads)
+                    DownloadQueue.state.value.paused -> t(R.string.queue_gif) + " · " + t(R.string.paused)
+                    else -> t(R.string.queue_gif)
                 }
                 onNotice(message)
             },
@@ -204,7 +206,7 @@ private fun DownloadDialogContent(
     ) {
         if (detail.isUgoira) {
             FlatTextButton(
-                text = t("保存动图 GIF"),
+                text = t(R.string.save_animated_gif),
                 onClick = {
                     onDismiss()
                     onGifEnqueue(DownloadQueue.enqueueUgoiraGif(detail))
@@ -216,9 +218,9 @@ private fun DownloadDialogContent(
         }
         FlatTextButton(
             text = when {
-                detail.isUgoira -> t("保存封面")
-                count == 1 -> t("保存原图")
-                else -> "${t("保存当前页")} · ${current + 1} / $count"
+                detail.isUgoira -> t(R.string.save_cover)
+                count == 1 -> t(R.string.save_original)
+                else -> "${t(R.string.save_current_page)} · ${current + 1} / $count"
             },
             onClick = { onEnqueue(listOf(current)) },
             enabled = canSave,
@@ -227,7 +229,7 @@ private fun DownloadDialogContent(
         )
         if (count > 1) {
             FlatTextButton(
-                text = "${t("保存全部")} · $count ${t("页")}",
+                text = I18n.quantity(R.plurals.save_all_pages, count),
                 onClick = { onEnqueue((0 until count).toList()) },
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth(),
@@ -235,12 +237,12 @@ private fun DownloadDialogContent(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FlatTextButton(
-                text = t("取消"),
+                text = t(R.string.cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
             FlatTextButton(
-                text = t("下载队列"),
+                text = t(R.string.download_queue),
                 onClick = {
                     onDismiss()
                     onOpenDownloads()

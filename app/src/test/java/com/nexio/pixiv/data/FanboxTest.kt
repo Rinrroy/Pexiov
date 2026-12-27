@@ -1,21 +1,14 @@
 package com.nexio.pixiv.data
 
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 /** FANBOX 数据层纯逻辑：链接识别、URL 拼接、公开接口 JSON 解析。 */
-class FanboxTest {
-
-    @Before
-    fun useSimplifiedChinese() {
-        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
-    }
+class FanboxTest : LocalizedTest() {
 
     @Test
     fun linkParse_recognizesCreatorPostTagSearchAndOldSubdomain() {

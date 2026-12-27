@@ -15,6 +15,7 @@ coil = "2.7.0"
 palette = "1.0.0"
 kotlinxDatetime = "0.9.0"
 junit = "4.13.2"
+robolectric = "4.18.1"
 ktlint = "15.0.1"
 miuix = "0.9.5-beta03"
 pixivPremiumSession = "3.3.0"
@@ -41,6 +42,7 @@ coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version.ref = "miuix" }
 pixiv-premium-session = { module = "com.github.SoxiaLiSA:pixiv-premium-session", version.ref = "pixivPremiumSession" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }

@@ -46,6 +46,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n.t
@@ -80,7 +81,7 @@ internal fun FeedbackHistoryScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = t("我的反馈"),
+            title = t(R.string.my_feedback),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(vm.loading, vm.records, vm.error),
@@ -108,7 +109,7 @@ internal fun FeedbackHistoryScreen(
                     vm.error != null && vm.records.isEmpty() -> item(key = "error") {
                         FeedbackPlaceholder(
                             text = vm.error.orEmpty(),
-                            actionText = t("重试"),
+                            actionText = t(R.string.retry),
                             onAction = vm::load,
                         )
                     }
@@ -120,18 +121,18 @@ internal fun FeedbackHistoryScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             NexioText(
-                                text = t("还没有提交过反馈喵"),
+                                text = t(R.string.no_feedback_yet),
                                 style = NexioTheme.textStyles.body1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             NexioText(
-                                text = t("在这里查看回复和处理进度喵"),
+                                text = t(R.string.see_replies_progress_here),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(6.dp))
                             FlatTextButton(
-                                text = t("写反馈"),
+                                text = t(R.string.write_feedback),
                                 onClick = onWriteFeedback,
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
@@ -150,8 +151,8 @@ internal fun FeedbackHistoryScreen(
             val target = pendingDelete
             OverlayDialog(
                 show = target != null,
-                title = t("删除这条反馈？"),
-                summary = t("删除后不可恢复，开发进度里的这条也会一起移除喵。"),
+                title = t(R.string.delete_this_feedback),
+                summary = t(R.string.this_cannot_be_undone_roadmap),
                 liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
                 renderInRootScaffold = false,
                 onDismissRequest = { if (!vm.deleting) pendingDelete = null },
@@ -163,12 +164,12 @@ internal fun FeedbackHistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = t("取消"),
+                        text = t(R.string.cancel),
                         onClick = { pendingDelete = null },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = t("删除"),
+                        text = t(R.string.delete),
                         textColor = Color(0xFFF44336),
                         onClick = {
                             val id = target?.id ?: return@FlatTextButton
@@ -179,7 +180,7 @@ internal fun FeedbackHistoryScreen(
                                     } else {
                                         Toast.makeText(
                                             context,
-                                            result.exceptionOrNull()?.message ?: t("删除失败喵"),
+                                            result.exceptionOrNull()?.message ?: t(R.string.delete_failed),
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                     }
@@ -217,7 +218,7 @@ private fun FeedbackHistoryCard(
         }
         Spacer(Modifier.height(6.dp))
         NexioText(
-            text = record.title.ifBlank { t("（无标题）") },
+            text = record.title.ifBlank { t(R.string.untitled) },
             style = NexioTheme.textStyles.body1,
             fontWeight = FontWeight.Medium,
             color = theme.onSurface,
@@ -237,11 +238,11 @@ private fun FeedbackHistoryCard(
         if (record.attachments.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             val summary = record.attachments.joinToString("、") { info ->
-                val kind = if (info.kind == FeedbackAttachments.KIND_IMAGE) t("图片") else t("压缩包")
+                val kind = if (info.kind == FeedbackAttachments.KIND_IMAGE) t(R.string.image) else t(R.string.archive)
                 "$kind ${info.name}"
             }
             NexioText(
-                text = "${t("附件")}：$summary",
+                text = "${t(R.string.attachments)}：$summary",
                 style = NexioTheme.textStyles.footnote2,
                 color = theme.onSurfaceVariant,
                 maxLines = 2,
@@ -257,7 +258,7 @@ private fun FeedbackHistoryCard(
         if (record.version.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             NexioText(
-                text = "${t("版本")} ${record.version}",
+                text = "${t(R.string.version)} ${record.version}",
                 style = NexioTheme.textStyles.footnote1,
                 color = theme.onSurfaceVariant,
             )
@@ -279,7 +280,7 @@ private fun FeedbackHistoryCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = t("删除"),
+                        text = t(R.string.delete),
                         style = NexioTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFFF44336),

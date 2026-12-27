@@ -75,7 +75,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -128,11 +127,13 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.MainActivity
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelBlock
@@ -148,9 +149,9 @@ import com.nexio.pixiv.data.ReaderBookmark
 import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.SeriesApi
-import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.data.displayNovelLines
@@ -177,6 +178,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 /** 顶栏与底栏给正文留出的高度（正文不会钻到玻璃控件下面）。 */
 private val ReaderTopChromeHeight = 54.dp
@@ -324,7 +326,7 @@ internal fun NovelReaderScreen(
         }
         list.toIntArray()
     }
-    val chapters = remember(blocks) { NovelBlocks.resolveChapters(blocks, t("序章")) }
+    val chapters = remember(blocks, I18n.locale) { NovelBlocks.resolveChapters(blocks, t(R.string.prologue)) }
     val authorIndent = remember(blocks) { NovelBlocks.hasExplicitAuthorIndentation(blocks) }
 
     // ── 翻译（阅读器内直接跑） ─────────────────────────────
@@ -422,7 +424,7 @@ internal fun NovelReaderScreen(
         val cache = store ?: return
         if (translateJob != null || progress.complete) return
         if (!AiSettings.isReady()) {
-            toast(t("先启用翻译并配置当前引擎喵"))
+            toast(t(R.string.translation_setup_hint))
             onOpenAi()
             return
         }
@@ -449,7 +451,7 @@ internal fun NovelReaderScreen(
                         val saved = cache.save(snapshot)
                         withContext(Dispatchers.Main.immediate) {
                             if (!saved && !warned) {
-                                toast(t("小说译文") + " · " + t("保存失败"))
+                                toast(t(R.string.novel_translations) + " · " + t(R.string.save_failed))
                                 warned = true
                             }
                             // 每个断点都已落盘，短时间内多批返回时只用最近一批重新排版。
@@ -467,7 +469,7 @@ internal fun NovelReaderScreen(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                toast(t("翻译中断，请检查当前服务配置"))
+                toast(t(R.string.translation_stopped))
             } finally {
                 update?.cancel()
                 progress = latest
@@ -1149,7 +1151,7 @@ internal fun NovelReaderScreen(
                         when {
                             error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 NexioText(text = error ?: "", color = palette.subtle, textAlign = TextAlign.Center)
-                                com.haooz.nexioui.button.FlatTextButton(text = t("重试"), onClick = { viewModel.load() })
+                                com.haooz.nexioui.button.FlatTextButton(text = t(R.string.retry), onClick = { viewModel.load() })
                             }
                             else -> NexioText(text = rememberLoadingNote(), color = palette.subtle)
                         }
@@ -1544,7 +1546,7 @@ internal fun NovelReaderScreen(
                                                 ?.coerceIn(0.35f, 4f) ?: 1.4f
                                             AsyncImage(
                                                 model = url,
-                                                contentDescription = t("插图"),
+                                                contentDescription = t(R.string.illustration_image),
                                                 contentScale = ContentScale.Fit,
                                                 onSuccess = { recordTick++ },
                                                 modifier = Modifier
@@ -1559,7 +1561,7 @@ internal fun NovelReaderScreen(
                                             )
                                         } else {
                                             NexioText(
-                                                text = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·",
+                                                text = block.pixivIllustId?.let { t(R.string.image_pid, it) } ?: t(R.string.inline_image),
                                                 style = NexioTheme.textStyles.footnote1,
                                                 color = palette.subtle,
                                                 textAlign = TextAlign.Center,
@@ -1740,7 +1742,7 @@ internal fun NovelReaderScreen(
                         }
                     },
                     backdrop = contentBackdrop,
-                    contentDescription = if (searchActive) t("关闭搜索") else t("返回"),
+                    contentDescription = if (searchActive) t(R.string.close_search) else t(R.string.back),
                     performHapticFeedback = false,
                     buttonHeight = 40.dp,
                 ) {
@@ -1827,7 +1829,7 @@ internal fun NovelReaderScreen(
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) {
                                     NexioText(
-                                        text = t("搜索全文…"),
+                                        text = t(R.string.search_novel_hint),
                                         fontSize = 14.sp,
                                         color = palette.subtle,
                                         maxLines = 1,
@@ -1855,7 +1857,7 @@ internal fun NovelReaderScreen(
                                     text = if (searchHits.isNotEmpty()) {
                                         "${searchHitIndex + 1}/${searchHits.size}"
                                     } else {
-                                        t("无结果")
+                                        t(R.string.no_results)
                                     },
                                     fontSize = 12.sp,
                                     color = palette.subtle,
@@ -1878,7 +1880,7 @@ internal fun NovelReaderScreen(
                         }
                     },
                     backdrop = contentBackdrop,
-                    contentDescription = if (searchActive) t("下一处") else t("更多"),
+                    contentDescription = if (searchActive) t(R.string.next_match) else t(R.string.more),
                     performHapticFeedback = false,
                     buttonHeight = 40.dp,
                     enabled = !searchActive || searchHits.isNotEmpty(),
@@ -1947,7 +1949,7 @@ internal fun NovelReaderScreen(
             ) {
                 if (translating) {
                     NexioText(
-                        text = t("翻译中") + " " + progress.done + "/" + lines.size,
+                        text = t(R.string.translating) + " " + progress.done + "/" + lines.size,
                         style = NexioTheme.textStyles.footnote2,
                         color = palette.ink,
                         modifier = Modifier
@@ -1999,7 +2001,7 @@ internal fun NovelReaderScreen(
                         },
                         backdrop = contentBackdrop,
                         icon = NexioIcons.ChevronBackward,
-                        contentDescription = t("上一页"),
+                        contentDescription = t(R.string.previous_page),
                         performHapticFeedback = false,
                         iconSize = 20.dp,
                         buttonHeight = 38.dp,
@@ -2041,7 +2043,7 @@ internal fun NovelReaderScreen(
                         },
                         backdrop = contentBackdrop,
                         icon = NexioIcons.ChevronForward,
-                        contentDescription = t("下一页"),
+                        contentDescription = t(R.string.next_page),
                         performHapticFeedback = false,
                         iconSize = 20.dp,
                         buttonHeight = 38.dp,
@@ -2054,22 +2056,24 @@ internal fun NovelReaderScreen(
                 ) {
                     // 横屏：工具排改为只留图标（高度 42dp 而不是 42+文字 ≈ 60dp），文案进无障碍描述
                     val compact = isPhoneLandscape
-                    ReaderToolGlass(NexioIcons.ListView, t("目录"), false, contentBackdrop, compact = compact) { showToc = true }
-                    ReaderToolGlass(NexioIcons.Notes, t("书签"), false, contentBackdrop, compact = compact) { showBookmarks = true }
+                    ReaderToolGlass(NexioIcons.ListView, t(R.string.contents), false, contentBackdrop, compact = compact) { showToc = true }
+                    ReaderToolGlass(NexioIcons.Notes, t(R.string.bookmarks), false, contentBackdrop, compact = compact) {
+                        showBookmarks = true
+                    }
                     val liked = NovelFavorites.contains(shown.id)
                     ReaderToolGlass(
                         icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        label = if (liked) t("已喜欢") else t("喜欢"),
+                        label = if (liked) t(R.string.liked) else t(R.string.like),
                         active = liked,
                         backdrop = contentBackdrop,
                         compact = compact,
                     ) {
                         val nowLiked = NovelFavorites.toggle(shown)
-                        toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
+                        toast(if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked))
                     }
                     ReaderToolGlass(
                         icon = NexioIcons.Translate,
-                        label = t("翻译"),
+                        label = t(R.string.translate),
                         active = translating || showingTranslation,
                         backdrop = contentBackdrop,
                         compact = compact,
@@ -2077,7 +2081,7 @@ internal fun NovelReaderScreen(
                         when {
                             translating -> {
                                 translateJob?.cancel()
-                                toast(t("已取消翻译"))
+                                toast(t(R.string.translation_cancelled))
                             }
                             hasTranslation -> {
                                 selectTranslationMode(
@@ -2093,7 +2097,7 @@ internal fun NovelReaderScreen(
                     }
                     ReaderToolGlass(
                         icon = NexioIcons.Theme,
-                        label = t("日夜"),
+                        label = t(R.string.day_night),
                         active = style.paper == ReaderPaper.DARK,
                         backdrop = contentBackdrop,
                         compact = compact,
@@ -2102,7 +2106,9 @@ internal fun NovelReaderScreen(
                             it.copy(paper = if (it.paper == ReaderPaper.DARK) ReaderPaper.SYSTEM else ReaderPaper.DARK)
                         }
                     }
-                    ReaderToolGlass(NexioIcons.Settings, t("设定"), false, contentBackdrop, compact = compact) { showSettings = true }
+                    ReaderToolGlass(NexioIcons.Settings, t(R.string.preferences), false, contentBackdrop, compact = compact) {
+                        showSettings = true
+                    }
                 }
             }
         }
@@ -2138,7 +2144,7 @@ internal fun NovelReaderScreen(
             ),
         )
         bookmarkVersion++
-        toast(t("已记下这一页"))
+        toast(t(R.string.page_bookmarked))
     }
 
     var episodes by remember(novel.id) { mutableStateOf<List<Novel>>(emptyList()) }
@@ -2258,9 +2264,9 @@ internal fun NovelReaderScreen(
                     }
                     toast(
                         if (result.isSuccess) {
-                            t("已保存到 Download/NexioPixiv")
+                            t(R.string.saved_download_nexio_pixiv)
                         } else {
-                            t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
+                            t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
                         },
                     )
                 }
@@ -2275,7 +2281,7 @@ internal fun NovelReaderScreen(
                     clipboard.setClipEntry(
                         ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
                     )
-                    toast(t("已复制链接"))
+                    toast(t(R.string.link_copied))
                 }
             },
         )

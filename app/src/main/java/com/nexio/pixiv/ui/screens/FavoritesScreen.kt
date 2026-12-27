@@ -62,6 +62,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -71,6 +72,7 @@ import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -93,8 +95,8 @@ private const val UNTAGGED = "未分類"
 private val KindSwitchFadeIn = tween<Float>(durationMillis = 220)
 private val KindSwitchFadeOut = tween<Float>(durationMillis = 140)
 
-private val allTags get() = bookmarkText("所有标签", "全部標籤", "All tags", "すべてのタグ")
-private val untagged get() = bookmarkText("未分类", "未分類", "Untagged", "未分類")
+private val allTags get() = t(R.string.bookmark_all_tags)
+private val untagged get() = t(R.string.bookmark_untagged)
 
 /** 首屏和翻页共用状态。失败保留已读页与游标，重试不重复追加。 */
 private class BookmarkPages<T>(private val identity: (T) -> Any) {
@@ -125,7 +127,7 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
 
 /** 收藏页可见性分段（本地 / 公开 / 私密）：屏幕内与标题栏下方头部共用同一份选项。 */
 internal fun favoritesVisibilityOptions(): List<String> =
-    listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
+    listOf(t(R.string.bookmark_local)) + BookmarkVisibility.entries.map { it.label }
 
 @Composable
 fun FavoritesScreen(
@@ -232,7 +234,7 @@ fun FavoritesScreen(
             val works = selectedWorks
             if (visibility == null) {
                 works.forEach { favorites.removeLocal(owner, it.id) }
-                Toast.makeText(context, "${t("已取消收藏")} ${works.size}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "${t(R.string.removed_from_bookmarks)} ${works.size}", Toast.LENGTH_SHORT).show()
                 exitEdit()
                 return
             }
@@ -242,9 +244,9 @@ fun FavoritesScreen(
                 busy = false
                 val done = works.size - failed.size
                 val message = if (failed.isEmpty()) {
-                    "${t("已取消收藏")} $done"
+                    "${t(R.string.removed_from_bookmarks)} $done"
                 } else {
-                    "${t("已取消收藏")} $done · ${t("失败")} ${failed.size}"
+                    "${t(R.string.removed_from_bookmarks)} $done · ${t(R.string.failed)} ${failed.size}"
                 }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 if (failed.isEmpty()) exitEdit() else selectedIds = failed.toSet()
@@ -262,10 +264,10 @@ fun FavoritesScreen(
                 }
             }
             val message = when {
-                DownloadQueue.errorMessage.value != null -> t("下载记录异常，请在下载队列中重试")
-                added == 0 -> t("所选页已在下载记录中")
-                DownloadQueue.state.value.paused -> "${t("已加入下载队列")} · $added ${t("页")} · ${t("已暂停")}"
-                else -> "${t("已加入下载队列")} · $added ${t("页")}"
+                DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                added == 0 -> t(R.string.pages_already_queued)
+                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+                else -> I18n.quantity(R.plurals.queue_pages, added)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -274,8 +276,8 @@ fun FavoritesScreen(
         val actionsEnabled = selectedWorks.isNotEmpty() && !busy
         val editActions = remember(actionsEnabled) {
             listOf(
-                EditBarAction(t("取消收藏"), NexioIcons.Favorites, actionsEnabled),
-                EditBarAction(t("下载"), NexioIcons.Download, actionsEnabled),
+                EditBarAction(t(R.string.unbookmark), NexioIcons.Favorites, actionsEnabled),
+                EditBarAction(t(R.string.download), NexioIcons.Download, actionsEnabled),
             )
         }
         SideEffect {
@@ -372,12 +374,7 @@ fun FavoritesScreen(
                         if (liked.isEmpty()) {
                             item(key = "n-empty", span = StaggeredGridItemSpan.FullLine) {
                                 BookmarkNote(
-                                    bookmarkText(
-                                        "还没有喜欢的小说，点列表或详情里的爱心就能收藏喵",
-                                        "還沒有喜歡的小說，點列表或詳情裡的愛心就能收藏喵",
-                                        "No liked novels yet — tap the heart on a novel card or detail page.",
-                                        "好きな小説はまだありません。ハートを押して追加できます。",
-                                    ),
+                                    t(R.string.bookmark_no_liked_novels_yet_tap),
                                 )
                             }
                         } else {
@@ -394,14 +391,9 @@ fun FavoritesScreen(
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     BookmarkNote(
-                                        bookmarkText(
-                                            "登录后就能同步 pixiv 里收藏的小说喵",
-                                            "登入後就能同步 pixiv 裡收藏的小說喵",
-                                            "Sign in to see your Pixiv novel bookmarks.",
-                                            "ログインすると pixiv の小説ブックマークを表示できます。",
-                                        ),
+                                        t(R.string.login_for_novel_bookmarks),
                                     )
-                                    if (onOpenLogin != null) FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                                    if (onOpenLogin != null) FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                                 }
                             }
                         }
@@ -423,12 +415,7 @@ fun FavoritesScreen(
                                         LoadingMoreNote()
                                     }
                                     novels.isEmpty() -> BookmarkNote(
-                                        bookmarkText(
-                                            "还没有收藏小说喵，点小说卡片的爱心就能喜欢喵",
-                                            "還沒有收藏小說喵，點小說卡片的愛心就能喜歡喵",
-                                            "No novel bookmarks yet.",
-                                            "小説のブックマークはまだありません。",
-                                        ),
+                                        t(R.string.bookmark_no_novel_bookmarks_yet),
                                     )
                                 }
                             }
@@ -439,14 +426,9 @@ fun FavoritesScreen(
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 BookmarkNote(
-                                    bookmarkText(
-                                        "登录后就能给收藏分标签，找起来更快喵",
-                                        "登入後就能幫收藏分標籤，找起來更快喵",
-                                        "Sign in to manage your bookmarks by tag.",
-                                        "ログインするとタグ別に管理できます。",
-                                    ),
+                                    t(R.string.login_for_bookmark_tags),
                                 )
-                                if (onOpenLogin != null) FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                                if (onOpenLogin != null) FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                             }
                         }
                     }
@@ -476,7 +458,7 @@ fun FavoritesScreen(
                                 }
                                 Icon(
                                     imageVector = NexioIcons.Refresh,
-                                    contentDescription = bookmarkText("刷新", "重新整理", "Refresh", "更新"),
+                                    contentDescription = t(R.string.bookmark_refresh),
                                     tint = NexioTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(42.dp).clip(CircleShape)
                                         .clickable(enabled = !pages.loading, role = Role.Button) { refresh++ }.padding(11.dp),
@@ -521,24 +503,9 @@ fun FavoritesScreen(
                                 }
                                 visible.isEmpty() -> BookmarkNote(
                                     when {
-                                        raw.isNotEmpty() -> bookmarkText(
-                                            "按你的偏好，这些作品先藏起来了喵",
-                                            "依照你的偏好，這些作品先藏起來了喵",
-                                            "Hidden by your content filters",
-                                            "表示設定により非表示です",
-                                        )
-                                        visibility == null -> bookmarkText(
-                                            "还没收藏作品喵，轻点封面左上角的爱心试试",
-                                            "還沒收藏作品喵，輕點封面左上角的愛心試試",
-                                            "No local favorites yet",
-                                            "端末のお気に入りはありません",
-                                        )
-                                        else -> bookmarkText(
-                                            "没找到匹配的收藏，换个标签试试喵",
-                                            "沒找到符合的收藏，換個標籤試試喵",
-                                            "No matching bookmarks",
-                                            "該当するブックマークはありません",
-                                        )
+                                        raw.isNotEmpty() -> t(R.string.bookmark_content_hidden)
+                                        visibility == null -> t(R.string.bookmark_no_local_favorites_yet)
+                                        else -> t(R.string.bookmark_no_matching_bookmarks)
                                     },
                                 )
                             }
@@ -552,8 +519,8 @@ fun FavoritesScreen(
 
 /** 收藏页的「插画 / 小说」切换选项（列表首项第二行，文字标签下划线样式）。 */
 internal fun favoritesKindOptions(): List<String> = listOf(
-    bookmarkText("插画", "插畫", "Illustrations", "イラスト"),
-    bookmarkText("小说", "小說", "Novels", "小説"),
+    t(R.string.bookmark_illustrations),
+    t(R.string.novels_category),
 )
 
 /**
@@ -623,8 +590,8 @@ private class NovelBookmarkPages {
 @Composable
 private fun BookmarkRetry(retry: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BookmarkNote(bookmarkText("加载失败，请重试。", "載入失敗，請重試。", "Couldn’t load. Try again.", "読み込みに失敗しました。"))
-        FlatTextButton(text = t("重试"), onClick = retry)
+        BookmarkNote(t(R.string.bookmark_couldnt_load_try_again))
+        FlatTextButton(text = t(R.string.retry), onClick = retry)
     }
 }
 
@@ -664,7 +631,7 @@ internal fun BookmarkTagPicker(
         renderInRootScaffold = false,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            SmallTitle(text = "${visibility.label} · ${bookmarkText("收藏标签", "收藏標籤", "Bookmark tags", "ブックマークタグ")}")
+            SmallTitle(text = "${visibility.label} · ${t(R.string.bookmark_tag_title)}")
             val tagItems = remember(pages.page) {
                 pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
             }
@@ -685,13 +652,13 @@ internal fun BookmarkTagPicker(
                                 LoadingMoreNote()
                             }
                             pages.page?.items.isNullOrEmpty() -> BookmarkNote(
-                                bookmarkText("还没贴标签喵，编辑收藏时就能加", "還沒貼標籤，編輯收藏時就能加喵", "No bookmark tags yet", "タグはありません"),
+                                t(R.string.bookmark_no_bookmark_tags_yet),
                             )
                         }
                     }
                 }
             }
-            FlatTextButton(text = t("取消"), onClick = { showing = false }, modifier = Modifier.fillMaxWidth())
+            FlatTextButton(text = t(R.string.cancel), onClick = { showing = false }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

@@ -47,6 +47,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -139,13 +140,13 @@ fun RankingScreen(
         when {
             shown.isNotEmpty() || rawItems.isEmpty() -> null
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
-                "本页作品含 R-18，需要在设置里打开「R-18 作品」才会显示"
+                R.string.filtered_r18
             !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->
-                "本页作品属于 R-18G，需要再打开「R-18G 作品」才会显示"
+                R.string.filtered_r18g
             !AppSettings.showAi && rawItems.any { it.aiType == 2 } ->
-                "本页作品都是 AI 作品，打开「显示 AI 作品」才会显示"
+                R.string.filtered_ai
             rawItems.any { MuteStore.hidden(it.id, it.userId, it.tags) } ->
-                "本页作品被屏蔽规则隐藏了，可以去「屏蔽管理」里看看"
+                R.string.filtered_muted
             else -> null
         }
     }
@@ -215,9 +216,9 @@ fun RankingScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            StateCard(text = viewModel.error ?: t("加载失败"))
+                            StateCard(text = viewModel.error ?: t(R.string.failed_load))
                             FlatTextButton(
-                                text = t("再试一次"),
+                                text = t(R.string.try_again),
                                 onClick = { viewModel.refresh() },
                             )
                         }
@@ -320,7 +321,7 @@ private fun rankingItems(
     onOpenDetail: (Illust) -> Unit,
     onOpenUser: (Long) -> Unit,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
-    filteredHint: String? = null,
+    filteredHint: Int? = null,
     onOpenSettings: () -> Unit = {},
     /** 编辑态由页顶固定编辑头接管，列表里不再发排行头（日期行 / 热门标签 / 特色榜头）。 */
     showHeader: Boolean = true,
@@ -365,13 +366,13 @@ private fun rankingItems(
             } else if (filteredHint != null) {
                 emit.item(key = "filtered", fullSpan = true) {
                     FeedbackPlaceholder(
-                        text = filteredHint,
-                        actionText = t("去设置"),
+                        text = t(filteredHint),
+                        actionText = t(R.string.open_settings),
                         onAction = onOpenSettings,
                     )
                 }
             } else {
-                emit.item(key = "filtered", fullSpan = true) { StateCard(text = t("本页作品已被当前设置过滤")) }
+                emit.item(key = "filtered", fullSpan = true) { StateCard(text = t(R.string.filtered_by_settings)) }
             }
         }
 
@@ -421,7 +422,7 @@ private fun RankingHeader(
             config = GlassMeltConfig(enabled = false),
         ) {
             SegmentedControl(
-                options = normalModes.map { t(it.label) } + t("特色榜"),
+                options = normalModes.map { t(it.label) } + t(R.string.featured),
                 selectedIndex = if (featured != null) normalModes.size else selectedIndex,
                 onSelect = { index ->
                     if (index == normalModes.size) {
@@ -459,14 +460,14 @@ private fun RankingHeader(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         NexioText(
-                            text = t("R-18 排行"),
+                            text = t(R.string.r_18_ranking),
                             style = NexioTheme.textStyles.body2,
                             color = if (viewModel.mode.r18) NexioTheme.colorScheme.primary
                             else NexioTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         NexioText(
-                            text = if (viewModel.mode.r18) t(viewModel.mode.label) else t("已折叠"),
+                            text = if (viewModel.mode.r18) t(viewModel.mode.label) else t(R.string.collapsed),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -568,13 +569,13 @@ private fun FeaturedStateCard(viewModel: RankingViewModel) {
     ) {
         StateCard(
             text = error ?: if (viewModel.featured == FeaturedRanking.CONSISTENT) {
-                t("这里暂时没有画师喵")
+                t(R.string.no_artists_here_yet)
             } else {
-                t("这里暂时没有作品喵")
+                t(R.string.no_works_here_yet)
             },
         )
         if (error != null) {
-            FlatTextButton(text = t("再试一次"), onClick = { viewModel.refresh() })
+            FlatTextButton(text = t(R.string.try_again), onClick = { viewModel.refresh() })
         }
     }
 }
@@ -589,16 +590,16 @@ private fun FeaturedFooter(viewModel: RankingViewModel) {
         when {
             viewModel.featuredLoadingMore -> LoadingMoreNote()
             viewModel.featuredError != null -> FlatTextButton(
-                text = t("加载失败，点一下重试"),
+                text = t(R.string.failed_load_tap_retry),
                 onClick = { viewModel.loadMoreFeatured() },
             )
             viewModel.featuredEndReached -> NexioText(
-                text = t("到底了"),
+                text = t(R.string.end_list),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             else -> NexioText(
-                text = t("继续上滑看更多"),
+                text = t(R.string.keep_scrolling_more),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
@@ -628,14 +629,14 @@ private fun ArtistRankCard(artist: PixShaftArtistRank, onClick: () -> Unit) {
                     color = NexioTheme.colorScheme.primary,
                 )
                 NexioText(
-                    text = artist.artistName.orEmpty().ifBlank { t("（无标题）") },
+                    text = artist.artistName.orEmpty().ifBlank { t(R.string.untitled) },
                     style = NexioTheme.textStyles.body2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 NexioText(
-                    text = t("画师主页 ›"),
+                    text = t(R.string.artist_profile),
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.primary,
                 )
@@ -653,10 +654,10 @@ private fun ArtistRankCard(artist: PixShaftArtistRank, onClick: () -> Unit) {
 
 /** 无废片画师卡第二行文案：作品数 · 收藏中位数 · 达标率 · 下四分位。 */
 internal fun artistRankStats(artist: PixShaftArtistRank): String = listOfNotNull(
-    artist.workCount?.let { t("作品 %d").format(it) },
-    artist.p50Bookmarks?.let { t("中位 %s").format(formatCount(it)) },
-    artist.hitRate?.let { t("达标率 %d%%").format((it * 100).roundToInt()) },
-    artist.p25Bookmarks?.let { t("下四分位 %s").format(formatCount(it)) },
+    artist.workCount?.let { t(R.string.artist_work_count, it) },
+    artist.p50Bookmarks?.let { t(R.string.artist_median, formatCount(it)) },
+    artist.hitRate?.let { t(R.string.artist_hit_rate_percent, (it * 100).roundToInt()) },
+    artist.p25Bookmarks?.let { t(R.string.artist_lower_quartile, formatCount(it)) },
 ).joinToString(" · ")
 
 /** 排行页顶部的热门标签横条：点一下按该标签 + 热度看高人气作品。 */

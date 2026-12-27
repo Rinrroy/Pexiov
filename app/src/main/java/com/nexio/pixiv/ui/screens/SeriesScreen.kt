@@ -40,6 +40,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -106,7 +107,7 @@ internal fun SeriesScreen(
         val read = entry?.read.orEmpty()
         val latest = data?.latest
         val followed = entry?.followed == true
-        val title = if (ref.novel) "小说系列" else "漫画系列"
+        val title = if (ref.novel) R.string.novel_series else R.string.manga_series
         SeriesList(t(title), onBack, listOf(rows.size, loading, problem, entry)) {
             if (owner <= 0) return@SeriesList
             item(key = "intro") {
@@ -114,12 +115,12 @@ internal fun SeriesScreen(
                     NexioText(text = (data?.ref ?: ref).title.ifBlank { "${t(title)} #${ref.id}" })
                     if (data != null) {
                         val count = if (data.total > 0) "${rows.size} / ${data.total}" else rows.size.toString()
-                        SeriesCaption("${t("已显示")} $count  ·  ${t("未读")} ${rows.count { it.summary.id !in read }}  ·  ${t("仅本机追更")}")
+                        SeriesCaption(t(R.string.series_local_progress, count, rows.count { it.summary.id !in read }))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (followed || data != null) {
                             FlatTextButton(
-                                text = t(if (followed) "取消追更" else "追更"),
+                                text = t(if (followed) R.string.unfollow_series else R.string.follow_series),
                                 onClick = {
                                     if (followed) SeriesStore.unfollow(owner, ref)
                                     else if (data != null) SeriesStore.follow(owner, data)
@@ -129,7 +130,7 @@ internal fun SeriesScreen(
                         }
                         if (latest != null) {
                             FlatTextButton(
-                                text = t(if (latest.summary.id in read) "重读最新篇" else "读最新篇"),
+                                text = t(if (latest.summary.id in read) R.string.reread_latest_chapter else R.string.read_latest_chapter),
                                 onClick = { open(latest) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -145,15 +146,15 @@ internal fun SeriesScreen(
                     when {
                         loading -> SeriesCaption(rememberLoadingNote())
                         problem != null -> {
-                            SeriesCaption(t(problem.orEmpty()))
-                            FlatTextButton(text = t("重试"), onClick = { more() }, modifier = Modifier.fillMaxWidth())
+                            SeriesCaption(problem.orEmpty())
+                            FlatTextButton(text = t(R.string.retry), onClick = { more() }, modifier = Modifier.fillMaxWidth())
                         }
                         data?.next != null -> {
-                            if (rows.isEmpty()) SeriesCaption(t("当前页没有可显示的作品"))
-                            FlatTextButton(text = t("加载更多"), onClick = { more() }, modifier = Modifier.fillMaxWidth())
+                            if (rows.isEmpty()) SeriesCaption(t(R.string.no_works_show_this_page))
+                            FlatTextButton(text = t(R.string.load_more), onClick = { more() }, modifier = Modifier.fillMaxWidth())
                         }
-                        rows.isEmpty() -> SeriesCaption(t("暂无可显示的作品，请检查内容过滤设置"))
-                        else -> SeriesCaption(t("目录翻到底了喵"))
+                        rows.isEmpty() -> SeriesCaption(t(R.string.no_works_show_check_content))
+                        else -> SeriesCaption(t(R.string.thats_last_page_list))
                     }
                 }
             }
@@ -175,19 +176,19 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     }
     key(owner, filter) {
         val scope = rememberCoroutineScope()
-        SeriesList(t("追更架"), onBack, listOf(rows, busy, issues)) {
+        SeriesList(t(R.string.series_shelf), onBack, listOf(rows, busy, issues)) {
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty()) {
-                item { SeriesCaption(t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦")) }
+                item { SeriesCaption(t(R.string.series_shelf_empty)) }
                 return@SeriesList
             }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeriesCaption("${t("最新篇未读")} ${rows.count { it.unread }} / ${rows.size}  ·  ${t("未读排前面，再按更新排喵")}")
+                    SeriesCaption(t(R.string.series_unread_progress, rows.count { it.unread }, rows.size))
                     when {
-                        busy -> SeriesCaption(t("看看有没有新篇喵…"))
+                        busy -> SeriesCaption(t(R.string.let_me_check_new_chapters))
                         else -> FlatTextButton(
-                            text = t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
+                            text = t(if (rows.any { it.key in issues }) R.string.check_again else R.string.check_updates),
                             onClick = { scope.launch { SeriesStore.checkUpdates() } },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -199,18 +200,18 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val kind = t(if (row.ref.novel) "小说" else "漫画")
+                    val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
                     val status = when {
-                        row.latest == null -> t("暂无可显示的最新篇")
-                        row.unread -> t("最新篇未读")
-                        else -> t("最新篇已读")
+                        row.latest == null -> t(R.string.latest_chapter_unavailable)
+                        row.unread -> t(R.string.latest_chapter_unread)
+                        else -> t(R.string.latest_chapter_read)
                     }
                     SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
                     SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
                     row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
                     issues[row.key]?.let { reason ->
-                        SeriesCaption(t("这次没刷新成功，先看看上次的记录吧"))
-                        SeriesCaption(t(reason))
+                        SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
+                        SeriesCaption(reason)
                     }
                 }
             }
@@ -238,7 +239,7 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val size = novel?.charLabel ?: illust?.pageLabel.orEmpty()
-            val label = t(if (read) "已读" else "未读")
+            val label = t(if (read) R.string.read else R.string.unread)
             val meta = listOf(label, chapter.summary.date.take(10), size).filter { it.isNotBlank() }
             SeriesCaption(meta.joinToString("  ·  "), !read)
             SeriesTitle(chapter.summary.title.ifBlank { "#${chapter.summary.id}" })
@@ -286,12 +287,12 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!loggedIn) {
-                item { SeriesCaption(t("先到「我的」登录 pixiv，再来追更喵")) }
+                item { SeriesCaption(t(R.string.sign_pixiv_from_profile_well)) }
             } else {
                 if (diskError) {
                     item {
-                        SeriesCaption(t("无法读写本机追更记录"))
-                        FlatTextButton(text = t("重试"), onClick = { SeriesStore.retryStorage(context) })
+                        SeriesCaption(t(R.string.series_storage_error))
+                        FlatTextButton(text = t(R.string.retry), onClick = { SeriesStore.retryStorage(context) })
                     }
                 }
                 content()
