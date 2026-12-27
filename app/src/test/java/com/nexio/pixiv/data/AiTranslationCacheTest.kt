@@ -104,6 +104,19 @@ class AiTranslationCacheTest {
     }
 
     @Test
+    fun consecutiveSavesSeeOtherWritersAndCacheClears() {
+        val first = open()
+        assertTrue(first.save(partial))
+        assertTrue(open().save(TranslationProgress(listOf(null, "B", null))))
+        val last = TranslationProgress(listOf(null, null, "C"))
+        assertTrue(first.save(last))
+        assertEquals(listOf("A\n📖", "B", "C"), first.load()?.lines)
+        assertTrue(folder.root.listFiles()!!.single().delete())
+        assertTrue(first.save(last))
+        assertEquals(last, open().load())
+    }
+
+    @Test
     fun ignoresCorruptionAndCanReplaceDamagedProgress() {
         assertTrue(open().save(partial))
         val file = folder.root.listFiles()!!.single()
