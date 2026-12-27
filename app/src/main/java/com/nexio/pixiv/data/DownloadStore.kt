@@ -45,22 +45,40 @@ internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), v
         val retryKeys = valid.mapNotNullTo(HashSet()) { request -> known[request.key]?.takeIf { it.failure != null }?.key }
         val fresh = valid.filter { it.key !in known }.distinctBy { it.key }
         if (retryKeys.isEmpty() && fresh.isEmpty()) return this to 0
-        val next = copy(pages = pages.map { if (it.key in retryKeys) it.copy(failure = null) else it } + fresh)
-        return next to (retryKeys.size + fresh.size)
+        val next = ArrayList<DownloadPage>(pages.size + fresh.size)
+        if (retryKeys.isEmpty()) {
+            next.addAll(pages)
+        } else {
+            pages.mapTo(next) { if (it.key in retryKeys) it.copy(failure = null) else it }
+        }
+        next.addAll(fresh)
+        return copy(pages = next) to (retryKeys.size + fresh.size)
     }
 
-    fun retry(key: String?) = copy(
-        pages = pages.map { page ->
-            if (page.failure != null && (key == null || page.key == key)) page.copy(failure = null) else page
-        },
-    )
+    fun retry(key: String?): DownloadState {
+        val first = pages.indexOfFirst { it.failure != null && (key == null || key == it.key) }
+        if (first < 0) return this
+        val next = pages.toMutableList()
+        next[first] = pages[first].copy(failure = null)
+        if (key == null) {
+            for (index in first + 1 until next.size) {
+                val page = next[index]
+                if (page.failure != null) next[index] = page.copy(failure = null)
+            }
+        }
+        return copy(pages = next)
+    }
 
     /** 移除一条请求：没下完的取消，已保存的只删记录（相册里的图还在）。 */
     fun remove(key: String) = copy(pages = pages.filterNot { it.key == key })
 
     fun clearCompleted() = copy(pages = pages.filterNot { it.saved })
 
-    fun replace(page: DownloadPage) = copy(pages = pages.map { if (it.key == page.key) page else it })
+    fun replace(page: DownloadPage): DownloadState {
+        val index = pages.indexOfFirst { it.key == page.key }
+        if (index < 0 || pages[index] == page) return this
+        return copy(pages = pages.toMutableList().apply { set(index, page) })
+    }
 
     /**
      * 下一张可以开始下载的页。
