@@ -68,6 +68,8 @@ class RankingViewModel(
         private set
     var featuredEndReached by mutableStateOf(false)
         private set
+    private val seenWorks = HashSet<Long>()
+    private val seenArtists = HashSet<Long>()
     private var featuredCursor: String? = null
     private var featuredJob: Job? = null
 
@@ -182,6 +184,8 @@ class RankingViewModel(
             featuredError = null
             featuredEndReached = false
             featuredCursor = null
+            seenWorks.clear()
+            seenArtists.clear()
             featuredItems = emptyList()
             featuredArtists = emptyList()
         } else {
@@ -197,10 +201,10 @@ class RankingViewModel(
                 if (reset) {
                     featuredItems = page.works
                     featuredArtists = page.artists
+                    page.works.mapTo(seenWorks) { it.id }
+                    page.artists.mapTo(seenArtists) { it.artistId ?: 0L }
                 } else {
-                    val seenWorks = featuredItems.mapTo(HashSet()) { it.id }
                     featuredItems = featuredItems + page.works.filter { it.id == 0L || seenWorks.add(it.id) }
-                    val seenArtists = featuredArtists.mapTo(HashSet()) { it.artistId ?: 0L }
                     featuredArtists = featuredArtists + page.artists.filter { seenArtists.add(it.artistId ?: 0L) }
                 }
                 featuredCursor = page.cursor
