@@ -187,9 +187,11 @@ bash tools/check_rules.sh
 
 [`build.yml`](.github/workflows/build.yml) は、任意のブランチへの push、PR の作成・再オープン・コミットの追加時に Debug APK をビルドします。規約チェック、ktlint、単体テストは別のジョブでビルドと並行して実行します。
 
-**Actions → Build → Run workflow** で `debug` または `release` を選択し、必要に応じてコミット SHA をフルで指定できます。空欄の場合は選択したブランチまたはタグをビルドします。ブランチ、PR、手動ビルドの APK 名には、対象コミットの SHA の先頭 8 文字を使います（例：`Pexiov-a1b2c3d4.apk`）。
+**Actions → Build → Run workflow** で `debug` または `release` を選択し、必要に応じてコミット SHA をフルで指定できます。空欄の場合は選択したブランチまたはタグをビルドします。ブランチ、PR、手動ビルドの APK 名には、ビルドの種類とコミット SHA の先頭 8 文字を使います（例：`Pexiov-debug-197a803f.apk`、`Pexiov-release-197a803f.apk`）。
 
-`v` または `V` で始まるタグを push すると、Release APK をビルドし、自動生成したリリースノートと APK を GitHub Releases で公開します。例えば `v1.6.135` の場合は `Pexiov-1.6.135.apk` になります。
+手動またはタグで実行した Release ビルドでは、`apksigner` で署名と検証を行います。Actions には署名済み APK 1 個と R8 マッピングファイル（例：`Pexiov-release-197a803f-mapping.txt`）を個別にアップロードします。リポジトリの Secrets に `KEYSTORE_BASE64` と `KEYSTORE_PASSWORD` を設定してください。`KEY_ALIAS` の既定値は `pexiov`、`KEY_PASSWORD` の既定値はキーストアのパスワードです。
+
+`v` または `V` で始まるタグを push すると、Release APK をビルドし、自動生成したリリースノートと APK を GitHub Releases で公開します。例えば `v1.6.135` の場合は `Pexiov-1.6.135.apk` と `Pexiov-1.6.135-mapping.txt` になります。
 
 ## クレジット
 

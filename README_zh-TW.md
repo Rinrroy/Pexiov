@@ -187,9 +187,11 @@ bash tools/check_rules.sh
 
 [`build.yml`](.github/workflows/build.yml) 在推送至任一分支，或建立、重新開啟 PR 及更新提交時建置 Debug APK。專案規範檢查、ktlint 和單元測試會在獨立的工作中與建置並行。
 
-在 **Actions → Build → Run workflow** 中可選擇 `debug` 或 `release`，並填入完整的 commit SHA（留空使用所選分支或標籤）。分支、PR 和手動建置的 APK 均以實際提交的前 8 碼雜湊值命名，例如 `Pexiov-a1b2c3d4.apk`。
+在 **Actions → Build → Run workflow** 中可選擇 `debug` 或 `release`，並填入完整的 commit SHA（留空使用所選分支或標籤）。分支、PR 和手動建置的 APK 檔名包含建置類型與提交雜湊值的前 8 碼，例如 `Pexiov-debug-197a803f.apk` 或 `Pexiov-release-197a803f.apk`。
 
-推送以 `v` 或 `V` 開頭的標籤會建置 Release APK，自動產生 GitHub Release 說明並附上安裝檔。例如，`v1.6.135` 對應 `Pexiov-1.6.135.apk`。
+手動與標籤觸發的 Release 建置都會使用 `apksigner` 簽署 APK 並驗證簽章，再將一個已簽署的 APK 和對應的 R8 對應檔（例如 `Pexiov-release-197a803f-mapping.txt`）分別上傳至 Actions。請在儲存庫的 Secrets 中設定 `KEYSTORE_BASE64` 和 `KEYSTORE_PASSWORD`。`KEY_ALIAS` 預設為 `pexiov`，`KEY_PASSWORD` 預設使用金鑰庫密碼。
+
+推送以 `v` 或 `V` 開頭的標籤會建置 Release APK，自動產生 GitHub Release 說明並附上安裝檔。例如，`v1.6.135` 對應 `Pexiov-1.6.135.apk` 和 `Pexiov-1.6.135-mapping.txt`。
 
 ## 致謝
 

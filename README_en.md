@@ -187,9 +187,11 @@ bash tools/check_rules.sh
 
 [`build.yml`](.github/workflows/build.yml) builds a debug APK on pushes to any branch and when a PR is opened, reopened, or updated with new commits. A separate job runs convention checks, ktlint, and unit tests in parallel with the build.
 
-Under **Actions → Build → Run workflow**, choose `debug` or `release` and optionally enter a full commit SHA. Leave it blank to build the selected branch or tag. Branch, PR, and manual builds use the first eight characters of the checked-out commit SHA, for example `Pexiov-a1b2c3d4.apk`.
+Under **Actions → Build → Run workflow**, choose `debug` or `release` and optionally enter a full commit SHA. Leave it blank to build the selected branch or tag. Branch, PR, and manual builds include the build type and the first eight characters of the commit SHA in the filename, for example `Pexiov-debug-197a803f.apk` or `Pexiov-release-197a803f.apk`.
 
-Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitHub Release with generated notes and the APK attached. For example, `v1.6.135` produces `Pexiov-1.6.135.apk`.
+Manual and tagged release builds use `apksigner` to sign and verify the APK. Actions uploads one signed APK and its R8 mapping file, such as `Pexiov-release-197a803f-mapping.txt`, as separate artifacts. Signing requires the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. `KEY_ALIAS` defaults to `pexiov` and `KEY_PASSWORD` defaults to the keystore password.
+
+Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitHub Release with generated notes and the APK attached. For example, `v1.6.135` produces `Pexiov-1.6.135.apk` and `Pexiov-1.6.135-mapping.txt`.
 
 ## Credits
 

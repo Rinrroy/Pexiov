@@ -111,39 +111,66 @@ jobs:
 
       - name: Assemble release APK
         if: env.BUILD_TYPE == 'release'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          PEXIOV_KEYSTORE: ${{ runner.temp }}/pexiov-release.jks
-          PEXIOV_STOREPASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [[ -n "$KEYSTORE_BASE64" && -n "$PEXIOV_STOREPASS" ]]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$PEXIOV_KEYSTORE"
-          else
-            echo "::warning::缺少 KEYSTORE_BASE64 或 KEYSTORE_PASSWORD，Release APK 将不带签名"
-          fi
           # Android Gradle 插件默认随 assembleRelease 执行的 lint 已移至 checks。
           ./gradlew :app:assembleRelease -x :app:lintVitalRelease --stacktrace
 
-      - name: Name APK by tag version or commit
+      - name: Name build artifacts by tag version or commit
         id: package
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
             version="${GITHUB_REF_NAME:1}"
             version="${version//[^a-zA-Z0-9._+-]/-}"
+            build_name="Pexiov-$version"
           else
             commit=$(git rev-parse HEAD)
-            version="${commit:0:8}"
+            build_name="Pexiov-$BUILD_TYPE-${commit:0:8}"
           fi
-          apk="Pexiov-$version.apk"
-          cp app/build/outputs/apk/"$BUILD_TYPE"/*.apk "$apk"
+          apk="$build_name.apk"
+          mv app/build/outputs/apk/"$BUILD_TYPE"/*.apk "$apk"
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          if [[ "$BUILD_TYPE" == release ]]; then
+            mapping="$build_name-mapping.txt"
+            mv app/build/outputs/mapping/release/mapping.txt "$mapping"
+            echo "mapping=$mapping" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign and verify release APK
+        if: env.BUILD_TYPE == 'release'
+        env:
+          APK: ${{ steps.package.outputs.apk }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'pexiov' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Release 签名需要 KEYSTORE_BASE64 和 KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          keystore=$(mktemp "$RUNNER_TEMP/pexiov.XXXXXXXX")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+
+          # 直接签入当前 APK，避免留下未签名副本或额外的 .idsig 文件。
+          apksigner=$(printf '%s\n' "$ANDROID_SDK_DIR"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v4-signing-enabled false "$APK"
+          "$apksigner" verify --verbose "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.apk }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload R8 mapping
+        if: env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.mapping }}
           archive: false
           if-no-files-found: error
 
