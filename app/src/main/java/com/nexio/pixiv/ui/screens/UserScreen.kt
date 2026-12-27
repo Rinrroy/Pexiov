@@ -125,6 +125,7 @@ fun UserScreen(
     val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(novels, userId)
     val anyLoading = if (tab == 1) novelsLoading else loading
     val anyMore = if (tab == 1) novelsLoadingMore else loadingMore
+    val failed = if (tab == 1) viewModel.novelsMoreFailed else viewModel.moreFailed
     val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
     val itemCount = if (tab == 1) shownNovels.size else shownWorks.size
 
@@ -147,7 +148,11 @@ fun UserScreen(
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             if (total > 0 && last >= total - 5) {
-                if (tab == 1) viewModel.loadMoreNovels() else viewModel.loadMore()
+                if (tab == 1) {
+                    if (!viewModel.novelsMoreFailed) viewModel.loadMoreNovels()
+                } else if (!viewModel.moreFailed) {
+                    viewModel.loadMore()
+                }
             }
         }
     }
@@ -229,6 +234,16 @@ fun UserScreen(
                         }
                     }
 
+                    // 首批 ID 请求失败时尚无小说分段，重试入口放在资料卡下方。
+                    if (!selection.editing && !novelsLoaded && viewModel.novelsMoreFailed) {
+                        item(key = "novels-retry", span = StaggeredGridItemSpan.FullLine) {
+                            FlatTextButton(
+                                text = t("小说") + " · " + t("加载失败，点此重试"),
+                                onClick = viewModel::ensureNovelsLoaded,
+                            )
+                        }
+                    }
+
                     if (anyLoading && itemCount == 0) {
                         item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
                             Box(
@@ -248,7 +263,7 @@ fun UserScreen(
                         }
                     }
 
-                    if (!anyLoading && itemCount == 0 && error == null) {
+                    if (!anyLoading && !failed && itemCount == 0 && error == null) {
                         item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexioText(
@@ -301,10 +316,12 @@ fun UserScreen(
                         }
                     }
 
-                    if (itemCount > 0) {
+                    if (itemCount > 0 || failed) {
                         item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
                             UserListTail(
                                 loadingMore = anyMore,
+                                failed = failed,
+                                onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::loadMore,
                                 endReached = allEnd,
                                 endText = if (tab == 1) t("小说都在这儿了喵") else t("作品都在这儿了喵"),
                                 moreText = if (tab == 1) t("继续上滑看更早的小说喵") else t("继续上滑看更早的作品喵"),
@@ -433,6 +450,8 @@ private fun UserProfileCard(
 @Composable
 private fun UserListTail(
     loadingMore: Boolean,
+    failed: Boolean,
+    onRetry: () -> Unit,
     endReached: Boolean,
     endText: String,
     moreText: String,
@@ -443,6 +462,7 @@ private fun UserListTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
+            failed -> FlatTextButton(text = t("重试"), onClick = onRetry)
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote1,

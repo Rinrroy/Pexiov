@@ -81,6 +81,15 @@ class NovelTest {
     }
 
     @Test
+    fun author_novel_ids_distinguish_empty_profiles_from_failed_requests() {
+        assertEquals(emptyList<Long>(), NovelParsers.userNovelIdsOrNull("""{"body":{"novels":[]}}"""))
+        assertEquals(emptyList<Long>(), NovelParsers.userNovelIdsOrNull("""{"body":{"novels":{}}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("""{"error":true,"body":{"novels":[]}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("""{"body":{}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("oops"))
+    }
+
+    @Test
     fun parseUserNovels_reads_works_map_in_request_order() {
         val body = """
             {"error":false,"body":{"works":{

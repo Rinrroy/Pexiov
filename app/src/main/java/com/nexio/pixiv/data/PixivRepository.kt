@@ -130,42 +130,38 @@ class PixivRepository(
      * 首页推荐：v1/illust/recommended（按账号口味，需要登录）。
      * 首屏传 null；后续续接传上一批响应里的 `next_url`（含翻页游标）。
      */
-    suspend fun recommended(nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
-        val request = appRequest(PixivUrls.recommended(nextUrl), token).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("推荐加载失败 HTTP ${response.code}")
-            PixivParsers.parseRecommendBatch(response.body?.string().orEmpty())
-        }
+    suspend fun recommended(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.recommended(nextUrl))
+
+    private suspend fun appPage(url: String): String {
+        val token = AuthManager.accessToken() ?: error("HTTP 401")
+        return executeAppGet(url, "Bearer $token")
     }
 
-    /** app-api GET 小工具：带账号令牌，未登录或失败返回 null。 */
-    private suspend fun appGet(url: String): String? = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext null
-        runCatching {
-            val request = appRequest(url, token).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                response.body?.string().orEmpty()
-            }
-        }.getOrNull()
+    private suspend fun illustPage(url: String): RecommendBatch = withContext(Dispatchers.IO) {
+        PixivParsers.requireIllustPage(appPage(url))
+    }
+
+    private suspend fun novelPage(url: String): NovelBatch = withContext(Dispatchers.IO) {
+        NovelParsers.requireNovelPage(appPage(url))
+    }
+
+    /** 可选的补充数据：请求失败时由调用方回退。 */
+    private suspend fun appGet(url: String): String? = try {
+        appPage(url)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
     }
 
     /** 推荐页 · 漫画（按账号口味，需登录）。 */
-    suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch {
-        val body = appGet(PixivUrls.recommendedManga(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseRecommendBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.recommendedManga(nextUrl))
 
     /** 推荐页 · 小说（按账号口味，需登录）。 */
-    suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.recommendedNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.recommendedNovels(nextUrl))
 
     /** 推荐用户（按账号口味，需登录）：搜索页「用户」与动态页「好P友」共用。 */
     suspend fun recommendedUsers(nextUrl: String? = null): UserBatch {
@@ -176,44 +172,24 @@ class PixivRepository(
     }
 
     /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画（需登录，游标 next_url）。 */
-    suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch {
-        val body = appGet(PixivUrls.mypixivIllusts(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.mypixivIllusts(nextUrl))
 
     /** 好P友的新小说（需登录，游标 next_url）。 */
-    suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.mypixivNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.mypixivNovels(nextUrl))
 
     /** 关注者的新小说（需登录，游标 next_url；与插画关注者同源账号）。 */
-    suspend fun followNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.followNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun followNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.followNovels(nextUrl))
 
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
-    suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
-        val body = appGet(PixivUrls.newIllusts(contentType, maxId)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch =
+        illustPage(PixivUrls.newIllusts(contentType, maxId))
 
     /** 最新小说：`maxId` 为上一批最后一条的 id。 */
-    suspend fun newNovels(maxId: Long? = null): NovelBatch {
-        val body = appGet(PixivUrls.newNovels(maxId)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun newNovels(maxId: Long? = null): NovelBatch =
+        novelPage(PixivUrls.newNovels(maxId))
 
     /**
      * 热门标签 + 封面。
@@ -1255,17 +1231,14 @@ class PixivRepository(
 
     /** 作者的小说 id 列表（网页 profile/all 的 novels 键，新→旧；未登录可用）。 */
     suspend fun userNovelIds(userId: Long): List<Long> = withContext(Dispatchers.IO) {
-        runCatching { NovelParsers.parseUserNovelIds(webGet(PixivUrls.userWorkIds(userId), webLanguage())) }
-            .getOrDefault(emptyList())
+        checkNotNull(NovelParsers.userNovelIdsOrNull(webGet(PixivUrls.userWorkIds(userId), webLanguage())))
     }
 
     /** 按 id 批量水合作者的小说（网页，未登录可用）；保持 [ids] 的顺序。 */
     suspend fun userNovels(userId: Long, ids: List<Long>): List<Novel> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()
         val query = ids.joinToString("&") { "ids%5B%5D=$it" }
-        runCatching {
-            NovelParsers.parseUserNovels(webGet(PixivUrls.userNovels(userId, query), webLanguage()), ids)
-        }.getOrDefault(emptyList())
+        NovelParsers.requireUserNovels(webGet(PixivUrls.userNovels(userId, query), webLanguage()), ids)
             .map { if (it.userId == 0L) it.copy(userId = userId) else it }
     }
 
@@ -1307,25 +1280,24 @@ class PixivRepository(
     }
 
     /**
-     * 画师的作品列表（app-api，需登录；未登录返回空）。
+     * 画师的作品列表（app-api，需登录；未登录首屏返回空）。
      * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；不限 type，插画和漫画一起给。
      */
-    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
-        runCatching {
-            // 只跟自家游标，防止把别处地址当 next_url 请求出去
-            val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
-                ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
-            val request = appRequest(url, token).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching RecommendBatch(emptyList(), null)
-                PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
-            }
-        }.getOrDefault(RecommendBatch(emptyList(), null))
+    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return RecommendBatch(emptyList(), null)
+        val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
+            ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
+        return illustPage(url)
     }
 
     /** 画师作品首屏（只要列表的老口径，保留给不需要翻页的调用方）。 */
-    suspend fun userIllusts(userId: Long): List<Illust> = userIllustsBatch(userId).items
+    suspend fun userIllusts(userId: Long): List<Illust> = try {
+        userIllustsBatch(userId).items
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     /** 画师的全部作品（插画 / 漫画 / 动图，app-api，需登录）：给「其他作品」用，条目带宽高和计数。 */
     private suspend fun appUserIllusts(userId: Long): List<Illust> {

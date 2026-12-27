@@ -3,6 +3,22 @@ package com.nexio.pixiv.ui
 import androidx.collection.MutableLongSet
 import androidx.compose.runtime.mutableStateListOf
 import com.nexio.pixiv.data.Illust
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** 请求失败保留原游标，空页由接口显式返回。切号等取消不能触发回退或写入。 */
+internal suspend inline fun <T> pageOrNull(fetch: () -> T): T? {
+    val page = try {
+        fetch()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+    currentCoroutineContext().ensureActive()
+    return page
+}
 
 /**
  * 每条分页流独享一个 ID 索引，只在主线程更新。一次追加只检查新页，旧条目和编号不变。
@@ -22,12 +38,11 @@ internal class PagedItems<T>(
         seen = MutableLongSet(0)
     }
 
-    /** 推荐和作品搜索的首屏沿用接口原始顺序、编号及重复项，后续页仍要去重。 */
+    /** 保留首屏原始编号时也只收每个 ID 的首条，保证列表 key 唯一。 */
     fun replace(page: List<T>, keepAsIs: Boolean = false) {
         clear()
         if (keepAsIs) {
-            page.forEach { seen.add(idOf(it)) }
-            rows.addAll(page)
+            rows.addAll(page.filter { seen.add(idOf(it)) })
         } else {
             append(page)
         }

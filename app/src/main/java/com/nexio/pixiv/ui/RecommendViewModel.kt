@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
  *
  * 放在 ViewModel 里跨页面切换存活：切 tab（推荐页离开组合被销毁）或从二级页回来时，
  * 列表直接复用已加载结果，不再重新请求、不再重铺骨架；只有登录态变化或用户主动下拉刷新才重新拉。
- * 上滑触底时按响应里的 next_url 续接下页并去重追加；刷新会清掉游标从首屏重来。
+ * 上滑触底时按响应里的 next_url 续接下页并去重追加；刷新成功后替换游标。
  */
 class RecommendViewModel internal constructor(
     private val account: () -> Long,
@@ -195,8 +195,6 @@ class RecommendViewModel internal constructor(
         moreJob?.cancel()
         error = null
         loadingMore = false
-        nextUrl = null
-        endReached = false
         refreshing = isRefresh
         loading = !isRefresh
         // 特辑卡片单独拉：它挂了不影响推荐列表
@@ -221,8 +219,6 @@ class RecommendViewModel internal constructor(
         mangaMoreJob?.cancel()
         mangaError = null
         mangaLoadingMore = false
-        mangaNextUrl = null
-        mangaEndReached = false
         mangaRefreshing = isRefresh
         mangaLoading = !isRefresh
         mangaJob = request({ manga(null) }) { result ->
@@ -245,8 +241,6 @@ class RecommendViewModel internal constructor(
         novelsMoreJob?.cancel()
         novelsError = null
         novelsLoadingMore = false
-        novelsNextUrl = null
-        novelsEndReached = false
         novelsRefreshing = isRefresh
         novelsLoading = !isRefresh
         novelsJob = request({ novelPage(null) }) { result ->

@@ -11,9 +11,7 @@ import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
-import com.nexio.pixiv.data.NovelBatch
 import com.nexio.pixiv.data.PixivRepository
-import com.nexio.pixiv.data.RecommendBatch
 import com.nexio.pixiv.data.UserNovelsAppApi
 import com.nexio.pixiv.data.UserProfile
 import kotlinx.coroutines.Job
@@ -38,6 +36,10 @@ internal class UserViewModel(
     var loading by mutableStateOf(true)
         private set
     var loadingMore by mutableStateOf(false)
+        private set
+    var moreFailed by mutableStateOf(false)
+        private set
+    var novelsMoreFailed by mutableStateOf(false)
         private set
     var endReached by mutableStateOf(false)
         private set
@@ -88,10 +90,11 @@ internal class UserViewModel(
 
     fun load() {
         moreJob?.cancel()
+        moreFailed = false
         nextUrl = null
         endReached = false
         loadingMore = false
-        viewModelScope.launch {
+        moreJob = viewModelScope.launch {
             loading = true
             error = null
             val loaded = runCatching { repository.userProfile(userId) }.getOrNull()
@@ -105,11 +108,13 @@ internal class UserViewModel(
                     cover = it.avatarUrl,
                 )
             }
-            val batch = runCatching { repository.userIllustsBatch(userId) }
-                .getOrDefault(RecommendBatch(emptyList(), null))
-            workPages.replace(batch.items)
-            nextUrl = batch.nextUrl
-            endReached = batch.nextUrl == null
+            val batch = pageOrNull { repository.userIllustsBatch(userId) }
+            moreFailed = batch == null
+            if (batch != null) {
+                workPages.replace(batch.items)
+                nextUrl = batch.nextUrl
+                endReached = nextUrl == null
+            }
             if (loaded == null && works.isEmpty()) error = ErrorText.of("加载失败")
             loading = false
             // 首屏就拉小说 id：作者发过小说才显示「插画 / 小说」分页
@@ -119,15 +124,18 @@ internal class UserViewModel(
 
     /** 上滑触底：按游标续接下一页；没有游标或正在加载时直接忽略。 */
     fun loadMore() {
-        val cursor = nextUrl ?: return
         if (loading || loadingMore || endReached) return
+        val cursor = nextUrl
         loadingMore = true
         moreJob = viewModelScope.launch {
-            val batch = runCatching { repository.userIllustsBatch(userId, cursor) }
-                .getOrDefault(RecommendBatch(emptyList(), null))
-            workPages.append(batch.items)
-            nextUrl = batch.nextUrl?.takeIf { it != cursor }
-            if (nextUrl == null) endReached = true
+            val batch = pageOrNull { repository.userIllustsBatch(userId, cursor) }
+            moreFailed = batch == null
+            if (batch != null) {
+                if (cursor == null) workPages.replace(batch.items) else workPages.append(batch.items)
+                nextUrl = batch.nextUrl?.takeIf { it != cursor }
+                endReached = nextUrl == null
+                error = null
+            }
             loadingMore = false
         }
     }
@@ -140,9 +148,10 @@ internal class UserViewModel(
     fun ensureNovelsLoaded() {
         if (novelsLoaded || novelsLoading) return
         novelsLoading = true
+        novelsMoreFailed = false
         novelsJob = viewModelScope.launch {
             val appBatch = if (AuthManager.isLoggedIn) {
-                runCatching { UserNovelsAppApi.batch(userId) }.getOrNull()
+                pageOrNull { UserNovelsAppApi.batch(userId) }
             } else {
                 null
             }
@@ -158,14 +167,15 @@ internal class UserViewModel(
                 return@launch
             }
             novelsViaApp = false
-            val ids = runCatching { repository.userNovelIds(userId) }.getOrDefault(emptyList())
+            val ids = pageOrNull { repository.userNovelIds(userId) }
+            if (ids == null) {
+                novelsMoreFailed = true
+                novelsLoading = false
+                return@launch
+            }
             novelIds = ids
             novelCursor = 0
-            val first = ids.take(PAGE)
-            val loaded = runCatching { repository.userNovels(userId, first) }.getOrDefault(emptyList())
-            novelPages.replace(loaded)
-            novelCursor = first.size
-            novelsEndReached = novelCursor >= ids.size
+            appendWebNovels()
             novelsLoaded = true
             novelsLoading = false
             // 只写小说的作者：默认停在「小说」分页，不然一进来只看到空空的插画页
@@ -176,36 +186,32 @@ internal class UserViewModel(
     /** 小说列表上滑触底：app-api 按游标续页，网页路径按 id 顺序再水合一批。 */
     fun loadMoreNovels() {
         if (novelsLoading || novelsLoadingMore || novelsEndReached || !novelsLoaded) return
-        if (novelsViaApp) {
-            val cursor = novelsNextUrl ?: run {
-                novelsEndReached = true
-                return
-            }
-            novelsLoadingMore = true
-            novelsJob = viewModelScope.launch {
-                val batch = runCatching { UserNovelsAppApi.batch(userId, cursor) }.getOrNull()
-                    ?: NovelBatch(emptyList(), null)
-                novelPages.append(batch.items)
-                novelsNextUrl = batch.nextUrl?.takeIf { it != cursor }
-                if (novelsNextUrl == null) novelsEndReached = true
-                novelsLoadingMore = false
-            }
-            return
-        }
-        val ids = novelIds
-        if (novelCursor >= ids.size) {
-            novelsEndReached = true
-            return
-        }
-        val batch = ids.subList(novelCursor, minOf(novelCursor + PAGE, ids.size))
         novelsLoadingMore = true
         novelsJob = viewModelScope.launch {
-            val loaded = runCatching { repository.userNovels(userId, batch) }.getOrDefault(emptyList())
-            novelPages.append(loaded)
-            novelCursor += batch.size
-            novelsEndReached = novelCursor >= novelIds.size
+            val cursor = novelsNextUrl
+            if (novelsViaApp && cursor != null) {
+                val batch = pageOrNull { UserNovelsAppApi.batch(userId, cursor) }
+                novelsMoreFailed = batch == null
+                if (batch != null) {
+                    novelPages.append(batch.items)
+                    novelsNextUrl = batch.nextUrl?.takeIf { it != cursor }
+                    novelsEndReached = novelsNextUrl == null
+                }
+            } else {
+                appendWebNovels()
+            }
             novelsLoadingMore = false
         }
+    }
+
+    private suspend fun appendWebNovels() {
+        val batch = novelIds.subList(novelCursor, minOf(novelCursor + PAGE, novelIds.size))
+        val loaded = pageOrNull { repository.userNovels(userId, batch) }
+        novelsMoreFailed = loaded == null
+        if (loaded == null) return
+        novelPages.append(loaded)
+        novelCursor += batch.size
+        novelsEndReached = novelCursor >= novelIds.size
     }
 
     private companion object {

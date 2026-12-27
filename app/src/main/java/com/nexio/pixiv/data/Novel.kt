@@ -141,9 +141,13 @@ internal object NovelParsers {
     }
 
     /** app-api 小说列表（`/v1/novel/recommended`、`/v1/novel/new` 等）：`novels[]` + `next_url`。 */
-    fun parseAppNovels(body: String): NovelBatch {
-        val root = parseObject(body) ?: return NovelBatch(emptyList(), null)
-        val array = root.getAsJsonArray("novels") ?: return NovelBatch(emptyList(), null)
+    fun parseAppNovels(body: String): NovelBatch = appNovelPage(body) ?: NovelBatch(emptyList(), null)
+
+    fun requireNovelPage(body: String): NovelBatch = checkNotNull(appNovelPage(body))
+
+    private fun appNovelPage(body: String): NovelBatch? {
+        val root = parseObject(body) ?: return null
+        val array = root.getAsJsonArray("novels") ?: return null
         val next = root.get("next_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
         val items = array.mapNotNull { element ->
             element.takeIf { it.isJsonObject }?.asJsonObject?.let { parseAppNovel(it) }
@@ -403,19 +407,29 @@ internal object NovelParsers {
     }
 
     /** 作者的小说 id 列表：`ajax/user/{id}/profile/all` 的 `body.novels` 键（新→旧）。 */
-    fun parseUserNovelIds(body: String): List<Long> {
-        val root = parseObject(body) ?: return emptyList()
-        val novels = root.getAsJsonObject("body")?.getAsJsonObject("novels") ?: return emptyList()
-        return novels.keySet().mapNotNull { it.toLongOrNull() }.sortedDescending()
+    fun parseUserNovelIds(body: String): List<Long> = userNovelIdsOrNull(body).orEmpty()
+
+    fun userNovelIdsOrNull(body: String): List<Long>? {
+        val root = parseObject(body) ?: return null
+        if (root.get("error")?.asBoolean == true) return null
+        val novels = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject?.get("novels") ?: return null
+        // profile/all 在没有小说时也可能返回空数组。
+        if (novels.isJsonArray && novels.asJsonArray.size() == 0) return emptyList()
+        if (!novels.isJsonObject) return null
+        return novels.asJsonObject.keySet().mapNotNull { it.toLongOrNull() }.sortedDescending()
     }
 
     /**
      * 作者的小说批量详情：`ajax/user/{id}/profile/novels?ids[]=…` 的 `body.works` 映射。
      * 按传入 [ids] 的顺序返回，缺的条目直接跳过。
      */
-    fun parseUserNovels(body: String, ids: List<Long>): List<Novel> {
-        val root = parseObject(body) ?: return emptyList()
-        val works = root.getAsJsonObject("body")?.getAsJsonObject("works") ?: return emptyList()
+    fun parseUserNovels(body: String, ids: List<Long>): List<Novel> = userNovelPage(body, ids).orEmpty()
+
+    fun requireUserNovels(body: String, ids: List<Long>): List<Novel> = checkNotNull(userNovelPage(body, ids))
+
+    private fun userNovelPage(body: String, ids: List<Long>): List<Novel>? {
+        val root = parseObject(body) ?: return null
+        val works = root.getAsJsonObject("body")?.getAsJsonObject("works") ?: return null
         return ids.mapNotNull { id ->
             val obj = works.get(id.toString())?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
             val parsedId = obj.string("id").toLongOrNull() ?: id
