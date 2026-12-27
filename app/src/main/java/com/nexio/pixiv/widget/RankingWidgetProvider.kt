@@ -17,18 +17,21 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivOriginal
+import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PrefsKeys
 import com.nexio.pixiv.data.RankingMode
-import androidx.compose.ui.graphics.toArgb
 import com.nexio.pixiv.ui.components.dominantCardColor
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +43,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Request
 
 /**
@@ -151,14 +156,17 @@ internal object RankingWidget {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PrefsKeys.FILE_WIDGET, Context.MODE_PRIVATE)
 
-    private fun imageFile(context: Context) = File(context.filesDir, "widget/$IMAGE_FILE")
+    private val refreshLock = Mutex()
+    private val cacheLock = Any()
 
-    private fun load(context: Context): WidgetSnapshot? {
+    private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
+
+    private fun load(context: Context): WidgetSnapshot? = synchronized(cacheLock) {
         val prefs = prefs(context)
         val id = prefs.getLong(PrefsKeys.WIDGET_ILLUST_ID, 0L)
         if (id <= 0L) return null
         val bitmap = runCatching {
-            val file = imageFile(context)
+            val file = imageFile(context, id).takeIf { it.exists() } ?: File(context.filesDir, "widget/$IMAGE_FILE")
             if (file.isFile && file.length() > 0) BitmapFactory.decodeFile(file.absolutePath) else null
         }.getOrNull()
         val storedColor = prefs.getInt(PrefsKeys.WIDGET_CARD_COLOR, 0)
@@ -177,15 +185,19 @@ internal object RankingWidget {
         )
     }
 
-    private suspend fun fetchAndStore(context: Context): WidgetSnapshot? {
+    private suspend fun fetchAndStore(context: Context): WidgetSnapshot? = refreshLock.withLock {
         val client = AppHttp.client.newBuilder()
             .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
-        val top = runCatching {
+        val top = try {
             PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
-        }.getOrNull() ?: return null
-        val cover = runCatching { downloadCover(client, top) }.getOrNull()
-        val cardColor = cover?.let { widgetCardColor(it) } ?: DefaultWidgetCardColor
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val cover = downloadCover(client, top) ?: return null
+        val cardColor = widgetCardColor(cover)
         val snapshot = WidgetSnapshot(
             illustId = top.id,
             title = top.title,
@@ -195,28 +207,35 @@ internal object RankingWidget {
             cardColor = cardColor,
         )
         runCatching { store(context, snapshot) }.getOrNull()
-        return snapshot
     }
 
-    private fun store(context: Context, snapshot: WidgetSnapshot) {
-        val file = imageFile(context)
-        snapshot.cover?.let { bitmap ->
-            file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, "$IMAGE_FILE.tmp")
-            tmp.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
+    private fun store(context: Context, snapshot: WidgetSnapshot): WidgetSnapshot {
+        val file = imageFile(context, snapshot.illustId)
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "$IMAGE_FILE.tmp")
+        try {
+            tmp.outputStream().use { out ->
+                check(requireNotNull(snapshot.cover).compress(Bitmap.CompressFormat.PNG, 100, out))
             }
+            synchronized(cacheLock) {
+                Files.move(tmp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                val prefs = prefs(context)
+                val old = prefs.getLong(PrefsKeys.WIDGET_ILLUST_ID, 0L)
+                val saved = prefs.edit()
+                    .putLong(PrefsKeys.WIDGET_ILLUST_ID, snapshot.illustId)
+                    .putString(PrefsKeys.WIDGET_TITLE, snapshot.title)
+                    .putString(PrefsKeys.WIDGET_AUTHOR, snapshot.author)
+                    .putLong(PrefsKeys.WIDGET_UPDATED_AT, snapshot.updatedAt)
+                    .putInt(PrefsKeys.WIDGET_CARD_COLOR, snapshot.cardColor)
+                    .commit()
+                check(saved)
+                if (old > 0 && old != snapshot.illustId) imageFile(context, old).delete()
+                File(context.filesDir, "widget/$IMAGE_FILE").delete()
+            }
+            return snapshot
+        } finally {
+            tmp.delete()
         }
-        prefs(context).edit()
-            .putLong(PrefsKeys.WIDGET_ILLUST_ID, snapshot.illustId)
-            .putString(PrefsKeys.WIDGET_TITLE, snapshot.title)
-            .putString(PrefsKeys.WIDGET_AUTHOR, snapshot.author)
-            .putLong(PrefsKeys.WIDGET_UPDATED_AT, snapshot.updatedAt)
-            .putInt(PrefsKeys.WIDGET_CARD_COLOR, snapshot.cardColor)
-            .apply()
     }
 
     /** 与主页卡片同一套取色：先裁中心方图并缩到 96px 再跑 Palette（整张 1440px 直接跑会慢很多）。 */
