@@ -10,7 +10,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -23,6 +25,8 @@ import kotlinx.coroutines.launch
 object NovelFavorites {
     private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val pending = mutableMapOf<Pair<Long, Long>, Job>()
 
     var items by mutableStateOf<List<Novel>>(emptyList())
         private set
@@ -67,9 +71,18 @@ object NovelFavorites {
     private fun sync(novelId: Long, liked: Boolean) {
         val owner = BookmarkApi.owner
         if (owner <= 0) return
-        scope.launch {
-            runCatching { BookmarkApi.setNovelLiked(owner, novelId, liked) }
+        val key = owner to novelId
+        val job = synchronized(pending) {
+            val previous = pending[key]
+            scope.launch(start = CoroutineStart.LAZY) {
+                previous?.join()
+                runCatching { BookmarkApi.setNovelLiked(owner, novelId, liked) }
+            }.also { pending[key] = it }
         }
+        job.invokeOnCompletion {
+            synchronized(pending) { pending.remove(key, job) }
+        }
+        job.start()
     }
 
     internal fun encode(list: List<Novel>): String = JsonArray().apply {
