@@ -451,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         stats = getattr(getattr(self, "server", None), "stats", None)
         if stats is not None:
-            if upstream == "data":
+            if upstream in ("data", "data-retry"):
                 stats.bump("data")
             elif upstream == "cache":
                 stats.bump("cache")
