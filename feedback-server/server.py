@@ -745,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
         if kind in FEEDBACK_TYPES:
             sql += " WHERE type = ?"
             args.append(kind)
-        sql += " ORDER BY updated_at DESC, created_at DESC LIMIT ? OFFSET ?"
+        sql += " ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT ? OFFSET ?"
         args.extend([limit + 1, offset])
         with connect() as conn:
             rows = conn.execute(sql, args).fetchall()

@@ -117,6 +117,15 @@ class FeedbackTests(unittest.TestCase):
             timeline = db.execute("SELECT timeline FROM feedback WHERE id = ?", (row["id"],)).fetchone()[0]
         self.assertCountEqual([entry["note"] for entry in json.loads(timeline)], notes)
 
+    def test_roadmap_page_order_breaks_timestamp_ties(self):
+        with server.connect() as db:
+            db.executemany(
+                "INSERT INTO roadmap (id, title, created_at, updated_at) VALUES (?, 'test', 'same', 'same')",
+                [("RM-1",), ("RM-3",), ("RM-2",)],
+            )
+        pages = [self.request(f"{API}/roadmap?limit=2&offset={offset}")[1] for offset in (0, 2)]
+        self.assertEqual([item["id"] for page in pages for item in page["records"]], ["RM-3", "RM-2", "RM-1"])
+
     def test_rate_checks_both_buckets_atomically(self):
         self.override(server, RATE_SHORT_LIMIT=1, IP_RATE_SHORT_LIMIT=1)
         self.assertEqual(self.submit()[0], 201)
