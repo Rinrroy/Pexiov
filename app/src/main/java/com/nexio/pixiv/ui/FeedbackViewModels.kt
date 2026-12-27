@@ -19,6 +19,8 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.RoadmapRecord
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -209,14 +211,19 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
         loadFirst()
     }
 
+    private var request: Job? = null
+
     fun loadFirst() {
-        viewModelScope.launch {
+        request?.cancel()
+        request = viewModelScope.launch {
             loading = true
             loadingMore = false
             error = null
             records = emptyList()
             hasMore = false
-            FeedbackClient.fetchRoadmap(offset = 0, kind = filter).fold(
+            val result = FeedbackClient.fetchRoadmap(offset = 0, kind = filter)
+            ensureActive()
+            result.fold(
                 onSuccess = { page ->
                     records = page.records
                     hasMore = page.hasMore
@@ -231,8 +238,10 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
     fun loadMore() {
         if (loading || loadingMore || !hasMore) return
         loadingMore = true
-        viewModelScope.launch {
-            FeedbackClient.fetchRoadmap(offset = records.size, kind = filter).fold(
+        request = viewModelScope.launch {
+            val result = FeedbackClient.fetchRoadmap(offset = records.size, kind = filter)
+            ensureActive()
+            result.fold(
                 onSuccess = { page ->
                     records = records + page.records
                     hasMore = page.hasMore
