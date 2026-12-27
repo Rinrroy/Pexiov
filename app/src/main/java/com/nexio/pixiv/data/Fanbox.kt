@@ -725,6 +725,18 @@ internal object FanboxFollowing {
     }
 
     /** 关注作者的最新投稿（每位取最新 4 条，按发布时间倒序）。 */
+    // 关注流按 id 保留首次出现，按发布时间倒序；每条的发布时间只解析一次。
+    internal fun sortFeed(posts: List<FanboxPost>): List<FanboxPost> = posts
+        .distinctBy { it.id }
+        .map { post ->
+            val published = runCatching {
+                java.time.OffsetDateTime.parse(post.publishedAt).toInstant().toEpochMilli()
+            }.getOrDefault(0L)
+            post to published
+        }
+        .sortedByDescending { it.second }
+        .map { it.first }
+
     suspend fun feed(force: Boolean = false): List<FanboxPost> = withContext(Dispatchers.IO) {
         val uid = AuthManager.userId
         if (!AuthManager.isLoggedIn || uid <= 0L) return@withContext emptyList()
@@ -743,9 +755,7 @@ internal object FanboxFollowing {
             }
             pages.forEach { out.addAll(it) }
         }
-        val sorted = out.distinctBy { it.id }.sortedByDescending { post ->
-            runCatching { java.time.OffsetDateTime.parse(post.publishedAt).toInstant().toEpochMilli() }.getOrDefault(0L)
-        }
+        val sorted = sortFeed(out)
         feedCache = sorted
         feedOwner = uid
         feedAt = now
