@@ -46,6 +46,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkDetail
 import com.nexio.pixiv.data.BookmarkEdit
+import com.nexio.pixiv.data.BookmarkIntent
 import com.nexio.pixiv.data.BookmarkSelection
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.FavoritesStore
@@ -158,7 +159,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
         show = showing,
         onDismissFinished = {
             favorites.dismiss(edit)
-            if (retrySync) favorites.retry(edit.owner, edit.work.id)
+            if (retrySync) favorites.retry(edit)
         },
         renderInRootScaffold = false,
         liquidGlassBackdrop = null,
@@ -175,7 +176,8 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             BookmarkNote("${AuthManager.userName} · UID ${edit.owner}")
             val loaded = detail
             val error = failure
-            if (!saving && (loaded != null || error != null) && favorites.needsRetry(edit.work.id)) {
+            val intent = favorites.retryIntent(edit)
+            if (!saving && (loaded != null || error != null) && intent != BookmarkIntent.Legacy && favorites.needsRetry(edit.work.id)) {
                 FlatTextButton(
                     text = t("重试同步"),
                     modifier = Modifier.fillMaxWidth(),
@@ -194,7 +196,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                loaded != null -> BookmarkForm(edit, loaded, saving) { target ->
+                loaded != null -> BookmarkForm(edit, loaded, saving, intent?.visibility) { target ->
                     if (!saving && showing) {
                         saving = true
                         scope.launch {
@@ -225,9 +227,15 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
 }
 
 @Composable
-private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boolean, submit: (BookmarkSelection?) -> Unit) {
+private fun BookmarkForm(
+    edit: BookmarkEdit,
+    detail: BookmarkDetail,
+    saving: Boolean,
+    retryVisibility: BookmarkVisibility?,
+    submit: (BookmarkSelection?) -> Unit,
+) {
     val original = detail.saved
-    var mode by remember { mutableStateOf(original?.visibility ?: BookmarkVisibility.PUBLIC) }
+    var mode by remember { mutableStateOf(retryVisibility ?: original?.visibility ?: BookmarkVisibility.PUBLIC) }
     var selected by remember { mutableStateOf(original?.tags.orEmpty()) }
     var draft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }

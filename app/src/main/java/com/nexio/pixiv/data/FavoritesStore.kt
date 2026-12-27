@@ -25,6 +25,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
+internal enum class BookmarkIntent(val wire: String, val visibility: BookmarkVisibility? = null) {
+    Ensure("ensure"),
+    Public("public", BookmarkVisibility.PUBLIC),
+    Private("private", BookmarkVisibility.PRIVATE),
+    Remove("remove"),
+    Legacy("legacy"),
+    ;
+
+    fun confirmedBy(saved: BookmarkSelection?): Boolean = when (this) {
+        Ensure, Legacy -> saved != null
+        Remove -> saved == null
+        Public, Private -> saved?.visibility == visibility
+    }
+
+    companion object {
+        fun decode(rows: Set<String>): Map<String, BookmarkIntent> = rows.associate { row ->
+            val action = row.substringAfter(':', "")
+            row.substringBefore(':') to (entries.firstOrNull { it.wire == action } ?: Legacy)
+        }
+    }
+}
+
 internal class BookmarkEdit(val owner: Long, val work: Illust)
 
 /** 设备星标沿用原文件。手动导入的公开收藏按 UID 隔离，账号私密收藏和标签不写入偏好。 */
@@ -37,8 +59,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private var seenOwner by mutableLongStateOf(BookmarkApi.owner)
     // 工作跟随根页面，列表项滑出屏幕后仍能完成。每个作品同时只发起一次同步。
     private val pending = mutableStateMapOf<Long, Job>()
-    // 仅记待核对的账号和作品 ID。重启后显示重试入口，不自行重放写请求。
-    private var unconfirmed by mutableStateOf(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty().toSet())
+    // 只记账号、作品和快捷操作。旧记录缺少目标，交给编辑弹层确认。
+    private var unconfirmed by mutableStateOf(
+        BookmarkIntent.decode(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty()),
+    )
 
     // 星标列表可能很大，整表 JSON 序列化放到 IO 线程；CONFLATED 通道只保留最新一份，连续点星标不会堆积写盘。
     // pending 里存最新快照：IO 写入协程被唤醒后取走写盘；[flush] 可在退后台时直接把它补落盘。
@@ -85,9 +109,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private fun rememberUnconfirmed(next: Set<String>) {
+    private fun rememberUnconfirmed(next: Map<String, BookmarkIntent>) {
         if (unconfirmed == next) return
-        imports.edit().putStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, next).apply()
+        val rows = next.mapTo(hashSetOf()) { (key, intent) -> "$key:${intent.wire}" }
+        imports.edit().putStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, rows).apply()
         unconfirmed = next
     }
 
@@ -122,7 +147,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     internal fun removeLocal(owner: Long, id: Long) {
         if (owner != BookmarkApi.owner || syncing(id)) return
-        rememberUnconfirmed(unconfirmed.filterNot { it.endsWith("/$id") }.toSet())
+        rememberUnconfirmed(unconfirmed - "$owner/$id")
         revision++
         dropCopy(owner, id)
         if (device.any { it.id == id }) saveDevice(device.filterNot { it.id == id })
@@ -179,13 +204,15 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             notify("这幅作品正在同步喵")
             return
         }
-        if (!contains(illust.id)) saveDevice(listOf(illust) + device)
+        // 公开副本改成私密后会移出导入列表，显式收藏的作品仍需在本机保留一份。
+        if (device.none { it.id == illust.id }) saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
         if (owner <= 0) {
             notify(if (visibility == BookmarkVisibility.PUBLIC) "已存到本地，登录后会同步公开收藏" else "已存到本地，登录后会同步私密收藏")
             return
         }
-        rememberUnconfirmed(unconfirmed + "$owner/${illust.id}")
+        val intent = if (visibility == BookmarkVisibility.PRIVATE) BookmarkIntent.Private else BookmarkIntent.Public
+        rememberUnconfirmed(unconfirmed + ("$owner/${illust.id}" to intent))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var mayHaveChanged = false
@@ -237,7 +264,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         removeLocal(owner, illust.id)
         Analytics.log("bookmark_remove")
         if (owner <= 0) return
-        rememberUnconfirmed(unconfirmed + "$owner/${illust.id}")
+        rememberUnconfirmed(unconfirmed + ("$owner/${illust.id}" to BookmarkIntent.Remove))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
@@ -280,13 +307,21 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         return targets.size
     }
 
-    internal fun retry(owner: Long, id: Long) {
-        if (owner == BookmarkApi.owner && needsRetry(id) && contains(id) && editor == null) syncOne(owner, id)
+    internal fun retryIntent(edit: BookmarkEdit): BookmarkIntent? = unconfirmed["${edit.owner}/${edit.work.id}"]
+
+    internal fun retry(edit: BookmarkEdit) {
+        if (edit.owner != BookmarkApi.owner || !needsRetry(edit.work.id) || editor != null) return
+        when (val intent = retryIntent(edit)) {
+            BookmarkIntent.Ensure -> if (contains(edit.work.id)) syncOne(edit.owner, edit.work.id)
+            BookmarkIntent.Remove -> removeBookmark(edit.work)
+            BookmarkIntent.Legacy, null -> return
+            else -> saveWithVisibility(edit.work, checkNotNull(intent.visibility))
+        }
     }
 
     private fun syncOne(owner: Long, id: Long, quiet: Boolean = false) {
         if (owner <= 0 || syncing(id)) return
-        rememberUnconfirmed(unconfirmed + "$owner/$id")
+        rememberUnconfirmed(unconfirmed + ("$owner/$id" to BookmarkIntent.Ensure))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var mayHaveChanged = false
@@ -350,7 +385,9 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         BookmarkApi.checkOwner(edit.owner)
         check(editor === edit)
         resetAccount(edit.owner)
-        if (saved != null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
+        if (retryIntent(edit)?.confirmedBy(saved) == true) {
+            rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
+        }
         if (saved?.visibility != BookmarkVisibility.PUBLIC) dropCopy(edit.owner, edit.work.id)
     }
 
@@ -371,7 +408,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 // 长按爱心在编辑弹层里选公开 / 私密保存时，同样补上本地星标（本地 + 账号收藏）
                 saveDevice(listOf(edit.work) + device)
             }
-            if (target == null) rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
+            rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
         } finally {
             // POST 超时也可能已在服务端生效，丢弃进行中的列表与导入结果。
             if (edit.owner == BookmarkApi.owner) {
@@ -397,7 +434,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                     BookmarkApi.change(owner, id, saved, null)
                 }
                 if (owner == BookmarkApi.owner) {
-                    rememberUnconfirmed(unconfirmed.filterNot { it == "$owner/$id" }.toSet())
+                    rememberUnconfirmed(unconfirmed - "$owner/$id")
                     dropCopy(owner, id)
                     Analytics.log("bookmark_remove")
                 }
@@ -434,7 +471,12 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 copies = updated
                 copyPending.set(updated)
                 copyWrites.trySend(Unit)
-                if (unconfirmed.isNotEmpty()) rememberUnconfirmed(unconfirmed - works.map { "$owner/${it.id}" }.toSet())
+                if (unconfirmed.isNotEmpty()) {
+                    val confirmed = works.map { "$owner/${it.id}" }.filter {
+                        unconfirmed[it] in listOf(BookmarkIntent.Ensure, BookmarkIntent.Public)
+                    }
+                    rememberUnconfirmed(unconfirmed - confirmed)
+                }
                 revision++
                 Result.success(works.size)
             }

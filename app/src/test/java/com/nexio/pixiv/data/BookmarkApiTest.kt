@@ -37,6 +37,20 @@ class BookmarkApiTest {
     }
 
     @Test
+    fun retryRestoresVisibilityAndOnlyClearsMatchingActions() {
+        val actions = BookmarkIntent.decode(setOf("65/4:private", "65/5:remove", "66/4:public", "65/6"))
+        val privateRetry = actions.getValue("65/4")
+        assertEquals(privateMode, privateRetry.visibility)
+        assertFalse(privateRetry.confirmedBy(original.copy(visibility = publicMode)))
+        assertFalse(privateRetry.confirmedBy(null))
+        assertTrue(privateRetry.confirmedBy(original))
+        assertTrue(actions.getValue("65/5").confirmedBy(null))
+        assertFalse(actions.getValue("65/5").confirmedBy(original))
+        assertEquals(publicMode, actions.getValue("66/4").visibility)
+        assertEquals(BookmarkIntent.Legacy, actions["65/6"])
+    }
+
+    @Test
     fun detailOnlySelectsRegisteredTags() {
         val saved = detail(
             """{"restrict":"private","is_bookmarked":true,"tags":[
