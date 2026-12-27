@@ -163,11 +163,11 @@ object PrefsKeys {
     /** 关注画师新作提醒总开关。 */
     const val FOLLOW_NOTIFY = "follow_notify"
 
-    /** 已经提醒过的作品 id 集合。 */
-    const val FOLLOW_SEEN = "follow_seen"
+    /** 按账号保存，最新作品排在前面。 */
+    fun followSeen(owner: Long) = "follow_seen_$owner"
 
     /** 上次检查时间（毫秒）。 */
-    const val FOLLOW_LAST_CHECK = "follow_last_check"
+    fun followLastCheck(owner: Long) = "follow_last_check_$owner"
 
     /** 追更连载更新提醒开关。 */
     const val SERIES_NOTIFY = "series_notify"
@@ -176,13 +176,14 @@ object PrefsKeys {
     const val SERIES_SEEN = "series_seen"
 
     /** 追更上次检查时间（毫秒）。 */
-    const val SERIES_LAST_CHECK = "series_last_check"
+    fun seriesLastCheck(owner: Long) = "series_last_check_$owner"
 
     /** Pixivision 特辑更新提醒开关。 */
     const val PIXIVISION_NOTIFY = "pixivision_notify"
 
     /** 已见过的特辑 id 集合。 */
     const val PIXIVISION_SEEN = "pixivision_seen"
+    const val PIXIVISION_RECENT = "pixivision_recent"
 
     /** Pixivision 上次检查时间（毫秒）。 */
     const val PIXIVISION_LAST_CHECK = "pixivision_last_check"

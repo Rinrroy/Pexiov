@@ -115,8 +115,9 @@ object FollowNotify {
         }
         // 关注时间线平时由闹钟控制频率；其他项失败重试时不重复拉取已成功的时间线。
         val followCooldown = if (retry) NotifySettings.intervalInPrefs(app) * 60_000L else 0L
-        run(PrefsKeys.FOLLOW_NOTIFY, PrefsKeys.FOLLOW_LAST_CHECK, followCooldown, ::checkFollow)
-        run(PrefsKeys.SERIES_NOTIFY, PrefsKeys.SERIES_LAST_CHECK, SERIES_COOLDOWN_MS, ::checkSeries)
+        AuthManager.init(app)
+        run(PrefsKeys.FOLLOW_NOTIFY, PrefsKeys.followLastCheck(FollowFeed.owner), followCooldown, ::checkFollow)
+        run(PrefsKeys.SERIES_NOTIFY, PrefsKeys.seriesLastCheck(SeriesApi.owner), SERIES_COOLDOWN_MS, ::checkSeries)
         run(PrefsKeys.PIXIVISION_NOTIFY, PrefsKeys.PIXIVISION_LAST_CHECK, PIXIVISION_COOLDOWN_MS, ::checkPixivision)
         run(PrefsKeys.UPDATE_NOTIFY, PrefsKeys.UPDATE_LAST_CHECK, UPDATE_COOLDOWN_MS, ::checkUpdate)
         return result
@@ -132,13 +133,15 @@ object FollowNotify {
         currentCoroutineContext().ensureActive()
         if (owner != FollowFeed.owner) return FollowCheckResult.Skipped
         if (items.isEmpty()) return FollowCheckResult.Completed
-        val seen = prefs.getStringSet(PrefsKeys.FOLLOW_SEEN, emptySet()).orEmpty()
+        // 旧版全局集合没有 UID，首次检查为当前账号重新建立基线。
+        val key = PrefsKeys.followSeen(owner)
+        val seen = JsonPrefs.readStrings(prefs, key)
         val fresh = items.filter { it.id.toString() !in seen }
         // 第一次跑：只记基线，不一次性弹一堆旧作品
         val baselineOnly = seen.isEmpty()
-        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN).toSet()
+        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN)
         if (baselineOnly || fresh.isEmpty()) {
-            prefs.edit().putStringSet(PrefsKeys.FOLLOW_SEEN, merged).apply()
+            JsonPrefs.writeStrings(prefs, key, merged)
             return FollowCheckResult.Completed
         }
         val first = fresh.first()
@@ -159,7 +162,7 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, first.id.toInt(), "https://www.pixiv.net/artworks/${first.id}"),
         )
-        prefs.edit().putStringSet(PrefsKeys.FOLLOW_SEEN, merged).apply()
+        JsonPrefs.writeStrings(prefs, key, merged)
         return FollowCheckResult.Completed
     }
 
@@ -201,7 +204,7 @@ object FollowNotify {
             key.takeIf { it.isNotEmpty() }?.let { it to id }
         }.toMap()
         val fresh = mutableListOf<Pair<SeriesEntry, SeriesLatest>>()
-        val updated = mutableSetOf<String>()
+        val updated = stored.filterNotTo(mutableSetOf()) { it.startsWith("$owner/") }
         entries.forEach { entry ->
             val old = seen[entry.key]
             // 部分失败时保留原基线，成功项本轮就通知，重试时不会再弹。
@@ -248,11 +251,15 @@ object FollowNotify {
         currentCoroutineContext().ensureActive()
         // 首页没有卡片意味着网络请求或页面解析失败。
         if (items.isEmpty()) return FollowCheckResult.Failed
-        val seen = prefs.getStringSet(PrefsKeys.PIXIVISION_SEEN, emptySet()).orEmpty()
+        val seen = if (prefs.contains(PrefsKeys.PIXIVISION_RECENT)) {
+            JsonPrefs.readStrings(prefs, PrefsKeys.PIXIVISION_RECENT)
+        } else {
+            prefs.getStringSet(PrefsKeys.PIXIVISION_SEEN, emptySet()).orEmpty().toList()
+        }
         val fresh = items.filter { it.id.toString() !in seen }
-        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN).toSet()
+        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN)
         if (seen.isEmpty() || fresh.isEmpty()) {
-            prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
+            JsonPrefs.writeStrings(prefs, PrefsKeys.PIXIVISION_RECENT, merged)
             return FollowCheckResult.Completed
         }
         val first = fresh.first()
@@ -269,7 +276,7 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, ID_PIXIVISION, first.url),
         )
-        prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
+        JsonPrefs.writeStrings(prefs, PrefsKeys.PIXIVISION_RECENT, merged)
         return FollowCheckResult.Completed
     }
 
