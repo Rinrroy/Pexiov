@@ -97,6 +97,8 @@ object FollowNotify {
         ) {
             return FollowCheckResult.Skipped
         }
+        // WorkManager 可以在界面启动前单独唤起进程。
+        LangSettings.init(app)
         val prefs = prefs(app)
         var result = FollowCheckResult.Skipped
         suspend fun run(
@@ -330,12 +332,10 @@ object FollowNotify {
             return
         }
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(channelId) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = channelDescription },
-            )
-        }
+        manager.createNotificationChannel(
+            NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = channelDescription },
+        )
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
