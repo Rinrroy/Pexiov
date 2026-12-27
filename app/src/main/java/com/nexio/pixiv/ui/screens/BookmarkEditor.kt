@@ -177,9 +177,15 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             val loaded = detail
             val error = failure
             val intent = favorites.retryIntent(edit)
-            if (!saving && (loaded != null || error != null) && intent != BookmarkIntent.Legacy && favorites.needsRetry(edit.work.id)) {
+            val retryLabel = when (intent) {
+                BookmarkIntent.Ensure -> t("重试同步")
+                BookmarkIntent.Public -> bookmarkText("重试公开收藏", "重試公開收藏", "Retry public bookmark", "公開ブックマークを再試行")
+                BookmarkIntent.Private -> bookmarkText("重试私密收藏", "重試私人收藏", "Retry private bookmark", "非公開ブックマークを再試行")
+                BookmarkIntent.Remove, BookmarkIntent.Legacy, null -> null
+            }
+            if (!saving && (loaded != null || error != null) && retryLabel != null && favorites.needsRetry(edit.work.id)) {
                 FlatTextButton(
-                    text = t("重试同步"),
+                    text = retryLabel,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         retrySync = true
@@ -196,7 +202,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                loaded != null -> BookmarkForm(edit, loaded, saving, intent?.visibility) { target ->
+                loaded != null -> BookmarkForm(edit, loaded, saving, intent) { target ->
                     if (!saving && showing) {
                         saving = true
                         scope.launch {
@@ -231,11 +237,11 @@ private fun BookmarkForm(
     edit: BookmarkEdit,
     detail: BookmarkDetail,
     saving: Boolean,
-    retryVisibility: BookmarkVisibility?,
+    intent: BookmarkIntent?,
     submit: (BookmarkSelection?) -> Unit,
 ) {
     val original = detail.saved
-    var mode by remember { mutableStateOf(retryVisibility ?: original?.visibility ?: BookmarkVisibility.PUBLIC) }
+    var mode by remember { mutableStateOf(intent?.visibility ?: original?.visibility ?: BookmarkVisibility.PUBLIC) }
     var selected by remember { mutableStateOf(original?.tags.orEmpty()) }
     var draft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }
@@ -339,7 +345,11 @@ private fun BookmarkForm(
     )
     if (original != null) {
         FlatTextButton(
-            text = bookmarkText("删除账号收藏", "刪除帳號收藏", "Remove from pixiv", "ブックマークを削除"),
+            text = if (intent == BookmarkIntent.Remove) {
+                bookmarkText("重试删除账号收藏", "重試刪除帳號收藏", "Retry removal from pixiv", "ブックマークの削除を再試行")
+            } else {
+                bookmarkText("删除账号收藏", "刪除帳號收藏", "Remove from pixiv", "ブックマークを削除")
+            },
             onClick = { deleting = true },
             modifier = Modifier.fillMaxWidth(),
             textColor = NexioTheme.colorScheme.error,
