@@ -119,6 +119,8 @@ import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Theme
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.slider.Slider
 import com.haooz.nexioui.text.NexioText
@@ -146,6 +148,7 @@ import com.nexio.pixiv.data.ReaderBookmark
 import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.SeriesApi
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
@@ -571,6 +574,13 @@ internal fun NovelReaderScreen(
 
     // ── 系列下一话 / 最新话 ────────────────────────────────
     val seriesRef = shown.seriesRef
+    val readingOwner = remember(novel.id) { SeriesApi.owner }
+    val pageVisible = LocalPageVisible.current && !LocalContentFrozen.current
+    LaunchedEffect(seriesRef, restored, pageVisible, readingOwner) {
+        if (restored && pageVisible && seriesRef != null && readingOwner > 0 && readingOwner == SeriesApi.owner) {
+            SeriesStore.markRead(seriesRef, shown.id)
+        }
+    }
     var seriesNext by remember(novel.id) { mutableStateOf<SeriesNextInfo?>(null) }
     var seriesLatest by remember(novel.id) { mutableStateOf(false) }
     var seriesLoaded by remember(novel.id) { mutableStateOf(false) }
