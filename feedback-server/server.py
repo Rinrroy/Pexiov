@@ -710,14 +710,20 @@ class Handler(BaseHTTPRequestHandler):
             self.error(400, "缺少反馈编号喵")
             return
         with connect() as conn:
-            row = conn.execute("SELECT * FROM feedback WHERE id = ?", (row_id,)).fetchone()
-            if row is None or row["device_id"] != device_id:
-                self.error(404, "找不到这条反馈喵")
-                return
-            if row["status"] != "pending":
+            deleted = conn.execute(
+                "DELETE FROM feedback WHERE id = ? AND device_id = ? AND status = 'pending'",
+                (row_id, device_id),
+            ).rowcount
+            if not deleted:
+                exists = conn.execute(
+                    "SELECT 1 FROM feedback WHERE id = ? AND device_id = ?", (row_id, device_id),
+                ).fetchone()
+        if not deleted:
+            if exists:
                 self.error(409, "这条反馈已经在处理中了，删不掉喵")
-                return
-            conn.execute("DELETE FROM feedback WHERE id = ?", (row_id,))
+            else:
+                self.error(404, "找不到这条反馈喵")
+            return
         folder = os.path.join(ATTACH_DIR, row_id)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)

@@ -83,6 +83,20 @@ class FeedbackTests(unittest.TestCase):
         for invalid in ("short", "a" * 65, "abc...def", 123456789):
             self.assertEqual(self.submit(invalid)[0], 400)
 
+    def test_delete_only_removes_pending_feedback_once(self):
+        _, row, _ = self.submit(files=[FILE])
+        data = {"device_id": DEVICE, "id": row["id"]}
+        with server.connect() as db:
+            db.execute("UPDATE feedback SET status = 'reviewing'")
+        self.assertEqual(self.request(API + "/delete", data)[0], 409)
+        self.assertTrue((self.files / row["id"]).is_dir())
+        with server.connect() as db:
+            db.execute("UPDATE feedback SET status = 'pending'")
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: self.request(API + "/delete", data)[0], range(2)))
+        self.assertEqual(sorted(results), [200, 404])
+        self.assertFalse((self.files / row["id"]).exists())
+
     def test_rate_checks_both_buckets_atomically(self):
         self.override(server, RATE_SHORT_LIMIT=1, IP_RATE_SHORT_LIMIT=1)
         self.assertEqual(self.submit()[0], 201)
