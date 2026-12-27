@@ -1259,9 +1259,7 @@ class PixivRepository(
     suspend fun userNovels(userId: Long, ids: List<Long>): List<Novel> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()
         val query = ids.joinToString("&") { "ids%5B%5D=$it" }
-        runCatching {
-            NovelParsers.parseUserNovels(webGet(PixivUrls.userNovels(userId, query), webLanguage()), ids)
-        }.getOrDefault(emptyList())
+        NovelParsers.requireUserNovels(webGet(PixivUrls.userNovels(userId, query), webLanguage()), ids)
             .map { if (it.userId == 0L) it.copy(userId = userId) else it }
     }
 
@@ -1303,25 +1301,24 @@ class PixivRepository(
     }
 
     /**
-     * 画师的作品列表（app-api，需登录；未登录返回空）。
+     * 画师的作品列表（app-api，需登录；未登录首屏返回空）。
      * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；不限 type，插画和漫画一起给。
      */
-    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
-        runCatching {
-            // 只跟自家游标，防止把别处地址当 next_url 请求出去
-            val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
-                ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
-            val request = appRequest(url, token).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching RecommendBatch(emptyList(), null)
-                PixivParsers.parseAppSearchBatch(response.body?.string().orEmpty())
-            }
-        }.getOrDefault(RecommendBatch(emptyList(), null))
+    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return RecommendBatch(emptyList(), null)
+        val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
+            ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
+        return illustPage(url)
     }
 
     /** 画师作品首屏（只要列表的老口径，保留给不需要翻页的调用方）。 */
-    suspend fun userIllusts(userId: Long): List<Illust> = userIllustsBatch(userId).items
+    suspend fun userIllusts(userId: Long): List<Illust> = try {
+        userIllustsBatch(userId).items
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     /** 画师的全部作品（插画 / 漫画 / 动图，app-api，需登录）：给「其他作品」用，条目带宽高和计数。 */
     private suspend fun appUserIllusts(userId: Long): List<Illust> {

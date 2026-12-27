@@ -417,9 +417,13 @@ internal object NovelParsers {
      * 作者的小说批量详情：`ajax/user/{id}/profile/novels?ids[]=…` 的 `body.works` 映射。
      * 按传入 [ids] 的顺序返回，缺的条目直接跳过。
      */
-    fun parseUserNovels(body: String, ids: List<Long>): List<Novel> {
-        val root = parseObject(body) ?: return emptyList()
-        val works = root.getAsJsonObject("body")?.getAsJsonObject("works") ?: return emptyList()
+    fun parseUserNovels(body: String, ids: List<Long>): List<Novel> = userNovelPage(body, ids).orEmpty()
+
+    fun requireUserNovels(body: String, ids: List<Long>): List<Novel> = checkNotNull(userNovelPage(body, ids))
+
+    private fun userNovelPage(body: String, ids: List<Long>): List<Novel>? {
+        val root = parseObject(body) ?: return null
+        val works = root.getAsJsonObject("body")?.getAsJsonObject("works") ?: return null
         return ids.mapNotNull { id ->
             val obj = works.get(id.toString())?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
             val parsedId = obj.string("id").toLongOrNull() ?: id

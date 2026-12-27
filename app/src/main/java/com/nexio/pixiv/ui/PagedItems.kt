@@ -3,6 +3,22 @@ package com.nexio.pixiv.ui
 import androidx.collection.MutableLongSet
 import androidx.compose.runtime.mutableStateListOf
 import com.nexio.pixiv.data.Illust
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** 请求失败保留原游标，空页由接口显式返回。切号等取消不能触发回退或写入。 */
+internal suspend inline fun <T> pageOrNull(fetch: () -> T): T? {
+    val page = try {
+        fetch()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+    currentCoroutineContext().ensureActive()
+    return page
+}
 
 /**
  * 每条分页流独享一个 ID 索引，只在主线程更新。一次追加只检查新页，旧条目和编号不变。
