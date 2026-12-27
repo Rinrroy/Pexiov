@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelBlocks
 import com.nexio.pixiv.data.NovelLineDisplay
+import com.nexio.pixiv.data.NovelProgress
 import com.nexio.pixiv.data.NovelSpan
 import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPaper
@@ -380,6 +381,39 @@ internal fun ReaderSlice.isPairedAfter(previous: ReaderSlice?): Boolean {
 }
 
 internal data class ReaderPage(val blockIndex: Int, val slices: List<ReaderSlice>)
+
+// 双语对照的原文、译文各占段落进度的一半，两段长度可以不同。
+private val ReaderSlice.Paragraph.extent: Int get() = if (original || paired) totalChars * 2 else totalChars
+private val ReaderSlice.Paragraph.start: Int get() = if (paired) totalChars + chunkStart else chunkStart
+
+internal fun ReaderPage.progress(lines: List<String>, lineIndexOfBlock: IntArray): NovelProgress? {
+    for (slice in slices) {
+        val line = lineIndexOfBlock.getOrNull(slice.blockIndex) ?: continue
+        if (line !in lines.indices) continue
+        when (slice) {
+            is ReaderSlice.Paragraph -> return NovelProgress.capture(lines, line, slice.start, slice.extent)
+            is ReaderSlice.Chapter, is ReaderSlice.Heading -> return NovelProgress.capture(lines, line, 0, 1)
+            else -> continue
+        }
+    }
+    return null
+}
+
+internal fun List<ReaderPage>.pageForBlock(block: Int, saved: NovelProgress? = null, line: String = ""): Int {
+    var target: Int? = null
+    forEachIndexed { index, page ->
+        for (slice in page.slices) {
+            if (slice.blockIndex < block) continue
+            if (slice.blockIndex > block) return target ?: index
+            if (saved == null) return index
+            if (slice is ReaderSlice.Heading) continue
+            if (slice !is ReaderSlice.Paragraph) return index
+            if (slice.start > saved.offsetFor(line, slice.extent)) return target ?: index
+            target = index
+        }
+    }
+    return target ?: lastIndex.coerceAtLeast(0)
+}
 
 /** 双语成对段落 / 章节的缩进：对话、短句不加首行缩进，避免原文条与译文错位。 */
 internal fun pairedIndentPrefix(
