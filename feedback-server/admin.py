@@ -28,7 +28,9 @@ import shutil
 import sqlite3
 import sys
 import uuid
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from typing import Iterator
 
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
 ATTACH_DIR = os.environ.get(
@@ -52,10 +54,11 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=8)
-    conn.row_factory = sqlite3.Row
-    return conn
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    with closing(sqlite3.connect(DB_PATH, timeout=8)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
 
 
 def new_id(prefix: str) -> str:
