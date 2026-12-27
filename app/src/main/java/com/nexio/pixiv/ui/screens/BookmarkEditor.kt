@@ -46,6 +46,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkDetail
 import com.nexio.pixiv.data.BookmarkEdit
+import com.nexio.pixiv.data.BookmarkIntent
 import com.nexio.pixiv.data.BookmarkSelection
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.FavoritesStore
@@ -158,7 +159,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
         show = showing,
         onDismissFinished = {
             favorites.dismiss(edit)
-            if (retrySync) favorites.retry(edit.owner, edit.work.id)
+            if (retrySync) favorites.retry(edit)
         },
         renderInRootScaffold = false,
         liquidGlassBackdrop = null,
@@ -175,9 +176,16 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             BookmarkNote("${AuthManager.userName} · UID ${edit.owner}")
             val loaded = detail
             val error = failure
-            if (!saving && (loaded != null || error != null) && favorites.needsRetry(edit.work.id)) {
+            val intent = favorites.retryIntent(edit)
+            val retryLabel = when (intent) {
+                BookmarkIntent.Ensure -> t("重试同步")
+                BookmarkIntent.Public -> bookmarkText("重试公开收藏", "重試公開收藏", "Retry public bookmark", "公開ブックマークを再試行")
+                BookmarkIntent.Private -> bookmarkText("重试私密收藏", "重試私人收藏", "Retry private bookmark", "非公開ブックマークを再試行")
+                BookmarkIntent.Remove, BookmarkIntent.Legacy, null -> null
+            }
+            if (!saving && (loaded != null || error != null) && retryLabel != null && favorites.needsRetry(edit.work.id)) {
                 FlatTextButton(
-                    text = t("重试同步"),
+                    text = retryLabel,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         retrySync = true
@@ -194,7 +202,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                loaded != null -> BookmarkForm(edit, loaded, saving) { target ->
+                loaded != null -> BookmarkForm(edit, loaded, saving, intent) { target ->
                     if (!saving && showing) {
                         saving = true
                         scope.launch {
@@ -225,9 +233,15 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
 }
 
 @Composable
-private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boolean, submit: (BookmarkSelection?) -> Unit) {
+private fun BookmarkForm(
+    edit: BookmarkEdit,
+    detail: BookmarkDetail,
+    saving: Boolean,
+    intent: BookmarkIntent?,
+    submit: (BookmarkSelection?) -> Unit,
+) {
     val original = detail.saved
-    var mode by remember { mutableStateOf(original?.visibility ?: BookmarkVisibility.PUBLIC) }
+    var mode by remember { mutableStateOf(intent?.visibility ?: original?.visibility ?: BookmarkVisibility.PUBLIC) }
     var selected by remember { mutableStateOf(original?.tags.orEmpty()) }
     var draft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }
@@ -331,7 +345,11 @@ private fun BookmarkForm(edit: BookmarkEdit, detail: BookmarkDetail, saving: Boo
     )
     if (original != null) {
         FlatTextButton(
-            text = bookmarkText("删除账号收藏", "刪除帳號收藏", "Remove from pixiv", "ブックマークを削除"),
+            text = if (intent == BookmarkIntent.Remove) {
+                bookmarkText("重试删除账号收藏", "重試刪除帳號收藏", "Retry removal from pixiv", "ブックマークの削除を再試行")
+            } else {
+                bookmarkText("删除账号收藏", "刪除帳號收藏", "Remove from pixiv", "ブックマークを削除")
+            },
             onClick = { deleting = true },
             modifier = Modifier.fillMaxWidth(),
             textColor = NexioTheme.colorScheme.error,
