@@ -85,11 +85,13 @@ internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), v
      * 同一作品还有失败页没处理时（重试之前），先跳过它后面排队的页：失败页重试后是最后才写进相册的，
      * 若让它后面的页先下完，相册按时间排就会「p0、p2、p1」乱序。把失败页重试 / 移除后恢复排队。
      */
-    fun nextRunnable(): DownloadPage? {
+    fun nextRunnable(): DownloadPage? = runnablePages().firstOrNull()
+
+    fun runnablePages(): Sequence<DownloadPage> {
         val blocked = pages.mapNotNullTo(HashSet()) { page ->
             if (page.failure != null) workKey(page) else null
         }
-        return pages.firstOrNull { it.waiting && workKey(it) !in blocked }
+        return pages.asSequence().filter { it.waiting && workKey(it) !in blocked }
     }
 
     /** 同一作品的排队单位：插画 / 漫画按作品 id，动图 gif 自己一条（不挡同作品的静态页）。 */

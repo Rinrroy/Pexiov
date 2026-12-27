@@ -20,9 +20,12 @@ internal class DownloadRound {
         private set
 
     fun update(state: DownloadState): List<DownloadPage> {
-        state.pages.forEach { if (it.waiting) keys.add(it.key) }
+        runnable = false
+        state.runnablePages().forEach {
+            keys.add(it.key)
+            runnable = true
+        }
         val round = state.pages.filter { it.key in keys }
-        runnable = state.nextRunnable() != null
         if (!runnable) keys.clear()
         return round
     }
