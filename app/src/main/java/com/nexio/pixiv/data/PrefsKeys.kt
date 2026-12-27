@@ -46,6 +46,10 @@ object PrefsKeys {
     const val WIDGET_UPDATED_AT = "updated_at"
     const val WIDGET_CARD_COLOR = "card_color"
 
+    /** 小米小部件一键添加待确认记录：`过期时间戳|原有 widget id 列表`。 */
+    const val XIAOMI_PIN_COMPACT = "xiaomi_pin_compact"
+    const val XIAOMI_PIN_WIDE = "xiaomi_pin_wide"
+
     /** 全局浏览历史（作品 / 画师 / 特辑 / 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"
 

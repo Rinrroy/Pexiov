@@ -1426,4 +1426,14 @@
     <string name="account_restrict_unknown">無法識別 user_x_restrict：%1$s</string>
     <string name="base_url">基礎 URL</string>
     <string name="refresh_token">Refresh Token</string>
+    <string name="xiaomi_widgets">小米小工具</string>
+    <string name="xiaomi_widgets_summary">小米手機專用的兩款日榜小工具</string>
+    <string name="xiaomi_widget_intro">小米手機專用的兩款日榜小工具（2×2 / 4×2），在桌面小工具清單裡找得到；安卓通用小工具在這裡不再顯示喵。</string>
+    <string name="widget_xiaomi_compact_name">Pexiov · 日榜（2×2）</string>
+    <string name="widget_xiaomi_wide_name">Pexiov · 日榜（4×2）</string>
+    <string name="xiaomi_widget_compact_desc">2×2 · 封面鋪滿 + 底部標題</string>
+    <string name="xiaomi_widget_wide_desc">4×2 · 左封面 + 右側標題、畫師、更新時間</string>
+    <string name="widget_xiaomi_add_success">加入成功</string>
+    <string name="xiaomi_widget_permission_required">請在系統設定裡允許 Pexiov 建立桌面捷徑，返回後會自動再試一次喵</string>
+    <string name="xiaomi_widget_unavailable">無法加入小米小工具，請在桌面小工具清單裡加入喵</string>
 </resources>

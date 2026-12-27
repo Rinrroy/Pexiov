@@ -1426,4 +1426,14 @@
     <string name="account_restrict_unknown">user_x_restrict 不认识：%1$s</string>
     <string name="base_url">Base URL</string>
     <string name="refresh_token">Refresh Token</string>
+    <string name="xiaomi_widgets">小米小部件</string>
+    <string name="xiaomi_widgets_summary">小米手机专用的两款日榜小部件</string>
+    <string name="xiaomi_widget_intro">小米手机专用的两款日榜小部件（2×2 / 4×2），在桌面小部件列表里能找到；安卓通用小组件在这里不再显示喵。</string>
+    <string name="widget_xiaomi_compact_name">Pexiov · 日榜（2×2）</string>
+    <string name="widget_xiaomi_wide_name">Pexiov · 日榜（4×2）</string>
+    <string name="xiaomi_widget_compact_desc">2×2 · 封面铺满 + 底部标题</string>
+    <string name="xiaomi_widget_wide_desc">4×2 · 左封面 + 右侧标题、画师、更新时间</string>
+    <string name="widget_xiaomi_add_success">添加成功</string>
+    <string name="xiaomi_widget_permission_required">请在系统设置里允许 Pexiov 创建桌面快捷方式，返回后会自动再试一次喵</string>
+    <string name="xiaomi_widget_unavailable">无法添加小米小部件，请在桌面小部件列表里添加喵</string>
 </resources>

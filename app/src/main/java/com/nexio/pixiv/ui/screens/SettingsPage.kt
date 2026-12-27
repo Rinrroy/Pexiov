@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
@@ -10,6 +11,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.widget.XiaomiWidgetPinning
 
 /**
  * 设置（一级页）：只留分类入口，具体开关都收进各自的二级页。
@@ -33,9 +35,12 @@ fun SettingsPage(
     onOpenUpdateSettings: () -> Unit = {},
     onOpenAiTranslate: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
+    onOpenXiaomiWidget: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // 入口只留一个：小米手机显示小米小部件，其他手机显示安卓通用小组件。
+    val xiaomiPhone = XiaomiWidgetPinning.isMiuiLauncher(LocalContext.current)
     NexioSubPage(title = t(R.string.settings), onBack = onBack, modifier = modifier) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t(R.string.appearance_content)) {
@@ -105,12 +110,21 @@ fun SettingsPage(
                     onClick = onOpenAiTranslate,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
-                ArrowPreference(
-                    title = t(R.string.home_screen_widget),
-                    summary = t(R.string.preview_add_home_screen),
-                    onClick = onOpenWidget,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
+                if (xiaomiPhone) {
+                    ArrowPreference(
+                        title = t(R.string.xiaomi_widgets),
+                        summary = t(R.string.xiaomi_widgets_summary),
+                        onClick = onOpenXiaomiWidget,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                } else {
+                    ArrowPreference(
+                        title = t(R.string.home_screen_widget),
+                        summary = t(R.string.preview_add_home_screen),
+                        onClick = onOpenWidget,
+                        modifier = Modifier.preferenceClip(RowPosition.Middle),
+                    )
+                }
                 ArrowPreference(
                     title = t(R.string.privacy_analytics),
                     summary = t(if (AppSettings.analyticsEnabled) R.string.anonymous_analytics else R.string.anonymous_analytics_off),

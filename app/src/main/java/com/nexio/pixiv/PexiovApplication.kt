@@ -8,8 +8,9 @@ import coil.ImageLoaderFactory
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.LangSettings
-import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PremiumBorrowManager
+import com.nexio.pixiv.widget.XiaomiWidgetPinning
 import okhttp3.Call
 import okhttp3.Request
 
@@ -20,6 +21,7 @@ class PexiovApplication : Application(), ImageLoaderFactory {
         AppHttp.init(this)
         PremiumBorrowManager.init(this)
         FeatureLog.install(this)
+        XiaomiWidgetPinning.syncDeviceWidgets(this)
         FeatureLog.trace("应用", "cold_start", "v${BuildConfig.VERSION_NAME}")
     }
 

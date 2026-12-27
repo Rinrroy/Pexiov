@@ -279,8 +279,8 @@ private fun isMiuiLauncher(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 @Composable
-private fun PreviewLabel(title: String, summary: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun PreviewLabel(title: String, summary: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NexioText(
             text = title,
             style = NexioTheme.textStyles.subtitle,

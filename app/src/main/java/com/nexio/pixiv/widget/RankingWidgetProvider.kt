@@ -152,12 +152,17 @@ internal object RankingWidget {
         ids.forEach { id -> render(context, manager, id, snapshot) }
     }
 
-    suspend fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    suspend fun refresh(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        provider: Class<out AppWidgetProvider> = RankingWidgetProvider::class.java,
+    ) {
         // 先用缓存马上画一遍，避免刷新期间小组件空白
         val deadline = networkDeadline()
         renderCached(context, manager, ids)
         val fresh = fetchAndStore(context, deadline) ?: return
-        val registered = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        val registered = manager.getAppWidgetIds(ComponentName(context, provider))
         val all = if (registered.isNotEmpty()) registered else ids
         all.forEach { id -> render(context, manager, id, fresh) }
     }
@@ -290,12 +295,21 @@ internal object RankingWidget {
         return color
     }
 
-    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效）。 */
+    /** 所有小组件 provider：安卓通用一个 + 小米手机那两个（2×2 / 4×2）。 */
+    internal val providers: List<Class<out AppWidgetProvider>> = listOf<Class<out AppWidgetProvider>>(
+        RankingWidgetProvider::class.java,
+        XiaomiRankingCompactWidgetProvider::class.java,
+        XiaomiRankingWideWidgetProvider::class.java,
+    )
+
+    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），三套 provider 一起刷。 */
     fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
-        val manager = AppWidgetManager.getInstance(context.applicationContext)
-        val ids = manager.getAppWidgetIds(ComponentName(context.applicationContext, RankingWidgetProvider::class.java))
-        if (ids.isEmpty()) return
-        ids.forEach { id -> render(context.applicationContext, manager, id, snapshot) }
+        val app = context.applicationContext
+        val manager = AppWidgetManager.getInstance(app)
+        providers.forEach { provider ->
+            val ids = manager.getAppWidgetIds(ComponentName(app, provider))
+            ids.forEach { id -> render(app, manager, id, snapshot) }
+        }
     }
 
     /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */

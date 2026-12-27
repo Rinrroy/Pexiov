@@ -1426,4 +1426,14 @@
     <string name="account_restrict_unknown">不明な user_x_restrict の値：%1$s</string>
     <string name="base_url">ベース URL</string>
     <string name="refresh_token">リフレッシュトークン</string>
+    <string name="xiaomi_widgets">Xiaomi ウィジェット</string>
+    <string name="xiaomi_widgets_summary">Xiaomi 端末専用のデイリーウィジェット 2 種</string>
+    <string name="xiaomi_widget_intro">Xiaomi 端末専用のデイリーランキングウィジェット（2×2 / 4×2）です。ランチャーのウィジェット一覧に表示されます。Android 標準ウィジェットはここには表示されませんにゃ。</string>
+    <string name="widget_xiaomi_compact_name">Pexiov · デイリー（2×2）</string>
+    <string name="widget_xiaomi_wide_name">Pexiov · デイリー（4×2）</string>
+    <string name="xiaomi_widget_compact_desc">2×2 · 全面カバー + 下部タイトル</string>
+    <string name="xiaomi_widget_wide_desc">4×2 · 左にカバー、右にタイトル・絵師・更新時刻</string>
+    <string name="widget_xiaomi_add_success">追加しました</string>
+    <string name="xiaomi_widget_permission_required">システム設定で Pexiov にホーム画面ショートカットの作成を許可してから戻ってくださいにゃ</string>
+    <string name="xiaomi_widget_unavailable">Xiaomi ウィジェットを追加できませんでした。ランチャーのウィジェット一覧から追加してくださいにゃ</string>
 </resources>
