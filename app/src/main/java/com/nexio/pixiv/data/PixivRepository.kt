@@ -35,6 +35,12 @@ import okhttp3.Response
 
 private val userPathRegex = Regex("""/users/(\d+)""")
 
+/** IO 线程同步读取响应，取消时连同正在读取的响应体一起关闭。 */
+internal suspend fun <T> Call.executeCancellable(read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { cancel() }
+    cont.resumeWith(runCatching { execute().use(read) })
+}
+
 /**
  * 走 pixiv 网页版 / app-api 接口。
  * 注意：图片域 i.pximg.net 必须带 Referer（由 NexioPixivApp 的 ImageLoader 注入）。
@@ -68,7 +74,7 @@ class PixivRepository(
             .header("Accept-Language", "ja,en;q=0.8")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).executeCancellable { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body?.string().orEmpty()
             PixivParsers.parseRankingWeb(body)
