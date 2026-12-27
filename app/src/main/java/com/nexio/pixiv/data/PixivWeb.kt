@@ -32,7 +32,7 @@ internal object PixivWeb {
         "Mozilla/5.0 (Linux; Android 15; 23127PN0CC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     private const val STATUS_URL = "$BASE/touch/ajax/user/self/status"
     private const val CSRF_TTL_MS = 20 * 60 * 1000L
-    private const val NEED_WEB_LOGIN = "要先用应用内网页登录过 pixiv 才能用这个功能喵（我的 → 登录）"
+    private val NEED_WEB_LOGIN: String get() = I18n.t("要先用应用内网页登录过 pixiv 才能用这个功能喵（我的 → 登录）")
     private val CSRF_REGEX = Regex("\\\\\"api\\\\\":\\{\\\\\"token\\\\\":\\\\\"([0-9a-f]{16,64})\\\\\"")
 
     @Volatile
@@ -80,7 +80,7 @@ internal object PixivWeb {
     /** 一次写操作的认证信息：csrf 令牌 + 网页登录的账号 UID（网页账号应与 App 当前账号一致）。 */
     suspend fun ensureAuth(force: Boolean = false): Pair<String, Long> = withContext(Dispatchers.IO) {
         val uid = AuthManager.userId
-        if (!AuthManager.isLoggedIn || uid <= 0L) throw CommentFailure("先登录 pixiv 账号喵", needLogin = true)
+        if (!AuthManager.isLoggedIn || uid <= 0L) throw CommentFailure(I18n.t("先登录 pixiv 账号喵"), needLogin = true)
         val c = cookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
         val cached = csrf
         if (!force && cached != null && csrfUid == uid && System.currentTimeMillis() - csrfAt < CSRF_TTL_MS) {
@@ -92,18 +92,18 @@ internal object PixivWeb {
                 return@withLock again to uid
             }
             val html = runCatching { getText(HOME, HOME, c) }.getOrElse {
-                throw CommentFailure("连不上 pixiv 网页版，晚点再试喵")
+                throw CommentFailure(I18n.t("连不上 pixiv 网页版，晚点再试喵"))
             }
             val token = parseCsrfToken(html)
-                ?: throw CommentFailure("网页登录态失效了，到「我的」重新用网页登录一次喵", needLogin = true)
+                ?: throw CommentFailure(I18n.t("网页登录态失效了，到「我的」重新用网页登录一次喵"), needLogin = true)
             val status = runCatching { getText(STATUS_URL, HOME, c, accept = "application/json") }.getOrDefault("")
             val webUser = parseWebUid(status)
             if (webUser <= 0L) {
-                throw CommentFailure("网页登录态失效了，到「我的」重新用网页登录一次喵", needLogin = true)
+                throw CommentFailure(I18n.t("网页登录态失效了，到「我的」重新用网页登录一次喵"), needLogin = true)
             }
             if (webUser != uid) {
                 throw CommentFailure(
-                    "应用内网页登录的是另一个账号（UID $webUser），先把网页登录换回当前账号喵",
+                    I18n.t("应用内网页登录的是另一个账号（UID %s），先把网页登录换回当前账号喵").format(webUser),
                     needLogin = true,
                 )
             }
@@ -202,7 +202,7 @@ internal object PixivWeb {
                 when {
                     // 成功必须是 JSON 且 error=false：防止被 CDN / 验证页的 200 HTML 当成功
                     json != null && !error && response.isSuccessful -> null
-                    json == null && response.isSuccessful -> CommentFailure("pixiv 返回了看不懂的内容，操作可能没生效喵")
+                    json == null && response.isSuccessful -> CommentFailure(I18n.t("pixiv 返回了看不懂的内容，操作可能没生效喵"))
                     else -> {
                         val (text, needLogin) = mapFailure(response.code, message)
                         CommentFailure(text, needLogin)
@@ -236,19 +236,19 @@ internal object PixivWeb {
     internal fun webFailureMessage(code: Int, message: String): Pair<String, Boolean> {
         val msg = message.trim()
         val lower = msg.lowercase()
-        if (code == 429) return "操作太频繁了，歇一会儿再试喵" to false
+        if (code == 429) return I18n.t("操作太频繁了，歇一会儿再试喵") to false
         if (
             msg.contains("再ログイン") || msg.contains("重新登录") || msg.contains("請重新登入") ||
             msg.contains("ログインしてください") || lower.contains("logged in") || lower.contains("login")
         ) {
-            return "网页登录态过期了，到「我的」重新用网页登录一次喵" to true
+            return I18n.t("网页登录态过期了，到「我的」重新用网页登录一次喵") to true
         }
-        if (code == 422) return "设置没同步到账号（请求被拒绝），晚点再试喵" to false
-        if (code == 404) return "作品不存在或已被删除喵" to false
+        if (code == 422) return I18n.t("设置没同步到账号（请求被拒绝），晚点再试喵") to false
+        if (code == 404) return I18n.t("作品不存在或已被删除喵") to false
         if (code == 400 || code == 403) {
-            return (msg.ifBlank { "操作没成功（HTTP $code），可能被限制了喵" }) to false
+            return (msg.ifBlank { I18n.t("操作没成功（HTTP %d），可能被限制了喵").format(code) }) to false
         }
-        return (msg.ifBlank { "操作失败（HTTP $code）喵" }) to false
+        return (msg.ifBlank { I18n.t("操作失败（HTTP %d）喵").format(code) }) to false
     }
 
     /** 读一个 JSON 响应的顶层字段（测试 / 解析用）。 */

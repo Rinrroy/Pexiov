@@ -143,16 +143,16 @@ object FollowNotify {
         }
         val first = fresh.first()
         val title = if (fresh.size == 1) {
-            "${first.userName} 有新作"
+            I18n.t("%s 有新作").format(first.userName)
         } else {
-            "关注的新作 ${fresh.size} 件"
+            I18n.t("关注的新作 %d 件").format(fresh.size)
         }
         val detail = fresh.take(5).joinToString("\n") { "${it.userName}：${it.title}" }
         post(
             context = context,
             channelId = CHANNEL_FOLLOW,
-            channelName = "关注新作",
-            channelDescription = "关注的画师有新作品时提醒",
+            channelName = I18n.t("关注新作"),
+            channelDescription = I18n.t("关注的画师有新作品时提醒"),
             id = ID_FOLLOW,
             title = title,
             text = "${first.userName}：${first.title}",
@@ -219,9 +219,9 @@ object FollowNotify {
         }
         val first = fresh.first()
         val title = if (fresh.size == 1) {
-            "《${first.first.ref.title.ifBlank { "追更的连载" }}》更新了"
+            I18n.t("《%s》更新了").format(first.first.ref.title.ifBlank { I18n.t("追更的连载") })
         } else {
-            "追更的连载有 ${fresh.size} 部更新"
+            I18n.t("追更的连载有 %d 部更新").format(fresh.size)
         }
         val detail = fresh.take(5).joinToString("\n") { (entry, latest) ->
             "《${entry.ref.title}》：${latest.title}"
@@ -229,8 +229,8 @@ object FollowNotify {
         post(
             context = context,
             channelId = CHANNEL_SERIES,
-            channelName = "追更更新",
-            channelDescription = "追更的小说或漫画连载有新章节时提醒",
+            channelName = I18n.t("追更更新"),
+            channelDescription = I18n.t("追更的小说或漫画连载有新章节时提醒"),
             id = ID_SERIES,
             title = title,
             text = first.second.title,
@@ -256,13 +256,13 @@ object FollowNotify {
             return FollowCheckResult.Completed
         }
         val first = fresh.first()
-        val title = if (fresh.size == 1) "Pixivision 新特辑" else "Pixivision 新特辑 ${fresh.size} 篇"
+        val title = if (fresh.size == 1) I18n.t("Pixivision 新特辑") else I18n.t("Pixivision 新特辑 %d 篇").format(fresh.size)
         val detail = fresh.take(5).joinToString("\n") { it.title }
         post(
             context = context,
             channelId = CHANNEL_PIXIVISION,
-            channelName = "Pixivision 特辑",
-            channelDescription = "官方专题特辑更新时提醒",
+            channelName = I18n.t("Pixivision 特辑"),
+            channelDescription = I18n.t("官方专题特辑更新时提醒"),
             id = ID_PIXIVISION,
             title = title,
             text = first.title,
@@ -283,12 +283,12 @@ object FollowNotify {
         post(
             context = context,
             channelId = CHANNEL_UPDATE,
-            channelName = "版本更新",
-            channelDescription = "后台发现新版本时提醒",
+            channelName = I18n.t("版本更新"),
+            channelDescription = I18n.t("后台发现新版本时提醒"),
             id = ID_UPDATE,
-            title = "发现新版本 ${info.version}",
-            text = "点一下去发布页看看喵",
-            detail = info.notes.take(300).ifBlank { "点一下去发布页看看喵" },
+            title = I18n.t("发现新版本 %s").format(info.version),
+            text = I18n.t("点一下去发布页看看喵"),
+            detail = info.notes.take(300).ifBlank { I18n.t("点一下去发布页看看喵") },
             tap = tap(context, ID_UPDATE, info.pageUrl),
         )
         prefs.edit().putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag).apply()

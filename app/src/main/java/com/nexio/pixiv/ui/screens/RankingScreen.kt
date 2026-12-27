@@ -421,7 +421,7 @@ private fun RankingHeader(
             config = GlassMeltConfig(enabled = false),
         ) {
             SegmentedControl(
-                options = normalModes.map { it.label } + t("特色榜"),
+                options = normalModes.map { t(it.label) } + t("特色榜"),
                 selectedIndex = if (featured != null) normalModes.size else selectedIndex,
                 onSelect = { index ->
                     if (index == normalModes.size) {
@@ -466,7 +466,7 @@ private fun RankingHeader(
                             modifier = Modifier.weight(1f),
                         )
                         NexioText(
-                            text = if (viewModel.mode.r18) viewModel.mode.label else t("已折叠"),
+                            text = if (viewModel.mode.r18) t(viewModel.mode.label) else t("已折叠"),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -478,7 +478,7 @@ private fun RankingHeader(
                             config = GlassMeltConfig(enabled = false),
                         ) {
                             SegmentedControl(
-                                options = r18Modes.map { it.label },
+                                options = r18Modes.map { t(it.label) },
                                 selectedIndex = r18Index,
                                 onSelect = {
                                     viewModel.selectMode(r18Modes[it])
@@ -515,7 +515,7 @@ private fun FeaturedRankingHeader(
             config = GlassMeltConfig(enabled = false),
         ) {
             SegmentedControl(
-                options = FeaturedRanking.entries.map { it.label },
+                options = FeaturedRanking.entries.map { t(it.label) },
                 selectedIndex = featured.ordinal,
                 selectOnPress = true,
                 onSelect = { viewModel.selectFeatured(FeaturedRanking.entries[it]) },
@@ -528,7 +528,8 @@ private fun FeaturedRankingHeader(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            featured.options.forEachIndexed { index, label ->
+            featured.options.forEachIndexed { index, rawLabel ->
+                val label = t(rawLabel)
                 val active = index == viewModel.featuredFilter
                 NexioText(
                     text = label,

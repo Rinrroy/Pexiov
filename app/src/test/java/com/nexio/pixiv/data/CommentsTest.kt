@@ -5,10 +5,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** 评论区与云端追更解析的纯 JVM 单测。 */
 class CommentsTest {
+
+    @Before
+    fun useSimplifiedChinese() {
+        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
+    }
 
     private val rootsBody = """
         {"error":false,"message":"","body":{"comments":[

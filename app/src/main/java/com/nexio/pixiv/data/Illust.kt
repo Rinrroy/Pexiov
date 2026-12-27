@@ -56,9 +56,9 @@ data class Illust(
     /** 类型文案：插画 / 漫画 / 动图。 */
     val typeLabel: String
         get() = when (type) {
-            1 -> "漫画"
-            2 -> "动图"
-            else -> "插画"
+            1 -> I18n.t("漫画")
+            2 -> I18n.t("动图")
+            else -> I18n.t("插画")
         }
 
     /** 发布时间只留日期（`2026-02-08`）。 */
@@ -68,8 +68,8 @@ data class Illust(
     /** 系列行文案：`系列「标题」第 3 话`。 */
     val seriesLabel: String?
         get() = if (seriesId == 0L) null else {
-            val name = seriesTitle.ifBlank { "连载" }
-            if (seriesOrder > 0) "系列「$name」第 $seriesOrder 话" else "系列「$name」"
+            val name = seriesTitle.ifBlank { I18n.t("连载") }
+            if (seriesOrder > 0) I18n.t("系列「%s」第 %d 话").format(name, seriesOrder) else I18n.t("系列「%s」").format(name)
         }
 
     /** 分级角标：R-18 / R-18G，全年龄为 null。 */

@@ -45,7 +45,7 @@ internal class CommentFailure(message: String, val needLogin: Boolean = false) :
 internal object CommentsApi {
     private const val WEB = PixivWeb.BASE
     const val MAX_LENGTH = 140
-    private const val NEED_WEB_LOGIN = "要先用应用内网页登录过 pixiv 才能发评论喵（我的 → 登录）"
+    private val NEED_WEB_LOGIN: String get() = I18n.t("要先用应用内网页登录过 pixiv 才能发评论喵（我的 → 登录）")
     private const val STAMP_URL = "$WEB/touch/ajax/user/self/status"
 
     @Volatile
@@ -82,9 +82,9 @@ internal object CommentsApi {
     suspend fun post(novel: Boolean, id: Long, text: String, parentId: Long? = null) {
         require(id > 0L)
         val body = text.trim()
-        if (body.isEmpty()) throw CommentFailure("评论内容不能为空喵")
+        if (body.isEmpty()) throw CommentFailure(I18n.t("评论内容不能为空喵"))
         if (body.codePointCount(0, body.length) > MAX_LENGTH) {
-            throw CommentFailure("评论最多 $MAX_LENGTH 个字喵")
+            throw CommentFailure(I18n.t("评论最多 %d 个字喵").format(MAX_LENGTH))
         }
         val path = if (novel) "/novel/rpc/post_comment.php" else "/rpc/post_comment.php"
         sendForm(path, workUrl(novel, id)) { uid -> commentFields(novel, id, uid, body, parentId) }
@@ -110,9 +110,9 @@ internal object CommentsApi {
         if (!force && cached != null) return@withContext cached
         val cookie = PixivWeb.cookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
         val raw = runCatching { PixivWeb.getText(STAMP_URL, PixivWeb.HOME, cookie, accept = "application/json") }
-            .getOrElse { throw CommentFailure("贴纸清单没读到，晚点再试喵") }
+            .getOrElse { throw CommentFailure(I18n.t("贴纸清单没读到，晚点再试喵")) }
         val list = parseStampSeries(raw)
-        if (list.isEmpty()) throw CommentFailure("没读到贴纸清单，重新用网页登录一次试试喵", needLogin = true)
+        if (list.isEmpty()) throw CommentFailure(I18n.t("没读到贴纸清单，重新用网页登录一次试试喵"), needLogin = true)
         stampCache = list
         list
     }
@@ -205,7 +205,7 @@ internal object CommentsApi {
                 ?.mapNotNull { item -> item.takeIf { it.isJsonPrimitive }?.asString?.takeIf { s -> s.isNotBlank() } }
                 .orEmpty()
             if (stamps.isEmpty()) return@mapNotNull null
-            StampSeries(slug = obj.str("slug"), name = name.ifBlank { "贴纸" }, stamps = stamps)
+            StampSeries(slug = obj.str("slug"), name = name.ifBlank { I18n.t("贴纸") }, stamps = stamps)
         }
     }
 
@@ -217,19 +217,19 @@ internal object CommentsApi {
     internal fun commentFailureMessage(code: Int, message: String): Pair<String, Boolean> {
         val msg = message.trim()
         val lower = msg.lowercase()
-        if (code == 429) return "评论发得太快了，歇一会儿再试喵" to false
+        if (code == 429) return I18n.t("评论发得太快了，歇一会儿再试喵") to false
         if (
             msg.contains("再ログイン") || msg.contains("重新登录") || msg.contains("請重新登入") ||
             msg.contains("ログインしてください") || lower.contains("logged in") || lower.contains("login")
         ) {
-            return "网页登录态过期了，到「我的」重新用网页登录一次喵" to true
+            return I18n.t("网页登录态过期了，到「我的」重新用网页登录一次喵") to true
         }
-        if (msg.contains("コメント本文") || msg.contains("入力してください")) return "评论内容不能为空喵" to false
-        if (code == 404) return "作品不存在或已被删除喵" to false
+        if (msg.contains("コメント本文") || msg.contains("入力してください")) return I18n.t("评论内容不能为空喵") to false
+        if (code == 404) return I18n.t("作品不存在或已被删除喵") to false
         if (code == 400 || code == 403) {
-            return (msg.ifBlank { "评论没发出去（HTTP $code），可能被限制了喵" }) to false
+            return (msg.ifBlank { I18n.t("评论没发出去（HTTP %d），可能被限制了喵").format(code) }) to false
         }
-        return (msg.ifBlank { "评论操作失败（HTTP $code）喵" }) to false
+        return (msg.ifBlank { I18n.t("评论操作失败（HTTP %d）喵").format(code) }) to false
     }
 
     private fun JsonObject.str(name: String): String =
@@ -238,7 +238,7 @@ internal object CommentsApi {
     private fun comment(obj: JsonObject): WorkComment? {
         val id = obj.str("id").trim().toLongOrNull()?.takeIf { it > 0L } ?: return null
         val deleted = obj.get("isDeletedUser")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
-        val name = obj.str("userName").ifBlank { if (deleted) "已注销用户" else "匿名用户" }
+        val name = obj.str("userName").ifBlank { if (deleted) I18n.t("已注销用户") else I18n.t("匿名用户") }
         val replyTo = obj.str("replyToUserName").takeIf { it.isNotBlank() }
         // 表情贴纸评论没有正文，只有一个 stampId；界面画贴纸图，不靠文字占位
         val stamp = obj.str("stampId").takeIf { it.isNotBlank() }

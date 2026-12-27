@@ -1,12 +1,19 @@
 package com.nexio.pixiv.data
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** 网页登录态工具与账号浏览设置（user_x_restrict）解析的纯 JVM 单测。 */
 class PixivWebTest {
+
+    @Before
+    fun useSimplifiedChinese() {
+        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
+    }
 
     @Test
     fun parseViewingRestrict_reads_self_settings() {

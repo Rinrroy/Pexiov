@@ -71,8 +71,8 @@ internal object DownloadNotify {
             ensureChannels(app)
             val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(if (state.paused) "下载已暂停喵" else "正在下载喵")
-                .setContentText("已保存 $done / $total 张")
+                .setContentTitle(if (state.paused) I18n.t("下载已暂停喵") else I18n.t("正在下载喵"))
+                .setContentText(I18n.t("已保存 %d / %d 张").format(done, total))
                 .setProgress(total, done, false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -102,8 +102,8 @@ internal object DownloadNotify {
     private fun notifyDone(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) "下载完成喵" else "${pages.size} 张都存好了喵"
-        val text = if (pages.size == 1) first.title else "最近一张：${first.title}"
+        val title = if (pages.size == 1) I18n.t("下载完成喵") else I18n.t("%d 张都存好了喵").format(pages.size)
+        val text = if (pages.size == 1) first.title else I18n.t("最近一张：%s").format(first.title)
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -118,8 +118,8 @@ internal object DownloadNotify {
     private fun notifyFailure(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) "有张图没存上喵" else "${pages.size} 张没存上喵"
-        val text = "${first.title}：${first.failure ?: "下载失败"}"
+        val title = if (pages.size == 1) I18n.t("有张图没存上喵") else I18n.t("%d 张没存上喵").format(pages.size)
+        val text = "${first.title}：${first.failure ?: I18n.t("下载失败")}"
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -158,9 +158,9 @@ internal object DownloadNotify {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_PROGRESS) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_PROGRESS, "下载进度", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_PROGRESS, I18n.t("下载进度"), NotificationManager.IMPORTANCE_LOW)
                     .apply {
-                        description = "后台下载时的进度条"
+                        description = I18n.t("后台下载时的进度条")
                         setSound(null, null)
                         enableVibration(false)
                     },
@@ -168,8 +168,8 @@ internal object DownloadNotify {
         }
         if (manager.getNotificationChannel(CHANNEL_RESULT) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_RESULT, "下载结果", NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = "下载完成或失败时提醒" },
+                NotificationChannel(CHANNEL_RESULT, I18n.t("下载结果"), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = I18n.t("下载完成或失败时提醒") },
             )
         }
         channelsReady = true

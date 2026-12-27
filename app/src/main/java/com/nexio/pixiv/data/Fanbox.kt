@@ -573,21 +573,21 @@ internal object FanboxErrors {
         val message = error?.message.orEmpty()
         httpPattern.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code ->
             return when {
-                code == 403 -> "FANBOX 拦了这次请求喵（HTTP 403），换个代理节点试试？"
-                code == 404 -> "FANBOX 上找不到这个内容喵（HTTP 404）"
-                code == 429 -> "请求太快被 FANBOX 限流了喵（HTTP 429），歇一会儿再来"
-                code in 500..599 -> "FANBOX 那边打喷嚏了喵（HTTP $code），等会儿再试"
-                code == 400 -> "FANBOX 上找不到这个内容喵（HTTP 400），检查下 ID 或链接？"
-                else -> "FANBOX 接口没成功喵（HTTP $code），等会儿再试"
+                code == 403 -> I18n.t("FANBOX 拦了这次请求喵（HTTP 403），换个代理节点试试？")
+                code == 404 -> I18n.t("FANBOX 上找不到这个内容喵（HTTP 404）")
+                code == 429 -> I18n.t("请求太快被 FANBOX 限流了喵（HTTP 429），歇一会儿再来")
+                code in 500..599 -> I18n.t("FANBOX 那边打喷嚏了喵（HTTP %d），等会儿再试").format(code)
+                code == 400 -> I18n.t("FANBOX 上找不到这个内容喵（HTTP 400），检查下 ID 或链接？")
+                else -> I18n.t("FANBOX 接口没成功喵（HTTP %d），等会儿再试").format(code)
             }
         }
         return when (error) {
-            is UnknownHostException -> "找不到 FANBOX 的地址喵…检查下网络或代理？"
-            is ConnectException -> "连不上 FANBOX 喵，代理是不是没启动？"
-            is SocketTimeoutException -> "等太久啦喵…代理有点慢，换一个试试？"
-            is SSLException -> "握手失败喵，这个节点好像不太行"
-            is IOException -> "网络出小差喵，检查下代理和网络"
-            else -> message.takeIf { it.isNotBlank() } ?: "出了点小状况喵，待会儿再试试"
+            is UnknownHostException -> I18n.t("找不到 FANBOX 的地址喵…检查下网络或代理？")
+            is ConnectException -> I18n.t("连不上 FANBOX 喵，代理是不是没启动？")
+            is SocketTimeoutException -> I18n.t("等太久啦喵…代理有点慢，换一个试试？")
+            is SSLException -> I18n.t("握手失败喵，这个节点好像不太行")
+            is IOException -> I18n.t("网络出小差喵，检查下代理和网络")
+            else -> message.takeIf { it.isNotBlank() } ?: I18n.t("出了点小状况喵，待会儿再试试")
         }
     }
 }
