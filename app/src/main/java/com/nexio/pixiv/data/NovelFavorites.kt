@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /**
@@ -26,16 +27,23 @@ object NovelFavorites {
     private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val writes = Channel<List<Novel>>(Channel.CONFLATED)
     private val pending = mutableMapOf<Pair<Long, Long>, Job>()
 
     var items by mutableStateOf<List<Novel>>(emptyList())
         private set
 
     fun init(context: Context) {
+        if (prefs != null) return
         val app = context.applicationContext
         val p = app.getSharedPreferences(PrefsKeys.FILE_NOVEL_FAVORITES, Context.MODE_PRIVATE)
         prefs = p
         items = decode(p.getString(PrefsKeys.NOVEL_FAVORITES, null))
+        scope.launch {
+            for (snapshot in writes) {
+                p.edit().putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)).apply()
+            }
+        }
     }
 
     // 列表卡、详情和阅读器的喜欢按钮每次组合都会查成员；仅列表变化时重建一次 ID 集合，滚动中查询为 O(1)。
@@ -65,7 +73,7 @@ object NovelFavorites {
 
     private fun update(next: List<Novel>) {
         items = next
-        prefs?.edit()?.putString(PrefsKeys.NOVEL_FAVORITES, encode(next))?.apply()
+        if (prefs != null) writes.trySend(next)
     }
 
     private fun sync(novelId: Long, liked: Boolean) {

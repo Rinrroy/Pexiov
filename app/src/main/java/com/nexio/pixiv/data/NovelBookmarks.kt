@@ -8,6 +8,10 @@ import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 
 /** 阅读器里手动收藏的一个位置。 */
 data class ReaderBookmark(
@@ -77,6 +81,7 @@ internal object NovelBookmarkRecords {
 /** 本机小说书签，与正文断点分开存（novel_reader）。只在主线程读写。 */
 object NovelBookmarks {
     private var prefs: SharedPreferences? = null
+    private val writes = Channel<List<ReaderBookmark>>(Channel.CONFLATED)
     private var items = emptyList<ReaderBookmark>()
     var version by mutableIntStateOf(0)
         private set
@@ -86,6 +91,11 @@ object NovelBookmarks {
         val store = context.getSharedPreferences(PrefsKeys.FILE_NOVEL_READER, Context.MODE_PRIVATE)
         prefs = store
         items = NovelBookmarkRecords.decode(store.getString(PrefsKeys.NOVEL_BOOKMARKS, null))
+        CoroutineScope(Dispatchers.IO).launch {
+            for (snapshot in writes) {
+                store.edit().putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(snapshot)).apply()
+            }
+        }
     }
 
     fun list(novelId: Long): List<ReaderBookmark> {
@@ -104,7 +114,7 @@ object NovelBookmarks {
     }
 
     private fun persist() {
-        prefs?.edit()?.putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(items))?.apply()
+        if (prefs != null) writes.trySend(items)
         version++
     }
 }
