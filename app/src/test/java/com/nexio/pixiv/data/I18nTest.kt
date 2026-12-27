@@ -14,6 +14,16 @@ class I18nTest {
     }
 
     @Test
+    fun followVisibilityAndAnonymousDonorsHaveDifferentLabels() {
+        I18n.applyLocale(Locale.ENGLISH)
+        assertEquals("Private", I18n.t("非公开"))
+        assertEquals("Anonymous", I18n.t("匿名"))
+        I18n.applyLocale(Locale.JAPANESE)
+        assertEquals("非公開", I18n.t("非公开"))
+        assertEquals("匿名", I18n.t("匿名"))
+    }
+
+    @Test
     fun traditionalChineseKeepsFallbackCharactersAndFormatsNotifications() {
         I18n.applyLocale(Locale.TAIWAN)
         assertEquals("來源、標籤、下載、過濾", I18n.t("来源、标签、下载、过滤"))
