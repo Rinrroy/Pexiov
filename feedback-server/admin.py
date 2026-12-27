@@ -24,12 +24,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import uuid
 from datetime import datetime, timezone
 
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
+ATTACH_DIR = os.environ.get(
+    "PEXIOV_FEEDBACK_ATTACH_DIR",
+    os.path.join(os.path.dirname(DB_PATH), "attachments"),
+)
 
 STATUSES = [
     "pending", "received", "reviewing", "planned", "in_progress",
@@ -152,6 +157,9 @@ def cmd_delete(args: argparse.Namespace) -> None:
         cur = conn.execute("DELETE FROM feedback WHERE id = ?", (args.id,))
     if cur.rowcount == 0:
         die("找不到这条反馈")
+    folder = os.path.join(ATTACH_DIR, args.id)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
     print(f"已删除 {args.id}")
 
 

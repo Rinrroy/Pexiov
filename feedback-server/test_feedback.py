@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import admin
 import admin_server
 import server
 
@@ -95,6 +96,13 @@ class FeedbackTests(unittest.TestCase):
         with ThreadPoolExecutor(2) as pool:
             results = list(pool.map(lambda _: self.request(API + "/delete", data)[0], range(2)))
         self.assertEqual(sorted(results), [200, 404])
+        self.assertFalse((self.files / row["id"]).exists())
+
+    def test_cli_delete_cleans_up_attachments(self):
+        self.override(admin, DB_PATH=server.DB_PATH, ATTACH_DIR=str(self.files))
+        _, row, _ = self.submit(files=[FILE])
+        self.assertTrue((self.files / row["id"]).is_dir())
+        admin.cmd_delete(SimpleNamespace(id=row["id"]))
         self.assertFalse((self.files / row["id"]).exists())
 
     def test_rate_checks_both_buckets_atomically(self):
