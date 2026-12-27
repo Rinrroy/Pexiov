@@ -119,6 +119,8 @@ import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Theme
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.slider.Slider
 import com.haooz.nexioui.text.NexioText
@@ -146,6 +148,7 @@ import com.nexio.pixiv.data.ReaderBookmark
 import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.SeriesApi
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.TranslationProgress
@@ -437,11 +440,28 @@ internal fun NovelReaderScreen(
             }
         }
         translateJob = scope.launch {
+            var warned = false
+            var latest = before
+            var update: Job? = null
             try {
                 AiTranslator.translateNovel(lines, before, engine, rules, language, only) { snapshot ->
                     withContext(NonCancellable) {
-                        cache.save(snapshot)
-                        withContext(Dispatchers.Main.immediate) { progress = snapshot }
+                        val saved = cache.save(snapshot)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!saved && !warned) {
+                                toast(t("小说译文") + " · " + t("保存失败"))
+                                warned = true
+                            }
+                            // 每个断点都已落盘，短时间内多批返回时只用最近一批重新排版。
+                            latest = snapshot
+                            if (update?.isActive != true) {
+                                progress = latest
+                                update = scope.launch {
+                                    delay(500)
+                                    progress = latest
+                                }
+                            }
+                        }
                     }
                 }
             } catch (cancel: CancellationException) {
@@ -449,6 +469,8 @@ internal fun NovelReaderScreen(
             } catch (_: Exception) {
                 toast(t("翻译中断，请检查当前服务配置"))
             } finally {
+                update?.cancel()
+                progress = latest
                 translateJob = null
             }
         }
@@ -571,6 +593,13 @@ internal fun NovelReaderScreen(
 
     // ── 系列下一话 / 最新话 ────────────────────────────────
     val seriesRef = shown.seriesRef
+    val readingOwner = remember(novel.id) { SeriesApi.owner }
+    val pageVisible = LocalPageVisible.current && !LocalContentFrozen.current
+    LaunchedEffect(seriesRef, restored, pageVisible, readingOwner) {
+        if (restored && pageVisible && seriesRef != null && readingOwner > 0 && readingOwner == SeriesApi.owner) {
+            SeriesStore.markRead(seriesRef, shown.id)
+        }
+    }
     var seriesNext by remember(novel.id) { mutableStateOf<SeriesNextInfo?>(null) }
     var seriesLatest by remember(novel.id) { mutableStateOf(false) }
     var seriesLoaded by remember(novel.id) { mutableStateOf(false) }
@@ -859,7 +888,7 @@ internal fun NovelReaderScreen(
             currentBlock = clamped
             if (style.paged) {
                 if (pages.isNotEmpty()) {
-                    val targetPage = pages.indexOfLast { it.blockIndex <= clamped }.coerceAtLeast(0)
+                    val targetPage = pages.pageForBlock(clamped)
                     cancelPendingPageTurn()
                     pagedTurn.job = scope.launch { pagerState.animateScrollToPage(targetPage) }
                 }
@@ -895,19 +924,23 @@ internal fun NovelReaderScreen(
         LaunchedEffect(blocks, pages.size, style.paged, paginating) {
             if (blocks.isEmpty() || restored) return@LaunchedEffect
             // 分页还在后台计算时先别置 restored，等 pages 出来后再恢复断点页。
-            if (style.paged && pages.isEmpty() && paginating) return@LaunchedEffect
+            if (style.paged && pages.isEmpty()) return@LaunchedEffect
             val entry = session ?: HistoryStore.openNovel(shown).also { session = it }
             val saved = entry.progress
             if (saved != null) {
                 val lineIndex = saved.resolve(lines)
                 val block = lineIndex?.let { blockOfLine.getOrNull(it) }
-                if (block != null) {
+                if (lineIndex != null && block != null) {
                     currentBlock = block
                     if (style.paged && pages.isNotEmpty()) {
-                        val page = pages.indexOfLast { it.blockIndex <= block }.coerceAtLeast(0)
+                        val page = pages.pageForBlock(block, saved, lines[lineIndex])
                         pagerState.scrollToPage(page)
                     } else if (!style.paged) {
-                        listState.scrollToItem(block + 1)
+                        val row = block + 1
+                        listState.scrollToItem(row)
+                        val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }?.size ?: 0
+                        val offset = saved.offsetFor(lines[lineIndex], size)
+                        if (offset > 0) listState.scrollToItem(row, offset)
                     }
                 }
             }
@@ -917,20 +950,24 @@ internal fun NovelReaderScreen(
         fun persist() {
             val entry = session ?: return
             if (!restored || blocks.isEmpty()) return
-            val block = if (style.paged) {
-                pages.getOrNull(pagerState.currentPage)?.blockIndex ?: currentBlock
+            val position = if (style.paged) {
+                pages.getOrNull(pagerState.currentPage)?.progress(lines, lineIndexOfBlock)
             } else {
-                (listState.firstVisibleItemIndex - 1).coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
+                val row = listState.firstVisibleItemIndex
+                val line = lineIndexOfBlock.getOrNull((row - 1).coerceAtLeast(0)) ?: return
+                val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }?.size ?: return
+                val offset = if (row == 0) 0 else listState.firstVisibleItemScrollOffset
+                NovelProgress.capture(lines, line, offset, size)
             }
-            val lineIndex = lineIndexOfBlock.getOrNull(block) ?: return
-            HistoryStore.saveNovel(entry, NovelProgress.capture(lines, lineIndex, 0, 1))
+            if (position != null) HistoryStore.saveNovel(entry, position)
         }
 
+        val latestPersist by rememberUpdatedState(::persist)
         LaunchedEffect(pagerState, pages.size, style.paged) {
             if (!style.paged) return@LaunchedEffect
             snapshotFlow { pagerState.settledPage }.collect { page ->
                 pages.getOrNull(page)?.let { currentBlock = it.blockIndex }
-                persist()
+                latestPersist()
             }
         }
         LaunchedEffect(listState, style.paged) {
@@ -938,12 +975,12 @@ internal fun NovelReaderScreen(
             snapshotFlow { listState.isScrollInProgress }.collect { moving ->
                 if (!moving) {
                     currentBlock = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
-                    persist()
+                    latestPersist()
                 }
             }
         }
-        DisposableEffect(Unit) {
-            onDispose { persist() }
+        DisposableEffect(novel.id) {
+            onDispose { latestPersist() }
         }
 
         val volumeKeys = (LocalActivity.current as? MainActivity)?.readerVolumeKeys
