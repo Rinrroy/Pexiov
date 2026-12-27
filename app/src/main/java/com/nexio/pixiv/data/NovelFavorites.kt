@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +34,10 @@ object NovelFavorites {
         items = decode(p.getString(PrefsKeys.NOVEL_FAVORITES, null))
     }
 
-    fun contains(id: Long): Boolean = items.any { it.id == id }
+    // 列表卡、详情和阅读器的喜欢按钮每次组合都会查成员；仅列表变化时重建一次 ID 集合，滚动中查询为 O(1)。
+    private val favoriteIds by derivedStateOf { items.mapTo(HashSet(items.size)) { it.id } }
+
+    fun contains(id: Long): Boolean = id in favoriteIds
 
     /** 切换喜欢状态，返回切换后是否已喜欢。 */
     fun toggle(novel: Novel): Boolean {
