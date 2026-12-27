@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import admin
 import admin_server
+import feedback_attachments
 import server
 
 
@@ -104,6 +105,26 @@ class FeedbackTests(unittest.TestCase):
         self.assertTrue((self.files / row["id"]).is_dir())
         admin.cmd_delete(SimpleNamespace(id=row["id"]))
         self.assertFalse((self.files / row["id"]).exists())
+
+    def test_cli_cleanup_failure_keeps_delete_successful(self):
+        self.override(admin, DB_PATH=server.DB_PATH, ATTACH_DIR=str(self.files))
+        _, row, _ = self.submit(files=[FILE])
+        with patch.object(feedback_attachments.shutil, "rmtree", side_effect=PermissionError("read-only")):
+            with self.assertLogs("feedback_attachments", level="ERROR") as logs:
+                admin.cmd_delete(SimpleNamespace(id=row["id"]))
+        self.assertIn(row["id"], logs.output[0])
+        with server.connect() as db:
+            self.assertIsNone(db.execute("SELECT id FROM feedback WHERE id = ?", (row["id"],)).fetchone())
+
+    def test_cleanup_rejects_invalid_ids_and_linked_directories(self):
+        other = self.files.parent / "other"
+        other.mkdir()
+        (self.files / "PX-12345678").symlink_to(other, target_is_directory=True)
+        for row_id in ("..", "../other", "PX-12345678"):
+            with self.assertLogs("feedback_attachments", level="ERROR"):
+                feedback_attachments.cleanup_attachments(str(self.files), row_id)
+            self.assertTrue(other.is_dir())
+        self.assertTrue((self.files / "PX-12345678").is_symlink())
 
     def test_concurrent_admin_updates_keep_every_timeline_entry(self):
         self.override(admin, DB_PATH=server.DB_PATH)

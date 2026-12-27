@@ -33,6 +33,8 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from feedback_attachments import cleanup_attachments
+
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
 HOST = os.environ.get("PEXIOV_FEEDBACK_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PEXIOV_FEEDBACK_PORT", "8011"))
@@ -724,9 +726,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.error(404, "找不到这条反馈喵")
             return
-        folder = os.path.join(ATTACH_DIR, row_id)
-        if os.path.isdir(folder):
-            shutil.rmtree(folder, ignore_errors=True)
+        cleanup_attachments(ATTACH_DIR, row_id)
         print(f"feedback deleted: {row_id}", flush=True)
         self.send_json(200, {"ok": True})
 

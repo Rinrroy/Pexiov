@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sqlite3
 import threading
 import time
@@ -18,6 +17,8 @@ import urllib.request
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from feedback_attachments import cleanup_attachments
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", os.path.join(BASE, "feedback.db"))
@@ -1319,9 +1320,7 @@ class Handler(BaseHTTPRequestHandler):
         if cur.rowcount == 0:
             self.error(404, "找不到这条反馈")
             return
-        folder = os.path.join(ATTACH_DIR, row_id)
-        if os.path.isdir(folder):
-            shutil.rmtree(folder, ignore_errors=True)
+        cleanup_attachments(ATTACH_DIR, row_id)
         self.send_json(200, {"ok": True})
 
     def handle_roadmap_list(self) -> None:
