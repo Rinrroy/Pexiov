@@ -33,6 +33,8 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from feedback_attachments import cleanup_attachments
+
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
 HOST = os.environ.get("PEXIOV_FEEDBACK_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PEXIOV_FEEDBACK_PORT", "8011"))
@@ -710,17 +712,21 @@ class Handler(BaseHTTPRequestHandler):
             self.error(400, "缺少反馈编号喵")
             return
         with connect() as conn:
-            row = conn.execute("SELECT * FROM feedback WHERE id = ?", (row_id,)).fetchone()
-            if row is None or row["device_id"] != device_id:
-                self.error(404, "找不到这条反馈喵")
-                return
-            if row["status"] != "pending":
+            deleted = conn.execute(
+                "DELETE FROM feedback WHERE id = ? AND device_id = ? AND status = 'pending'",
+                (row_id, device_id),
+            ).rowcount
+            if not deleted:
+                exists = conn.execute(
+                    "SELECT 1 FROM feedback WHERE id = ? AND device_id = ?", (row_id, device_id),
+                ).fetchone()
+        if not deleted:
+            if exists:
                 self.error(409, "这条反馈已经在处理中了，删不掉喵")
-                return
-            conn.execute("DELETE FROM feedback WHERE id = ?", (row_id,))
-        folder = os.path.join(ATTACH_DIR, row_id)
-        if os.path.isdir(folder):
-            shutil.rmtree(folder, ignore_errors=True)
+            else:
+                self.error(404, "找不到这条反馈喵")
+            return
+        cleanup_attachments(ATTACH_DIR, row_id)
         print(f"feedback deleted: {row_id}", flush=True)
         self.send_json(200, {"ok": True})
 
@@ -739,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
         if kind in FEEDBACK_TYPES:
             sql += " WHERE type = ?"
             args.append(kind)
-        sql += " ORDER BY updated_at DESC, created_at DESC LIMIT ? OFFSET ?"
+        sql += " ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT ? OFFSET ?"
         args.extend([limit + 1, offset])
         with connect() as conn:
             rows = conn.execute(sql, args).fetchall()

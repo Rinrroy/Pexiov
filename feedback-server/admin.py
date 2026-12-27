@@ -27,9 +27,17 @@ import os
 import sqlite3
 import sys
 import uuid
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from typing import Iterator
+
+from feedback_attachments import cleanup_attachments
 
 DB_PATH = os.environ.get("PEXIOV_FEEDBACK_DB", "/opt/pexiov-feedback/feedback.db")
+ATTACH_DIR = os.environ.get(
+    "PEXIOV_FEEDBACK_ATTACH_DIR",
+    os.path.join(os.path.dirname(DB_PATH), "attachments"),
+)
 
 STATUSES = [
     "pending", "received", "reviewing", "planned", "in_progress",
@@ -47,10 +55,11 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=8)
-    conn.row_factory = sqlite3.Row
-    return conn
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    with closing(sqlite3.connect(DB_PATH, timeout=8)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
 
 
 def new_id(prefix: str) -> str:
@@ -132,6 +141,7 @@ def cmd_set(args: argparse.Namespace) -> None:
     if args.status and args.status not in STATUSES:
         die("状态只能是：" + " / ".join(STATUSES))
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM feedback WHERE id = ?", (args.id,)).fetchone()
         if row is None:
             die("找不到这条反馈")
@@ -152,6 +162,7 @@ def cmd_delete(args: argparse.Namespace) -> None:
         cur = conn.execute("DELETE FROM feedback WHERE id = ?", (args.id,))
     if cur.rowcount == 0:
         die("找不到这条反馈")
+    cleanup_attachments(ATTACH_DIR, args.id)
     print(f"已删除 {args.id}")
 
 

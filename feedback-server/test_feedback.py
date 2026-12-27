@@ -11,7 +11,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import admin
 import admin_server
+import feedback_attachments
 import server
 
 
@@ -82,6 +84,68 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(self.request(API + "/delete", {"device_id": OTHER, "id": row["id"]})[0], 404)
         for invalid in ("short", "a" * 65, "abc...def", 123456789):
             self.assertEqual(self.submit(invalid)[0], 400)
+
+    def test_delete_only_removes_pending_feedback_once(self):
+        _, row, _ = self.submit(files=[FILE])
+        data = {"device_id": DEVICE, "id": row["id"]}
+        with server.connect() as db:
+            db.execute("UPDATE feedback SET status = 'reviewing'")
+        self.assertEqual(self.request(API + "/delete", data)[0], 409)
+        self.assertTrue((self.files / row["id"]).is_dir())
+        with server.connect() as db:
+            db.execute("UPDATE feedback SET status = 'pending'")
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: self.request(API + "/delete", data)[0], range(2)))
+        self.assertEqual(sorted(results), [200, 404])
+        self.assertFalse((self.files / row["id"]).exists())
+
+    def test_cli_delete_cleans_up_attachments(self):
+        self.override(admin, DB_PATH=server.DB_PATH, ATTACH_DIR=str(self.files))
+        _, row, _ = self.submit(files=[FILE])
+        self.assertTrue((self.files / row["id"]).is_dir())
+        admin.cmd_delete(SimpleNamespace(id=row["id"]))
+        self.assertFalse((self.files / row["id"]).exists())
+
+    def test_cli_cleanup_failure_keeps_delete_successful(self):
+        self.override(admin, DB_PATH=server.DB_PATH, ATTACH_DIR=str(self.files))
+        _, row, _ = self.submit(files=[FILE])
+        with patch.object(feedback_attachments.shutil, "rmtree", side_effect=PermissionError("read-only")):
+            with self.assertLogs("feedback_attachments", level="ERROR") as logs:
+                admin.cmd_delete(SimpleNamespace(id=row["id"]))
+        self.assertIn(row["id"], logs.output[0])
+        with server.connect() as db:
+            self.assertIsNone(db.execute("SELECT id FROM feedback WHERE id = ?", (row["id"],)).fetchone())
+
+    def test_cleanup_rejects_invalid_ids_and_linked_directories(self):
+        other = self.files.parent / "other"
+        other.mkdir()
+        (self.files / "PX-12345678").symlink_to(other, target_is_directory=True)
+        for row_id in ("..", "../other", "PX-12345678"):
+            with self.assertLogs("feedback_attachments", level="ERROR"):
+                feedback_attachments.cleanup_attachments(str(self.files), row_id)
+            self.assertTrue(other.is_dir())
+        self.assertTrue((self.files / "PX-12345678").is_symlink())
+
+    def test_concurrent_admin_updates_keep_every_timeline_entry(self):
+        self.override(admin, DB_PATH=server.DB_PATH)
+        _, row, _ = self.submit()
+        notes = [f"note-{i}" for i in range(6)]
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(admin.cmd_set, [
+                SimpleNamespace(id=row["id"], status="reviewing", note=note, version=None) for note in notes
+            ]))
+        with server.connect() as db:
+            timeline = db.execute("SELECT timeline FROM feedback WHERE id = ?", (row["id"],)).fetchone()[0]
+        self.assertCountEqual([entry["note"] for entry in json.loads(timeline)], notes)
+
+    def test_roadmap_page_order_breaks_timestamp_ties(self):
+        with server.connect() as db:
+            db.executemany(
+                "INSERT INTO roadmap (id, title, created_at, updated_at) VALUES (?, 'test', 'same', 'same')",
+                [("RM-1",), ("RM-3",), ("RM-2",)],
+            )
+        pages = [self.request(f"{API}/roadmap?limit=2&offset={offset}")[1] for offset in (0, 2)]
+        self.assertEqual([item["id"] for page in pages for item in page["records"]], ["RM-3", "RM-2", "RM-1"])
 
     def test_rate_checks_both_buckets_atomically(self):
         self.override(server, RATE_SHORT_LIMIT=1, IP_RATE_SHORT_LIMIT=1)
