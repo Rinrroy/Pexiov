@@ -37,6 +37,11 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NexioPixiv">
 
+        <!-- 告诉小米桌面：本应用提供 miuiWidget 版本 1 的组件（按 VibeMus 适配说明） -->
+        <meta-data
+            android:name="miuiWidgetVersion"
+            android:value="1" />
+
         <!-- 桌面小组件：日排行榜第 1 名（2×2 / 4×2） -->
         <receiver
             android:name=".widget.RankingWidgetProvider"
@@ -50,7 +55,7 @@
                 android:resource="@xml/widget_ranking_info" />
         </receiver>
 
-        <!-- 小米手机专用小组件（2×2 / 4×2）：普通 AppWidget 声明，安卓桌面列表才看得到（小米小部件中心要审核上架，本地没上架会被隐藏） -->
+        <!-- 小米小部件（miuiWidget）：2×2 / 4×2，按 VibeMus 适配说明声明，由小米桌面识别 -->
         <receiver
             android:name=".widget.XiaomiRankingCompactWidgetProvider"
             android:exported="false"
@@ -62,6 +67,12 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/xiaomi_ranking_widget_compact_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
         </receiver>
         <receiver
             android:name=".widget.XiaomiRankingWideWidgetProvider"
@@ -74,6 +85,12 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/xiaomi_ranking_widget_wide_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
         </receiver>
 
         <provider
