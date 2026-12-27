@@ -15,6 +15,7 @@ import http.client
 import json
 import os
 import re
+import signal
 import ssl
 import sys
 import threading
@@ -35,6 +36,7 @@ MAX_TOPIC_BODY = 8 * 1024
 MAX_QUERY = 1024
 MAX_RESPONSE = 4 * 1024 * 1024
 UPSTREAM_TIMEOUT = 25
+SHUTDOWN_TIMEOUT = 30
 DATA_PER_MINUTE = int(os.environ.get("PIXSHAFT_DATA_PER_MINUTE", "10"))
 DATA_BURST = int(os.environ.get("PIXSHAFT_DATA_BURST", "10"))
 DATA_CONCURRENCY = 2
@@ -324,6 +326,8 @@ class RelayStats:
         self.since = time.time()
         self.day = time.strftime("%Y-%m-%d", time.gmtime())
         self.counts = {k: 0 for k in self.FIELDS}
+        self.revision = 0
+        self.saved_revision = 0
         self._load()
 
     def _load(self) -> None:
@@ -338,17 +342,23 @@ class RelayStats:
         except (OSError, ValueError, TypeError):
             pass
 
-    def _save(self) -> None:
-        if not STATS_PATH:
-            return
+    def flush(self) -> None:
+        # 仅由服务循环及其退出路径调用，磁盘 IO 不占用计数锁。
+        with self.lock:
+            if not STATS_PATH or self.saved_revision == self.revision:
+                return
+            snapshot = {"day": self.day, **self.counts}
+            revision = self.revision
         try:
             os.makedirs(STATE_DIR, exist_ok=True)
             tmp = STATS_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"day": self.day, **self.counts}, f)
+                json.dump(snapshot, f)
             os.replace(tmp, STATS_PATH)
         except OSError:
-            pass
+            return
+        with self.lock:
+            self.saved_revision = revision
 
     def _roll(self) -> None:
         today = time.strftime("%Y-%m-%d", time.gmtime())
@@ -362,7 +372,7 @@ class RelayStats:
         with self.lock:
             self._roll()
             self.counts[field] += n
-            self._save()
+            self.revision += 1
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -382,6 +392,38 @@ class RelayServer(ThreadingHTTPServer):
         self.cache = ResponseCache(DATA_CACHE_TTL, DATA_CACHE_MAX)
         self.tokens = TokenManager(DATA_BASE)
         self.stats = RelayStats()
+        self.next_flush = time.monotonic() + 1.0
+        self.stopping = False
+        self.active = set()
+        self.drained = threading.Condition()
+
+    def verify_request(self, request, client_address):
+        # 在创建工作线程前登记，避免关停时漏掉尚未开始执行的请求。
+        if self.stopping:
+            return False
+        with self.drained:
+            self.active.add(request)
+        return True
+
+    def shutdown_request(self, request):
+        try:
+            super().shutdown_request(request)
+        finally:
+            with self.drained:
+                self.active.discard(request)
+                if not self.active:
+                    self.drained.notify_all()
+
+    def drain(self, timeout):
+        with self.drained:
+            if not self.drained.wait_for(lambda: not self.active, timeout):
+                log_line(f"relay shutdown timed out: {len(self.active)} active requests")
+
+    def service_actions(self):
+        now = time.monotonic()
+        if now >= self.next_flush:
+            self.stats.flush()
+            self.next_flush = now + 1.0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -451,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         stats = getattr(getattr(self, "server", None), "stats", None)
         if stats is not None:
-            if upstream == "data":
+            if upstream in ("data", "data-retry"):
                 stats.bump("data")
             elif upstream == "cache":
                 stats.bump("cache")
@@ -694,12 +736,21 @@ def main() -> int:
         return 1
     server = RelayServer((LISTEN_HOST, LISTEN_PORT), Handler)
     log_line(f"pexiov-pixshaft relay listening on {LISTEN_HOST}:{LISTEN_PORT}")
+
+    def stop(signum, frame):
+        server.stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    server.timeout = 0.5
     try:
-        server.serve_forever(poll_interval=0.5)
-    except KeyboardInterrupt:
-        pass
+        while not server.stopping:
+            server.handle_request()
+            server.service_actions()
     finally:
         server.server_close()
+        server.drain(SHUTDOWN_TIMEOUT)
+        server.stats.flush()
     return 0
 
 
