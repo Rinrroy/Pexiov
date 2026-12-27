@@ -43,6 +43,7 @@ import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
@@ -68,8 +69,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-
-private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中…", "刷新完成")
 
 /**
  * 首页推荐（照官方 App 主页分三栏）：插画 / 漫画 / 小说，都是按账号口味的推荐。
@@ -129,8 +128,8 @@ fun RecommendScreen(
             contentAlignment = Alignment.Center,
         ) {
             Column2(
-                title = "登录后查看专属推荐",
-                action = "去登录",
+                title = t("登录后查看专属推荐"),
+                action = t("去登录"),
                 onAction = onOpenLogin,
             )
         }
@@ -222,7 +221,7 @@ fun RecommendScreen(
                 pullToRefreshState = rememberPullToRefreshState(),
                 contentPadding = homePadding(scrollBehavior),
                 color = refreshColor,
-                refreshTexts = PullRefreshTexts,
+                refreshTexts = listOf(t("下拉刷新"), t("松手刷新"), t("刷新中…"), t("刷新完成")),
                 refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
             ) {
                 if (columns <= 1) {
@@ -283,7 +282,7 @@ fun RecommendScreen(
                                     }
                                 }
                             } else if (shownNovels.isEmpty()) {
-                                item(key = "novels-empty") { StateCard(text = "暂时没有推荐的小说，待会儿再来看看") }
+                                item(key = "novels-empty") { StateCard(text = t("暂时没有推荐的小说，待会儿再来看看")) }
                             } else {
                                 items(shownNovels, key = { "n-${it.id}" }) { novel ->
                                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
@@ -336,7 +335,7 @@ fun RecommendScreen(
                                     items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
                                 } else if (items.isEmpty()) {
                                     item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                                        StateCard(text = "暂时没有推荐，待会儿再来看看")
+                                        StateCard(text = t("暂时没有推荐，待会儿再来看看"))
                                     }
                                 } else {
                                     items(items, key = { it.id }) { illust ->
@@ -368,7 +367,7 @@ fun RecommendScreen(
                                 }
                             } else if (shownNovels.isEmpty()) {
                                 item(key = "novels-empty", span = StaggeredGridItemSpan.FullLine) {
-                                    StateCard(text = "暂时没有推荐的小说，待会儿再来看看")
+                                    StateCard(text = t("暂时没有推荐的小说，待会儿再来看看"))
                                 }
                             } else {
                                 items(
@@ -402,7 +401,7 @@ private fun RecommendTabsHeader(
         config = GlassMeltConfig(enabled = false),
     ) {
         SegmentedControl(
-            options = listOf("插画", "漫画", "小说"),
+            options = listOf(t("插画"), t("漫画"), t("小说")),
             selectedIndex = selectedIndex.coerceIn(0, 2),
             onSelect = onSelectTab,
             backdrop = backdrop,
@@ -416,7 +415,7 @@ private fun RecommendTabsHeader(
 @Composable
 private fun RecommendError(message: String, onRetry: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column2(title = message, action = "重试", onAction = onRetry)
+        Column2(title = message, action = t("重试"), onAction = onRetry)
     }
 }
 
@@ -433,11 +432,11 @@ private fun RecommendFooter(
         when {
             loadingMore -> LoadingMoreNote()
             endReached -> NexioText(
-                text = "没有更多推荐了",
+                text = t("没有更多推荐了"),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            else -> FlatTextButton(text = "加载更多", onClick = loadMore)
+            else -> FlatTextButton(text = t("加载更多"), onClick = loadMore)
         }
     }
 }

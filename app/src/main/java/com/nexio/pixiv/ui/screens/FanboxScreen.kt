@@ -909,7 +909,8 @@ internal fun FanboxTagScreen(
             if (!loading && error == null) {
                 item(key = "summary") {
                     NexioText(
-                        text = t("在所有创作者的投稿中，找到了") + " $totalCount " + t("条添加了「#$tag」标签的投稿"),
+                        text = t("在所有创作者的投稿中，找到了") + " $totalCount " +
+                            t("条添加了「#%s」标签的投稿").format(tag),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )

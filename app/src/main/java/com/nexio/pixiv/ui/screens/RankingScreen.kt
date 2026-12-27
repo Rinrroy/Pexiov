@@ -215,9 +215,9 @@ fun RankingScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            StateCard(text = viewModel.error ?: "加载失败")
+                            StateCard(text = viewModel.error ?: t("加载失败"))
                             FlatTextButton(
-                                text = "再试一次",
+                                text = t("再试一次"),
                                 onClick = { viewModel.refresh() },
                             )
                         }
@@ -366,12 +366,12 @@ private fun rankingItems(
                 emit.item(key = "filtered", fullSpan = true) {
                     FeedbackPlaceholder(
                         text = filteredHint,
-                        actionText = "去设置",
+                        actionText = t("去设置"),
                         onAction = onOpenSettings,
                     )
                 }
             } else {
-                emit.item(key = "filtered", fullSpan = true) { StateCard(text = "本页作品已被当前设置过滤") }
+                emit.item(key = "filtered", fullSpan = true) { StateCard(text = t("本页作品已被当前设置过滤")) }
             }
         }
 
@@ -421,7 +421,7 @@ private fun RankingHeader(
             config = GlassMeltConfig(enabled = false),
         ) {
             SegmentedControl(
-                options = normalModes.map { it.label } + "特色榜",
+                options = normalModes.map { it.label } + t("特色榜"),
                 selectedIndex = if (featured != null) normalModes.size else selectedIndex,
                 onSelect = { index ->
                     if (index == normalModes.size) {
@@ -459,14 +459,14 @@ private fun RankingHeader(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         NexioText(
-                            text = "R-18 排行",
+                            text = t("R-18 排行"),
                             style = NexioTheme.textStyles.body2,
                             color = if (viewModel.mode.r18) NexioTheme.colorScheme.primary
                             else NexioTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         NexioText(
-                            text = if (viewModel.mode.r18) viewModel.mode.label else "已折叠",
+                            text = if (viewModel.mode.r18) viewModel.mode.label else t("已折叠"),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -567,13 +567,13 @@ private fun FeaturedStateCard(viewModel: RankingViewModel) {
     ) {
         StateCard(
             text = error ?: if (viewModel.featured == FeaturedRanking.CONSISTENT) {
-                "这里暂时没有画师喵"
+                t("这里暂时没有画师喵")
             } else {
-                "这里暂时没有作品喵"
+                t("这里暂时没有作品喵")
             },
         )
         if (error != null) {
-            FlatTextButton(text = "再试一次", onClick = { viewModel.refresh() })
+            FlatTextButton(text = t("再试一次"), onClick = { viewModel.refresh() })
         }
     }
 }
@@ -588,16 +588,16 @@ private fun FeaturedFooter(viewModel: RankingViewModel) {
         when {
             viewModel.featuredLoadingMore -> LoadingMoreNote()
             viewModel.featuredError != null -> FlatTextButton(
-                text = "加载失败，点一下重试",
+                text = t("加载失败，点一下重试"),
                 onClick = { viewModel.loadMoreFeatured() },
             )
             viewModel.featuredEndReached -> NexioText(
-                text = "到底了",
+                text = t("到底了"),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             else -> NexioText(
-                text = "继续上滑看更多",
+                text = t("继续上滑看更多"),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
@@ -627,14 +627,14 @@ private fun ArtistRankCard(artist: PixShaftArtistRank, onClick: () -> Unit) {
                     color = NexioTheme.colorScheme.primary,
                 )
                 NexioText(
-                    text = artist.artistName.orEmpty().ifBlank { "（无标题）" },
+                    text = artist.artistName.orEmpty().ifBlank { t("（无标题）") },
                     style = NexioTheme.textStyles.body2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 NexioText(
-                    text = "画师主页 ›",
+                    text = t("画师主页 ›"),
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.primary,
                 )
@@ -652,10 +652,10 @@ private fun ArtistRankCard(artist: PixShaftArtistRank, onClick: () -> Unit) {
 
 /** 无废片画师卡第二行文案：作品数 · 收藏中位数 · 达标率 · 下四分位。 */
 internal fun artistRankStats(artist: PixShaftArtistRank): String = listOfNotNull(
-    artist.workCount?.let { "作品 $it" },
-    artist.p50Bookmarks?.let { "中位 ${formatCount(it)}" },
-    artist.hitRate?.let { "达标率 ${(it * 100).roundToInt()}%" },
-    artist.p25Bookmarks?.let { "下四分位 ${formatCount(it)}" },
+    artist.workCount?.let { t("作品 %d").format(it) },
+    artist.p50Bookmarks?.let { t("中位 %s").format(formatCount(it)) },
+    artist.hitRate?.let { t("达标率 %d%%").format((it * 100).roundToInt()) },
+    artist.p25Bookmarks?.let { t("下四分位 %s").format(formatCount(it)) },
 ).joinToString(" · ")
 
 /** 排行页顶部的热门标签横条：点一下按该标签 + 热度看高人气作品。 */

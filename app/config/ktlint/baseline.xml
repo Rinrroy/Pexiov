@@ -23,22 +23,6 @@
         <error line="62" column="1" source="standard:spacing-between-declarations-with-annotations" />
         <error line="95" column="1" source="standard:spacing-between-declarations-with-annotations" />
     </file>
-    <file name="src/main/java/com/nexio/pixiv/data/I18n.kt">
-        <error line="797" column="52" source="standard:binary-expression-wrapping" />
-        <error line="797" column="141" source="standard:max-line-length" />
-        <error line="894" column="80" source="standard:binary-expression-wrapping" />
-        <error line="894" column="141" source="standard:max-line-length" />
-        <error line="1403" column="69" source="standard:binary-expression-wrapping" />
-        <error line="1403" column="141" source="standard:max-line-length" />
-        <error line="1424" column="56" source="standard:binary-expression-wrapping" />
-        <error line="1424" column="141" source="standard:max-line-length" />
-        <error line="1443" column="40" source="standard:binary-expression-wrapping" />
-        <error line="1443" column="141" source="standard:max-line-length" />
-        <error line="1609" column="65" source="standard:binary-expression-wrapping" />
-        <error line="1609" column="141" source="standard:max-line-length" />
-        <error line="1670" column="80" source="standard:binary-expression-wrapping" />
-        <error line="1670" column="141" source="standard:max-line-length" />
-    </file>
     <file name="src/main/java/com/nexio/pixiv/data/NovelFavorites.kt">
         <error line="95" column="13" source="standard:wrapping" />
         <error line="95" column="31" source="standard:wrapping" />
@@ -815,9 +799,6 @@
     <file name="src/main/java/com/nexio/pixiv/ui/components/FollowButton.kt">
         <error line="3" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/main/java/com/nexio/pixiv/ui/components/IllustTile.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-    </file>
     <file name="src/main/java/com/nexio/pixiv/ui/components/switches/CouiSpring.kt">
         <error line="6" column="1" source="standard:import-ordering" />
     </file>
@@ -832,29 +813,25 @@
     <file name="src/main/java/com/nexio/pixiv/ui/components/switches/Switch.kt">
         <error line="6" column="1" source="standard:import-ordering" />
     </file>
-    <file name="src/main/java/com/nexio/pixiv/ui/morph/DetailMorph.kt">
-        <error line="55" column="1" source="standard:kdoc" />
-        <error line="298" column="1" source="standard:final-newline" />
-    </file>
     <file name="src/main/java/com/nexio/pixiv/ui/screens/FanboxScreen.kt">
         <error line="168" column="141" source="standard:max-line-length" />
-        <error line="1056" column="35" source="standard:argument-list-wrapping" />
-        <error line="1056" column="55" source="standard:argument-list-wrapping" />
-        <error line="1056" column="96" source="standard:argument-list-wrapping" />
-        <error line="1056" column="141" source="standard:max-line-length" />
-        <error line="1056" column="143" source="standard:argument-list-wrapping" />
-        <error line="1205" column="43" source="standard:argument-list-wrapping" />
-        <error line="1205" column="64" source="standard:argument-list-wrapping" />
-        <error line="1205" column="101" source="standard:argument-list-wrapping" />
-        <error line="1205" column="141" source="standard:argument-list-wrapping" />
-        <error line="1205" column="141" source="standard:max-line-length" />
-        <error line="1278" column="39" source="standard:argument-list-wrapping" />
-        <error line="1278" column="62" source="standard:argument-list-wrapping" />
-        <error line="1278" column="99" source="standard:argument-list-wrapping" />
-        <error line="1278" column="124" source="standard:argument-list-wrapping" />
-        <error line="1278" column="138" source="standard:argument-list-wrapping" />
-        <error line="1278" column="141" source="standard:max-line-length" />
-        <error line="1278" column="170" source="standard:argument-list-wrapping" />
+        <error line="1057" column="35" source="standard:argument-list-wrapping" />
+        <error line="1057" column="55" source="standard:argument-list-wrapping" />
+        <error line="1057" column="96" source="standard:argument-list-wrapping" />
+        <error line="1057" column="141" source="standard:max-line-length" />
+        <error line="1057" column="143" source="standard:argument-list-wrapping" />
+        <error line="1206" column="43" source="standard:argument-list-wrapping" />
+        <error line="1206" column="64" source="standard:argument-list-wrapping" />
+        <error line="1206" column="101" source="standard:argument-list-wrapping" />
+        <error line="1206" column="141" source="standard:argument-list-wrapping" />
+        <error line="1206" column="141" source="standard:max-line-length" />
+        <error line="1279" column="39" source="standard:argument-list-wrapping" />
+        <error line="1279" column="62" source="standard:argument-list-wrapping" />
+        <error line="1279" column="99" source="standard:argument-list-wrapping" />
+        <error line="1279" column="124" source="standard:argument-list-wrapping" />
+        <error line="1279" column="138" source="standard:argument-list-wrapping" />
+        <error line="1279" column="141" source="standard:max-line-length" />
+        <error line="1279" column="170" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/ui/screens/FeatureLogScreen.kt">
         <error line="154" column="40" source="standard:string-template" />
@@ -1164,10 +1141,6 @@
     </file>
     <file name="src/main/java/com/nexio/pixiv/ui/screens/PrivacySettingsScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-    </file>
-    <file name="src/main/java/com/nexio/pixiv/ui/screens/SearchScreen.kt">
-        <error line="316" column="30" source="standard:binary-expression-wrapping" />
-        <error line="316" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/ui/screens/UpdateScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />

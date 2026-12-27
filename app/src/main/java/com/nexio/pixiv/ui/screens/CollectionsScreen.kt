@@ -45,6 +45,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.appendCollectionPage
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -53,8 +54,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-
-private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中…", "刷新完成")
 
 /**
  * 珍藏册：pixiv 网页端的 collections。
@@ -142,7 +141,7 @@ fun CollectionsScreen(
             pullToRefreshState = pullState,
             contentPadding = PaddingValues(top = subPageTopPadding(hasSmallTitle = false)),
             color = refreshColor,
-            refreshTexts = PullRefreshTexts,
+            refreshTexts = listOf(t("下拉刷新"), t("松手刷新"), t("刷新中…"), t("刷新完成")),
             refreshTextStyle = TextStyle(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -214,7 +213,7 @@ fun CollectionsScreen(
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             NexioText(
-                                text = "在网页里打开",
+                                text = t("在网页里打开"),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.primary,
                                 modifier = Modifier
@@ -238,7 +237,7 @@ fun CollectionsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = if (endReached) "到底了" else rememberLoadingNote(),
+                                text = if (endReached) t("到底了") else rememberLoadingNote(),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )

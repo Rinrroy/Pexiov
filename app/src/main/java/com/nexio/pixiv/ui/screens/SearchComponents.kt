@@ -40,6 +40,7 @@ import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
@@ -58,10 +59,10 @@ import okhttp3.Response
 
 /** 时间范围选项文案，菜单收起态也用它当摘要。 */
 internal fun periodLabel(period: Int): String = when (period) {
-    SearchPeriod.WEEK -> "最近一周"
-    SearchPeriod.MONTH -> "最近一月"
-    SearchPeriod.YEAR -> "最近一年"
-    else -> "全部时间"
+    SearchPeriod.WEEK -> t("最近一周")
+    SearchPeriod.MONTH -> t("最近一月")
+    SearchPeriod.YEAR -> t("最近一年")
+    else -> t("全部时间")
 }
 
 /**
@@ -92,8 +93,8 @@ internal fun SearchFilterMenu(
             add(DropdownItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) }))
             add(
                 DropdownItem(
-                    text = "热门排序",
-                    summary = "每台设备 5 小时 5 次",
+                    text = t("热门排序"),
+                    summary = t("每台设备 5 小时 5 次"),
                     selected = sortMode == 0,
                     onClick = { onSort(0) },
                 ),
@@ -101,7 +102,7 @@ internal fun SearchFilterMenu(
             if (AuthManager.isLoggedIn && !novelMode) {
                 add(
                     DropdownItem(
-                        text = "收藏筛选",
+                        text = t("收藏筛选"),
                         summary = com.nexio.pixiv.data.SearchRules.bookmarkLabel(AppSettings.minBookmarks),
                         children = com.nexio.pixiv.data.SearchRules.BOOKMARK_LEVELS.map { value ->
                             DropdownItem(
@@ -114,11 +115,11 @@ internal fun SearchFilterMenu(
                 )
                 add(
                     DropdownItem(
-                        text = "浏览筛选",
-                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else "不限",
+                        text = t("浏览筛选"),
+                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t("不限"),
                         children = listOf(0, 1000, 5000, 10000).map { value ->
                             DropdownItem(
-                                text = if (value == 0) "不限" else "$value+",
+                                text = if (value == 0) t("不限") else "$value+",
                                 selected = AppSettings.minViews == value,
                                 onClick = { onMinViews(value) },
                             )
@@ -128,9 +129,9 @@ internal fun SearchFilterMenu(
             }
             add(
                 DropdownItem(
-                    text = "时间范围",
+                    text = t("时间范围"),
                     summary = periodLabel(AppSettings.searchPeriod),
-                    children = listOf("全部时间", "最近一周", "最近一月", "最近一年")
+                    children = listOf(t("全部时间"), t("最近一周"), t("最近一月"), t("最近一年"))
                         .mapIndexed { index, label ->
                             DropdownItem(
                                 text = label,
@@ -140,7 +141,7 @@ internal fun SearchFilterMenu(
                         },
                 ),
             )
-            add(DropdownItem(text = "刷新当前结果", onClick = onRefresh))
+            add(DropdownItem(text = t("刷新当前结果"), onClick = onRefresh))
         },
     )
     OverlayDropdownPopup(
@@ -171,9 +172,9 @@ internal fun SearchResultTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
-            failed -> FlatTextButton(text = "加载失败，点此重试", onClick = onLoadMore)
+            failed -> FlatTextButton(text = t("加载失败，点此重试"), onClick = onLoadMore)
             !endReached -> NexioText(
-                text = "继续上滑加载更多",
+                text = t("继续上滑加载更多"),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),

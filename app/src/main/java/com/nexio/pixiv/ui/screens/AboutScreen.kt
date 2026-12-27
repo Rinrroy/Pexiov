@@ -147,21 +147,21 @@ internal fun AboutScreen(
                         onClick = onOpenUpdate,
                     )
                     ArrowPreference(
-                        title = "开发者",
+                        title = t("开发者"),
                         summary = "Rinrroy",
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
                     )
                     ArrowPreference(
-                        title = "项目仓库",
+                        title = t("项目仓库"),
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov") },
                     )
                     ArrowPreference(
-                        title = "开源协议",
+                        title = t("开源协议"),
                         summary = "AGPL-3.0",
                         onClick = { uriHandler.openUri("https://www.gnu.org/licenses/agpl-3.0.html") },
                     )
                     ArrowPreference(
-                        title = "数据来源",
+                        title = t("数据来源"),
                         summary = "pixiv.net",
                         onClick = { uriHandler.openUri("https://www.pixiv.net") },
                     )
@@ -179,12 +179,12 @@ internal fun AboutScreen(
                         label = "thanksArrow",
                     )
                     com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = "特别致谢",
+                        title = t("特别致谢"),
                         onClick = { thanksOpen = !thanksOpen },
                         endActions = {
                             Icon(
                                 imageVector = NexioIcons.ChevronForward,
-                                contentDescription = if (thanksOpen) "收起" else "展开",
+                                contentDescription = if (thanksOpen) t("收起") else t("展开"),
                                 tint = NexioTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .size(18.dp)
@@ -194,16 +194,16 @@ internal fun AboutScreen(
                     )
                     CardExpand(visible = thanksOpen) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            ThanksRow("图标设计", "Alittlejelly") {
+                            ThanksRow(t("图标设计"), "Alittlejelly") {
                                 uriHandler.openUri("https://github.com/Alittlejelly")
                             }
-                            ThanksRow("功能与数据层参考", "Hikari-Pixiv") {
+                            ThanksRow(t("功能与数据层参考"), "Hikari-Pixiv") {
                                 uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
                             }
-                            ThanksRow("UI 修改与横屏适配", "Sennagi") {
+                            ThanksRow(t("UI 修改与横屏适配"), "Sennagi") {
                                 uriHandler.openUri("https://github.com/Sennagi")
                             }
-                            ThanksRow("首次引导设计参考", "NexioSchedule") {
+                            ThanksRow(t("首次引导设计参考"), "NexioSchedule") {
                                 uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
                             }
                             ThanksRow("NexioUI", "HaoZai000") {
@@ -221,10 +221,10 @@ internal fun AboutScreen(
                             ThanksRow("Coil", "Coil-kt") {
                                 uriHandler.openUri("https://github.com/coil-kt/coil")
                             }
-                            ThanksRow("技术支持", "SoxiaLiSA") {
+                            ThanksRow(t("技术支持"), "SoxiaLiSA") {
                                 uriHandler.openUri("https://github.com/SoxiaLiSA")
                             }
-                            ThanksRow("社区贡献", "suiren0219 · tanxue0118 · SystemTemp") {
+                            ThanksRow(t("社区贡献"), "suiren0219 · tanxue0118 · SystemTemp") {
                                 uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
                             }
                             ThanksRow("Gson", "Google") {
@@ -259,7 +259,7 @@ internal fun AboutScreen(
                     onClick = onBack,
                     backdrop = pageBackdrop,
                     icon = NexioIcons.ChevronBackward,
-                    contentDescription = "返回",
+                    contentDescription = t("返回"),
                     performHapticFeedback = false,
                     iconSize = 25.dp,
                     iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -275,7 +275,7 @@ internal fun AboutScreen(
                 ) {
                     Icon(
                         imageVector = NexioIcons.ChevronBackward,
-                        contentDescription = "返回",
+                        contentDescription = t("返回"),
                         tint = NexioTheme.colorScheme.onSurface,
                     )
                 }

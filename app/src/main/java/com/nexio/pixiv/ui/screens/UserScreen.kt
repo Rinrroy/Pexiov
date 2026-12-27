@@ -49,6 +49,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
@@ -216,7 +217,7 @@ fun UserScreen(
                                 config = GlassMeltConfig(enabled = false),
                             ) {
                                 SegmentedControl(
-                                    options = listOf("插画", "小说"),
+                                    options = listOf(t("插画"), t("小说")),
                                     selectedIndex = tab.coerceIn(0, 1),
                                     onSelect = { viewModel.selectTab(it) },
                                     backdrop = tabsBackdrop,
@@ -252,17 +253,17 @@ fun UserScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexioText(
                                     text = when {
-                                        muted -> "已在本机屏蔽这位画师"
-                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> "作品已被当前设置过滤"
-                                        AuthManager.isLoggedIn -> if (tab == 1) "这位画师还没有公开的小说" else "这位画师还没有公开的插画作品"
-                                        else -> "登录后才能拉取画师的作品列表"
+                                        muted -> t("已在本机屏蔽这位画师")
+                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t("作品已被当前设置过滤")
+                                        AuthManager.isLoggedIn -> if (tab == 1) t("这位画师还没有公开的小说") else t("这位画师还没有公开的插画作品")
+                                        else -> t("登录后才能拉取画师的作品列表")
                                     },
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (!muted && !AuthManager.isLoggedIn) {
                                     FlatTextButton(
-                                        text = "去登录",
+                                        text = t("去登录"),
                                         onClick = onOpenLogin,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                     )
@@ -305,8 +306,8 @@ fun UserScreen(
                             UserListTail(
                                 loadingMore = anyMore,
                                 endReached = allEnd,
-                                endText = if (tab == 1) "小说都在这儿了喵" else "作品都在这儿了喵",
-                                moreText = if (tab == 1) "继续上滑看更早的小说喵" else "继续上滑看更早的作品喵",
+                                endText = if (tab == 1) t("小说都在这儿了喵") else t("作品都在这儿了喵"),
+                                moreText = if (tab == 1) t("继续上滑看更早的小说喵") else t("继续上滑看更早的作品喵"),
                             )
                         }
                     }
@@ -327,8 +328,8 @@ fun UserScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
-                    title = profile?.name ?: "画师",
-                    largeTitle = profile?.name ?: "画师",
+                    title = profile?.name ?: t("画师"),
+                    largeTitle = profile?.name ?: t("画师"),
                     showLargeTitle = false,
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
@@ -338,7 +339,7 @@ fun UserScreen(
                             onClick = onBack,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
+                            contentDescription = t("返回"),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -356,7 +357,7 @@ fun UserScreen(
                             },
                             backdrop = backdrop,
                             icon = NexioIcons.Link,
-                            contentDescription = "在浏览器打开",
+                            contentDescription = t("在浏览器打开"),
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
@@ -402,15 +403,15 @@ private fun UserProfileCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     NexioText(
-                        text = profile?.name ?: "画师 $userId",
+                        text = profile?.name ?: t("画师 %d").format(userId),
                         style = NexioTheme.textStyles.headline2,
                         maxLines = 1,
                     )
                     NexioText(
                         text = buildString {
                             append("UID $userId")
-                            profile?.let { append(" · 关注 ${it.following}") }
-                            if (worksCount > 0) append(" · 作品 $worksCount")
+                            profile?.let { append(t(" · 关注 %d").format(it.following)) }
+                            if (worksCount > 0) append(t(" · 作品 %d").format(worksCount))
                         },
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,

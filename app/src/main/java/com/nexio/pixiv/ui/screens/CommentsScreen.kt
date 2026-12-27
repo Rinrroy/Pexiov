@@ -41,6 +41,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.WorkComment
 import com.nexio.pixiv.ui.components.CommentActions
 import com.nexio.pixiv.ui.components.CommentCard
@@ -163,14 +164,14 @@ internal fun CommentsScreen(
                     replyTarget = null
                     Toast.makeText(
                         context,
-                        if (parent != null) "回复已发送喵" else "评论已发送喵",
+                        if (parent != null) t("回复已发送喵") else t("评论已发送喵"),
                         Toast.LENGTH_SHORT,
                     ).show()
                     refreshAfterPost(parent?.id)
                 }
                 .onFailure { err ->
                     sending = false
-                    sendError = (err as? CommentFailure)?.message ?: "评论没发出去，晚点再试喵"
+                    sendError = (err as? CommentFailure)?.message ?: t("评论没发出去，晚点再试喵")
                     sendNeedLogin = (err as? CommentFailure)?.needLogin == true
                 }
         }
@@ -187,7 +188,7 @@ internal fun CommentsScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = "评论",
+            title = t("评论"),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(workId, items.size, loading, error, replies.size, replyExpanded.size),
@@ -242,7 +243,7 @@ internal fun CommentsScreen(
                 item(key = "head") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         NexioText(
-                            text = title.ifBlank { if (novel) "小说" else "作品" },
+                            text = title.ifBlank { if (novel) t("小说") else t("作品") },
                             style = NexioTheme.textStyles.body2,
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
@@ -250,9 +251,9 @@ internal fun CommentsScreen(
                         )
                         NexioText(
                             text = if (hasNext) {
-                                "已加载 ${items.size} 条评论，还能往下翻喵"
+                                t("已加载 %d 条评论，还能往下翻喵").format(items.size)
                             } else {
-                                "共 ${items.size} 条评论 · 直接在下面写评论或回复喵"
+                                t("共 %d 条评论 · 直接在下面写评论或回复喵").format(items.size)
                             },
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -276,13 +277,13 @@ internal fun CommentsScreen(
                                 style = NexioTheme.textStyles.body2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
-                            FlatTextButton(text = "重试", onClick = { loadRoots(true) })
+                            FlatTextButton(text = t("重试"), onClick = { loadRoots(true) })
                         }
                     }
                     items.isEmpty() -> item(key = "empty") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
                             NexioText(
-                                text = "还没有评论喵，来写第一条吧",
+                                text = t("还没有评论喵，来写第一条吧"),
                                 style = NexioTheme.textStyles.body2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
@@ -317,14 +318,14 @@ internal fun CommentsScreen(
                         } else if (hasNext) {
                             item(key = "more") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    FlatTextButton(text = "加载更多评论", onClick = { loadRoots(false) })
+                                    FlatTextButton(text = t("加载更多评论"), onClick = { loadRoots(false) })
                                 }
                             }
                         } else {
                             item(key = "end") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                                     NexioText(
-                                        text = "评论都看完啦喵",
+                                        text = t("评论都看完啦喵"),
                                         style = NexioTheme.textStyles.footnote2,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -360,7 +361,7 @@ private fun FullCommentCard(
                 LoadingMoreNote()
             } else {
                 FlatTextButton(
-                    text = if (replyFailed) "回复没读到，点我重试" else "查看回复",
+                    text = if (replyFailed) t("回复没读到，点我重试") else t("查看回复"),
                     onClick = onLoadReplies,
                 )
             }
@@ -381,7 +382,7 @@ private fun FullCommentCard(
                 if (replyBusy) {
                     LoadingMoreNote()
                 } else if (replyHasNext) {
-                    FlatTextButton(text = "更多回复", onClick = onLoadMoreReplies)
+                    FlatTextButton(text = t("更多回复"), onClick = onLoadMoreReplies)
                 }
             }
         }

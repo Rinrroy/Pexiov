@@ -150,9 +150,9 @@ internal fun AppearanceSettingsScreen(
                 onCheckedChange = { AppSettings.updateMonetColor(it) },
                 title = t("莫奈取色"),
                 summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "跟着系统壁纸取色，Android 12 以上才会动"
+                    t("跟着系统壁纸取色，Android 12 以上才会动")
                 } else {
-                    "需要 Android 12 及以上"
+                    t("需要 Android 12 及以上")
                 },
                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
@@ -164,8 +164,8 @@ internal fun AppearanceSettingsScreen(
             ArrowPreference(
                 title = t("应用材质效果"),
                 summary = when {
-                    materialLocked -> "当前系统版本不支持其他效果"
-                    !softTierAvailable -> "当前系统版本仅支持清透磨砂"
+                    materialLocked -> t("当前系统版本不支持其他效果")
+                    !softTierAvailable -> t("当前系统版本仅支持清透磨砂")
                     else -> AppMaterialSettings.labelOf(AppMaterialSettings.level)
                 },
                 onClick = onOpenMaterial,
@@ -176,11 +176,11 @@ internal fun AppearanceSettingsScreen(
                 entries = listOf(
                     DropdownEntry(
                         items = listOf(
-                            "1" to "单列大卡",
-                            "2" to "两列",
-                            "3" to "三列",
-                            "4" to "四列",
-                            "5" to "五列",
+                            "1" to t("单列大卡"),
+                            "2" to t("两列"),
+                            "3" to t("三列"),
+                            "4" to t("四列"),
+                            "5" to t("五列"),
                         ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
@@ -192,11 +192,11 @@ internal fun AppearanceSettingsScreen(
                 ),
                 title = t("排列列数"),
                 summary = when (columns) {
-                    1 -> "单列大卡"
-                    2 -> "两列"
-                    3 -> "三列"
-                    4 -> "四列"
-                    else -> "五列"
+                    1 -> t("单列大卡")
+                    2 -> t("两列")
+                    3 -> t("三列")
+                    4 -> t("四列")
+                    else -> t("五列")
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -205,7 +205,7 @@ internal fun AppearanceSettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = listOf("0" to "紧凑", "1" to "标准", "2" to "宽松").map { (value, name) ->
+                        items = listOf("0" to t("紧凑"), "1" to t("标准"), "2" to t("宽松")).map { (value, name) ->
                             DropdownItem(
                                 text = name,
                                 selected = value == rowScale.toString(),
@@ -216,9 +216,9 @@ internal fun AppearanceSettingsScreen(
                 ),
                 title = t("排列行高"),
                 summary = when (rowScale) {
-                    0 -> "紧凑"
-                    2 -> "宽松"
-                    else -> "标准"
+                    0 -> t("紧凑")
+                    2 -> t("宽松")
+                    else -> t("标准")
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -291,10 +291,10 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             val result = runCatching { AccountSettings.setViewingRestrict(level) }.getOrNull()
             val text = when {
-                result?.isSuccess == true -> "已同步到账号的浏览设置喵"
+                result?.isSuccess == true -> t("已同步到账号的浏览设置喵")
                 else -> {
                     val why = result?.exceptionOrNull()?.message
-                    if (why.isNullOrBlank()) "账号浏览设置没同步，晚点再试喵" else "账号浏览设置没同步：$why"
+                    if (why.isNullOrBlank()) t("账号浏览设置没同步，晚点再试喵") else t("账号浏览设置没同步：%s").format(why)
                 }
             }
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -323,9 +323,9 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 },
                 title = t("R-18 作品"),
                 summary = if (AuthManager.isLoggedIn) {
-                    "允许显示 R-18 内容和 R-18 排行，切换会同步到账号的浏览设置喵"
+                    t("允许显示 R-18 内容和 R-18 排行，切换会同步到账号的浏览设置喵")
                 } else {
-                    "先登录才有得看喵"
+                    t("先登录才有得看喵")
                 },
                 enabled = AuthManager.isLoggedIn,
                 modifier = Modifier.preferenceClip(RowPosition.First),
@@ -450,9 +450,9 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                     DropdownEntry(
                         items = listOf(
                             "1" to "单列",
-                            "2" to "两列",
-                            "3" to "三列",
-                            "4" to "四列",
+                            "2" to t("两列"),
+                            "3" to t("三列"),
+                            "4" to t("四列"),
                         ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
@@ -464,10 +464,10 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                 ),
                 title = t("动态页列数"),
                 summary = when (columns) {
-                    2 -> "两列"
-                    3 -> "三列"
-                    4 -> "四列"
-                    else -> "单列"
+                    2 -> t("两列")
+                    3 -> t("三列")
+                    4 -> t("四列")
+                    else -> t("单列")
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
@@ -613,7 +613,7 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
             ),
         ),
         title = t("渐进模糊样式"),
-        summary = if (blurDisabled) "无材质档下不可用" else if (defaultStyle) "默认样式" else "COUI 样式",
+        summary = if (blurDisabled) t("无材质档下不可用") else if (defaultStyle) t("默认样式") else t("COUI 样式"),
         enabled = !blurDisabled,
         renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,

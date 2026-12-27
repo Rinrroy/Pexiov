@@ -437,7 +437,7 @@ fun ImageViewerScreen(
                 RoundIconButton(onClick = { dismiss() }) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
+                        contentDescription = t("关闭"),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -462,7 +462,7 @@ fun ImageViewerScreen(
                 RoundIconButton(onClick = { saveMenuOpen = true }) {
                     Icon(
                         imageVector = Icons.Filled.Download,
-                        contentDescription = "保存",
+                        contentDescription = t("保存"),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -473,7 +473,7 @@ fun ImageViewerScreen(
                     ) {
                         Icon(
                             imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
-                            contentDescription = if (vertical) "切换为侧翻" else "切换为竖读",
+                            contentDescription = if (vertical) t("切换为侧翻") else t("切换为竖读"),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -483,7 +483,7 @@ fun ImageViewerScreen(
                     RoundIconButton(onClick = { showThumbs = !showThumbs }) {
                         Icon(
                             imageVector = Icons.Filled.GridView,
-                            contentDescription = if (showThumbs) "收起缩略图" else "展开缩略图",
+                            contentDescription = if (showThumbs) t("收起缩略图") else t("展开缩略图"),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -513,7 +513,7 @@ fun ImageViewerScreen(
                         val selected = index == current
                         AsyncImage(
                             model = url,
-                            contentDescription = "第 ${index + 1} 页",
+                            contentDescription = t("第 %d 页").format(index + 1),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .width(44.dp)
@@ -561,7 +561,7 @@ fun ImageViewerScreen(
 
         // 底部状态：保存进度优先，其次页码 + 方向
         val bottomText = saveState ?: run {
-            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) " · 竖读" else " · 左右翻页"
+            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(" · 竖读") else t(" · 左右翻页")
         }
         if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
             Text(

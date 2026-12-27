@@ -158,7 +158,7 @@ private fun Illust.worksUrl(): String = "https://www.pixiv.net/artworks/$id"
 /** 分享文案：标题 + 画师 + PID + 链接（对齐 pixiv 官方客户端的口径）。 */
 private fun Illust.shareText(): String = buildString {
     if (title.isNotBlank()) append(title).append('\n')
-    if (userName.isNotBlank()) append("画师：").append(userName)
+    if (userName.isNotBlank()) append(t("画师：")).append(userName)
     if (userId > 0) append("（UID ").append(userId).append("）")
     if (userName.isNotBlank()) append('\n')
     append("PID：").append(id).append('\n')
@@ -485,7 +485,7 @@ private fun DetailContent(
                                 add("${detail.width}×${detail.height}")
                                 detail.createDateLabel.takeIf { it.isNotEmpty() }?.let { add(it) }
                                 detail.ratingLabel?.let { add(it) }
-                                if (detail.aiType == 2) add("AI 生成")
+                                if (detail.aiType == 2) add(t("AI 生成"))
                             }.joinToString(" · ")
                             NexioText(
                                 text = meta,
@@ -507,7 +507,7 @@ private fun DetailContent(
                             AuthorRow(
                                 userName = detail.userName,
                                 userId = detail.userId,
-                                meta = if (detail.userId > 0) "" else "UID 未知",
+                                meta = if (detail.userId > 0) "" else t("UID 未知"),
                                 onOpenUser = onOpenUser,
                             )
                             if (infoExpanded) {
@@ -584,7 +584,7 @@ private fun DetailContent(
                 if (detail.pageCount > 1) {
                     item(span = StaggeredGridItemSpan.FullLine) {
                         FlatTextButton(
-                            text = "开始阅读 · 共 ${detail.pageCount} 页",
+                            text = t("开始阅读 · 共 %d 页").format(detail.pageCount),
                             onClick = { onOpenViewer(detail, pagerState.currentPage, false) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
@@ -612,7 +612,7 @@ private fun DetailContent(
                         ) {
                             SmallTitle(text = "作者的其他作品", modifier = Modifier.weight(1f))
                             FlatTextButton(
-                                text = "全部",
+                                text = t("全部"),
                                 onClick = { if (detail.userId > 0) onOpenUser(detail.userId) },
                             )
                         }
@@ -663,7 +663,7 @@ private fun DetailContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            SmallTitle(text = "相关推荐")
+                            SmallTitle(text = t("相关推荐"))
                             if (!relatedLoadingMore && relatedEndReached) {
                                 FlatTextButton(
                                     text = t("换一批"),
@@ -698,7 +698,7 @@ private fun DetailContent(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            SmallTitle(text = "相关推荐")
+                            SmallTitle(text = t("相关推荐"))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -760,7 +760,7 @@ private fun DetailContent(
                             onClick = onBack,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = "返回",
+                            contentDescription = t("返回"),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -1147,7 +1147,7 @@ private fun ArtworkThumbnail(
     }
     AsyncImage(
         model = if (ready) thumbUrl else null,
-        contentDescription = "第 ${index + 1} 页",
+        contentDescription = t("第 %d 页").format(index + 1),
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .size(60.dp)
@@ -1228,13 +1228,13 @@ private fun DetailBottomBar(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, detail.shareText())
                         }
-                        context.startActivity(Intent.createChooser(send, "分享作品"))
+                        context.startActivity(Intent.createChooser(send, t("分享作品")))
                     } catch (_: android.content.ActivityNotFoundException) {
                     }
                 },
                 backdrop = backdrop,
                 icon = NexioIcons.Share,
-                contentDescription = "分享",
+                contentDescription = t("分享"),
             )
             if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
                 IconButton(
