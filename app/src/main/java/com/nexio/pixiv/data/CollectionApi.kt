@@ -165,3 +165,15 @@ object CollectionApi {
     private fun JsonObject.str(key: String): String? =
         get(key)?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * 下一页追加到已有珍藏册列表：只过滤已在旧列表里的 ID，保留服务端同批里的重复项和原有顺序。
+ * 先把旧 ID 收成集合，避免逐条对整份旧列表线性查找。
+ */
+internal fun appendCollectionPage(
+    existing: List<CollectionItem>,
+    incoming: List<CollectionItem>,
+): List<CollectionItem> {
+    val existingIds = existing.mapTo(HashSet(existing.size)) { it.id }
+    return existing + incoming.filterNot { it.id in existingIds }
+}
