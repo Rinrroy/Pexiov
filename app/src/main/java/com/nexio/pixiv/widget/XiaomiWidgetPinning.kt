@@ -6,14 +6,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
-import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.PrefsKeys
@@ -196,14 +193,11 @@ internal object XiaomiWidgetPinning {
         }
     }
 
-    /** 「添加小部件」长按快捷方式 id（动态发布，指向应用内的小组件页）。 */
-    private const val SHORTCUT_ID = "add_widget_v3"
-
     /**
      * 按设备决定小部件入口：
      * - 小米手机：启用三个小米小部件（2×2 / 4×2 / 4×4）；
-     * - 其他手机：禁用小米小部件，只留通用安卓小组件；
-     * 两种手机都发布「添加小部件」长按快捷方式，点开直达应用内对应的小组件页面。
+     * - 其他手机：禁用小米小部件，只留通用安卓小组件。
+     * 长按图标不做自定义「添加小部件」入口（和系统自带的重复），并清掉旧版本发布过的动态快捷方式。
      */
     fun syncDeviceWidgets(context: Context) {
         val app = context.applicationContext
@@ -232,29 +226,9 @@ internal object XiaomiWidgetPinning {
                 runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
             }
         }
-        publishShortcut(app)
-    }
-
-    /**
-     * 长按图标的「添加小部件」快捷方式：点开直达应用内的小组件页
-     * （小米手机是「小米小部件」页，其他手机是「桌面小组件」页，由路由按设备判断）。
-     */
-    private fun publishShortcut(context: Context) {
-        val shortcuts = runCatching { context.getSystemService(ShortcutManager::class.java) }.getOrNull() ?: return
+        // 长按菜单交给系统自带的「添加小部件」，只清理旧版发布过的动态快捷方式
         runCatching {
-            val intent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("pexiov://widgets"),
-                context,
-                MainActivity::class.java,
-            )
-            val shortcut = ShortcutInfo.Builder(context, SHORTCUT_ID)
-                .setShortLabel(I18n.t(R.string.shortcut_add_widget))
-                .setLongLabel(I18n.t(R.string.shortcut_add_widget_long))
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_shortcut_add_widget))
-                .setIntent(intent)
-                .build()
-            shortcuts.setDynamicShortcuts(listOf(shortcut))
+            app.getSystemService(ShortcutManager::class.java)?.removeAllDynamicShortcuts()
         }
     }
 
