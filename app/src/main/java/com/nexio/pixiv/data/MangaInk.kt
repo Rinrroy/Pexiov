@@ -1,15 +1,21 @@
 package com.nexio.pixiv.data
 
+import java.util.BitSet
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 在原图上找纯色纸面包围的笔画。与画框或气泡边缘相连的线条不属于字。 */
-internal class MangaInk(private val pixels: IntArray, private val w: Int, private val h: Int) {
-    private val scale = maxOf(w, h) / 1200f
+internal class MangaInk(
+    private val pixels: IntArray,
+    private val w: Int,
+    private val h: Int,
+    pageSpan: Int = maxOf(w, h),
+) {
+    private val scale = pageSpan.coerceAtLeast(1) / 1200f
     private val pad = (5 * scale).roundToInt().coerceAtLeast(1)
-    private val work = IntArray(w * h)
+    private var work = IntArray(w * h)
     private val mark = ByteArray(w * h)
-    private val scanned = ByteArray(w * h)
+    private val scanned = BitSet(w * h)
 
     init {
         require(w > 0 && h > 0 && pixels.size == w * h)
@@ -38,8 +44,19 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
         }
     }
 
+    /** 整页定位结束后交出队列作输出缓冲。后续擦字只在气泡范围内分配队列，原始像素不变。 */
+    fun copyForRendering(): IntArray {
+        if (work.size != pixels.size) return pixels.copyOf()
+        val output = work
+        work = IntArray(0)
+        return pixels.copyInto(output)
+    }
+
     // 队列复用，同一块连通域中的点只入队一次。
     private fun flood(start: Int, box: MangaBox, value: Byte, next: Byte): Int {
+        if (work.size < box.area) {
+            work = IntArray(maxOf(box.area, work.size * 2).coerceAtMost(pixels.size))
+        }
         var tail = 0
         fun add(i: Int) {
             if (mark[i] == value) {
@@ -80,14 +97,14 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
     /** 浅底通过气泡内部孔洞找字，深底再独立检查反白笔画。 */
     fun hints(): List<MangaBox> {
         val page = MangaBox(0, 0, w, h)
-        scanned.fill(0)
+        scanned.clear()
         visit(page) { mark[it] = if (distance(pixels[it], -1) < 23) 1 else 0 }
         val out = mutableListOf<MangaBox>()
         var budget = w * h * 3
         visit(page) { p ->
-            if (scanned[p].toInt() != 0 || mark[p].toInt() != 1 || out.size >= 96 || budget <= 0) return@visit
+            if (scanned[p] || mark[p].toInt() != 1 || out.size >= 96 || budget <= 0) return@visit
             val n = flood(p, page, 1, 2)
-            for (j in 0 until n) scanned[work[j]] = 1
+            for (j in 0 until n) scanned.set(work[j])
             if (n < maxOf(150, w * h / 900)) return@visit
             val box = bounds(n)
             if (n < box.area * .38 || box.area > w * h / 4 || minOf(box.width, box.height) < 4 * pad) return@visit
@@ -117,7 +134,7 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
                 }
             }
             visit(box) { i ->
-                mark[i] = if (scanned[i].toInt() == 0 && distance(pixels[i], -1) < 23) 1 else 0
+                mark[i] = if (!scanned[i] && distance(pixels[i], -1) < 23) 1 else 0
             }
             if (holes.size in 2..1100) splitLetters(holes, out, 0)
         }
@@ -480,18 +497,20 @@ internal class MangaInk(private val pixels: IntArray, private val w: Int, privat
     internal data class Patch(val bounds: MangaBox, val ink: Int, val paper: Int, val bold: Boolean, val density: Float)
 
     /** 仅修补字迹及其抗锯齿边缘，不把气泡当成实心矩形。坐标始终参考未修改的页面。 */
-    fun clean(bubble: MangaBubble, output: IntArray?): Patch? {
-        val box = bubble.box.toPixels()
+    fun clean(bubble: MangaBubble, output: IntArray?): Patch? =
+        cleanBox(bubble.box.toPixels(), bubble.bold, output)
+
+    internal fun cleanBox(box: MangaBox, bold: Boolean, output: IntArray?): Patch? {
         if (minOf(box.width, box.height) < 3) return null
         val papers = papers(box)
-        if (papers.isEmpty()) return cleanLightInk(box, bubble.bold, output)
+        if (papers.isEmpty()) return cleanLightInk(box, bold, output)
         if (luma(papers.first()) < DARK_TONE) {
-            cleanLightInk(box, bubble.bold, output)?.let { return it }
+            cleanLightInk(box, bold, output)?.let { return it }
         }
         for (bg in papers) {
-            cleanPaper(box, bg, bubble.bold, output)?.let { return it }
+            cleanPaper(box, bg, bold, output)?.let { return it }
         }
-        return cleanBlock(box, bubble.bold, output)
+        return cleanBlock(box, bold, output)
     }
 
     /**
@@ -640,4 +659,75 @@ internal data class MangaPlan(
     val gaps: List<MangaBox>,
 ) {
     val incomplete get() = gaps.isNotEmpty() || skipped.isNotEmpty()
+}
+
+internal const val MaxInkPlanPixels = 3_000_000L
+
+internal fun inkPlanDimensions(width: Int, height: Int, maxPixels: Long = MaxInkPlanPixels): Pair<Int, Int>? {
+    val pixels = width.toLong() * height
+    if (width <= 0 || height <= 0 || maxPixels <= 0L || pixels <= maxPixels) return null
+    val scale = kotlin.math.sqrt(maxPixels.toDouble() / pixels)
+    val cap = maxPixels.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    fun fit(edge: Int) = (edge * scale).toInt().coerceIn(1, cap)
+    return fit(width) to fit(height)
+}
+
+/**
+ * 超大图或竖条长漫在降采样完成全页气泡定位后，直接在原尺寸页面上按单气泡局部窗口提取像素并做 1:1 精擦，
+ * 既避免分配整页像素工作区，又保留原图线条与矢量排字清晰度。
+ */
+internal fun cleanPlacedTiles(
+    pageWidth: Int,
+    pageHeight: Int,
+    placed: List<MangaBubble>,
+    maxTilePixels: Long = MaxInkPlanPixels,
+    readTile: (MangaBox) -> IntArray,
+    writeTile: (MangaBox, IntArray) -> Unit,
+): List<Pair<MangaInk.Patch, MangaBubble>> {
+    if (pageWidth <= 0 || pageHeight <= 0 || placed.isEmpty()) return emptyList()
+    // 条漫高度可能远超宽度，笔画粗细与外扩尺度跟随短边比例封顶，避免在万像素长条漫上过度外扩。
+    val pageSpan = maxOf(pageWidth, pageHeight).coerceAtMost(minOf(pageWidth, pageHeight) * 2)
+    val pad = (5 * (pageSpan / 1200f)).roundToInt().coerceAtLeast(1)
+    val margin = pad * 7 + 4
+    val patches = ArrayList<Pair<MangaInk.Patch, MangaBubble>>(placed.size)
+    for (bubble in placed) {
+        val fullBox = MangaBox(
+            (bubble.box.left * pageWidth / 1000).coerceIn(0, pageWidth),
+            (bubble.box.top * pageHeight / 1000).coerceIn(0, pageHeight),
+            (bubble.box.right * pageWidth / 1000).coerceIn(0, pageWidth),
+            (bubble.box.bottom * pageHeight / 1000).coerceIn(0, pageHeight),
+        )
+        if (minOf(fullBox.width, fullBox.height) < 3) continue
+        val tile = MangaBox(
+            maxOf(0, fullBox.left - margin),
+            maxOf(0, fullBox.top - margin),
+            minOf(pageWidth, fullBox.right + margin),
+            minOf(pageHeight, fullBox.bottom + margin),
+        )
+        val tw = tile.width
+        val th = tile.height
+        if (minOf(tw, th) < 3 || tw.toLong() * th > maxTilePixels) continue
+        val input = readTile(tile)
+        if (input.size != tw * th) continue
+        val ink = MangaInk(input, tw, th, pageSpan)
+        val output = ink.copyForRendering()
+        val localBox = MangaBox(
+            fullBox.left - tile.left,
+            fullBox.top - tile.top,
+            fullBox.right - tile.left,
+            fullBox.bottom - tile.top,
+        )
+        val patch = ink.cleanBox(localBox, bubble.bold, output) ?: continue
+        writeTile(tile, output)
+        val pageBounds = MangaBox(
+            (tile.left + patch.bounds.left).coerceIn(0, pageWidth),
+            (tile.top + patch.bounds.top).coerceIn(0, pageHeight),
+            (tile.left + patch.bounds.right).coerceIn(0, pageWidth),
+            (tile.top + patch.bounds.bottom).coerceIn(0, pageHeight),
+        )
+        if (pageBounds.width > 0 && pageBounds.height > 0) {
+            patches += patch.copy(bounds = pageBounds) to bubble
+        }
+    }
+    return patches
 }

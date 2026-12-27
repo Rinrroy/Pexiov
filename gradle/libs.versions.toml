@@ -5,6 +5,7 @@ composeBom = "2026.12.00"
 nexioui = "0.2.2-pexiov1"
 softglass = "0.1.12"
 coreKtx = "1.20.0"
+collection = "1.6.0"
 activityCompose = "1.13.1"
 lifecycle = "2.11.1"
 okhttp = "4.12.0"
@@ -21,6 +22,7 @@ googleServices = "4.6.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }

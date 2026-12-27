@@ -49,7 +49,6 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
@@ -121,23 +120,8 @@ fun UserScreen(
     )
 
     val muted = MuteStore.hiddenUser(userId)
-    val shownWorks = remember(
-        works,
-        muted,
-        MuteStore.version,
-        com.nexio.pixiv.data.AppSettings.r18Enabled,
-        com.nexio.pixiv.data.AppSettings.r18gEnabled,
-        com.nexio.pixiv.data.AppSettings.showAi,
-    ) {
-        if (muted) emptyList() else ContentFilter.visible(works)
-    }
-    val shownNovels = remember(novels, userId, muted, MuteStore.version) {
-        if (muted) {
-            emptyList()
-        } else {
-            novels.filterNot { MuteStore.hidden(it.id, userId, it.tags, novel = true) }
-        }
-    }
+    val shownWorks = if (muted) emptyList() else rememberVisibleWorks(works)
+    val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(novels, userId)
     val anyLoading = if (tab == 1) novelsLoading else loading
     val anyMore = if (tab == 1) novelsLoadingMore else loadingMore
     val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
@@ -306,6 +290,7 @@ fun UserScreen(
                             val illust = shownWorks[index]
                             IllustTile(
                                 illust = illust,
+                                gridState = gridState,
                                 onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
                                 selectionMode = selection.editing,
                                 selected = illust.id in selection.selectedIds,

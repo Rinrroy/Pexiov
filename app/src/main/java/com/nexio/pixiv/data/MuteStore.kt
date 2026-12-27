@@ -14,6 +14,8 @@ internal object MuteStore {
     var version by mutableIntStateOf(0)
         private set
     val entries get() = rules.entries
+    /** 过滤一整页时只读取一次当前规则，空规则不必逐项查询索引。 */
+    val activeRules: MuteRules? get() = rules.takeIf { it.entries.isNotEmpty() }
 
     @Synchronized
     fun init(context: Context) {

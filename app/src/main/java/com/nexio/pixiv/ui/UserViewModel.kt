@@ -30,8 +30,8 @@ internal class UserViewModel(
 
     var profile by mutableStateOf<UserProfile?>(null)
         private set
-    var works by mutableStateOf<List<Illust>>(emptyList())
-        private set
+    private val workPages = rankedIllustPages()
+    val works: List<Illust> get() = workPages.items
     var loading by mutableStateOf(true)
         private set
     var loadingMore by mutableStateOf(false)
@@ -46,8 +46,8 @@ internal class UserViewModel(
         private set
 
     /** 作者的小说（按新→旧），第一次切到「小说」页才加载。 */
-    var novels by mutableStateOf<List<Novel>>(emptyList())
-        private set
+    private val novelPages = PagedItems(Novel::id)
+    val novels: List<Novel> get() = novelPages.items
     var novelsLoading by mutableStateOf(false)
         private set
     var novelsLoadingMore by mutableStateOf(false)
@@ -101,7 +101,7 @@ internal class UserViewModel(
             }
             val batch = runCatching { repository.userIllustsBatch(userId) }
                 .getOrDefault(RecommendBatch(emptyList(), null))
-            works = batch.items.distinctBy { it.id }.mapIndexed { index, illust -> illust.copy(rank = index + 1) }
+            workPages.replace(batch.items)
             nextUrl = batch.nextUrl
             endReached = batch.nextUrl == null
             if (loaded == null && works.isEmpty()) error = ErrorText.of("加载失败")
@@ -119,14 +119,7 @@ internal class UserViewModel(
         moreJob = viewModelScope.launch {
             val batch = runCatching { repository.userIllustsBatch(userId, cursor) }
                 .getOrDefault(RecommendBatch(emptyList(), null))
-            if (batch.items.isNotEmpty()) {
-                val seen = works.mapTo(HashSet()) { it.id }
-                val base = works.size
-                // 序号跨页续编：解析器给的是页内 1..30，不重排的话每页都会从 #1 重来
-                val appended = batch.items.filter { seen.add(it.id) }
-                    .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                works = works + appended
-            }
+            workPages.append(batch.items)
             nextUrl = batch.nextUrl?.takeIf { it != cursor }
             if (nextUrl == null) endReached = true
             loadingMore = false
@@ -143,7 +136,7 @@ internal class UserViewModel(
             novelCursor = 0
             val first = ids.take(PAGE)
             val loaded = runCatching { repository.userNovels(userId, first) }.getOrDefault(emptyList())
-            novels = loaded.distinctBy { it.id }
+            novelPages.replace(loaded)
             novelCursor = first.size
             novelsEndReached = novelCursor >= ids.size
             novelsLoaded = true
@@ -156,18 +149,16 @@ internal class UserViewModel(
     /** 小说列表上滑触底：按 id 顺序再水合一批。 */
     fun loadMoreNovels() {
         if (novelsLoading || novelsLoadingMore || novelsEndReached || !novelsLoaded) return
-        val batch = novelIds.drop(novelCursor).take(PAGE)
-        if (batch.isEmpty()) {
+        val ids = novelIds
+        if (novelCursor >= ids.size) {
             novelsEndReached = true
             return
         }
+        val batch = ids.subList(novelCursor, minOf(novelCursor + PAGE, ids.size))
         novelsLoadingMore = true
         novelsJob = viewModelScope.launch {
             val loaded = runCatching { repository.userNovels(userId, batch) }.getOrDefault(emptyList())
-            if (loaded.isNotEmpty()) {
-                val seen = novels.mapTo(HashSet()) { it.id }
-                novels = novels + loaded.filter { seen.add(it.id) }
-            }
+            novelPages.append(loaded)
             novelCursor += batch.size
             novelsEndReached = novelCursor >= novelIds.size
             novelsLoadingMore = false

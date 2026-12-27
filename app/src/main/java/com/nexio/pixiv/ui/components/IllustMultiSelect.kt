@@ -91,7 +91,10 @@ class IllustMultiSelectState {
     }
 
     /** 当前列表里被选中的作品（列表变化后过期的 id 自动忽略）。 */
-    fun selectedFrom(visible: List<Illust>): List<Illust> = visible.filter { it.id in selectedIds }
+    fun selectedFrom(visible: List<Illust>): List<Illust> {
+        val ids = selectedIds
+        return if (ids.isEmpty()) emptyList() else visible.filter { it.id in ids }
+    }
 
     fun allSelected(visible: List<Illust>): Boolean =
         visible.isNotEmpty() && visible.all { it.id in selectedIds }

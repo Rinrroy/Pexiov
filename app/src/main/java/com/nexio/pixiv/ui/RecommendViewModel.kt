@@ -31,8 +31,8 @@ class RecommendViewModel(
         private set
 
     // ── 插画 ───────────────────────────────────────────────
-    var items by mutableStateOf<List<Illust>>(emptyList())
-        private set
+    private val illustPages = rankedIllustPages()
+    val items: List<Illust> get() = illustPages.items
     var loading by mutableStateOf(false)
         private set
     var refreshing by mutableStateOf(false)
@@ -47,8 +47,8 @@ class RecommendViewModel(
         private set
 
     // ── 漫画 ───────────────────────────────────────────────
-    var mangaItems by mutableStateOf<List<Illust>>(emptyList())
-        private set
+    private val mangaPages = rankedIllustPages()
+    val mangaItems: List<Illust> get() = mangaPages.items
     var mangaLoading by mutableStateOf(false)
         private set
     var mangaRefreshing by mutableStateOf(false)
@@ -63,8 +63,8 @@ class RecommendViewModel(
         private set
 
     // ── 小说 ───────────────────────────────────────────────
-    var novels by mutableStateOf<List<Novel>>(emptyList())
-        private set
+    private val novelPages = PagedItems(Novel::id)
+    val novels: List<Novel> get() = novelPages.items
     var novelsLoading by mutableStateOf(false)
         private set
     var novelsRefreshing by mutableStateOf(false)
@@ -144,7 +144,7 @@ class RecommendViewModel(
         job = viewModelScope.launch {
             runCatching { repository.recommended() }
                 .onSuccess { batch ->
-                    items = batch.items
+                    illustPages.replace(batch.items, keepAsIs = true)
                     nextUrl = batch.nextUrl
                     endReached = batch.nextUrl == null
                     loaded = true
@@ -167,7 +167,7 @@ class RecommendViewModel(
         mangaJob = viewModelScope.launch {
             runCatching { repository.recommendedManga() }
                 .onSuccess { batch ->
-                    mangaItems = batch.items
+                    mangaPages.replace(batch.items, keepAsIs = true)
                     mangaNextUrl = batch.nextUrl
                     mangaEndReached = batch.nextUrl == null
                     mangaLoaded = true
@@ -190,7 +190,7 @@ class RecommendViewModel(
         novelsJob = viewModelScope.launch {
             runCatching { repository.recommendedNovels() }
                 .onSuccess { batch ->
-                    novels = batch.items
+                    novelPages.replace(batch.items, keepAsIs = true)
                     novelsNextUrl = batch.nextUrl
                     novelsEndReached = batch.nextUrl == null
                     novelsLoaded = true
@@ -219,12 +219,7 @@ class RecommendViewModel(
         moreJob = viewModelScope.launch {
             runCatching { repository.recommended(cursor) }
                 .onSuccess { batch ->
-                    val seen = items.mapTo(HashSet()) { it.id }
-                    val base = items.size
-                    // 序号跨页续编，不按每页从 1 重排（倒影带上的 #名次 才不会重复）
-                    val appended = batch.items.filter { seen.add(it.id) }
-                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                    items = items + appended
+                    illustPages.append(batch.items)
                     nextUrl = batch.nextUrl
                     if (batch.nextUrl == null) endReached = true
                 }
@@ -240,11 +235,7 @@ class RecommendViewModel(
         mangaMoreJob = viewModelScope.launch {
             runCatching { repository.recommendedManga(cursor) }
                 .onSuccess { batch ->
-                    val seen = mangaItems.mapTo(HashSet()) { it.id }
-                    val base = mangaItems.size
-                    val appended = batch.items.filter { seen.add(it.id) }
-                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                    mangaItems = mangaItems + appended
+                    mangaPages.append(batch.items)
                     mangaNextUrl = batch.nextUrl
                     if (batch.nextUrl == null) mangaEndReached = true
                 }
@@ -260,8 +251,7 @@ class RecommendViewModel(
         novelsMoreJob = viewModelScope.launch {
             runCatching { repository.recommendedNovels(cursor) }
                 .onSuccess { batch ->
-                    val seen = novels.mapTo(HashSet()) { it.id }
-                    novels = novels + batch.items.filter { seen.add(it.id) }
+                    novelPages.append(batch.items)
                     novelsNextUrl = batch.nextUrl
                     if (batch.nextUrl == null) novelsEndReached = true
                 }
@@ -277,9 +267,9 @@ class RecommendViewModel(
         mangaMoreJob?.cancel()
         novelsJob?.cancel()
         novelsMoreJob?.cancel()
-        items = emptyList()
-        mangaItems = emptyList()
-        novels = emptyList()
+        illustPages.clear()
+        mangaPages.clear()
+        novelPages.clear()
         nextUrl = null
         mangaNextUrl = null
         novelsNextUrl = null

@@ -166,17 +166,32 @@ object AiTranslator {
         ).joinToString("\n")
     }
 
+    internal fun hintSampleSize(width: Int, height: Int, maxPixels: Long = MaxInkPlanPixels): Int {
+        var sample = 1
+        while ((width / sample).toLong() * (height / sample) > maxPixels) {
+            sample *= 2
+        }
+        return sample
+    }
+
     private fun bubbleHints(bytes: ByteArray): List<MangaBox> {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        val w = options.outWidth
-        val h = options.outHeight
-        if (w <= 0 || h <= 0 || w.toLong() * h > 3_000_000L) throw TranslationFailure(TranslationIssue.FORMAT)
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw TranslationFailure(TranslationIssue.FORMAT)
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) throw TranslationFailure(TranslationIssue.FORMAT)
+        val options = BitmapFactory.Options().apply { inSampleSize = hintSampleSize(w, h) }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw TranslationFailure(TranslationIssue.FORMAT)
+        val bw = bitmap.width
+        val bh = bitmap.height
+        if (bw <= 0 || bh <= 0) {
+            bitmap.recycle()
+            throw TranslationFailure(TranslationIssue.FORMAT)
+        }
+        val pixels = IntArray(bw * bh)
+        bitmap.getPixels(pixels, 0, bw, 0, 0, bw, bh)
         bitmap.recycle()
-        return MangaInk(pixels, w, h).hints()
+        return MangaInk(pixels, bw, bh).hints()
     }
 
     internal suspend fun translateMangaPage(

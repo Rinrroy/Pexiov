@@ -69,12 +69,10 @@ import com.nexio.pixiv.data.BookmarkPage
 import com.nexio.pixiv.data.BookmarkQuery
 import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
-import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.ui.components.EditBarAction
@@ -220,10 +218,11 @@ fun FavoritesScreen(
             }
         }
         val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
-        val visible = remember(raw, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-            ContentFilter.visible(raw)
+        val visible = rememberVisibleWorks(raw)
+        val selectedWorks = remember(selectedIds, visible) {
+            val ids = selectedIds
+            if (ids.isEmpty()) emptyList() else visible.filter { it.id in ids }
         }
-        val selectedWorks = remember(selectedIds, visible) { visible.filter { it.id in selectedIds } }
         fun toggle(id: Long) {
             selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
         }
@@ -488,6 +487,7 @@ fun FavoritesScreen(
                     items(visible, key = { "i-${it.id}" }) { work ->
                         IllustTile(
                             illust = work,
+                            gridState = grid,
                             modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
                             favorites = favorites,
                             showRank = false,
