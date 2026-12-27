@@ -26,6 +26,7 @@ import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Announcement
 import com.nexio.pixiv.data.AnnouncementStore
 import com.nexio.pixiv.data.AnnouncementsClient
@@ -74,7 +75,7 @@ internal fun AnnouncementHost(allowPrompt: Boolean) {
     ) {
         OverlayDialog(
             show = visible,
-            title = announcement?.title?.ifBlank { t("公告") } ?: t("公告"),
+            title = announcement?.title?.ifBlank { t(R.string.announcement) } ?: t(R.string.announcement),
             onDismissRequest = {
                 // 没点确认：不记已读，但本次打开不再继续弹后面的，下次启动再提醒。
                 queue = emptyList()
@@ -112,7 +113,7 @@ internal fun AnnouncementHost(allowPrompt: Boolean) {
                     }
                 }
                 FlatTextButton(
-                    text = t("知道了"),
+                    text = t(R.string.got),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {

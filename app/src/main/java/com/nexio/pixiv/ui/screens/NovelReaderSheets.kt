@@ -52,6 +52,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelChapterEntry
@@ -89,24 +90,24 @@ private fun sheetBottomPadding(): Dp =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
 private fun paperLabel(paper: ReaderPaper): String = when (paper) {
-    ReaderPaper.SYSTEM -> t("跟随")
-    ReaderPaper.PAPER -> t("纸白")
-    ReaderPaper.IVORY -> t("象牙")
-    ReaderPaper.SAGE -> t("护眼")
-    ReaderPaper.DARK -> t("夜里")
+    ReaderPaper.SYSTEM -> t(R.string.auto)
+    ReaderPaper.PAPER -> t(R.string.paper_white)
+    ReaderPaper.IVORY -> t(R.string.ivory)
+    ReaderPaper.SAGE -> t(R.string.sage)
+    ReaderPaper.DARK -> t(R.string.night)
 }
 
 private fun fontLabel(font: ReaderFont): String = when (font) {
-    ReaderFont.SYSTEM -> t("系统")
-    ReaderFont.SERIF -> t("衬线")
-    ReaderFont.SANS -> t("无衬线")
+    ReaderFont.SYSTEM -> t(R.string.system)
+    ReaderFont.SERIF -> t(R.string.serif)
+    ReaderFont.SANS -> t(R.string.sans)
 }
 
 private fun pageAnimationLabel(animation: ReaderPageAnimation): String = when (animation) {
-    ReaderPageAnimation.SLIDE -> t("滑动")
-    ReaderPageAnimation.SIMULATION -> t("仿真")
-    ReaderPageAnimation.PARAGRAPH_WAVE -> t("段落接续")
-    ReaderPageAnimation.COVER -> t("覆盖")
+    ReaderPageAnimation.SLIDE -> t(R.string.slide)
+    ReaderPageAnimation.SIMULATION -> t(R.string.page_curl)
+    ReaderPageAnimation.PARAGRAPH_WAVE -> t(R.string.paragraph_flow)
+    ReaderPageAnimation.COVER -> t(R.string.cover)
 }
 
 /** 弹层自己的采样层；个别材质档拿不到时退回一块空采样层，玻璃钮照常可用。 */
@@ -123,7 +124,7 @@ private fun SheetCloseAction(onClick: () -> Unit) {
         onClick = onClick,
         backdrop = sheetBackdrop(),
         icon = NexioIcons.Close,
-        contentDescription = t("关闭"),
+        contentDescription = t(R.string.close),
         modifier = Modifier.padding(start = 12.dp),
         iconSize = 22.dp,
     )
@@ -146,7 +147,7 @@ internal fun ReaderSettingsSheet(
     val maxHeight = readerSheetMaxHeight(0.72f, 0.88f)
     BlurBottomSheet(
         show = show,
-        title = t("阅读设置"),
+        title = t(R.string.reader_settings),
         onDismissRequest = onDismiss,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
@@ -155,7 +156,7 @@ internal fun ReaderSettingsSheet(
                 onClick = onReset,
                 backdrop = sheetBackdrop(),
                 icon = NexioIcons.Reset,
-                contentDescription = t("恢复默认排版"),
+                contentDescription = t(R.string.reset_typography),
                 modifier = Modifier.padding(end = 12.dp),
                 iconSize = 22.dp,
             )
@@ -171,7 +172,7 @@ internal fun ReaderSettingsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 纸面：横向色块预览（NexioUI Card，颜色就是纸面色）
-            ReaderSection(t("纸面")) {
+            ReaderSection(t(R.string.paper)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -225,16 +226,16 @@ internal fun ReaderSettingsSheet(
             }
 
             // 翻页方式
-            ReaderSection(t("翻页方式")) {
+            ReaderSection(t(R.string.page_mode)) {
                 ReaderOptionCard(
-                    options = listOf(t("左右翻页"), t("上下滚动")),
+                    options = listOf(t(R.string.turn_pages), t(R.string.scroll)),
                     selected = if (style.paged) 0 else 1,
                     onSelect = { onUpdate(style.copy(paged = it == 0)) },
                 )
             }
 
             // 翻页动画（只在左右翻页时生效）
-            ReaderSection(t("翻页动画")) {
+            ReaderSection(t(R.string.page_turn_animation)) {
                 ReaderOptionCard(
                     options = ReaderPageAnimation.entries.map(::pageAnimationLabel),
                     selected = style.pageAnimation.ordinal.coerceIn(0, ReaderPageAnimation.entries.lastIndex),
@@ -243,7 +244,7 @@ internal fun ReaderSettingsSheet(
             }
 
             // 字号
-            ReaderSection(t("字号") + " · " + style.fontSize) {
+            ReaderSection(t(R.string.size) + " · " + style.fontSize) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -266,23 +267,23 @@ internal fun ReaderSettingsSheet(
             }
 
             // 行距 / 段距
-            ReaderSection(t("行距")) {
+            ReaderSection(t(R.string.line_spacing)) {
                 ReaderOptionCard(
                     options = ReaderStyle.LINE_SPACINGS.map { it.toString() + "×" },
                     selected = nearestIndex(ReaderStyle.LINE_SPACINGS, style.lineSpacing),
                     onSelect = { onUpdate(style.copy(lineSpacing = ReaderStyle.LINE_SPACINGS[it])) },
                 )
             }
-            ReaderSection(t("段距")) {
+            ReaderSection(t(R.string.paragraph_gap)) {
                 ReaderOptionCard(
-                    options = listOf(t("紧凑"), t("标准"), t("宽松")),
+                    options = listOf(t(R.string.tight), t(R.string.standard), t(R.string.loose)),
                     selected = nearestIndex(ReaderStyle.PARAGRAPH_SPACINGS, style.paragraphSpacing),
                     onSelect = { onUpdate(style.copy(paragraphSpacing = ReaderStyle.PARAGRAPH_SPACINGS[it])) },
                 )
             }
 
             // 字体
-            ReaderSection(t("字体")) {
+            ReaderSection(t(R.string.font)) {
                 ReaderFont.entries.forEachIndexed { index, font ->
                     ReaderRadioRow(
                         title = fontLabel(font),
@@ -292,8 +293,8 @@ internal fun ReaderSettingsSheet(
                     if (index < ReaderFont.entries.lastIndex) ReaderRowDivider()
                 }
             }
-            ReaderSection(t("字重")) {
-                val labels = listOf(t("细"), t("常规"), t("中等"), t("粗"))
+            ReaderSection(t(R.string.weight)) {
+                val labels = listOf(t(R.string.thin), t(R.string.regular), t(R.string.medium), t(R.string.bold))
                 ReaderStyle.WEIGHTS.forEachIndexed { index, weight ->
                     ReaderRadioRow(
                         title = labels.getOrElse(index) { weight.toString() },
@@ -305,7 +306,7 @@ internal fun ReaderSettingsSheet(
             }
 
             // 边距
-            ReaderSection(t("左右边距") + " · " + style.horizontalMargin + " dp") {
+            ReaderSection(t(R.string.side_margins) + " · " + style.horizontalMargin + " dp") {
                 Slider(
                     value = style.horizontalMargin.toFloat(),
                     onValueChange = { onUpdate(style.copy(horizontalMargin = it.roundToInt())) },
@@ -315,7 +316,7 @@ internal fun ReaderSettingsSheet(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
-            ReaderSection(t("上下边距") + " · " + style.verticalMargin + " dp") {
+            ReaderSection(t(R.string.top_bottom_margins) + " · " + style.verticalMargin + " dp") {
                 Slider(
                     value = style.verticalMargin.toFloat(),
                     onValueChange = { onUpdate(style.copy(verticalMargin = it.roundToInt())) },
@@ -331,28 +332,28 @@ internal fun ReaderSettingsSheet(
                 SwitchPreference(
                     checked = style.indent,
                     onCheckedChange = { onUpdate(style.copy(indent = it)) },
-                    title = t("段首缩进"),
-                    summary = t("作者自己排了版就不再加空格喵"),
+                    title = t(R.string.paragraph_indent),
+                    summary = t(R.string.leaves_spacing_alone_when_author),
                 )
                 ReaderRowDivider()
                 SwitchPreference(
                     checked = style.showRuby,
                     onCheckedChange = { onUpdate(style.copy(showRuby = it)) },
-                    title = t("注音与着重号"),
-                    summary = t("关掉就只显示正文，读起来更安静喵"),
+                    title = t(R.string.ruby_emphasis),
+                    summary = t(R.string.shows_plain_text_only_without),
                 )
                 ReaderRowDivider()
                 SwitchPreference(
                     checked = style.volumeKeyPaging,
                     onCheckedChange = { onUpdate(style.copy(volumeKeyPaging = it)) },
-                    title = t("音量键翻页"),
-                    summary = t("仅适用于翻页模式，下一段就别按了喵"),
+                    title = t(R.string.volume_keys_turn_pages),
+                    summary = t(R.string.page_turn_mode_only_dont),
                 )
                 ReaderRowDivider()
                 SwitchPreference(
                     checked = style.keepScreenOn,
                     onCheckedChange = { onUpdate(style.copy(keepScreenOn = it)) },
-                    title = t("阅读时常亮"),
+                    title = t(R.string.keep_screen),
                 )
             }
         }
@@ -465,7 +466,7 @@ internal fun ReaderTocSheet(
     val activeChapter = chapters.lastOrNull { it.blockIndex <= currentBlock }?.blockIndex
     BlurBottomSheet(
         show = show,
-        title = t("目录"),
+        title = t(R.string.contents),
         onDismissRequest = onDismiss,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
@@ -478,7 +479,7 @@ internal fun ReaderTocSheet(
         ) {
             if (chapters.isEmpty() && episodes.isEmpty() && !episodesLoading) {
                 NexioText(
-                    text = t("这篇没有单独的分节，往下读就好喵"),
+                    text = t(R.string.no_chapter_breaks_here_just),
                     style = NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
@@ -488,7 +489,7 @@ internal fun ReaderTocSheet(
                 if (chapters.isNotEmpty()) {
                     item(key = "toc-caption") {
                         NexioText(
-                            text = t("本篇章节"),
+                            text = t(R.string.chapters),
                             style = NexioTheme.textStyles.footnote1,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -509,7 +510,7 @@ internal fun ReaderTocSheet(
                                     endActions = {
                                         if (active) {
                                             NexioText(
-                                                text = t("正在读"),
+                                                text = t(R.string.reading),
                                                 style = NexioTheme.textStyles.footnote2,
                                                 color = scheme.primary,
                                             )
@@ -525,7 +526,7 @@ internal fun ReaderTocSheet(
                 if (episodesLoading || episodes.isNotEmpty()) {
                     item(key = "series-caption") {
                         NexioText(
-                            text = seriesTitle?.takeIf { it.isNotBlank() } ?: t("系列篇目"),
+                            text = seriesTitle?.takeIf { it.isNotBlank() } ?: t(R.string.this_series),
                             style = NexioTheme.textStyles.footnote1,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
@@ -536,7 +537,7 @@ internal fun ReaderTocSheet(
                     if (episodesLoading && episodes.isEmpty()) {
                         item(key = "series-loading") {
                             NexioText(
-                                text = t("正在读系列目录…"),
+                                text = t(R.string.loading_series),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
@@ -558,7 +559,7 @@ internal fun ReaderTocSheet(
                                         endActions = {
                                             if (active) {
                                                 NexioText(
-                                                    text = t("当前篇"),
+                                                    text = t(R.string.current_chapter),
                                                     style = NexioTheme.textStyles.footnote2,
                                                     color = scheme.primary,
                                                 )
@@ -574,7 +575,7 @@ internal fun ReaderTocSheet(
                     if (onOpenSeries != null) {
                         item(key = "series-open") {
                             Box(modifier = Modifier.padding(top = 8.dp)) {
-                                NovelSmallButton(text = t("系列目录与追更"), onClick = onOpenSeries)
+                                NovelSmallButton(text = t(R.string.chapters_tracking), onClick = onOpenSeries)
                             }
                         }
                     }
@@ -600,7 +601,7 @@ internal fun ReaderBookmarkSheet(
     val maxHeight = readerSheetMaxHeight(0.6f, 0.86f)
     BlurBottomSheet(
         show = show,
-        title = t("书签"),
+        title = t(R.string.bookmarks),
         onDismissRequest = onDismiss,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
@@ -616,7 +617,7 @@ internal fun ReaderBookmarkSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NexioText(
-                    text = t("当前位置"),
+                    text = t(R.string.current_position),
                     style = NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp),
@@ -630,21 +631,21 @@ internal fun ReaderBookmarkSheet(
                             NexioText(text = currentChapter, style = NexioTheme.textStyles.footnote1, color = scheme.primary)
                         }
                         NexioText(
-                            text = currentExcerpt.ifBlank { t("这一页没有正文") },
+                            text = currentExcerpt.ifBlank { t(R.string.nothing_excerpt_here) },
                             style = NexioTheme.textStyles.footnote1,
                             color = scheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Box(modifier = Modifier.padding(top = 4.dp)) {
-                            NovelSmallButton(text = t("记下这一页"), onClick = onAdd)
+                            NovelSmallButton(text = t(R.string.bookmark_this_page), onClick = onAdd)
                         }
                     }
                 }
             }
             if (bookmarks.isEmpty()) {
                 NexioText(
-                    text = t("还没有书签，读到想记住的地方再点一下喵"),
+                    text = t(R.string.no_bookmarks_yet_add_one),
                     style = NexioTheme.textStyles.footnote1,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
@@ -674,7 +675,7 @@ internal fun ReaderBookmarkSheet(
                                         )
                                         NexioText(
                                             text = bookmark.excerpt.ifBlank {
-                                                t("第") + " " + (bookmark.paragraphIndex + 1) + " " + t("段")
+                                                t(R.string.paragraph_number, bookmark.paragraphIndex + 1)
                                             },
                                             style = NexioTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceVariant,
@@ -690,7 +691,7 @@ internal fun ReaderBookmarkSheet(
                                     ) {
                                         Icon(
                                             imageVector = NexioIcons.Close,
-                                            contentDescription = t("删除书签"),
+                                            contentDescription = t(R.string.delete_reader_bookmark),
                                             tint = scheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -725,7 +726,7 @@ internal fun ReaderMoreSheet(
     val scheme = NexioTheme.colorScheme
     BlurBottomSheet(
         show = show,
-        title = t("更多"),
+        title = t(R.string.more),
         onDismissRequest = onDismiss,
         dimBackground = true,
         startAction = { SheetCloseAction(onDismiss) },
@@ -740,64 +741,64 @@ internal fun ReaderMoreSheet(
         ) {
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 BasicComponent(
-                    title = t("全文搜索"),
-                    summary = t("在当前小说里找字词，命中会高亮喵"),
+                    title = t(R.string.search_novel),
+                    summary = t(R.string.find_words_this_novel_matches),
                     onClick = onSearch,
                 )
                 ReaderRowDivider()
                 BasicComponent(
                     title = when {
-                        translating -> t("取消翻译")
-                        hasTranslation -> t("重新翻译")
-                        else -> t("AI 翻译全文")
+                        translating -> t(R.string.cancel_translation)
+                        hasTranslation -> t(R.string.retranslate)
+                        else -> t(R.string.translate_whole_text)
                     },
                     summary = when {
-                        translating -> t("正在翻，先别走开喵")
-                        hasTranslation -> t("已有译文缓存，接着翻就行喵")
-                        else -> t("用已配置的引擎翻译整篇，进度会自动保存喵")
+                        translating -> t(R.string.translating_hang)
+                        hasTranslation -> t(R.string.translation_cache_hint)
+                        else -> t(R.string.translate_novel_summary)
                     },
                     onClick = onTranslate,
                 )
                 if (hasTranslation) {
                     ReaderRowDivider()
                     ReaderRadioRow(
-                        title = t("看原文"),
+                        title = t(R.string.view_original_text),
                         selected = translationMode == NovelTranslationMode.OFF,
                         onClick = { onSelectTranslationMode(NovelTranslationMode.OFF) },
                     )
                     ReaderRowDivider()
                     ReaderRadioRow(
-                        title = t("看译文"),
+                        title = t(R.string.translation),
                         selected = translationMode == NovelTranslationMode.TRANSLATED,
                         onClick = { onSelectTranslationMode(NovelTranslationMode.TRANSLATED) },
                     )
                     ReaderRowDivider()
                     ReaderRadioRow(
-                        title = t("双语对照"),
+                        title = t(R.string.bilingual),
                         selected = translationMode == NovelTranslationMode.BILINGUAL,
                         onClick = { onSelectTranslationMode(NovelTranslationMode.BILINGUAL) },
                     )
                 }
                 ReaderRowDivider()
                 BasicComponent(
-                    title = t("切换翻译引擎"),
-                    summary = t("去设置里配接口、模型和目标语言喵"),
+                    title = t(R.string.switch_translation_engine),
+                    summary = t(R.string.engine_setup_hint),
                     onClick = onOpenAi,
                 )
             }
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 BasicComponent(
-                    title = t("导出 TXT"),
-                    summary = t("保存到 Download/NexioPixiv，正文原样导出喵"),
+                    title = t(R.string.export_txt),
+                    summary = t(R.string.saves_full_text_as_download),
                     onClick = onExport,
                 )
                 ReaderRowDivider()
-                BasicComponent(title = t("在浏览器打开"), onClick = onOpenBrowser)
+                BasicComponent(title = t(R.string.open_browser), onClick = onOpenBrowser)
                 ReaderRowDivider()
-                BasicComponent(title = t("复制链接"), onClick = onCopyLink)
+                BasicComponent(title = t(R.string.copy_link), onClick = onCopyLink)
             }
             NexioText(
-                text = t("字号、边距、纸面这些在「设定」里调喵"),
+                text = t(R.string.size_margins_paper_are_settings),
                 style = NexioTheme.textStyles.footnote2,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp),

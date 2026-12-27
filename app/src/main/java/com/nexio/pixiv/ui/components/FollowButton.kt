@@ -2,14 +2,15 @@ package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,9 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -32,7 +32,9 @@ import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivRepository
 import kotlinx.coroutines.launch
 
@@ -73,9 +75,9 @@ fun FollowButton(
     }
     val tint = if (isFollowed) primary else Color.White
     val label = when {
-        !AuthManager.isLoggedIn -> "登录后关注"
-        isFollowed -> "已关注"
-        else -> "关注"
+        !AuthManager.isLoggedIn -> t(R.string.sign_follow)
+        isFollowed -> t(R.string.following)
+        else -> t(R.string.follow)
     }
     Box(
         modifier = modifier
@@ -85,7 +87,7 @@ fun FollowButton(
             .clickable(enabled = !busy, role = Role.Button, onClickLabel = label) {
                 if (userId <= 0) return@clickable
                 if (!AuthManager.isLoggedIn) {
-                    hint = "先在设置里登录"
+                    hint = t(R.string.sign_settings_first)
                     android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
                     return@clickable
                 }
@@ -96,7 +98,7 @@ fun FollowButton(
                     if (result.isSuccess) {
                         following = target
                     } else {
-                        hint = "操作失败"
+                        hint = t(R.string.action_failed)
                         android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
                     }
                     busy = false

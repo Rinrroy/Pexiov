@@ -113,6 +113,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
@@ -158,7 +159,7 @@ private fun Illust.worksUrl(): String = "https://www.pixiv.net/artworks/$id"
 /** 分享文案：标题 + 画师 + PID + 链接（对齐 pixiv 官方客户端的口径）。 */
 private fun Illust.shareText(): String = buildString {
     if (title.isNotBlank()) append(title).append('\n')
-    if (userName.isNotBlank()) append(t("画师：")).append(userName)
+    if (userName.isNotBlank()) append(t(R.string.artist_prefix)).append(userName)
     if (userId > 0) append("（UID ").append(userId).append("）")
     if (userName.isNotBlank()) append('\n')
     append("PID：").append(id).append('\n')
@@ -319,9 +320,9 @@ private fun DetailContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            NexioText(text = t("此作品已被屏蔽"))
+            NexioText(text = t(R.string.this_work_muted))
             MuteActions(detail)
-            FlatTextButton(text = t("返回"), onClick = onBack)
+            FlatTextButton(text = t(R.string.back), onClick = onBack)
         }
         return
     }
@@ -474,10 +475,10 @@ private fun DetailContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                             ) {
-                                StatPill(value = formatCount(detail.viewCount), label = "浏览")
-                                StatPill(value = formatCount(detail.bookmarkCount), label = "收藏")
+                                StatPill(value = formatCount(detail.viewCount), label = t(R.string.browse))
+                                StatPill(value = formatCount(detail.bookmarkCount), label = t(R.string.bookmark))
                                 if (detail.likeCount > 0) {
-                                    StatPill(value = formatCount(detail.likeCount), label = "点赞")
+                                    StatPill(value = formatCount(detail.likeCount), label = t(R.string.like_work))
                                 }
                             }
                             val meta = buildList {
@@ -485,7 +486,7 @@ private fun DetailContent(
                                 add("${detail.width}×${detail.height}")
                                 detail.createDateLabel.takeIf { it.isNotEmpty() }?.let { add(it) }
                                 detail.ratingLabel?.let { add(it) }
-                                if (detail.aiType == 2) add(t("AI 生成"))
+                                if (detail.aiType == 2) add(t(R.string.ai_generated))
                             }.joinToString(" · ")
                             NexioText(
                                 text = meta,
@@ -507,7 +508,7 @@ private fun DetailContent(
                             AuthorRow(
                                 userName = detail.userName,
                                 userId = detail.userId,
-                                meta = if (detail.userId > 0) "" else t("UID 未知"),
+                                meta = if (detail.userId > 0) "" else t(R.string.unknown_uid),
                                 onOpenUser = onOpenUser,
                             )
                             if (infoExpanded) {
@@ -584,7 +585,7 @@ private fun DetailContent(
                 if (detail.pageCount > 1) {
                     item(span = StaggeredGridItemSpan.FullLine) {
                         FlatTextButton(
-                            text = t("开始阅读 · 共 %d 页").format(detail.pageCount),
+                            text = t(R.string.start_reading_pages, detail.pageCount),
                             onClick = { onOpenViewer(detail, pagerState.currentPage, false) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
@@ -595,7 +596,7 @@ private fun DetailContent(
                 if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
                     item(key = "manga-translate-hint", span = StaggeredGridItemSpan.FullLine) {
                         NexioText(
-                            text = t("漫画翻译：点右下角「翻译」按钮，打开阅读页并自动翻译文字；阅读页右上角也能随时开关喵"),
+                            text = t(R.string.manga_translation_hint),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -610,9 +611,9 @@ private fun DetailContent(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SmallTitle(text = "作者的其他作品", modifier = Modifier.weight(1f))
+                            SmallTitle(text = t(R.string.more_by_this_artist), modifier = Modifier.weight(1f))
                             FlatTextButton(
-                                text = t("全部"),
+                                text = t(R.string.all),
                                 onClick = { if (detail.userId > 0) onOpenUser(detail.userId) },
                             )
                         }
@@ -663,10 +664,10 @@ private fun DetailContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            SmallTitle(text = t("相关推荐"))
+                            SmallTitle(text = t(R.string.related_works))
                             if (!relatedLoadingMore && relatedEndReached) {
                                 FlatTextButton(
-                                    text = t("换一批"),
+                                    text = t(R.string.shuffle),
                                     onClick = { viewModel.refreshRelated() },
                                     textColor = NexioTheme.colorScheme.primary,
                                 )
@@ -698,21 +699,21 @@ private fun DetailContent(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            SmallTitle(text = t("相关推荐"))
+                            SmallTitle(text = t(R.string.related_works))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 NexioText(
-                                    text = t(if (viewModel.relatedFailed) "相关推荐没加载出来喵" else "正在加载相关推荐…"),
+                                    text = t(if (viewModel.relatedFailed) R.string.related_load_failed else R.string.loading_related),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (viewModel.relatedFailed) {
                                     FlatTextButton(
-                                        text = t("重试"),
+                                        text = t(R.string.retry),
                                         onClick = { viewModel.refreshRelated() },
                                         textColor = NexioTheme.colorScheme.primary,
                                     )
@@ -760,7 +761,7 @@ private fun DetailContent(
                             onClick = onBack,
                             backdrop = backdrop,
                             icon = NexioIcons.ChevronBackward,
-                            contentDescription = t("返回"),
+                            contentDescription = t(R.string.back),
                             performHapticFeedback = false,
                             iconSize = 25.dp,
                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -781,7 +782,7 @@ private fun DetailContent(
                                     onClick = onOpenSearch,
                                     backdrop = backdrop,
                                     icon = NexioIcons.Basic.Search,
-                                    contentDescription = t("搜索"),
+                                    contentDescription = t(R.string.search),
                                     performHapticFeedback = false,
                                     iconSize = 22.dp,
                                     backdropAlpha = backdropAlpha,
@@ -1147,7 +1148,7 @@ private fun ArtworkThumbnail(
     }
     AsyncImage(
         model = if (ready) thumbUrl else null,
-        contentDescription = t("第 %d 页").format(index + 1),
+        contentDescription = t(R.string.page_number, index + 1),
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .size(60.dp)
@@ -1219,7 +1220,7 @@ private fun DetailBottomBar(
                 },
                 backdrop = backdrop,
                 icon = NexioIcons.Link,
-                contentDescription = "在浏览器打开",
+                contentDescription = t(R.string.open_browser),
             )
             IconButton(
                 onClick = {
@@ -1228,28 +1229,28 @@ private fun DetailBottomBar(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, detail.shareText())
                         }
-                        context.startActivity(Intent.createChooser(send, t("分享作品")))
+                        context.startActivity(Intent.createChooser(send, t(R.string.share_work)))
                     } catch (_: android.content.ActivityNotFoundException) {
                     }
                 },
                 backdrop = backdrop,
                 icon = NexioIcons.Share,
-                contentDescription = t("分享"),
+                contentDescription = t(R.string.share),
             )
             if (detail.type == 1 || com.nexio.pixiv.data.MangaTags.anyManga(detail.tags)) {
                 IconButton(
                     onClick = { onOpenViewer(detail, pagerState.currentPage, true) },
                     backdrop = backdrop,
                     icon = NexioIcons.Translate,
-                    contentDescription = t("漫画翻译"),
+                    contentDescription = t(R.string.manga_translation),
                 )
             }
             Box(modifier = Modifier.weight(1f)) {
                 TextButton(
                     text = when {
-                        scrolled -> t("回到顶部")
-                        detail.isUgoira -> t("查看封面")
-                        else -> t("查看大图")
+                        scrolled -> t(R.string.back_top)
+                        detail.isUgoira -> t(R.string.view_cover)
+                        else -> t(R.string.view_full_image)
                     },
                     backdrop = backdrop,
                     primary = true,
@@ -1276,7 +1277,7 @@ private fun BookmarkTopBarButton(
     shadowAlpha: Float,
 ) {
     val starred = favorites.contains(detail.id)
-    val contentDescription = t(if (starred) "取消星标" else "加星标")
+    val contentDescription = t(if (starred) R.string.remove_favorite else R.string.add_favorite)
     val haptics = LocalHapticFeedback.current
     var suppressClick by remember { mutableStateOf(false) }
     IconButton(
@@ -1347,7 +1348,7 @@ private fun RelatedTail(
     when {
         loadingMore -> com.nexio.pixiv.ui.components.LoadingMoreNote()
         !endReached -> Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            FlatTextButton(text = t("加载更多"), onClick = onLoadMore)
+            FlatTextButton(text = t(R.string.load_more), onClick = onLoadMore)
         }
     }
 }

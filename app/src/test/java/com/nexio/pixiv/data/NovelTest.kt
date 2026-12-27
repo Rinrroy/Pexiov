@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [NovelParsers] 的纯 JVM 单测：字段口径、`<br />` 清洗、正文取 `content`。 */
-class NovelTest {
+class NovelTest : LocalizedTest() {
 
     @Test
     fun parseSearch_reads_list_fields() {

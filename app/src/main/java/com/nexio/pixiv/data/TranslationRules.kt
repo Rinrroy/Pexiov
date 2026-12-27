@@ -1,6 +1,8 @@
 package com.nexio.pixiv.data
 
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
@@ -9,7 +11,7 @@ import java.security.MessageDigest
 internal object TranslationRules {
     const val MAX_CHARS = 32_768
     private const val MAX_BYTES = MAX_CHARS * 4
-    const val EXAMPLE = "保留人物各自的口吻、敬称和称呼变化。相同的人名与术语使用一致的译法，保留原文的停顿与拟声词。"
+    val EXAMPLE get() = t(R.string.translation_rule_example)
 
     fun read(input: InputStream): String {
         val output = ByteArrayOutputStream()
@@ -17,16 +19,16 @@ internal object TranslationRules {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            require(output.size() + count <= MAX_BYTES) { "文件过大，请精简翻译规则" }
+            require(output.size() + count <= MAX_BYTES) { t(R.string.translation_rules_too_large) }
             output.write(buffer, 0, count)
         }
         val value = output.toByteArray().decodeToString(throwOnInvalidSequence = true)
         val raw = normalize(value)
         // dsh-purge /override 返回的元数据可能包含本机路径，只选取提示词字段。
         val text = if (raw.startsWith("{")) readOverride(raw) else raw
-        require(text.isNotBlank()) { "文件里没有翻译规则" }
-        require(text.length <= MAX_CHARS) { "规则超过 $MAX_CHARS 个字符" }
-        require(text.none { it.isISOControl() && it != '\n' && it != '\t' }) { "请选择 UTF-8 纯文本文件" }
+        require(text.isNotBlank()) { t(R.string.translation_rules_empty) }
+        require(text.length <= MAX_CHARS) { t(R.string.rules_exceed_characters, MAX_CHARS) }
+        require(text.none { it.isISOControl() && it != '\n' && it != '\t' }) { t(R.string.choose_utf_8_plain_text) }
         return text
     }
 
@@ -34,20 +36,20 @@ internal object TranslationRules {
         val root = try {
             JsonParser.parseString(json).asJsonObject
         } catch (_: Exception) {
-            throw IllegalArgumentException("无法读取 dsh-purge 规则 JSON")
+            throw IllegalArgumentException(t(R.string.couldnt_read_dsh_purge_rule))
         }
         val ok = root.get("ok")
         require(ok == null || (ok.isJsonPrimitive && ok.asJsonPrimitive.isBoolean && ok.asBoolean)) {
-            "插件没有返回有效规则"
+            t(R.string.plugin_returned_no_valid_rules)
         }
         for (name in listOf("content", "defaultContent")) {
             val entry = root.get(name) ?: continue
             if (entry.isJsonNull) continue
-            require(entry.isJsonPrimitive && entry.asJsonPrimitive.isString) { "提示词字段必须是文本" }
+            require(entry.isJsonPrimitive && entry.asJsonPrimitive.isString) { t(R.string.prompt_must_be_text) }
             val rule = normalize(entry.asString)
             if (rule.isNotBlank()) return rule
         }
-        throw IllegalArgumentException("JSON 中没有 dsh-purge 提示词")
+        throw IllegalArgumentException(t(R.string.no_dsh_purge_prompt_json))
     }
 
     fun normalize(value: String): String = value.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').trim()

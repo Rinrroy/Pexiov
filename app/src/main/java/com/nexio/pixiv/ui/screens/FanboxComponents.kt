@@ -31,6 +31,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxPlan
 import com.nexio.pixiv.data.FanboxPost
@@ -107,14 +108,14 @@ internal fun FanboxListTail(
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.onSurfaceVariant,
                 )
-                FlatTextButton(text = t("重试"), onClick = onMore)
+                FlatTextButton(text = t(R.string.retry), onClick = onMore)
             }
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            else -> FlatTextButton(text = t("加载更多"), onClick = onMore)
+            else -> FlatTextButton(text = t(R.string.load_more), onClick = onMore)
         }
     }
 }
@@ -141,7 +142,7 @@ internal fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit) {
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             NexioText(
-                                text = t("置顶"),
+                                text = t(R.string.pinned),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = theme.onPrimary,
                             )
@@ -307,7 +308,7 @@ internal fun FanboxPlanCard(plan: FanboxPlan, onClick: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 NexioText(
-                    text = "¥${plan.fee} / " + t("月"),
+                    text = "¥${plan.fee} / " + t(R.string.month),
                     style = NexioTheme.textStyles.footnote1,
                     color = theme.primary,
                     maxLines = 1,
@@ -323,7 +324,7 @@ internal fun FanboxPlanCard(plan: FanboxPlan, onClick: () -> Unit) {
                 )
             }
             NexioText(
-                text = t("加入会员 / 订阅") + " →",
+                text = t(R.string.join_subscribe) + " →",
                 style = NexioTheme.textStyles.footnote2,
                 color = theme.primary,
             )

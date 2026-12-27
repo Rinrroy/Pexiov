@@ -41,6 +41,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.HistoryEntry
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
@@ -81,7 +82,7 @@ fun HistoryScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = com.nexio.pixiv.data.I18n.t("浏览历史"),
+            title = t(R.string.browsing_history),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = version to MuteStore.version,
@@ -91,7 +92,7 @@ fun HistoryScreen(
                         onClick = { confirmClear = true },
                         backdrop = backdrop,
                         icon = NexioIcons.Delete,
-                        contentDescription = "清空历史",
+                        contentDescription = t(R.string.clear_history),
                         backdropAlpha = backdropAlpha,
                         shadowAlpha = shadowAlpha,
                     )
@@ -116,7 +117,7 @@ fun HistoryScreen(
                 if (entries.isEmpty()) {
                     item {
                         NexioText(
-                            text = com.nexio.pixiv.data.I18n.t("还没有记录喵"),
+                            text = t(R.string.nothing_here_yet),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -155,7 +156,7 @@ fun HistoryScreen(
                             )
                             entry.progress?.let { position ->
                                 NexioText(
-                                    text = "${t("接着读喵")} · ${position.paragraph + 1} / ${position.count} ${t("段")}",
+                                    text = t(R.string.reading_position, position.paragraph + 1, position.count),
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.primary,
                                 )
@@ -167,8 +168,8 @@ fun HistoryScreen(
 
             OverlayDialog(
                 show = confirmClear,
-                title = com.nexio.pixiv.data.I18n.t("清空浏览历史？"),
-                summary = t("作品、画师和小说的浏览记录及小说阅读进度都会被清空，无法恢复"),
+                title = t(R.string.confirm_clear_history),
+                summary = t(R.string.clear_history_summary),
                 liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
                 renderInRootScaffold = false,
                 onDismissRequest = { confirmClear = false },
@@ -180,12 +181,12 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = com.nexio.pixiv.data.I18n.t("取消"),
+                        text = t(R.string.cancel),
                         onClick = { confirmClear = false },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = com.nexio.pixiv.data.I18n.t("清空"),
+                        text = t(R.string.clear),
                         onClick = {
                             confirmClear = false
                             HistoryStore.clear()

@@ -23,6 +23,8 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.morph.BottomDockBounds
 
 /**
@@ -127,7 +129,7 @@ fun PexiovLandscapeBar(
                         onClick = onSearch,
                         backdrop = backdrop,
                         icon = NexioIcons.Basic.Search,
-                        contentDescription = "搜索",
+                        contentDescription = t(R.string.search),
                         buttonHeight = BottomBarHeight,
                     )
                 }

@@ -1,5 +1,8 @@
 package com.nexio.pixiv.data
 
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
+
 /**
  * 搜索筛选 / 翻页的纯规则（无 Android 依赖，可直接 JVM 单测）。
  * PixivRepository.searchFiltered 的循环条件全部委托这里，行为与抽离前一致。
@@ -14,9 +17,10 @@ internal object SearchRules {
 
     /** 收藏数门槛的短标签：1 万以上折成「N万+」，和卡片上的收藏数写法一致。 */
     fun bookmarkLabel(level: Int): String = when {
-        level <= 0 -> "不限"
-        level % 10000 == 0 -> "${level / 10000}万+"
-        level >= 10000 -> "${level / 1000}千+"
+        level <= 0 -> t(R.string.any)
+        I18n.locale.language == "en" -> t(R.string.search_threshold, level)
+        level % 10000 == 0 -> t(R.string.filter_ten_thousand, level / 10000)
+        level >= 10000 -> t(R.string.filter_thousand, level / 1000)
         else -> "$level+"
     }
 

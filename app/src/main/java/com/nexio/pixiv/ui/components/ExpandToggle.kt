@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 
 /**
@@ -26,8 +27,8 @@ fun ExpandToggle(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    expandLabel: String = I18n.t("展开简介"),
-    collapseLabel: String = I18n.t("收起"),
+    expandLabel: String = I18n.t(R.string.expand_description),
+    collapseLabel: String = I18n.t(R.string.collapse),
 ) {
     val scheme = NexioTheme.colorScheme
     Box(

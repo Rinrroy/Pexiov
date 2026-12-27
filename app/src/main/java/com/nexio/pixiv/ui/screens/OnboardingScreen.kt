@@ -86,20 +86,20 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Lock
 import com.haooz.nexioui.icon.extended.Notes
+import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -110,10 +110,11 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.LangSettings
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.AppIcon
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
-import com.nexio.pixiv.ui.screens.OnboardingText as Words
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import com.nexio.pixiv.ui.screens.OnboardingText as Words
 
 private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
@@ -494,7 +495,7 @@ private fun LanguageChoices(motion: ActivationMotion, interactive: Boolean, onSe
                     ink
                 }
                 NexioText(
-                    if (language == AppLanguage.System) Words.system else language.nativeLabel,
+                    if (language == AppLanguage.System) Words.system else I18n.t(language.label),
                     modifier = Modifier.weight(1f),
                     color = color,
                     fontSize = 17.sp,
@@ -643,7 +644,7 @@ private fun GestureLesson() {
                 ) {
                     Icon(
                         if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        if (starred) I18n.t("取消星标") else I18n.t("加星标"),
+                        if (starred) I18n.t(R.string.remove_favorite) else I18n.t(R.string.add_favorite),
                         tint = accent,
                         modifier = Modifier.size(28.dp),
                     )

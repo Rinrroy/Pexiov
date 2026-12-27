@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
+import com.nexio.pixiv.R
 import java.io.File
 import java.util.Locale
 
@@ -194,12 +195,12 @@ internal fun cacheAge(now: Long, at: Long?): String? {
     val month = 30 * day
     val year = 365 * day
     return when {
-        delta < minute -> I18n.t("刚刚")
-        delta < hour -> "${delta / minute} ${I18n.t("分钟前")}"
-        delta < day -> "${delta / hour} ${I18n.t("小时前")}"
-        delta < month -> "${delta / day} ${I18n.t("天前")}"
-        delta < year -> "${delta / month} ${I18n.t("个月前")}"
-        else -> "${delta / year} ${I18n.t("年前")}"
+        delta < minute -> I18n.t(R.string.just_now)
+        delta < hour -> I18n.quantity(R.plurals.minutes_ago, (delta / minute).toInt())
+        delta < day -> I18n.quantity(R.plurals.hours_ago, (delta / hour).toInt())
+        delta < month -> I18n.quantity(R.plurals.days_ago, (delta / day).toInt())
+        delta < year -> I18n.quantity(R.plurals.months_ago, (delta / month).toInt())
+        else -> I18n.quantity(R.plurals.years_ago, (delta / year).toInt())
     }
 }
 

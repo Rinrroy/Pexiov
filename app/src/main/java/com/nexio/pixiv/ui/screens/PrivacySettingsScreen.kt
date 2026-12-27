@@ -21,9 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -44,6 +44,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PrivacyConsent
@@ -88,7 +89,7 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                 )
                 Spacer(Modifier.height(24.dp))
                 NexioText(
-                    text = "Pexiov",
+                    text = t(R.string.app_name),
                     style = NexioTheme.textStyles.title2,
                     color = Color(0xFF7A3E8F),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -106,16 +107,16 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                         SwitchPreference(
                             checked = AppSettings.analyticsEnabled,
                             onCheckedChange = { AppSettings.updateAnalyticsEnabled(it) },
-                            title = t("匿名使用统计"),
-                            summary = t("只记录打开应用、搜索、看详情、星标、下载等事件和分类属性；不记搜索词、账号与具体作品，也不含广告标识。关掉后立刻停止并清空待发送队列"),
+                            title = t(R.string.anonymous_usage_analytics),
+                            summary = t(R.string.analytics_summary),
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         ArrowPreference(
-                            title = t("隐私政策"),
-                            summary = t("查看完整隐私政策"),
+                            title = t(R.string.privacy_policy),
+                            summary = t(R.string.read_full_privacy_policy),
                             endActions = {
                                 NexioText(
-                                    text = t("撤回同意"),
+                                    text = t(R.string.revoke_consent),
                                     color = Color(0xFFF44336),
                                     fontSize = 14.sp,
                                     modifier = Modifier.clickable { showRevoke = true },
@@ -125,13 +126,13 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         ArrowPreference(
-                            title = t("开源协议"),
+                            title = t(R.string.open_source_license),
                             summary = "AGPL-3.0",
                             onClick = { uriHandler.openUri("https://www.gnu.org/licenses/agpl-3.0.html") },
                         )
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         ArrowPreference(
-                            title = t("项目仓库"),
+                            title = t(R.string.source_repository),
                             summary = "github.com/Rinrroy/Pexiov",
                             onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov") },
                         )
@@ -143,7 +144,7 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                 onClick = onBack,
                 backdrop = pageBackdrop,
                 icon = NexioIcons.ChevronBackward,
-                contentDescription = t("返回"),
+                contentDescription = t(R.string.back),
                 performHapticFeedback = false,
                 iconSize = 25.dp,
                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -156,8 +157,8 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
 
         OverlayDialog(
             show = showRevoke,
-            title = t("撤回隐私政策同意"),
-            summary = t("撤回后将停止匿名使用统计并清空待发送数据，需要重新同意隐私政策才能继续使用"),
+            title = t(R.string.revoke_privacy_consent),
+            summary = t(R.string.privacy_revoke_summary),
             liquidGlassBackdrop = null,
             renderInRootScaffold = false,
             onDismissRequest = { showRevoke = false },
@@ -167,12 +168,12 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FlatTextButton(
-                    text = t("取消"),
+                    text = t(R.string.cancel),
                     onClick = { showRevoke = false },
                     modifier = Modifier.weight(1f),
                 )
                 FlatTextButton(
-                    text = t("撤回同意"),
+                    text = t(R.string.revoke_consent),
                     onClick = {
                         showRevoke = false
                         PrivacyConsent.revoke()

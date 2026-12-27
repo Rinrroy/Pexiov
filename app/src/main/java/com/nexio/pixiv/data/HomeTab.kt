@@ -1,12 +1,15 @@
 package com.nexio.pixiv.data
 
+import androidx.annotation.StringRes
+import com.nexio.pixiv.R
+
 /** Persist IDs, not pager indices. Tab order can change without rewriting user preferences. */
-enum class HomeTab(val id: String, val label: String) {
-    RECOMMEND("recommend", "推荐"),
-    RANKING("ranking", "排行"),
-    FEED("feed", "动态"),
-    FAVORITES("favorites", "星标"),
-    PROFILE("profile", "我的"),
+enum class HomeTab(val id: String, @StringRes val label: Int) {
+    RECOMMEND("recommend", R.string.recommendations),
+    RANKING("ranking", R.string.ranking),
+    FEED("feed", R.string.feed),
+    FAVORITES("favorites", R.string.favorites),
+    PROFILE("profile", R.string.profile),
     ;
 
     companion object {

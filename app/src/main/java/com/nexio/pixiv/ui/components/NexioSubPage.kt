@@ -19,6 +19,8 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 
 /**
  * 二级页统一骨架：DetailPageBackdrop + 渐进模糊顶栏 + 折叠标题栏。
@@ -77,7 +79,7 @@ fun NexioSubPage(
                                 onClick = onBack,
                                 backdrop = backdrop,
                                 icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
+                                contentDescription = t(R.string.back),
                                 performHapticFeedback = false,
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),

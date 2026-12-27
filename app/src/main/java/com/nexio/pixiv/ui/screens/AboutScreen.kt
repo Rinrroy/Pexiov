@@ -52,6 +52,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.UpdateViewModel
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -124,7 +125,7 @@ internal fun AboutScreen(
 
             Spacer(Modifier.height(24.dp))
             NexioText(
-                text = "Pexiov",
+                text = t(R.string.app_name),
                 style = NexioTheme.textStyles.title2,
                 color = Color(0xFF7A3E8F),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -142,26 +143,26 @@ internal fun AboutScreen(
             val repoBody: @Composable () -> Unit = {
                 Column {
                     ArrowPreference(
-                        title = t("检查更新"),
+                        title = t(R.string.check_updates),
                         summary = updates.summary,
                         onClick = onOpenUpdate,
                     )
                     ArrowPreference(
-                        title = t("开发者"),
+                        title = t(R.string.developer),
                         summary = "Rinrroy",
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
                     )
                     ArrowPreference(
-                        title = t("项目仓库"),
+                        title = t(R.string.source_repository),
                         onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov") },
                     )
                     ArrowPreference(
-                        title = t("开源协议"),
+                        title = t(R.string.open_source_license),
                         summary = "AGPL-3.0",
                         onClick = { uriHandler.openUri("https://www.gnu.org/licenses/agpl-3.0.html") },
                     )
                     ArrowPreference(
-                        title = t("数据来源"),
+                        title = t(R.string.data_sources),
                         summary = "pixiv.net",
                         onClick = { uriHandler.openUri("https://www.pixiv.net") },
                     )
@@ -179,12 +180,12 @@ internal fun AboutScreen(
                         label = "thanksArrow",
                     )
                     com.haooz.nexioui.basiccomponent.BasicComponent(
-                        title = t("特别致谢"),
+                        title = t(R.string.special_thanks),
                         onClick = { thanksOpen = !thanksOpen },
                         endActions = {
                             Icon(
                                 imageVector = NexioIcons.ChevronForward,
-                                contentDescription = if (thanksOpen) t("收起") else t("展开"),
+                                contentDescription = if (thanksOpen) t(R.string.collapse) else t(R.string.show),
                                 tint = NexioTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .size(18.dp)
@@ -194,16 +195,16 @@ internal fun AboutScreen(
                     )
                     CardExpand(visible = thanksOpen) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            ThanksRow(t("图标设计"), "Alittlejelly") {
+                            ThanksRow(t(R.string.icon_design), "Alittlejelly") {
                                 uriHandler.openUri("https://github.com/Alittlejelly")
                             }
-                            ThanksRow(t("功能与数据层参考"), "Hikari-Pixiv") {
+                            ThanksRow(t(R.string.features_data_layer_reference), "Hikari-Pixiv") {
                                 uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
                             }
-                            ThanksRow(t("UI 修改与横屏适配"), "Sennagi") {
+                            ThanksRow(t(R.string.ui_landscape_adaptation), "Sennagi") {
                                 uriHandler.openUri("https://github.com/Sennagi")
                             }
-                            ThanksRow(t("首次引导设计参考"), "NexioSchedule") {
+                            ThanksRow(t(R.string.onboarding_design_credit), "NexioSchedule") {
                                 uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
                             }
                             ThanksRow("NexioUI", "HaoZai000") {
@@ -221,10 +222,10 @@ internal fun AboutScreen(
                             ThanksRow("Coil", "Coil-kt") {
                                 uriHandler.openUri("https://github.com/coil-kt/coil")
                             }
-                            ThanksRow(t("技术支持"), "SoxiaLiSA") {
+                            ThanksRow(t(R.string.technical_support), "SoxiaLiSA") {
                                 uriHandler.openUri("https://github.com/SoxiaLiSA")
                             }
-                            ThanksRow(t("社区贡献"), "suiren0219 · tanxue0118 · SystemTemp") {
+                            ThanksRow(t(R.string.community_contributions), "suiren0219 · tanxue0118 · SystemTemp") {
                                 uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
                             }
                             ThanksRow("Gson", "Google") {
@@ -259,7 +260,7 @@ internal fun AboutScreen(
                     onClick = onBack,
                     backdrop = pageBackdrop,
                     icon = NexioIcons.ChevronBackward,
-                    contentDescription = t("返回"),
+                    contentDescription = t(R.string.back),
                     performHapticFeedback = false,
                     iconSize = 25.dp,
                     iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -275,7 +276,7 @@ internal fun AboutScreen(
                 ) {
                     Icon(
                         imageVector = NexioIcons.ChevronBackward,
-                        contentDescription = t("返回"),
+                        contentDescription = t(R.string.back),
                         tint = NexioTheme.colorScheme.onSurface,
                     )
                 }

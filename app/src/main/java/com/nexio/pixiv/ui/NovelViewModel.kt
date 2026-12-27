@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Novel
@@ -52,9 +53,9 @@ internal class NovelViewModel(
             error = null
             val loaded = repository.novelDetail(novel.id)
             when {
-                loaded == null || loaded.id != novel.id -> error = I18n.t("正文加载失败，请检查网络或访问权限")
+                loaded == null || loaded.id != novel.id -> error = I18n.t(R.string.reader_load_failed)
                 loaded.content.isBlank() -> error = I18n.t(
-                    if (AuthManager.isLoggedIn) "暂时没有可阅读的正文" else "这是登录后才能看的作品，登录后再试喵",
+                    if (AuthManager.isLoggedIn) R.string.no_text_available_read_yet else R.string.this_work_can_only_be,
                 )
                 else -> {
                     val merged = loaded.withPreview(novel)

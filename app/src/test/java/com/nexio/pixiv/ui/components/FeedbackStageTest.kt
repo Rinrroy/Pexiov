@@ -2,11 +2,12 @@ package com.nexio.pixiv.ui.components
 
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.LocalizedTest
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class FeedbackStageTest {
+class FeedbackStageTest : LocalizedTest() {
     @Test
     fun serverStatusesCollapseIntoFiveStages() {
         assertEquals(FeedbackStage.Received, FeedbackStage.of("pending"))

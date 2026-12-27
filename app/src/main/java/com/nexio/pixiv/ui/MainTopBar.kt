@@ -17,6 +17,8 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 
@@ -85,7 +87,7 @@ internal fun MainTopBar(
                             onClick = onSearch,
                             backdrop = contentBackdrop,
                             icon = NexioIcons.Basic.Search,
-                            contentDescription = "搜索",
+                            contentDescription = t(R.string.search),
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )

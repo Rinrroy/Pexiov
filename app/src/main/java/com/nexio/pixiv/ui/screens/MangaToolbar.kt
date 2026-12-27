@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaPlan
@@ -42,17 +43,17 @@ internal fun MangaToolbar(
     val line = progress.lines.getOrNull(current)
     val issue = progress.issues[current]
     val status = when {
-        !ready -> t("读取译文中…")
-        !available -> t("译文缓存没读出来，还能接着看原文喵")
-        translating -> "${t("翻译中")} ${progress.done}/${progress.lines.size}"
-        issue != null -> t(issue.label)
-        line != null && rendering -> t("读取译文中…")
-        line != null && plan == null -> t("嵌字失败，已保留原图")
-        line != null && plan?.incomplete == true -> t("部分文字保留原图")
-        line == "[]" -> t("未检测到对白")
-        line != null -> t("已嵌字")
-        !AiSettings.isReady() -> t("未配置")
-        else -> t("待译")
+        !ready -> t(R.string.loading_translation)
+        !available -> t(R.string.translation_cache_error)
+        translating -> "${t(R.string.translating)} ${progress.done}/${progress.lines.size}"
+        issue != null -> issue.label
+        line != null && rendering -> t(R.string.loading_translation)
+        line != null && plan == null -> t(R.string.could_not_place_text_showing)
+        line != null && plan?.incomplete == true -> t(R.string.some_text_left_unchanged)
+        line == "[]" -> t(R.string.no_dialogue_found)
+        line != null -> t(R.string.typeset)
+        !AiSettings.isReady() -> t(R.string.not_set_up)
+        else -> t(R.string.pending_translation)
     }
     Column(
         modifier = modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()
@@ -60,26 +61,26 @@ internal fun MangaToolbar(
             .padding(start = 12.dp, end = 12.dp, top = 10.dp),
     ) {
         Text("${current + 1}/${progress.lines.size}   ·   $status", color = Color.White, fontSize = 13.sp)
-        if (!saved) Text(t("本次进度写入失败，离开后可能需要重译"), color = Color.LightGray, fontSize = 12.sp)
+        if (!saved) Text(t(R.string.couldnt_save_progress_may_need), color = Color.LightGray, fontSize = 12.sp)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            MangaAction(t("看原图"), onOriginal)
+            MangaAction(t(R.string.view_original_image), onOriginal)
             if (translating) {
-                MangaAction(t("取消翻译"), onCancel)
+                MangaAction(t(R.string.cancel_translation), onCancel)
             } else {
                 if (available && AiSettings.isReady()) {
-                    if (line != null && plan?.incomplete == true) MangaAction(t("补译漏字"), onRepair)
+                    if (line != null && plan?.incomplete == true) MangaAction(t(R.string.fill_gaps), onRepair)
                     val button = when {
-                        issue != null -> "重试此页"
-                        line != null -> "重译此页"
-                        else -> "翻译此页"
+                        issue != null -> R.string.retry_this_page
+                        line != null -> R.string.retranslate_page
+                        else -> R.string.translate_this_page
                     }
                     MangaAction(t(button)) { onTranslate(current) }
-                    if (!progress.complete && progress.lines.size > 1) MangaAction(t("翻译全部页")) { onTranslate(null) }
+                    if (!progress.complete && progress.lines.size > 1) MangaAction(t(R.string.translate_all_pages)) { onTranslate(null) }
                 }
-                MangaAction(t("切换引擎"), onOpenAi)
+                MangaAction(t(R.string.switch_engine), onOpenAi)
             }
         }
     }

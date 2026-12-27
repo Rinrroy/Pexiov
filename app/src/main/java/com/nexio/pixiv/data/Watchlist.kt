@@ -3,6 +3,8 @@ package com.nexio.pixiv.data
 import android.webkit.CookieManager
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,7 +19,7 @@ internal data class WatchSeries(
 )
 
 /** 需要先在应用内用网页登录过（WebView CookieManager 里要有 pixiv 的 Cookie）才能读云端追更。 */
-internal class WatchWebLoginError : Exception("需要网页登录")
+internal class WatchWebLoginError : Exception(t(R.string.web_sign_required))
 
 /**
  * pixiv 云端「追更列表」（小说系列 / 漫画系列）。

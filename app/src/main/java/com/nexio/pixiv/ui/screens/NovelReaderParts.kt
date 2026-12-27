@@ -66,6 +66,7 @@ import com.haooz.nexioui.slider.SliderColors
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.ReaderPageAnimation
@@ -191,7 +192,7 @@ internal fun NovelImageViewerOverlay(
                     // 先用正文里已经缓存的小图顶住，再叠加载原图（大图加载不黑屏）。
                     AsyncImage(
                         model = page.displayUrl,
-                        contentDescription = t("插图"),
+                        contentDescription = t(R.string.illustration_image),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -219,7 +220,7 @@ internal fun NovelImageViewerOverlay(
                 onClick = { close() },
                 backdrop = backdrop,
                 icon = NexioIcons.Basic.Close,
-                contentDescription = t("关闭"),
+                contentDescription = t(R.string.close),
                 performHapticFeedback = false,
                 iconSize = 22.dp,
                 buttonHeight = 40.dp,
@@ -398,7 +399,7 @@ internal fun ReaderPageBody(
                         ) {
                             AsyncImage(
                                 model = slice.url,
-                                contentDescription = t("插图"),
+                                contentDescription = t(R.string.illustration_image),
                                 contentScale = ContentScale.Fit,
                                 onSuccess = { onImageLoaded() },
                                 modifier = Modifier.fillMaxSize(),
@@ -492,7 +493,7 @@ internal fun SeriesEndCard(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 NexioText(
-                                    text = t("下一话"),
+                                    text = t(R.string.next_chapter),
                                     fontSize = 11.sp,
                                     color = accent,
                                     fontWeight = FontWeight.SemiBold,
@@ -501,7 +502,7 @@ internal fun SeriesEndCard(
                             }
                             next.order?.let { order ->
                                 NexioText(
-                                    text = t("第") + " $order " + t("话"),
+                                    text = t(R.string.episode_number, order),
                                     fontSize = 11.sp,
                                     color = palette.subtle,
                                     maxLines = 1,
@@ -539,7 +540,7 @@ internal fun SeriesEndCard(
                                 modifier = Modifier.weight(1f),
                             )
                             NexioText(
-                                text = t("继续阅读") + " ›",
+                                text = t(R.string.continue_reading) + " ›",
                                 fontSize = 12.sp,
                                 color = accent,
                                 fontWeight = FontWeight.Medium,
@@ -571,7 +572,7 @@ internal fun SeriesEndCard(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         NexioText(
-                            text = t("本话为系列最新"),
+                            text = t(R.string.latest_chapter_this_series),
                             fontSize = 11.sp,
                             color = accent,
                             fontWeight = FontWeight.SemiBold,
@@ -606,7 +607,7 @@ internal fun SeriesEndCard(
                 .clickable { onOpenSeries() }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
-            NexioText(text = t("查看系列全部话数"), fontSize = 12.sp, color = palette.subtle)
+            NexioText(text = t(R.string.view_all_series), fontSize = 12.sp, color = palette.subtle)
         }
     }
 }

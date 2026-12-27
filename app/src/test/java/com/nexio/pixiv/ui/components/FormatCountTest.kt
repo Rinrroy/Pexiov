@@ -1,21 +1,16 @@
 package com.nexio.pixiv.ui.components
 
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.LocalizedTest
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 
 /** 紧凑数字按界面语言切换单位。 */
-class FormatCountTest {
+class FormatCountTest : LocalizedTest() {
 
     private val originalLocale = Locale.getDefault()
-
-    @Before
-    fun setUp() {
-        I18n.applyLocale(Locale.SIMPLIFIED_CHINESE)
-    }
 
     @After
     fun tearDown() {

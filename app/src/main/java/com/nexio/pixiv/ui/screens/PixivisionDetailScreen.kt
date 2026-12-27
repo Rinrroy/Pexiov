@@ -44,6 +44,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ArticleContent
 import com.nexio.pixiv.data.ArticleHtml
 import com.nexio.pixiv.data.ArticleNode
@@ -98,7 +99,7 @@ fun PixivisionDetailScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, "$title\n$url")
             }
-            context.startActivity(Intent.createChooser(send, t("分享特辑")))
+            context.startActivity(Intent.createChooser(send, t(R.string.share_feature)))
         } catch (_: ActivityNotFoundException) {
         }
     }
@@ -113,7 +114,7 @@ fun PixivisionDetailScreen(
                 onClick = ::share,
                 backdrop = backdrop,
                 icon = NexioIcons.Share,
-                contentDescription = t("分享特辑"),
+                contentDescription = t(R.string.share_feature),
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
             )
@@ -157,7 +158,7 @@ fun PixivisionDetailScreen(
                     )
                     if (mangaFeature) {
                         NexioText(
-                            text = t("漫画特辑"),
+                            text = t(R.string.manga_feature),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.primary,
                             maxLines = 1,
@@ -173,7 +174,7 @@ fun PixivisionDetailScreen(
                 item(key = "tags") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         NexioText(
-                            text = t("本文标签"),
+                            text = t(R.string.article_tags),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
@@ -213,12 +214,12 @@ fun PixivisionDetailScreen(
                 item(key = "failed") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NexioText(
-                            text = t("正文没拿到，稍后重试"),
+                            text = t(R.string.couldnt_load_article_try_again),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
                         NexioText(
-                            text = "在浏览器里打开",
+                            text = t(R.string.open_in_browser),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.primary,
                             modifier = Modifier
@@ -335,7 +336,7 @@ fun PixivisionDetailScreen(
                 item(key = "source") {
                     Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         NexioText(
-                            text = "原文：pixivision",
+                            text = t(R.string.source_pixivision),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clickable {

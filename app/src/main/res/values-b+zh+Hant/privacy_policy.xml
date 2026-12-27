@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_updated">更新日期：2026 年 12 月 26 日</string>
+    <string name="privacy_scope_title">一、適用範圍</string>
+    <string name="privacy_scope_paragraph_1">本政策說明 Pexiov（非官方 pixiv 用戶端）會處理哪些資訊、為什麼處理，以及你可以怎樣控制。Pexiov 沒有帳號體系，也沒有廣告和第三方統計 SDK。</string>
+    <string name="privacy_analytics_title">二、匿名使用統計（預設開啟）</string>
+    <string name="privacy_analytics_paragraph_1">為了了解功能使用情況並改進體驗，應用程式會記錄：隨機產生的裝置識別碼（UUID，與回饋共用）、應用程式版本、系統版本、機型和介面語言，以及開啟應用程式、搜尋、查看詳情、加入或移除星標、下載、提交回饋這些事件和分類屬性（搜尋類型、排序、時間範圍、作品類型）。</string>
+    <string name="privacy_analytics_paragraph_2">這份匿名統計不記錄搜尋詞、帳號、具體作品和作者，也不包含廣告標識。資料傳送到開發者自建伺服器，原始事件保留 90 天。可以在「設定 → 其他 → 隱私與統計」關閉，關掉後立刻停止收集並清空待傳送佇列。注意：非會員按熱度搜尋時向 pixshaft.com 借用共享工作階段會傳送搜尋詞和 pixiv 帳號 UID，那不屬於這份匿名統計，詳見第五節。</string>
+    <string name="privacy_storage_title">三、本機儲存的資料</string>
+    <string name="privacy_storage_paragraph_1">登入權杖、瀏覽和搜尋紀錄、收藏、下載紀錄、封鎖規則、追更列表和翻譯金鑰只保存在本機；翻譯金鑰用系統 Keystore 加密。解除安裝應用程式會一併清除。</string>
+    <string name="privacy_in_app_feedback_title">四、應用程式內回饋</string>
+    <string name="privacy_in_app_feedback_paragraph_1">提交回饋時會附上你填寫的標題、內容和選填郵箱，以及應用程式版本、系統版本和機型，保存在自建伺服器上用於跟進。郵箱可留空；留空時回饋只關聯裝置識別碼。</string>
+    <string name="privacy_network_title">五、連網請求與第三方服務</string>
+    <string name="privacy_network_paragraph_1">瀏覽、搜尋和收藏會向 pixiv（pixiv.net）傳送請求。已登入的非會員按熱度排序搜尋（含預設排序）時，應用程式會直接向 pixshaft.com 借用共享會員工作階段來完成這次搜尋（不經過開發者伺服器；每台裝置 5 小時最多借用 5 次），並會向 pixshaft.com 傳送你的 pixiv 帳號 UID、搜尋關鍵詞原文、應用程式版本與管道，以及這次借號請求的類型、結果和耗時（用於結算借用額度、隔離失效帳號和排查限流）；借不到時只顯示熱門預覽前 30 筆。翻譯時原文會傳給你設定的翻譯服務；開啟 ECH 直連會向阿里 DNS（223.5.5.5）查詢加密設定；自動檢查更新預設存取 GitHub，可在設定中關閉。</string>
+    <string name="privacy_your_choices_title">六、你的選擇</string>
+    <string name="privacy_your_choices_paragraph_1">可以隨時在「設定 → 其他 → 隱私與統計」關閉匿名使用統計，或撤回隱私政策同意。撤回後會停止統計、清空待傳送資料，需要重新同意隱私政策才能繼續使用。</string>
+    <string name="privacy_contact_title">七、聯絡我們</string>
+    <string name="privacy_contact_paragraph_1">對隱私政策或資料處理有疑問，可以在應用程式內「問題回饋」提交，或在 GitHub（github.com/Rinrroy/Pexiov）提 issue。</string>
+</resources>

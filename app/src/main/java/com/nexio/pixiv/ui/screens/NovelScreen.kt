@@ -81,6 +81,7 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
@@ -146,9 +147,9 @@ fun NovelScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            NexioText(text = t("此小说已被屏蔽"), color = NexioTheme.colorScheme.onSurfaceVariant)
+            NexioText(text = t(R.string.this_novel_muted), color = NexioTheme.colorScheme.onSurfaceVariant)
             MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
-            NovelSmallButton(text = t("返回"), onClick = onBack)
+            NovelSmallButton(text = t(R.string.back), onClick = onBack)
         }
         return
     }
@@ -160,17 +161,17 @@ fun NovelScreen(
     fun saveTxt() {
         val content = detail?.content
         if (content.isNullOrBlank()) {
-            hint = t("正文还没加载好")
-            toast(t("正文还没加载好"))
+            hint = t(R.string.text_not_loaded_yet)
+            toast(t(R.string.text_not_loaded_yet))
             viewModel.load()
             return
         }
-        hint = t("保存中…")
+        hint = t(R.string.saving)
         scope.launch {
             val text = buildString {
                 appendLine(shown.title)
                 appendLine(shown.userName)
-                shown.seriesTitle?.let { appendLine("系列：$it") }
+                shown.seriesTitle?.let { appendLine(t(R.string.series_with_name, it)) }
                 appendLine("PID ${shown.id}")
                 appendLine()
                 append(content)
@@ -184,9 +185,9 @@ fun NovelScreen(
                 )
             }
             hint = if (result.isSuccess) {
-                t("已保存到 Download/NexioPixiv")
+                t(R.string.saved_download_nexio_pixiv)
             } else {
-                t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
+                t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
             }
             toast(hint ?: "")
         }
@@ -197,7 +198,7 @@ fun NovelScreen(
             clipboard.setClipEntry(
                 ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
             )
-            toast(t("已复制链接"))
+            toast(t(R.string.link_copied))
         }
     }
 
@@ -211,7 +212,7 @@ fun NovelScreen(
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, "${shown.title} ${shown.userName}\nhttps://www.pixiv.net/novel/show.php?id=${shown.id}")
             }
-            context.startActivity(Intent.createChooser(send, t("分享")))
+            context.startActivity(Intent.createChooser(send, t(R.string.share)))
         } catch (_: android.content.ActivityNotFoundException) {
         }
     }
@@ -291,12 +292,12 @@ fun NovelScreen(
                             ) {
                                 NovelStat(
                                     value = if (shown.characterCount > 0) shown.characterCount.toString() else shown.textCount.toString(),
-                                    label = t("字数"),
+                                    label = t(R.string.characters),
                                     modifier = Modifier.weight(1f),
                                 )
                                 NovelStat(
                                     value = if (shown.readMinutes > 0) shown.readMinutes.toString() else "—",
-                                    label = t("分钟"),
+                                    label = t(R.string.min),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -310,15 +311,19 @@ fun NovelScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NovelStat(value = shown.bookmarkCount.toString(), label = t("收藏"), modifier = Modifier.weight(1f))
-                                NovelStat(value = shown.viewCount.toString(), label = t("浏览"), modifier = Modifier.weight(1f))
+                                NovelStat(
+                                    value = shown.bookmarkCount.toString(),
+                                    label = t(R.string.bookmark),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                NovelStat(value = shown.viewCount.toString(), label = t(R.string.browse), modifier = Modifier.weight(1f))
                             }
                         }
                     }
 
                     // 简介
                     if (shown.description.isNotBlank()) {
-                        item(key = "desc-title") { NovelSectionTitle(t("简介")) }
+                        item(key = "desc-title") { NovelSectionTitle(t(R.string.synopsis)) }
                         item(key = "desc") {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -352,7 +357,7 @@ fun NovelScreen(
 
                     // 系列
                     shown.seriesRef?.let { ref ->
-                        item(key = "series-title") { NovelSectionTitle(t("系列")) }
+                        item(key = "series-title") { NovelSectionTitle(t(R.string.series)) }
                         item(key = "series") {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -360,7 +365,7 @@ fun NovelScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     NexioText(
-                                        text = shown.seriesTitle ?: t("系列"),
+                                        text = shown.seriesTitle ?: t(R.string.series),
                                         style = NexioTheme.textStyles.body1,
                                         color = NexioTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Medium,
@@ -369,13 +374,13 @@ fun NovelScreen(
                                     )
                                     shown.seriesOrder?.let { order ->
                                         NexioText(
-                                            text = t("第") + " $order " + t("话"),
+                                            text = t(R.string.episode_number, order),
                                             style = NexioTheme.textStyles.footnote1,
                                             color = NexioTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     NovelSmallButton(
-                                        text = t("系列目录与追更"),
+                                        text = t(R.string.chapters_tracking),
                                         onClick = { onOpenSeries(ref) },
                                         modifier = Modifier.align(Alignment.Start),
                                     )
@@ -386,7 +391,7 @@ fun NovelScreen(
 
                     // 标签：与插画详情页同一套 TagFlow（TagChip 胶囊，带 # 前缀）
                     if (shown.tags.isNotEmpty()) {
-                        item(key = "tags-title") { NovelSectionTitle(t("标签")) }
+                        item(key = "tags-title") { NovelSectionTitle(t(R.string.tags)) }
                         item(key = "tags") {
                             TagFlow(
                                 tags = shown.tags,
@@ -448,23 +453,23 @@ fun NovelScreen(
                         onClick = { saveTxt() },
                         backdrop = backdrop,
                         icon = NexioIcons.Download,
-                        contentDescription = t("导出"),
+                        contentDescription = t(R.string.export),
                     )
                     IconButton(
                         onClick = { openBrowser() },
                         backdrop = backdrop,
                         icon = NexioIcons.Link,
-                        contentDescription = t("在浏览器打开"),
+                        contentDescription = t(R.string.open_browser),
                     )
                     IconButton(
                         onClick = { share() },
                         backdrop = backdrop,
                         icon = NexioIcons.Share,
-                        contentDescription = t("分享"),
+                        contentDescription = t(R.string.share),
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         TextButton(
-                            text = t("开始阅读"),
+                            text = t(R.string.start_reading),
                             backdrop = backdrop,
                             primary = true,
                             onClick = onStartReading,
@@ -499,7 +504,7 @@ fun NovelScreen(
                                 onClick = onBack,
                                 backdrop = backdrop,
                                 icon = NexioIcons.ChevronBackward,
-                                contentDescription = t("返回"),
+                                contentDescription = t(R.string.back),
                                 performHapticFeedback = false,
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -518,11 +523,11 @@ fun NovelScreen(
                                     IconButton(
                                         onClick = {
                                             val nowLiked = NovelFavorites.toggle(shown)
-                                            toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
+                                            toast(if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked))
                                         },
                                         backdrop = backdrop,
                                         icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                                        contentDescription = if (liked) t("取消喜欢") else t("喜欢"),
+                                        contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
                                         iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
                                         performHapticFeedback = false,
                                         iconSize = 22.dp,
@@ -533,7 +538,7 @@ fun NovelScreen(
                                         onClick = { showMore = true },
                                         backdrop = backdrop,
                                         icon = NexioIcons.More,
-                                        contentDescription = t("更多"),
+                                        contentDescription = t(R.string.more),
                                         performHapticFeedback = false,
                                         iconSize = 22.dp,
                                         backdropAlpha = backdropAlpha,
@@ -603,7 +608,7 @@ private fun NovelMetaRow(novel: Novel) {
                 .background(scheme.primary.copy(alpha = 0.14f))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
-            NexioText(text = t("小说"), style = NexioTheme.textStyles.footnote2, color = scheme.primary)
+            NexioText(text = t(R.string.novel), style = NexioTheme.textStyles.footnote2, color = scheme.primary)
         }
         NexioText(
             text = "PID ${novel.id}",
@@ -662,7 +667,7 @@ private fun NovelMoreSheet(
 ) {
     OverlayDialog(
         show = show,
-        title = t("更多"),
+        title = t(R.string.more),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = onDismiss,
@@ -675,12 +680,12 @@ private fun NovelMoreSheet(
         ) {
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 BasicComponent(
-                    title = t("导出 TXT"),
-                    summary = t("保存到 Download/NexioPixiv，正文原样导出喵"),
+                    title = t(R.string.export_txt),
+                    summary = t(R.string.saves_full_text_as_download),
                     onClick = onExport,
                 )
-                BasicComponent(title = t("复制链接"), onClick = onCopyLink)
-                BasicComponent(title = t("在浏览器打开"), onClick = onOpenBrowser)
+                BasicComponent(title = t(R.string.copy_link), onClick = onCopyLink)
+                BasicComponent(title = t(R.string.open_browser), onClick = onOpenBrowser)
             }
         }
     }

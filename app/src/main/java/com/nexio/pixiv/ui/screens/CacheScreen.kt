@@ -57,9 +57,11 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CacheBucket
 import com.nexio.pixiv.data.CacheKind
 import com.nexio.pixiv.data.CacheReport
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.cacheAge
 import com.nexio.pixiv.data.cacheSizeLabel
@@ -74,11 +76,11 @@ private sealed interface CacheClearTarget {
 }
 
 internal fun cacheKindLabel(kind: CacheKind): String = when (kind) {
-    CacheKind.Images -> t("图片缓存")
-    CacheKind.NovelTranslations -> t("小说译文")
-    CacheKind.MangaTranslations -> t("漫画译文")
-    CacheKind.TagTranslations -> t("标签译文")
-    CacheKind.UpdatePackages -> t("安装包")
+    CacheKind.Images -> t(R.string.image_cache)
+    CacheKind.NovelTranslations -> t(R.string.novel_translations)
+    CacheKind.MangaTranslations -> t(R.string.manga_translations)
+    CacheKind.TagTranslations -> t(R.string.tag_translations)
+    CacheKind.UpdatePackages -> t(R.string.update_packages)
 }
 
 /**
@@ -106,7 +108,7 @@ internal fun CacheScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = t("缓存管理"),
+            title = t(R.string.cache_management),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             endAction = { backdrop, backdropAlpha, shadowAlpha ->
@@ -114,7 +116,7 @@ internal fun CacheScreen(
                     onClick = viewModel::refresh,
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = t("重新统计"),
+                    contentDescription = t(R.string.rescan),
                     backdropAlpha = backdropAlpha,
                     shadowAlpha = shadowAlpha,
                 )
@@ -145,7 +147,7 @@ internal fun CacheScreen(
                 }
                 item(key = "section") {
                     NexioText(
-                        text = "${t("分类")} (${CacheKind.entries.size})",
+                        text = "${t(R.string.categories)} (${CacheKind.entries.size})",
                         style = NexioTheme.textStyles.body2,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 6.dp),
@@ -171,7 +173,7 @@ internal fun CacheScreen(
             }
             OverlayDialog(
                 show = target != null,
-                title = if (target == CacheClearTarget.All) t("清理全部缓存？") else t("清理缓存？"),
+                title = if (target == CacheClearTarget.All) t(R.string.clear_all_caches) else t(R.string.confirm_clear_cache),
                 summary = when (target) {
                     null -> ""
                     CacheClearTarget.All -> clearSummary(bytes)
@@ -188,12 +190,12 @@ internal fun CacheScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = t("取消"),
+                        text = t(R.string.cancel),
                         onClick = { pending = null },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = t("清理"),
+                        text = t(R.string.clean_up),
                         onClick = {
                             val chosen = pending
                             pending = null
@@ -210,7 +212,7 @@ internal fun CacheScreen(
 
 @Composable
 private fun clearSummary(bytes: Long): String =
-    "${t("将释放")} ${cacheSizeLabel(bytes)} · ${t("用到时会重新生成或重新下载，已保存的文件不受影响喵")}"
+    "${t(R.string.frees)} ${cacheSizeLabel(bytes)} · ${t(R.string.cache_regeneration_hint)}"
 
 /** 顶部总占用：大数字 + 单位，下面一行文件数。 */
 @Composable
@@ -244,9 +246,9 @@ private fun CacheTotalCard(report: CacheReport?) {
             }
             NexioText(
                 text = when {
-                    report == null -> t("正在数喵…")
-                    report.totalFiles == 0 -> t("还没有缓存喵")
-                    else -> "${report.totalFiles} ${t("个文件")}"
+                    report == null -> t(R.string.counting)
+                    report.totalFiles == 0 -> t(R.string.no_cache_yet)
+                    else -> I18n.quantity(R.plurals.files, report.totalFiles)
                 },
                 style = NexioTheme.textStyles.body2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -272,7 +274,7 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 NexioText(
-                    text = t("清理缓存"),
+                    text = t(R.string.clear_cache),
                     style = NexioTheme.textStyles.title4,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
@@ -283,14 +285,14 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     NexioText(
-                        text = t("可重建"),
+                        text = t(R.string.rebuildable),
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
             NexioText(
-                text = t("清掉图片和译文缓存，用到时会重新生成喵"),
+                text = t(R.string.clear_cache_summary),
                 style = NexioTheme.textStyles.body2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
@@ -304,7 +306,7 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 NexioText(
-                    text = if (clearing) t("正在清理…") else t("立即清理"),
+                    text = if (clearing) t(R.string.clearing) else t(R.string.clear_now),
                     style = NexioTheme.textStyles.button,
                     fontWeight = FontWeight.Medium,
                 )
@@ -319,13 +321,13 @@ private fun CacheKindCard(kind: CacheKind, bucket: CacheBucket?, now: Long, onCl
     val (accent, lightBg) = cachePalette(kind)
     val dark = NexioTheme.isDark
     val subtitle = when {
-        bucket == null -> t("正在数喵…")
-        bucket.files == 0 -> t("还没有缓存喵")
-        kind == CacheKind.TagTranslations -> "${bucket.files} ${t("条译文")}"
+        bucket == null -> t(R.string.counting)
+        bucket.files == 0 -> t(R.string.no_cache_yet)
+        kind == CacheKind.TagTranslations -> I18n.quantity(R.plurals.entries, bucket.files)
         else -> {
-            val files = "${bucket.files} ${t("个文件")}"
+            val files = I18n.quantity(R.plurals.files, bucket.files)
             val age = cacheAge(now, bucket.oldestAt)
-            if (age == null) files else "$files · ${t("最早")} $age"
+            if (age == null) files else "$files · ${t(R.string.oldest)} $age"
         }
     }
     Card(

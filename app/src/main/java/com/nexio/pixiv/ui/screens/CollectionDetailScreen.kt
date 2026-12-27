@@ -31,8 +31,10 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionWork
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
@@ -66,7 +68,7 @@ fun CollectionDetailScreen(
 
     val gridState = rememberLazyStaggeredGridState()
     NexioSubPage(
-        title = title.ifBlank { "珍藏册" },
+        title = title.ifBlank { t(R.string.collections) },
         onBack = onBack,
         modifier = modifier,
         recordKey = works.size,
@@ -93,12 +95,12 @@ fun CollectionDetailScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NexioText(
-                            text = com.nexio.pixiv.data.I18n.t("这一册没拿到内容，可以按原网页看"),
+                            text = t(R.string.book_open_web_hint),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                         )
                         NexioText(
-                            text = "在网页里打开",
+                            text = t(R.string.open_web),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.primary,
                             modifier = Modifier
@@ -138,7 +140,7 @@ fun CollectionDetailScreen(
                     )
                     Column(modifier = Modifier.padding(10.dp)) {
                         NexioText(
-                            text = work.title.ifBlank { "作品 ${work.id}" },
+                            text = work.title.ifBlank { t(R.string.work_id, work.id) },
                             style = NexioTheme.textStyles.footnote1,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

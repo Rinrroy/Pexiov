@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 
 /** 本轮只统计实际排过队的页。失败页挡住同作品后续页时也要结束进度通知。 */
 internal class DownloadRound {
@@ -70,8 +71,8 @@ internal object DownloadNotify {
             ensureChannels(app)
             val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(if (state.paused) I18n.t("下载已暂停喵") else I18n.t("正在下载喵"))
-                .setContentText(I18n.t("已保存 %d / %d 张").format(done, total))
+                .setContentTitle(if (state.paused) t(R.string.download_paused) else t(R.string.download_in_progress))
+                .setContentText(t(R.string.download_saved_progress, done, total))
                 .setProgress(total, done, false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -103,8 +104,8 @@ internal object DownloadNotify {
     private fun notifyDone(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) I18n.t("下载完成喵") else I18n.t("%d 张都存好了喵").format(pages.size)
-        val text = if (pages.size == 1) first.title else I18n.t("最近一张：%s").format(first.title)
+        val title = if (pages.size == 1) t(R.string.download_complete) else t(R.string.all_images_saved, pages.size)
+        val text = if (pages.size == 1) first.title else t(R.string.latest, first.title)
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -119,8 +120,8 @@ internal object DownloadNotify {
     private fun notifyFailure(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) I18n.t("有张图没存上喵") else I18n.t("%d 张没存上喵").format(pages.size)
-        val text = "${first.title}：${I18n.t(first.failure ?: "下载失败")}"
+        val title = if (pages.size == 1) t(R.string.one_image_failed_save) else t(R.string.images_failed_save, pages.size)
+        val text = t(R.string.download_failed_detail, first.title, first.failure?.let(::downloadLabel) ?: t(R.string.download_failed))
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -158,14 +159,14 @@ internal object DownloadNotify {
         val locale = I18n.locale
         if (channelLocale == locale) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val progress = NotificationChannel(CHANNEL_PROGRESS, I18n.t("下载进度"), NotificationManager.IMPORTANCE_LOW)
+        val progress = NotificationChannel(CHANNEL_PROGRESS, t(R.string.download_progress), NotificationManager.IMPORTANCE_LOW)
             .apply {
-                description = I18n.t("后台下载时的进度条")
+                description = t(R.string.download_progress_channel)
                 setSound(null, null)
                 enableVibration(false)
             }
-        val result = NotificationChannel(CHANNEL_RESULT, I18n.t("下载结果"), NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = I18n.t("下载完成或失败时提醒") }
+        val result = NotificationChannel(CHANNEL_RESULT, t(R.string.download_results), NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = t(R.string.download_notification_description) }
         manager.createNotificationChannels(listOf(progress, result))
         channelLocale = locale
     }

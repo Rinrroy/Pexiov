@@ -15,6 +15,8 @@ import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.platform.isSoftGlassShaderAvailable
 import com.haooz.softglass.surfaceAlpha
 import com.haooz.softglass.tuning
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PrefsKeys
 
 /**
@@ -91,14 +93,14 @@ object AppMaterialSettings {
     }
 
     fun entries(): List<Pair<String, String>> = listOf(
-        BEST to "柔光玻璃",
-        LIQUID to "液态玻璃",
-        BALANCED to "清透磨砂",
-        NONE to "无材质",
+        BEST to t(R.string.soft_glass),
+        LIQUID to t(R.string.liquid_glass),
+        BALANCED to t(R.string.frosted_glass),
+        NONE to t(R.string.solid),
     )
 
     fun labelOf(level: String): String =
-        entries().firstOrNull { it.first == level }?.second ?: "柔光玻璃"
+        entries().firstOrNull { it.first == level }?.second ?: t(R.string.soft_glass)
 
     fun isBestTier(): Boolean = level == BEST
 

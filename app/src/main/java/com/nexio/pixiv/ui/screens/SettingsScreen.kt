@@ -32,6 +32,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -112,7 +113,7 @@ fun SettingsScreen(
                         if (avatarUrl.isNotEmpty()) {
                             coil.compose.AsyncImage(
                                 model = avatarUrl,
-                                contentDescription = "头像",
+                                contentDescription = t(R.string.avatar),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier
                                     .size(44.dp)
@@ -126,13 +127,13 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             NexioText(
-                                text = AuthManager.userName.ifBlank { profile?.name ?: "已登录" },
+                                text = AuthManager.userName.ifBlank { profile?.name ?: t(R.string.signed_in) },
                                 style = NexioTheme.textStyles.body1,
                                 maxLines = 1,
                             )
                             NexioText(
-                                text = com.nexio.pixiv.data.I18n.t("UID ${AuthManager.userId}") +
-                                    ((profile?.totalIllusts ?: 0).takeIf { it > 0 }?.let { " · $it 作品" } ?: ""),
+                                text = "UID ${AuthManager.userId}" +
+                                    ((profile?.totalIllusts ?: 0).takeIf { it > 0 }?.let { t(R.string.profile_work_count, it) } ?: ""),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -163,109 +164,109 @@ fun SettingsScreen(
                 com.haooz.nexioui.divider.HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 val count = profile?.takeIf { it.userId == AuthManager.userId }?.followingCount
                 ArrowPreference(
-                    title = t("关注的作者") + (count?.let { " · $it" } ?: ""),
-                    summary = t("看看关注的作者最近画了什么喵"),
+                    title = t(R.string.followed_artists) + (count?.let { " · $it" } ?: ""),
+                    summary = t(R.string.see_recent_works_by_artists),
                     onClick = onOpenFollowing,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
         }
-        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("账号")) {
+        SettingsGroup(title = t(R.string.account)) {
             if (AuthManager.isLoggedIn) {
                 ArrowPreference(
-                    title = t("登录凭证"),
-                    summary = t("换设备时可导出 Refresh Token，记得保密喵"),
+                    title = t(R.string.sign_credentials),
+                    summary = t(R.string.export_token_summary),
                     onClick = onAccount,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = if (syncing) t("正在同步公开收藏…") else t("同步公开收藏"),
-                    summary = t("这里只取回公开收藏，不会批量上传本地星标喵"),
+                    title = if (syncing) t(R.string.syncing_public_bookmarks) else t(R.string.sync_public_bookmarks),
+                    summary = t(R.string.bookmark_import_summary),
                     onClick = onSyncFavorites,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = com.nexio.pixiv.data.I18n.t("退出登录"),
+                    title = t(R.string.sign_out),
                     onClick = { confirmLogout = true },
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             } else {
                 ArrowPreference(
-                    title = com.nexio.pixiv.data.I18n.t("登录 pixiv"),
-                    summary = com.nexio.pixiv.data.I18n.t("同步收藏、解锁 R18 排行喵"),
+                    title = t(R.string.sign_in_pixiv),
+                    summary = t(R.string.sync_bookmarks_unlock_r_18),
                     onClick = onLogin,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = t("使用 Refresh Token 登录"),
-                    summary = t("手里有令牌就直接进，不用开网页喵"),
+                    title = t(R.string.token_sign_in),
+                    summary = t(R.string.refresh_token_login_hint),
                     onClick = onTokenLogin,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
         }
-        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("浏览")) {
+        SettingsGroup(title = t(R.string.browse)) {
             ArrowPreference(
-                title = com.nexio.pixiv.data.I18n.t("珍藏册"),
-                summary = com.nexio.pixiv.data.I18n.t("网页端的收藏集，插画小说都能装喵"),
+                title = t(R.string.collections),
+                summary = t(R.string.web_collections_art_novels),
                 onClick = onOpenCollections,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
-                title = com.nexio.pixiv.data.I18n.t("浏览历史"),
-                summary = com.nexio.pixiv.data.I18n.t("看过的作品、上次读到的地方，都在这里喵"),
+                title = t(R.string.browsing_history),
+                summary = t(R.string.history_summary),
                 onClick = onOpenHistory,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("系列追更"),
-                summary = t("漫画和小说有新篇了吗？去瞧瞧吧"),
+                title = t(R.string.series_tracking),
+                summary = t(R.string.open_shelf_ill_check_new),
                 onClick = onOpenSeriesShelf,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("下载队列"),
-                summary = t("来看看下载进度，没下好的图可以再试喵"),
+                title = t(R.string.download_queue),
+                summary = t(R.string.download_queue_summary),
                 onClick = onOpenDownloads,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("屏蔽管理"),
-                summary = t("屏蔽过的画师、标签和作品都在这儿喵"),
+                title = t(R.string.manage_mutes),
+                summary = t(R.string.i_keep_muted_artists_tags),
                 onClick = onOpenMutes,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t("FANBOX")) {
+        SettingsGroup(title = "FANBOX") {
             ArrowPreference(
-                title = t("打开 FANBOX"),
-                summary = t("像官网一样看推荐创作者、搜索标签和投稿，全部原生页面喵"),
+                title = t(R.string.open_fanbox),
+                summary = t(R.string.fanbox_summary),
                 onClick = onOpenFanbox,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
-        SettingsGroup(title = com.nexio.pixiv.data.I18n.t("设置")) {
+        SettingsGroup(title = t(R.string.settings)) {
             ArrowPreference(
-                title = com.nexio.pixiv.data.I18n.t("设置"),
-                summary = com.nexio.pixiv.data.I18n.t("材质、缓存、翻译和提醒，都在里面喵"),
+                title = t(R.string.settings),
+                summary = t(R.string.settings_overview),
                 onClick = onOpenSettings,
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             ArrowPreference(
-                title = t("问题反馈"),
-                summary = t("应用内反馈、开发进度和联系方式都在这喵"),
+                title = t(R.string.feedback),
+                summary = t(R.string.feedback_summary),
                 onClick = onOpenFeedback,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = t("捐赠支持"),
-                summary = t("请作者喝杯奶茶，金额随意喵"),
+                title = t(R.string.donate),
+                summary = t(R.string.buy_author_milk_tea_any),
                 onClick = onOpenDonate,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
-                title = com.nexio.pixiv.data.I18n.t("关于 Pexiov"),
-                summary = com.nexio.pixiv.data.I18n.t("v${com.nexio.pixiv.BuildConfig.VERSION_NAME}"),
+                title = t(R.string.about_pexiov),
+                summary = "v${com.nexio.pixiv.BuildConfig.VERSION_NAME}",
                 onClick = onOpenAbout,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
@@ -274,8 +275,8 @@ fun SettingsScreen(
 
     OverlayDialog(
         show = confirmLogout,
-        title = com.nexio.pixiv.data.I18n.t("退出登录？"),
-        summary = com.nexio.pixiv.data.I18n.t("本地星标会保留，账号同步与 R18 排行将不可用"),
+        title = t(R.string.confirm_sign_out),
+        summary = t(R.string.sign_out_summary),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         onDismissRequest = { confirmLogout = false },
     ) {
@@ -286,12 +287,12 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlatTextButton(
-                text = com.nexio.pixiv.data.I18n.t("取消"),
+                text = t(R.string.cancel),
                 onClick = { confirmLogout = false },
                 modifier = Modifier.weight(1f),
             )
             FlatTextButton(
-                text = com.nexio.pixiv.data.I18n.t("退出"),
+                text = t(R.string.exit),
                 onClick = {
                     confirmLogout = false
                     onLogout()

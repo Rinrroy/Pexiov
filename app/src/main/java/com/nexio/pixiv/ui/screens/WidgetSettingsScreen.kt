@@ -2,11 +2,11 @@ package com.nexio.pixiv.ui.screens
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
-import android.content.ComponentName
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +54,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.widget.RankingWidget
@@ -111,7 +112,7 @@ internal fun WidgetSettingsScreen(
 
     fun requestPinFallback(manager: AppWidgetManager, provider: ComponentName) {
         if (!manager.isRequestPinAppWidgetSupported) {
-            val message = I18n.t("当前桌面不支持一键添加，请长按桌面空白处添加 Pexiov 小组件")
+            val message = I18n.t(R.string.this_launcher_does_not_support)
             pinStatus = message
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             return
@@ -126,9 +127,9 @@ internal fun WidgetSettingsScreen(
         )
         val requested = runCatching { manager.requestPinAppWidget(provider, extras, callback) }.getOrDefault(false)
         if (requested) {
-            pinStatus = I18n.t("已调起系统添加确认；没看到弹窗就长按桌面空白处添加喵")
+            pinStatus = I18n.t(R.string.system_add_prompt_was_opened)
         } else {
-            val message = I18n.t("没能调起添加确认，请在桌面长按空白处添加喵")
+            val message = I18n.t(R.string.could_not_open_add_prompt)
             pinStatus = message
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
@@ -149,12 +150,12 @@ internal fun WidgetSettingsScreen(
                 }
                 context.sendBroadcast(intent)
             }
-            pinStatus = I18n.t("正在添加到桌面…")
+            pinStatus = I18n.t(R.string.adding_home_screen)
             scope.launch {
                 delay(900)
                 if (manager.getAppWidgetIds(provider).size > before) {
-                    pinStatus = I18n.t("已添加到桌面喵")
-                    Toast.makeText(context, I18n.t("已添加到桌面喵"), Toast.LENGTH_SHORT).show()
+                    pinStatus = I18n.t(R.string.added_home_screen)
+                    Toast.makeText(context, I18n.t(R.string.added_home_screen), Toast.LENGTH_SHORT).show()
                 } else {
                     requestPinFallback(manager, provider)
                 }
@@ -174,7 +175,7 @@ internal fun WidgetSettingsScreen(
     }
 
     NexioSubPage(
-        title = I18n.t("桌面小组件"),
+        title = I18n.t(R.string.home_screen_widget),
         onBack = onBack,
         recordKey = listOf(snapshot?.illustId, snapshot?.updatedAt, refreshing),
     ) { behavior, _, _ ->
@@ -194,26 +195,24 @@ internal fun WidgetSettingsScreen(
         ) {
             item(key = "intro") {
                 Hint(
-                    I18n.t(
-                        "桌面小组件显示今天的日排行第 1 名，2×2、4×2、2×4、4×4 会自动换版式；点它直接打开作品详情喵",
-                    ),
+                    I18n.t(R.string.shows_todays_1_daily_ranking),
                 )
             }
             item(key = "actions") {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         NexioText(
-                            text = if (refreshing) I18n.t("正在刷新预览…") else I18n.t("桌面小组件"),
+                            text = if (refreshing) I18n.t(R.string.refreshing_preview) else I18n.t(R.string.home_screen_widget),
                             style = NexioTheme.textStyles.subtitle,
                         )
                         FlatTextButton(
-                            text = I18n.t("添加到桌面"),
+                            text = I18n.t(R.string.add_home_screen),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             onClick = { pinToHome() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         FlatTextButton(
-                            text = I18n.t("刷新预览"),
+                            text = I18n.t(R.string.refresh_preview),
                             enabled = !refreshing,
                             onClick = { refresh() },
                             modifier = Modifier.fillMaxWidth(),
@@ -226,7 +225,7 @@ internal fun WidgetSettingsScreen(
                             )
                         }
                         Hint(
-                            I18n.t("也可以长按桌面上的 Pexiov 图标，选「添加小部件」快速添加喵"),
+                            I18n.t(R.string.can_also_long_press_pexiov),
                         )
                     }
                 }
@@ -238,7 +237,7 @@ internal fun WidgetSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        PreviewLabel(I18n.t("小尺寸 · 2×2"), I18n.t("整张封面配底部标题"))
+                        PreviewLabel(I18n.t(R.string.small_2_2), I18n.t(R.string.full_cover_with_bottom_title))
                         WidgetPreview(snapshot, WidgetStyle.SMALL, Modifier.width(160.dp).height(160.dp))
                     }
                 }
@@ -249,7 +248,7 @@ internal fun WidgetSettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        PreviewLabel(I18n.t("宽版 · 4×2"), I18n.t("左侧封面，右侧标题、画师和更新时间"))
+                        PreviewLabel(I18n.t(R.string.wide_4_2), I18n.t(R.string.cover_left_title_artist_update))
                         WidgetPreview(snapshot, WidgetStyle.WIDE, Modifier.fillMaxWidth().height(136.dp))
                     }
                 }
@@ -260,7 +259,7 @@ internal fun WidgetSettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        PreviewLabel(I18n.t("大尺寸 · 4×4 / 2×4"), I18n.t("大图铺满，文字更大更清楚"))
+                        PreviewLabel(I18n.t(R.string.large_4_4_2_4), I18n.t(R.string.full_bleed_cover_with_larger))
                         WidgetPreview(
                             snapshot,
                             WidgetStyle.LARGE,
@@ -304,7 +303,7 @@ internal fun WidgetPreview(
 ) {
     val shape = RoundedCornerShape(20.dp)
     val cardColor = snapshot?.cardColor?.let { Color(it) } ?: Color(0xFF454C58)
-    val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t("正在获取今天的日榜第一喵…")
+    val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
     val author = snapshot?.author.orEmpty()
     val stamp = snapshot?.updatedAt?.takeIf { it > 0L }?.let {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
@@ -339,7 +338,7 @@ internal fun WidgetPreview(
                     )
                 }
                 NexioText(
-                    text = if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
+                    text = if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -380,7 +379,7 @@ internal fun WidgetPreview(
                     )
                 }
                 NexioText(
-                    text = if (stamp.isEmpty()) I18n.t("点击看作品") else "${I18n.t("更新于")} $stamp",
+                    text = if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
                     color = Color(0xFFA9A7B4),
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -418,7 +417,7 @@ internal fun WidgetPreview(
 @Composable
 private fun RankLine(fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
     NexioText(
-        text = "${I18n.t("日排行")} · #1",
+        text = "${I18n.t(R.string.daily_ranking)} · #1",
         color = color,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,

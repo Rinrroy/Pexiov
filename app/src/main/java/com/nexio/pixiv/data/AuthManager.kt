@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -194,7 +195,7 @@ object AuthManager {
         premiumRefreshLock.withLock {
             runCatching {
                 val (expectedSession, expectedUid) = synchronized(this@AuthManager) {
-                    check(isLoggedIn && userId > 0L) { "未登录" }
+                    check(isLoggedIn && userId > 0L) { I18n.t(R.string.not_signed_in) }
                     if (!force && premiumKnown && premiumCheckedUid == userId &&
                         System.currentTimeMillis() - premiumCheckedAtMs < PREMIUM_REFRESH_COOLDOWN_MS
                     ) {
@@ -202,7 +203,7 @@ object AuthManager {
                     }
                     generation to userId
                 }
-                val token = accessToken() ?: error("未登录")
+                val token = accessToken() ?: error(I18n.t(R.string.not_signed_in))
                 val request = Request.Builder()
                     .url("https://app-api.pixiv.net/v1/user/detail?user_id=$expectedUid&filter=for_android")
                     .header("User-Agent", UA)
@@ -210,20 +211,20 @@ object AuthManager {
                     .header("Authorization", "Bearer $token")
                     .build()
                 AppHttp.client.newCall(request).execute().use { response ->
-                    check(response.isSuccessful) { "会员状态请求失败 HTTP ${response.code}" }
+                    check(response.isSuccessful) { I18n.t(R.string.account_status_http, response.code) }
                     val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
                     val container = root.get("response")?.takeIf { it.isJsonObject }?.asJsonObject ?: root
                     val user = container.get("user")?.takeIf { it.isJsonObject }?.asJsonObject
-                        ?: error("会员状态响应缺少账号资料")
+                        ?: error(I18n.t(R.string.account_status_missing_user))
                     val profile = container.get("profile")?.takeIf { it.isJsonObject }?.asJsonObject
                     val reportedUid = user.get("id")?.takeIf { it.isJsonPrimitive }?.asString?.toLongOrNull()
                     if (reportedUid != null) {
-                        check(reportedUid == expectedUid) { "会员状态账号不匹配" }
+                        check(reportedUid == expectedUid) { I18n.t(R.string.account_status_mismatch) }
                     }
                     // 必须取本次响应中的真实 is_premium（位于 profile.is_premium），不能静默回退到旧缓存。
-                    val premium = AccountInfo.readDetailPremium(root) ?: error("会员状态缺失")
+                    val premium = AccountInfo.readDetailPremium(root) ?: error(I18n.t(R.string.account_status_missing))
                     synchronized(this@AuthManager) {
-                        check(generation == expectedSession && isLoggedIn && userId == expectedUid) { "账号状态已变更" }
+                        check(generation == expectedSession && isLoggedIn && userId == expectedUid) { I18n.t(R.string.account_changed) }
                         val latest = AccountInfo.read(user, info.expiresAt, info.method, info, profile)
                         prefs.edit().putBoolean(PrefsKeys.IS_PREMIUM, premium).apply()
                         info = latest
@@ -327,7 +328,7 @@ object AuthManager {
             .build()
         AppHttp.client.newBuilder().followRedirects(false).build().newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            check(response.isSuccessful) { "登录失败 HTTP ${response.code}" }
+            check(response.isSuccessful) { I18n.t(R.string.login_failed_http, response.code) }
             return JsonParser.parseString(text).asJsonObject
         }
     }
@@ -339,8 +340,8 @@ object AuthManager {
         fun JsonObject.str(key: String) = get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
         val access = root.str(PrefsKeys.ACCESS_TOKEN)
         val refresh = root.str(PrefsKeys.REFRESH_TOKEN).ifBlank { fallback }
-        val user = root.get("user")?.takeIf { it.isJsonObject }?.asJsonObject ?: error("无账号资料")
-        val id = user.str("id").toLongOrNull() ?: error("无 UID")
+        val user = root.get("user")?.takeIf { it.isJsonObject }?.asJsonObject ?: error(I18n.t(R.string.login_user_missing))
+        val id = user.str("id").toLongOrNull() ?: error(I18n.t(R.string.login_uid_missing))
         check(access.isNotBlank() && refresh.isNotBlank() && id > 0)
         if (login == null) check(isLoggedIn && id == userId)
         val same = id == userId && isLoggedIn
@@ -351,7 +352,7 @@ object AuthManager {
         val expiresAt = System.currentTimeMillis() + (root.str("expires_in").toLongOrNull() ?: 3600L) * 1000L
         val next = AccountInfo.read(user, expiresAt, login ?: info.method, if (same) info else null)
         fun protect(value: String): String = SecurePrefs.encrypt(value).also {
-            check(it.isEmpty() || SecurePrefs.isEncrypted(it)) { "无法加密登录数据" }
+            check(it.isEmpty() || SecurePrefs.isEncrypted(it)) { I18n.t(R.string.login_storage_error) }
         }
         prefs.edit()
             .putString(PrefsKeys.ACCESS_TOKEN, protect(access))

@@ -14,6 +14,8 @@ import ceui.pixiv.nana7mi.session.executeNextPage
 import ceui.pixiv.nana7mi.session.firstPageHooks
 import ceui.pixiv.nana7mi.session.nextPageHooks
 import com.google.gson.JsonObject
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.IOException
 import java.time.LocalDate
 import kotlin.coroutines.resume
@@ -83,10 +85,10 @@ class PixivRepository(
 
     /** R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。 */
     suspend fun rankingR18(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: error("R18 排行需要先登录")
+        val token = AuthManager.accessToken() ?: error(t(R.string.sign_r_18_rankings))
         val request = appRequest(PixivUrls.r18Ranking(mode, page, date), token).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("HTTP ${response.code}（可能需要账号开启 R-18 显示）")
+            if (!response.isSuccessful) error(t(R.string.http_check_r_18_display, response.code))
             val body = response.body?.string().orEmpty()
             PixivParsers.parseAppRanking(body)
         }
@@ -112,7 +114,7 @@ class PixivRepository(
     /** 关注 / 取关画师（需要登录）。 */
     suspend fun setFollowing(userId: Long, follow: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val token = AuthManager.accessToken() ?: error("未登录")
+            val token = AuthManager.accessToken() ?: error(t(R.string.not_signed_in))
             val form = okhttp3.FormBody.Builder()
                 .add("user_id", userId.toString())
                 .add("restrict", "public")
@@ -1269,7 +1271,7 @@ class PixivRepository(
         val token = AuthManager.accessToken() ?: return@withContext emptyList()
         val request = appRequest(PixivUrls.searchUsers(query), token).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("用户搜索失败 HTTP ${response.code}")
+            if (!response.isSuccessful) error(t(R.string.user_search_failed_http, response.code))
             PixivParsers.parseUserPreviews(response.body?.string().orEmpty())
         }
     }

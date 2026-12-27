@@ -9,6 +9,11 @@ import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,17 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +73,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.DownloadQueue
@@ -91,13 +92,13 @@ import com.nexio.pixiv.data.themeModeFromPrefs
 import com.nexio.pixiv.ui.components.DockBlurRadiusPx
 import com.nexio.pixiv.ui.components.DockExitScale
 import com.nexio.pixiv.ui.components.DockMotionEasing
+import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovEditBottomBar
 import com.nexio.pixiv.ui.components.PexiovLandscapeBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
 import com.nexio.pixiv.ui.components.dockFadeBlur
-import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
@@ -124,10 +125,6 @@ import com.nexio.pixiv.ui.screens.DetailScreen
 import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
-import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
-import com.nexio.pixiv.ui.screens.FeedbackHubScreen
-import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
-import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FanboxCreatorScreen
 import com.nexio.pixiv.ui.screens.FanboxFollowingScreen
 import com.nexio.pixiv.ui.screens.FanboxHomeScreen
@@ -135,6 +132,10 @@ import com.nexio.pixiv.ui.screens.FanboxPostScreen
 import com.nexio.pixiv.ui.screens.FanboxSearchScreen
 import com.nexio.pixiv.ui.screens.FanboxTagScreen
 import com.nexio.pixiv.ui.screens.FeatureLogScreen
+import com.nexio.pixiv.ui.screens.FeedbackHistoryScreen
+import com.nexio.pixiv.ui.screens.FeedbackHubScreen
+import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
+import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
 import com.nexio.pixiv.ui.screens.ImageViewerScreen
@@ -158,9 +159,9 @@ import com.nexio.pixiv.ui.screens.ShiroScreen
 import com.nexio.pixiv.ui.screens.StorageSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
-import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
+import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
 import com.nexio.pixiv.ui.screens.feedTabs
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -533,7 +534,6 @@ private fun NexioPixivAppContent(
                     async { com.nexio.pixiv.data.HistoryStore.init(app) },
                     async { com.nexio.pixiv.data.NovelBookmarks.init(app) },
                     async { com.nexio.pixiv.data.NovelFavorites.init(app) },
-                    async { com.nexio.pixiv.data.LangSettings.init(app) },
                     async { MuteStore.init(app) },
                     async { SeriesStore.init(app) },
                 ).awaitAll()
@@ -879,10 +879,10 @@ private fun NexioPixivAppContent(
                     scope.launch {
                         val result = com.nexio.pixiv.data.AuthManager.exchangeCode(loginCode)
                         if (result.isSuccess) {
-                            Toast.makeText(context, t("登录成功喵"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, t(R.string.signed), Toast.LENGTH_SHORT).show()
                             if (stack.lastOrNull() == Page.Login) pop()
                         } else {
-                            Toast.makeText(context, t("登录失败，请重试"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, t(R.string.sign_failed_please_try_again), Toast.LENGTH_SHORT).show()
                         }
                     }
                     return@LaunchedEffect
@@ -1366,8 +1366,8 @@ private fun NexioPixivAppContent(
                                                         syncing = true
                                                         try {
                                                             val message = favorites.syncPublic().fold(
-                                                                onSuccess = { "${t("已同步公开收藏")} · $it" },
-                                                                onFailure = { t("同步失败，已保留原有收藏") },
+                                                                onSuccess = { "${t(R.string.public_bookmarks_synced)} · $it" },
+                                                                onFailure = { t(R.string.sync_kept_bookmarks) },
                                                             )
                                                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                                         } finally {

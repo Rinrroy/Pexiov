@@ -20,8 +20,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +39,7 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
@@ -97,7 +98,7 @@ internal fun UpdateHost(updates: UpdateViewModel, allowPrompt: Boolean) {
     ) {
         OverlayDialog(
             show = updates.visible,
-            title = "${t("发现新版本")} ${info.tag}",
+            title = "${t(R.string.update_available)} ${info.tag}",
             onDismissRequest = { if (!updates.downloading) dismiss() },
             onDismissFinished = { closing = false },
             liquidGlassBackdrop = null,
@@ -140,25 +141,25 @@ private fun UpdateContent(info: UpdateInfo, updates: UpdateViewModel, dismiss: (
         if (busy) {
             val percent by updates.progress.collectAsState()
             ProgressBar(progress = percent / 100f, modifier = Modifier.fillMaxWidth())
-            NexioText(if (percent == 100) t("正在校验安装包…") else "${t("下载中")} $percent%")
+            NexioText(if (percent == 100) t(R.string.verifying_apk) else t(R.string.download_percent, percent))
         } else {
             NexioText(
                 text = when {
                     error != null -> t(error)
-                    asset == null -> t("找不到匹配的安装包，请查看发布页")
-                    ready -> t("安装包已校验，可继续安装")
-                    else -> t("下载后会校验签名，安装前还会请你确认喵")
+                    asset == null -> t(R.string.no_matching_apk_see_release)
+                    ready -> t(R.string.apk_verified_ready_install)
+                    else -> t(R.string.signature_will_be_checked_before)
                 },
                 style = NexioTheme.textStyles.footnote2,
                 color = if (error != null) NexioTheme.colorScheme.error else NexioTheme.colorScheme.onSurfaceVariant,
             )
             if (error != null && asset != null) {
-                FlatTextButton(text = t("查看发布页"), onClick = ::openPage, modifier = Modifier.fillMaxWidth())
+                FlatTextButton(text = t(R.string.view_release), onClick = ::openPage, modifier = Modifier.fillMaxWidth())
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FlatTextButton(
-                text = t(if (busy) "取消下载" else "稍后再说"),
+                text = t(if (busy) R.string.cancel_download else R.string.later),
                 onClick = dismiss,
                 modifier = Modifier.weight(1f),
             )
@@ -166,10 +167,10 @@ private fun UpdateContent(info: UpdateInfo, updates: UpdateViewModel, dismiss: (
                 FlatTextButton(
                     text = t(
                         when {
-                            asset == null -> "查看发布页"
-                            ready -> "继续安装"
-                            error != null -> "重试下载"
-                            else -> "下载并安装"
+                            asset == null -> R.string.view_release
+                            ready -> R.string.install
+                            error != null -> R.string.retry_download
+                            else -> R.string.download_install
                         },
                     ),
                     enabled = !updates.installRequested && !updates.waitingForPermission,

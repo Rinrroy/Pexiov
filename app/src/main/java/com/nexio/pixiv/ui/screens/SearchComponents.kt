@@ -36,6 +36,7 @@ import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -59,10 +60,10 @@ import okhttp3.Response
 
 /** 时间范围选项文案，菜单收起态也用它当摘要。 */
 internal fun periodLabel(period: Int): String = when (period) {
-    SearchPeriod.WEEK -> t("最近一周")
-    SearchPeriod.MONTH -> t("最近一月")
-    SearchPeriod.YEAR -> t("最近一年")
-    else -> t("全部时间")
+    SearchPeriod.WEEK -> t(R.string.last_week)
+    SearchPeriod.MONTH -> t(R.string.last_month)
+    SearchPeriod.YEAR -> t(R.string.last_year)
+    else -> t(R.string.all_time)
 }
 
 /**
@@ -89,12 +90,12 @@ internal fun SearchFilterMenu(
     val triggerPx = with(density) { 42.dp.roundToPx() }
     val entry = DropdownEntry(
         items = buildList {
-            add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
-            add(DropdownItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) }))
+            add(DropdownItem(text = t(R.string.newest_first), selected = sortMode == 1, onClick = { onSort(1) }))
+            add(DropdownItem(text = t(R.string.oldest_first), selected = sortMode == 2, onClick = { onSort(2) }))
             add(
                 DropdownItem(
-                    text = t("热门排序"),
-                    summary = t("每台设备 5 小时 5 次"),
+                    text = t(R.string.popular),
+                    summary = t(R.string.label_5_times_per_device_every),
                     selected = sortMode == 0,
                     onClick = { onSort(0) },
                 ),
@@ -102,7 +103,7 @@ internal fun SearchFilterMenu(
             if (AuthManager.isLoggedIn && !novelMode) {
                 add(
                     DropdownItem(
-                        text = t("收藏筛选"),
+                        text = t(R.string.bookmark_filter),
                         summary = com.nexio.pixiv.data.SearchRules.bookmarkLabel(AppSettings.minBookmarks),
                         children = com.nexio.pixiv.data.SearchRules.BOOKMARK_LEVELS.map { value ->
                             DropdownItem(
@@ -115,11 +116,11 @@ internal fun SearchFilterMenu(
                 )
                 add(
                     DropdownItem(
-                        text = t("浏览筛选"),
-                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t("不限"),
+                        text = t(R.string.views_filter),
+                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
                         children = listOf(0, 1000, 5000, 10000).map { value ->
                             DropdownItem(
-                                text = if (value == 0) t("不限") else "$value+",
+                                text = if (value == 0) t(R.string.any) else "$value+",
                                 selected = AppSettings.minViews == value,
                                 onClick = { onMinViews(value) },
                             )
@@ -129,9 +130,9 @@ internal fun SearchFilterMenu(
             }
             add(
                 DropdownItem(
-                    text = t("时间范围"),
+                    text = t(R.string.time_range),
                     summary = periodLabel(AppSettings.searchPeriod),
-                    children = listOf(t("全部时间"), t("最近一周"), t("最近一月"), t("最近一年"))
+                    children = listOf(t(R.string.all_time), t(R.string.last_week), t(R.string.last_month), t(R.string.last_year))
                         .mapIndexed { index, label ->
                             DropdownItem(
                                 text = label,
@@ -141,7 +142,7 @@ internal fun SearchFilterMenu(
                         },
                 ),
             )
-            add(DropdownItem(text = t("刷新当前结果"), onClick = onRefresh))
+            add(DropdownItem(text = t(R.string.refresh_results), onClick = onRefresh))
         },
     )
     OverlayDropdownPopup(
@@ -172,9 +173,9 @@ internal fun SearchResultTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
-            failed -> FlatTextButton(text = t("加载失败，点此重试"), onClick = onLoadMore)
+            failed -> FlatTextButton(text = t(R.string.load_retry_message), onClick = onLoadMore)
             !endReached -> NexioText(
-                text = t("继续上滑加载更多"),
+                text = t(R.string.keep_scrolling_load_more),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -326,20 +327,15 @@ internal fun TagSuggestions(
                                 ) {
                                     NexioText(
                                         text = if (loggedIn) {
-                                            muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
+                                            t(R.string.mute_offline_suggestions_only)
                                         } else {
-                                            muteText(
-                                                "登录后就能用在线标签联想啦",
-                                                "登入後就能用線上標籤聯想啦",
-                                                "Sign in for online tag suggestions",
-                                                "ログインでオンライン候補を表示",
-                                            )
+                                            t(R.string.mute_sign_online_tag_suggestions)
                                         },
                                         modifier = Modifier.weight(1f),
                                         style = NexioTheme.textStyles.footnote2,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    FlatTextButton(text = I18n.t("关闭"), onClick = onDismiss)
+                                    FlatTextButton(text = t(R.string.close), onClick = onDismiss)
                                 }
                             }
                         }
@@ -363,7 +359,7 @@ internal fun TagSuggestions(
                                     }
                                 }
                                 FlatTextButton(
-                                    text = muteText("填入", "填入", "Insert", "入力"),
+                                    text = t(R.string.mute_insert),
                                     onClick = { onPick(tag.name, false) },
                                 )
                             }
@@ -389,7 +385,7 @@ internal fun BorrowFallbackNotice(text: String) {
 @Composable
 internal fun BorrowLimitNote() {
     NexioText(
-        text = com.nexio.pixiv.data.I18n.t("热门搜索每台设备 5 小时可借 5 次，用完先显示热门预览（前 30 条）喵"),
+        text = t(R.string.popular_search_borrows_5_times),
         style = NexioTheme.textStyles.footnote2,
         color = NexioTheme.colorScheme.onSurfaceVariant,
     )

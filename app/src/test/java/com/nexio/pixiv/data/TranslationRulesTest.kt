@@ -7,7 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class TranslationRulesTest {
+class TranslationRulesTest : LocalizedTest() {
     private fun read(value: String) = TranslationRules.read(value.byteInputStream())
 
     @Test

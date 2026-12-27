@@ -68,6 +68,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.EngineSlot
@@ -129,17 +130,17 @@ fun AiScreen(
             val result = try {
                 val draft = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { TranslationRules.read(it) }
-                        ?: error("无法读取文件")
+                        ?: error(t(R.string.cannot_read_file))
                 }
                 rules = draft
                 rulesEnabled = false
-                "已导入草稿，确认后再启用并保存喵"
+                t(R.string.prompt_draft_imported)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (invalid: IllegalArgumentException) {
-                invalid.message ?: "规则格式不正确"
+                invalid.message ?: t(R.string.invalid_rule_format)
             } catch (_: Exception) {
-                "读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON"
+                t(R.string.could_not_read_file_choose)
             } finally {
                 importing = false
             }
@@ -173,9 +174,9 @@ fun AiScreen(
         AiSettings.update(draft, enabled, targetLang, noThinking)
         drafts[slot] = AiSettings.profile
         val status = when {
-            !enabled -> "已保存，翻译未启用"
-            !AiSettings.isReady() -> "已保存，${slot.label} 配置未完成"
-            else -> "已保存并启用${slot.label}"
+            !enabled -> t(R.string.saved_translation_off)
+            !AiSettings.isReady() -> t(R.string.engine_saved_incomplete, slot.label)
+            else -> t(R.string.saved_enabled, slot.label)
         }
         Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
     }
@@ -189,7 +190,7 @@ fun AiScreen(
             testState = if (result.isSuccess) {
                 TestState.Ok(result.getOrNull()?.joinToString(" ").orEmpty().take(60))
             } else {
-                TestState.Failed(result.exceptionOrNull()?.message ?: "未知错误")
+                TestState.Failed(result.exceptionOrNull()?.message ?: t(R.string.unknown_error))
             }
         }
     }
@@ -197,14 +198,14 @@ fun AiScreen(
     fun fetchModels() {
         busy = true
         models = emptyList()
-        modelMessage = "正在获取 ${slot.label} 的模型…"
+        modelMessage = t(R.string.fetching_models, slot.label)
         requestScope.launch {
             val result = AiTranslator.fetchModels(engine)
             busy = false
             models = result.getOrDefault(emptyList())
             modelMessage = when {
-                result.isFailure -> "获取失败 · ${result.exceptionOrNull()?.message}"
-                models.isEmpty() -> "接口没有返回模型"
+                result.isFailure -> t(R.string.fetch_failed, result.exceptionOrNull()?.message)
+                models.isEmpty() -> t(R.string.service_returned_no_models)
                 else -> null
             }
         }
@@ -237,7 +238,7 @@ fun AiScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        SettingsGroup(title = "翻译引擎") {
+                        SettingsGroup(title = t(R.string.translation_engine)) {
                             OptionDropdownMenu(
                                 entries = listOf(
                                     DropdownEntry(
@@ -253,7 +254,7 @@ fun AiScreen(
                                         },
                                     ),
                                 ),
-                                title = "服务商",
+                                title = t(R.string.provider),
                                 renderInRootScaffold = false,
                                 liquidGlassBackdrop = backdrop,
                                 modifier = Modifier.preferenceClip(RowPosition.First),
@@ -261,10 +262,10 @@ fun AiScreen(
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                             NexioText(
                                 text = when {
-                                    unsaved -> "草稿 · 未保存，点下面的保存后生效"
-                                    !AiSettings.enabled -> "已保存 ${AiSettings.engineLabel} · 未启用"
-                                    !AiSettings.isReady() -> "已保存 ${AiSettings.engineLabel} · 配置未完成"
-                                    else -> "使用中 ${AiSettings.engineLabel} · ${AiSettings.model}"
+                                    unsaved -> t(R.string.unsaved_draft_tap_save_below)
+                                    !AiSettings.enabled -> t(R.string.saved_disabled, AiSettings.engineLabel)
+                                    !AiSettings.isReady() -> t(R.string.saved_setup_incomplete, AiSettings.engineLabel)
+                                    else -> t(R.string.active, AiSettings.engineLabel, AiSettings.model)
                                 },
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -276,7 +277,7 @@ fun AiScreen(
                         }
                     }
                     item(key = "connection-${slot.id}") {
-                        SettingsGroup(title = "连接配置") {
+                        SettingsGroup(title = t(R.string.connection_settings)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -292,20 +293,20 @@ fun AiScreen(
                                         val cleaned = raw.replace("\n", "").replace("\r", "")
                                         drafts[slot] = drafts.getValue(slot).editEndpoint(cleaned)
                                     },
-                                    label = "Base URL",
+                                    label = t(R.string.base_url),
                                     singleLine = false,
                                     maxLines = 4,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 NexioText(
-                                    text = engine.chatUrl.takeIf { it.isNotBlank() }?.let { "POST $it" } ?: "请填写有效的服务地址",
+                                    text = engine.chatUrl.takeIf { it.isNotBlank() }?.let { "POST $it" } ?: t(R.string.invalid_url),
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                     // 和输入框里的文字同一条左基线（输入框自身有 16dp 内边距）
                                     modifier = Modifier.padding(start = 16.dp),
                                 )
                                 ApiKeyField(
-                                    label = if (slot == EngineSlot.OLLAMA) "API Key（可选）" else "API Key",
+                                    label = if (slot == EngineSlot.OLLAMA) t(R.string.api_key_optional) else t(R.string.api_key),
                                     value = draft.apiKey,
                                     onValueChange = remember(slot) {
                                         { value -> drafts[slot] = drafts.getValue(slot).copy(apiKey = value) }
@@ -314,7 +315,7 @@ fun AiScreen(
                                     onToggleVisible = { showKey = !showKey },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Hint("测试与获取模型使用当前输入，保存后才切换服务。")
+                                Hint(t(R.string.tests_model_requests_use_these))
                             }
                         }
                     }
@@ -329,11 +330,11 @@ fun AiScreen(
                             ) {
                                 NexioText(
                                     text = when (val state = testState) {
-                                        TestState.Idle -> "尚未测试"
-                                        TestState.Running -> "正在测试…"
+                                        TestState.Idle -> t(R.string.not_tested)
+                                        TestState.Running -> t(R.string.testing)
                                         is TestState.Ok -> state.detail.takeIf { it.isNotBlank() }
-                                            ?.let { "测试成功 · $it" } ?: "测试成功"
-                                        is TestState.Failed -> "测试失败 · ${state.message}"
+                                            ?.let { t(R.string.test_passed, it) } ?: t(R.string.test_success)
+                                        is TestState.Failed -> t(R.string.test_failed, state.message)
                                     },
                                     fontSize = 17.sp,
                                     color = when (testState) {
@@ -344,7 +345,7 @@ fun AiScreen(
                                     modifier = Modifier.weight(1f).padding(end = 12.dp),
                                 )
                                 FlatTextButton(
-                                    text = "测试",
+                                    text = t(R.string.test),
                                     enabled = !busy,
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                     cornerRadius = 100.dp,
@@ -357,7 +358,7 @@ fun AiScreen(
                         }
                     }
                     item(key = "model-${slot.id}") {
-                        SettingsGroup(title = "模型") {
+                        SettingsGroup(title = t(R.string.model)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -368,13 +369,13 @@ fun AiScreen(
                                 TextField(
                                     value = draft.model,
                                     onValueChange = { drafts[slot] = drafts.getValue(slot).copy(model = it) },
-                                    label = "模型 ID",
+                                    label = t(R.string.model_id),
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     FlatTextButton(
-                                        text = "获取模型",
+                                        text = t(R.string.fetch_models),
                                         enabled = !busy,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         cornerRadius = 100.dp,
@@ -392,7 +393,7 @@ fun AiScreen(
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         NexioText(
-                                            text = "点一个填进去（共 ${models.size} 个）",
+                                            text = t(R.string.tap_select_available, models.size),
                                             style = NexioTheme.textStyles.footnote2,
                                             color = NexioTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -420,19 +421,19 @@ fun AiScreen(
                         }
                     }
                     item {
-                        SettingsGroup(title = "设置") {
+                        SettingsGroup(title = t(R.string.settings)) {
                             SwitchPreference(
                                 checked = enabled,
                                 onCheckedChange = { enabled = it },
-                                title = "启用",
-                                summary = "语言和翻译规则各引擎共用，密钥分开保存喵",
+                                title = t(R.string.enable),
+                                summary = t(R.string.engine_shared_settings_hint),
                                 modifier = Modifier.preferenceClip(RowPosition.First),
                             )
                             SwitchPreference(
                                 checked = noThinking,
                                 onCheckedChange = { noThinking = it },
-                                title = "不思考（更快）",
-                                summary = "请求服务关闭思考，具体效果取决于所选模型喵",
+                                title = t(R.string.disable_reasoning_faster),
+                                summary = t(R.string.disable_reasoning_hint),
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             OptionDropdownMenu(
@@ -440,16 +441,16 @@ fun AiScreen(
                                     DropdownEntry(
                                         items = TargetLangs.map { lang ->
                                             DropdownItem(
-                                                text = if (lang == AiSettings.TARGET_FOLLOW_SYSTEM) t(lang) else lang,
+                                                text = if (lang == AiSettings.TARGET_FOLLOW_SYSTEM) t(R.string.follow_system) else lang,
                                                 selected = lang == targetLang,
                                                 onClick = { targetLang = lang },
                                             )
                                         },
                                     ),
                                 ),
-                                title = "目标语言",
+                                title = t(R.string.target_language),
                                 summary = if (targetLang == AiSettings.TARGET_FOLLOW_SYSTEM) {
-                                    "${t("跟随系统")} · ${AiSettings.resolveTargetLang(targetLang)}"
+                                    "${t(R.string.follow_system)} · ${AiSettings.resolveTargetLang(targetLang)}"
                                 } else {
                                     targetLang
                                 },
@@ -460,10 +461,10 @@ fun AiScreen(
                         }
                     }
                     item {
-                        SettingsGroup(title = "翻译规则 · dsh-purge") {
+                        SettingsGroup(title = t(R.string.translation_rules_dsh_purge)) {
                             SwitchPreference(
-                                title = "使用自定义提示词",
-                                summary = "开启并保存后，每批原文都会带上规则发给翻译服务，别写入密钥喵",
+                                title = t(R.string.use_custom_prompt),
+                                summary = t(R.string.once_enabled_saved_these_rules),
                                 checked = rulesEnabled,
                                 enabled = !importing && rules.isNotBlank(),
                                 onCheckedChange = { rulesEnabled = it },
@@ -476,7 +477,7 @@ fun AiScreen(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Hint("导入 prompt-inject.md 或 dsh-purge 的 /override JSON，也能直接写人名译法和语气偏好喵")
+                                Hint(t(R.string.prompt_import_hint))
                                 TextField(
                                     value = rules,
                                     onValueChange = {
@@ -484,7 +485,7 @@ fun AiScreen(
                                         if (it.isBlank()) rulesEnabled = false
                                     },
                                     enabled = !importing,
-                                    label = "翻译提示词",
+                                    label = t(R.string.translation_prompt),
                                     minLines = 3,
                                     maxLines = 7,
                                     maxLength = TranslationRules.MAX_CHARS,
@@ -492,7 +493,7 @@ fun AiScreen(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     FlatTextButton(
-                                        text = if (importing) "读取中…" else "导入文件",
+                                        text = if (importing) t(R.string.reading_file) else t(R.string.import_file),
                                         onClick = {
                                             if (!importing) {
                                                 importRules.launch(
@@ -507,7 +508,7 @@ fun AiScreen(
                                         },
                                     )
                                     FlatTextButton(
-                                        text = if (rules.isBlank()) "填入示例" else "清空",
+                                        text = if (rules.isBlank()) t(R.string.insert_example) else t(R.string.clear),
                                         onClick = {
                                             if (!importing) {
                                                 rules = if (rules.isBlank()) TranslationRules.EXAMPLE else ""
@@ -521,7 +522,7 @@ fun AiScreen(
                     }
                     item {
                         FlatTextButton(
-                            text = "保存",
+                            text = t(R.string.save),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
@@ -532,11 +533,11 @@ fun AiScreen(
                     }
                     item {
                         NexioText(
-                            text = "支持 OpenAI 兼容接口，Base URL 填到 /v1 即可。" +
+                            text = t(R.string.supports_open_ai_compatible_apis) +
                                 if (slot == EngineSlot.OLLAMA) {
-                                    "先启动 Ollama 服务，再点获取模型选择已安装的模型喵"
+                                    t(R.string.start_ollama_then_tap_fetch)
                                 } else {
-                                    "获取模型使用当前服务的草稿，选择或填写模型 ID 后点保存生效。"
+                                    t(R.string.models_use_current_draft_choose)
                                 },
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -561,8 +562,8 @@ fun AiScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     CollapsibleTopAppBar(
-                        title = "AI 翻译",
-                        largeTitle = "AI 翻译",
+                        title = t(R.string.ai_translate),
+                        largeTitle = t(R.string.ai_translate),
                         showLargeTitle = true,
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = scrollBehavior,
@@ -572,7 +573,7 @@ fun AiScreen(
                                 onClick = onBack,
                                 backdrop = backdrop,
                                 icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
+                                contentDescription = t(R.string.back),
                                 performHapticFeedback = false,
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -600,7 +601,7 @@ internal fun ApiKeyField(
     visible: Boolean,
     onToggleVisible: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "API Key",
+    label: String = t(R.string.api_key),
 ) {
     var focused by remember { mutableStateOf(false) }
     val border by animateColorAsState(
@@ -636,7 +637,7 @@ internal fun ApiKeyField(
             )
             Icon(
                 imageVector = if (visible) NexioIcons.Show else NexioIcons.Hide,
-                contentDescription = if (visible) "隐藏 $label" else "显示 $label",
+                contentDescription = if (visible) t(R.string.hide_field, label) else t(R.string.show_field, label),
                 tint = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     // 不要按压高亮：点一下只切明文/掩码

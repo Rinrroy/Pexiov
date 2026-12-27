@@ -1,7 +1,10 @@
 package com.nexio.pixiv.data
 
+import androidx.annotation.StringRes
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
@@ -34,24 +37,27 @@ internal class TranslationEngine(
     val ready: Boolean get() = chatUrl.isNotEmpty() && model.isNotBlank() && (ollama || key.isNotBlank()) && key.all { it.code in 32..126 }
 
     fun request(listModels: Boolean = false): Request.Builder {
-        require(url != null) { "请填写有效的服务地址" }
-        require(ollama || key.isNotBlank()) { "请填写当前服务的 API Key" }
-        require(key.all { it.code in 32..126 }) { "密钥格式不正确" }
+        require(url != null) { t(R.string.invalid_url) }
+        require(ollama || key.isNotBlank()) { t(R.string.enter_api_key_this_service) }
+        require(key.all { it.code in 32..126 }) { t(R.string.invalid_key_format) }
         return Request.Builder().url(if (listModels) modelsUrl else chatUrl).apply {
             if (key.isNotBlank()) header("Authorization", "Bearer $key")
         }
     }
 }
 
-internal enum class TranslationIssue(val label: String) {
-    FILTERED("内容过滤"),
-    REFUSED("服务拒译"),
-    TRUNCATED("响应截断"),
-    FORMAT("译文格式异常"),
-    NETWORK("网络中断"),
-    AUTH("认证失败"),
-    RATE_LIMIT("请求限流"),
-    SERVICE("服务异常"),
+internal enum class TranslationIssue(@StringRes val labelRes: Int) {
+    FILTERED(R.string.content_filtered),
+    REFUSED(R.string.translation_declined),
+    TRUNCATED(R.string.incomplete_reply),
+    FORMAT(R.string.invalid_translation_format),
+    NETWORK(R.string.network_interrupted),
+    AUTH(R.string.authentication_failed),
+    RATE_LIMIT(R.string.rate_limited),
+    SERVICE(R.string.service_error),
+    ;
+
+    val label: String get() = t(labelRes)
 }
 
 internal class TranslationFailure(val issue: TranslationIssue, message: String = issue.label) : Exception(message)
@@ -99,7 +105,7 @@ internal object TranslationResponse {
 
     fun content(body: String, ollama: Boolean): String {
         val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
-            ?: throw TranslationFailure(TranslationIssue.FORMAT, "响应不是 JSON")
+            ?: throw TranslationFailure(TranslationIssue.FORMAT, t(R.string.response_not_json))
         errorType(root)?.let { throw TranslationFailure(it) }
         val error = root.get("error")
         if (error != null && !error.isJsonNull) {

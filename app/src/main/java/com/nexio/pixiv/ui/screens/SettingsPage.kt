@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
@@ -35,84 +36,84 @@ fun SettingsPage(
     onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    NexioSubPage(title = t("设置"), onBack = onBack, modifier = modifier) { behavior, _, _ ->
+    NexioSubPage(title = t(R.string.settings), onBack = onBack, modifier = modifier) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t("外观与内容")) {
+            SettingsGroup(title = t(R.string.appearance_content)) {
                 ArrowPreference(
-                    title = t("外观"),
-                    summary = t("主题、语言、材质与排列都在这喵"),
+                    title = t(R.string.appearance),
+                    summary = t(R.string.appearance_summary),
                     onClick = onOpenAppearance,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = t("浏览与内容"),
-                    summary = t("图片加载、R-18 与 AI 过滤都在这喵"),
+                    title = t(R.string.browsing_content),
+                    summary = t(R.string.image_loading_r_18_ai),
                     onClick = onOpenBrowse,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = t("动态"),
-                    summary = t("动态页显示哪些标签、单列还是多列都在这喵"),
+                    title = t(R.string.feed),
+                    summary = t(R.string.choose_which_feed_tabs_show),
                     onClick = onOpenDynamic,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = t("保存与缓存"),
-                    summary = t("命名、分类文件夹与缓存清理都在这喵"),
+                    title = t(R.string.saving_cache),
+                    summary = t(R.string.storage_summary),
                     onClick = onOpenStorage,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            SettingsGroup(title = t("连接与通知")) {
+            SettingsGroup(title = t(R.string.network_notifications)) {
                 ArrowPreference(
-                    title = t("网络"),
-                    summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 代理/VPN 下自动让路" else "免代理直连与网络自检"),
+                    title = t(R.string.network),
+                    summary = t(if (AppHttp.directEnabled) R.string.ech_enabled_summary else R.string.direct_connection_diagnostics),
                     onClick = onOpenNetwork,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = t("通知管理"),
-                    summary = t("关注新作、追更、特辑和下载提醒都在这喵"),
+                    title = t(R.string.notifications),
+                    summary = t(R.string.notification_settings_summary),
                     onClick = onOpenNotify,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = t("更新设置"),
+                    title = t(R.string.update_settings),
                     summary = when {
-                        !AppSettings.autoUpdateCheck -> t("自动检查更新已关闭")
-                        !AppSettings.updateReminder -> t("自动检查更新 · 更新提醒已关闭")
-                        else -> t("自动检查更新 · 更新提醒")
+                        !AppSettings.autoUpdateCheck -> t(R.string.auto_update_check_off)
+                        !AppSettings.updateReminder -> t(R.string.auto_check_reminder_off)
+                        else -> t(R.string.auto_check_reminder)
                     },
                     onClick = onOpenUpdateSettings,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            SettingsGroup(title = t("其他")) {
+            SettingsGroup(title = t(R.string.other)) {
                 ArrowPreference(
-                    title = t("外部链接与跳转"),
-                    summary = t("划词菜单、外链跳转和默认打开都在这喵"),
+                    title = t(R.string.links_opening),
+                    summary = t(R.string.external_links_summary),
                     onClick = onOpenLinks,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
                 ArrowPreference(
-                    title = t("AI 翻译"),
+                    title = t(R.string.ai_translate),
                     summary = when {
-                        !AiSettings.enabled -> "未启用 · ${AiSettings.engineLabel}"
-                        !AiSettings.isReady() -> "${AiSettings.engineLabel} · 配置未完成"
+                        !AiSettings.enabled -> t(R.string.disabled, AiSettings.engineLabel)
+                        !AiSettings.isReady() -> t(R.string.engine_setup_incomplete, AiSettings.engineLabel)
                         else -> "${AiSettings.engineLabel} · ${AiSettings.model}"
                     },
                     onClick = onOpenAiTranslate,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = t("桌面小组件"),
-                    summary = t("预览并添加到桌面喵"),
+                    title = t(R.string.home_screen_widget),
+                    summary = t(R.string.preview_add_home_screen),
                     onClick = onOpenWidget,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(
-                    title = t("隐私与统计"),
-                    summary = t(if (AppSettings.analyticsEnabled) "匿名使用统计已开启" else "匿名使用统计已关闭"),
+                    title = t(R.string.privacy_analytics),
+                    summary = t(if (AppSettings.analyticsEnabled) R.string.anonymous_analytics else R.string.anonymous_analytics_off),
                     onClick = onOpenPrivacy,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )

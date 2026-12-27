@@ -43,6 +43,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
 import com.nexio.pixiv.data.I18n.t
@@ -126,7 +127,7 @@ fun CollectionsScreen(
     }
 
     NexioSubPage(
-        title = com.nexio.pixiv.data.I18n.t("珍藏册"),
+        title = t(R.string.collections),
         onBack = onBack,
         modifier = modifier,
         recordKey = items.size,
@@ -147,7 +148,7 @@ fun CollectionsScreen(
             pullToRefreshState = pullState,
             contentPadding = PaddingValues(top = subPageTopPadding(hasSmallTitle = false)),
             color = refreshColor,
-            refreshTexts = listOf(t("下拉刷新"), t("松手刷新"), t("刷新中…"), t("刷新完成")),
+            refreshTexts = listOf(t(R.string.pull_refresh), t(R.string.release_refresh), t(R.string.refreshing), t(R.string.refreshed)),
             refreshTextStyle = TextStyle(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -214,12 +215,12 @@ fun CollectionsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             NexioText(
-                                text = com.nexio.pixiv.data.I18n.t("暂时没有拿到珍藏册，下拉刷新试试"),
+                                text = t(R.string.no_collections_yet_pull_refresh),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                             NexioText(
-                                text = t("在网页里打开"),
+                                text = t(R.string.open_web),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.primary,
                                 modifier = Modifier
@@ -243,7 +244,7 @@ fun CollectionsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = if (endReached) t("到底了") else rememberLoadingNote(),
+                                text = if (endReached) t(R.string.end_list) else rememberLoadingNote(),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )

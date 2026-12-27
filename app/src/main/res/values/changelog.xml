@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="changelog_1_6_136">
+        <item>Choose Gallery save order in Settings → Saving &amp; cache. Save new images in page order (default) or last page first to match how your gallery sorts recent saves. Queued downloads, filenames and GIFs keep their existing behavior.</item>
+        <item>Fixed incomplete novel lists on artist profiles. When signed in, the app now pages through the same API as the feed, including novels hidden by the website’s R-18 setting. Signed-out users and failed requests use the web fallback.</item>
+        <item>The vertical reader and zoom view share a full-size image cache to prevent flicker. Fast swipes skip intermediate images. A 0.14-second pause loads the original. Manga over 3 megapixels now supports translated text overlays by locating bubbles at lower resolution and drawing on the original.</item>
+        <item>Scrolling uses less power. Covers skip frame-by-frame fades while scrolling, color sampling waits until scrolling stops, and offscreen or opened cards release preloaded snapshots. Screen resolution sets the preload budget. Detail pages reuse cached covers.</item>
+        <item>Reduced main-thread work while retaining visual quality. Cards and details redraw less, animations prefetch frames and retain the last frame offscreen, and sign-in tokens and encryption keys are cached in memory. Download notifications run asynchronously. Glass and transition previews require less recording and rasterization.</item>
+        <item>Faster pagination for recommendations, feeds, searches, profiles, bookmarks, collections, liked novels and followed artists. ID sets now handle duplicates and numbering without rescanning entire lists.</item>
+        <item>Recommendations and searches parse JSON once and reuse compiled patterns. Rankings load when opened. Network connections have more capacity. Notifications and tag mappings load after the first frame. Novel pagination and image URL calculations run in the background, and multi-page works preload nearby pages.</item>
+        <item>Fixed tag covers so both delayed retries actually request the image. Tag and bookmark suggestions avoid repeated merging and deduplication during typing and expansion.</item>
+        <item>FANBOX feed refreshes now parse each post’s publication time only once.</item>
+        <item>Reduced repeated calculations in bookmark tag panels and ranking menus. Fixed device-specific freezes and crashes.</item>
+    </string-array>
+    <string-array name="changelog_1_6_135">
+        <item>Settings → Browsing &amp; content now lets you collapse comments by default on illustration and novel pages. Tap Expand comments to read them. Comments start expanded unless you enable this option.</item>
+        <item>Opening several related works or works by the same artist no longer slows down navigation. Covered pages pause rendering and animations, release snapshots and stop sampling the main background.</item>
+        <item>Related works now retry once on failure. If that fails, the heading and a Retry button stay visible. Pagination keeps its position so you can try again at the bottom.</item>
+        <item>The download queue pauses later pages of a work when a page fails, preserving gallery order until you retry or remove it. Saving a failed page queues it again. Each item offers cancel, remove or clear record actions. Canceling leaves no partial image.</item>
+        <item>Fixed the Follow button showing artists you already follow as unfollowed by parsing follow status from structured data.</item>
+        <item>Detail titles now stay centered between the top bar buttons and truncate before reaching Search or Like.</item>
+        <item>The About page’s back button shrinks to a round glass button when you scroll down.</item>
+        <item>Startup initializes storage in parallel. Bookmark writes are batched in the background, images use a larger dedicated request pool, and API responses and filtered lists are cached. Large screens were split into smaller files and translations now load on demand.</item>
+        <item>In-app sign-in and external web pages block local files, mixed content and non-HTTP(S) links. System backups exclude sign-in credentials and local logs.</item>
+        <item>English numbers now use K and M, as in 12.3K and 1.2M.</item>
+    </string-array>
+    <string-array name="changelog_1_6_134">
+        <item>Comments are now available between the artist’s other works and related recommendations on illustration and novel pages. Expand replies or open all comments. After signing in through the in-app web page, you can post, reply, send 40 stickers across four sets and delete your comments. The input stays at the bottom. Check and refresh web sign-in under Profile → Sign-in credentials.</item>
+        <item>Switch between Illustrations &amp; manga and Novels under Following. The followed series list now includes your pixiv novel watchlist after in-app web sign-in.</item>
+        <item>R-18 and R-18G preferences now sync to your pixiv account across devices. R-18-only searches for works and novels use your web session to match the website’s filters.</item>
+        <item>Direct connection (ECH) automatically yields to a system VPN or proxy and resumes when it disconnects. The quick indicator was removed from Recommendations. Find the switch and details in Settings → Data → Network.</item>
+        <item>Page swipes now require a clearer horizontal gesture. Diagonal scrolling works more reliably and dragging a segmented control or horizontal tag bar no longer switches pages.</item>
+        <item>Favorites crossfades illustrations and novels in the same grid. The bottom bar smoothly moves aside for tag filters and returns as soon as you cancel or select a tag.</item>
+        <item>Related work transitions now expand the entire card so its details stay visible.</item>
+        <item>Detail transitions use the card cover while the main image loads. Fixed gray flashes in light mode, stale snapshot reuse and spacing between featured ranking controls.</item>
+        <item>Reduced repeated work when parsing novels, calculating image URLs, detecting manga bubbles and encoding animated GIFs. Image URLs are cached per work.</item>
+        <item>The updated privacy policy explains direct access to borrowed premium sessions and the account UID and search terms sent to pixshaft.com. Please review and accept it again after upgrading.</item>
+        <item>Fixed connection leaks that caused occasional 502 errors for analytics and feedback. Analytics now has per-IP rate limits.</item>
+    </string-array>
+    <string-array name="changelog_1_6_133">
+        <item>Open the new native FANBOX section from Profile → FANBOX. Following shows pixiv artists on FANBOX and their latest posts. Recommendations includes suggested creators and official news. Search creators and tags, explore profiles, plans, suggested tags and posts in either date order, and translate titles and text. Open plans to join or subscribe. Restricted posts show membership guidance. A separate page lists followed artists on FANBOX.</item>
+        <item>Creator, post, tag and search links on fanbox.cc open in the app. Subscriptions, plans and external links open in your browser.</item>
+        <item>Search from the detail page’s top bar and return directly to the same work.</item>
+        <item>Choose the bookmark tap action in Settings → Browsing &amp; content. Toggle favorites by default, save publicly or privately, or remove the bookmark. Hold to edit.</item>
+        <item>Record activity from Profile → Feedback. Start and stop manually, recover recordings after a crash or system shutdown and share the file with the developer for troubleshooting.</item>
+        <item>Feedback supports any file, including archives and logs, up to 15 MB per file and 20 MB total. The server stores attachments for download in the admin panel.</item>
+        <item>Fixed premium status refreshes and borrowed popularity searches for illustrations and novels. Related works load directly with Coil again for clearer images and smoother scrolling. The viewer prioritizes original images before showing overlays.</item>
+        <item>The four home selectors and the FANBOX selector scroll with their lists again. Favorites uses a pill control for visibility and text tabs for illustrations and novels.</item>
+        <item>If a shared transition stalls for a second, the detail page opens with a standard transition and taps work again.</item>
+        <item>The sign-in browser now identifies the actual device model and OS version so Google no longer recognizes it as a Pixel 8.</item>
+        <item>Fixed missing bottom bar glass after leaving image details. The bar returns with the shrinking card, including blur and refraction.</item>
+        <item>Updated NexioUI to 0.2.2 to align nested search filter menus with the selected row.</item>
+        <item>Removed the unreliable R-18-only switch from settings and search filters. R-18 and R-18G content filters and R-18 rankings remain available.</item>
+    </string-array>
+    <string-array name="changelog_1_6_132">
+        <item>Novel search now supports popularity, newest first, oldest first and date ranges. Premium members see all popularity results. Other users can borrow a session up to five times per device every five hours. If unavailable, the app shows a notice and the top 30 results. Unsupported bookmark and view filters are hidden for novels.</item>
+        <item>Signed-in novel searches use the official app API with partial tag matches and synonyms. An empty first page triggers a keyword search that also checks titles. Signed-out searches use the website.</item>
+    </string-array>
+    <string-array name="changelog_1_6_131">
+        <item>Upgraded borrowed popularity search sessions to pixiv-premium-session 3.3.0. The service reports initial loads, pagination, cancellations and failures to pixshaft.com, including your pixiv UID, keywords, app version, request result and duration. These reports identify your account. See section 5 of the privacy policy. This helps the server settle leases, isolate expired accounts and investigate rate limits.</item>
+    </string-array>
+    <string-array name="changelog_1_6_130">
+        <item>Hold an illustration card in rankings, recommendations, feeds, search or an artist profile to select multiple works. Tap to toggle selection. The top bar shows Cancel, the count and Select all. The bottom bar offers Bookmark and Download and moves to the lower left in landscape. Exit to restore navigation.</item>
+        <item>Hold to select multiple favorites for removal or download. The editing bar replaces the navigation bar with a smooth transition. Like novels with the heart button. Switch between illustration and novel favorites to see local likes and public or private pixiv bookmarks. Novel cards show character and bookmark counts.</item>
+        <item>Opening an image behind the bottom bar now shrinks, blurs and fades the bar over 400 ms. Other cards use a faster fade. On return, the bar floats back above the shrinking card.</item>
+        <item>Smoother transitions use a single texture for the detail bar’s glass and initially scale only the card snapshot while content fades in. This reduces first-frame latency and repeated screen sampling.</item>
+        <item>The novel reader now includes features adapted from Hikari. Turn pages horizontally or vertically with animations, compare paired original and translated sentences, zoom embedded illustrations in sync with the text, and jump to chapters or settings. The reader remembers paging and bilingual preferences.</item>
+        <item>The Like and More glass buttons on novel details stay separate. The reader highlights Translate only when a translation exists or is in progress.</item>
+        <item>Cards show the full cover with a solid information strip tinted from the cover. Related works use a paginated grid. Preview and add daily ranking widgets in 2×2, 4×2 and 4×4 sizes from Settings or hold the app icon to add one.</item>
+        <item>Tap the heart to save locally and publicly on pixiv. Hold to choose visibility and edit tags. Added announcements, manual tag muting and a system-language option for translations. Fixed cursor positioning in AI and long URL fields.</item>
+        <item>Artist profiles show the total work count. Profiles and feeds keep numbering consecutive across pages. Feedback tabs now scroll with the list.</item>
+    </string-array>
+    <string-array name="changelog_1_6_129">
+        <item>Swipe horizontally on the home screen to move the bottom bar, title and content together. Glass controls animate more smoothly during transitions.</item>
+        <item>Choosing Feed as your start page now opens and loads it directly without briefly showing Recommendations or a blank page.</item>
+        <item>Fixed missing R-18 novel text. Signed-in readers retry the text request, and signed-out readers see a sign-in prompt.</item>
+        <item>Other works by the artist and related works now expand from the image. Fixed white flashes on return. Nested works open reliably and Back returns to the previous work.</item>
+        <item>Restored the playful “meow” in the Disable predictive back description across all four languages.</item>
+    </string-array>
+    <string-array name="changelog_1_6_128">
+        <item>Fixed a crash when opening More on novel details. The menu now uses the same in-page glass overlay as illustrations.</item>
+        <item>Browser sign-in opens the system browser for pixiv authorization and returns to the app to exchange the token. Failed exchanges show the reason and a Retry action instead of reopening sign-in repeatedly.</item>
+        <item>Preview four surface styles under Settings → Appearance → App surface effects. The fixed preview shows the home bar on a blue background. Tap its tabs or drag the selection to see each style immediately.</item>
+        <item>Save animated works to the gallery as GIFs.</item>
+        <item>If filters hide an entire R-18 ranking page, the app explains why and links to Settings.</item>
+        <item>Tap Translate on manga details to start reading and translating. The guide now explains manga translation.</item>
+        <item>Artist profiles with novels show Illustration and Novel tabs that scroll with the profile. Authors who only publish novels open on the Novel tab.</item>
+        <item>Restored glass surfaces to reader panels such as Contents and Settings. Restored slide transitions for history, chapter rows and details opened without a shared transition.</item>
+        <item>The new Support page shows WeChat and Alipay QR codes and recent supporters. Contributions are voluntary and all features are available to everyone.</item>
+        <item>Added playful loading messages above skeletons, below spinners and at the end of lists. Restored the favorite button on recommendation cards.</item>
+        <item>PixShaft data requests now connect directly for faster rankings. Search displays the five-session limit per five hours and clearer messages for rate limits and blocked requests.</item>
+        <item>The guide uses light mode and includes feed columns and tab choices in setup and the summary. Reorganized AI translation settings, added phone landscape support and added a switch to disable predictive back.</item>
+    </string-array>
+    <string-array name="changelog_1_6_127">
+        <item>Popularity searches check a shared cache for the first and subsequent pages, then fetch live results on a miss. Refresh current results skips the cache.</item>
+        <item>Anonymous usage analytics is enabled by default. It records actions such as launches, searches, detail views, favorites, downloads and feedback with categories such as search type, order, date range and work type. It excludes keywords, accounts and individual works. Turn it off in Settings → Other → Privacy &amp; analytics to stop collection and clear pending events.</item>
+        <item>The guide now explains anonymous analytics, local storage and network requests. Accept the privacy policy to continue.</item>
+        <item>The redesigned Privacy &amp; analytics page lets you read the full policy, withdraw consent and return to the consent screen, or toggle anonymous analytics.</item>
+    </string-array>
+    <string-array name="changelog_1_6_126">
+        <item>Each image in horizontal paging now zooms independently and stays within its bounds. Vertical reading supports smooth double-tap and pinch zoom. Tall pages display at their actual aspect ratio without cropping.</item>
+        <item>Descriptions, tag summaries and artist messages now use official pixiv translations or Google Translate without requiring AI setup. Manga pages and novel text still use AI translation.</item>
+        <item>Fixed decoding older local favorites after new fields were added.</item>
+    </string-array>
+    <string-array name="changelog_1_6_125">
+        <item>Featured rankings now include instant favorites (all or hidden gems), consistent artists (median, hit rate or lower quartile), wallpapers (phone or desktop), single images (all, original or last 180 days) and galleries (8+ pages, 15+ pages or stories). Scroll to load more in each category.</item>
+        <item>Artist searches now include representative PixShaft artists for the topic, each with up to three sample works.</item>
+        <item>Updated special thanks to credit SoxiaLiSA for technical support.</item>
+    </string-array>
+    <string-array name="changelog_1_6_124">
+        <item>Premium popularity searches and PixShaft data requests now use a self-hosted relay. Developer credentials are no longer bundled or cached locally. Upgrading clears older cached credentials.</item>
+        <item>If the relay is unavailable, non-members still see the top 30 popularity preview.</item>
+    </string-array>
+    <string-array name="changelog_1_6_123">
+        <item>Fixed a gray square behind the first guide page’s circular arrow during fade-in and return transitions.</item>
+        <item>Choose system, light or dark mode in the guide. More tips covers novel typography and paging, followed series, downloads, collections and feedback. The notice explains borrowed sessions and the information sent with feedback.</item>
+        <item>Recommendations, Feed and Rankings keep their selectors in the first list item. Changing categories preserves the list and sliding animation. The ranking selector stays separate from the search button.</item>
+        <item>Cold starts show the logo on the theme background for a smooth transition from the system splash screen.</item>
+        <item>Glass controls render at reduced resolution during scrolling and transitions, then return to full resolution. Improved image rendering and history serialization. The bottom bar always renders at full resolution to prevent disappearing glass.</item>
+        <item>Search result numbering continues across pages instead of restarting at #1.</item>
+        <item>Updated NexioUI to 0.1.14-pexiov1. Special thanks in About and the README now include NexioSchedule and pixiv-premium-session.</item>
+        <item>Also credited Gson, kotlinx-datetime and AndroidX / Jetpack Compose.</item>
+        <item>Non-members can borrow a shared session from pixshaft.com to browse all popularity results. If borrowing fails, the app shows the top 30 preview.</item>
+    </string-array>
+    <string-array name="changelog_1_6_122">
+        <item>Rebuilt the novel reader with chapters, phonetic guides, emphasis marks, links and illustrations. Tap the center to toggle glass controls. The bottom bar includes progress, a slider, contents, bookmarks, translation, day/night and settings. Choose paging or scrolling, adjust fonts, weight, line and paragraph spacing, margins, indentation and paper colors, keep the screen awake or use volume keys to turn pages.</item>
+        <item>Redesigned novel details to show the cover, title, type, stats, description, series and tags together. Expand or translate descriptions, see official tag translations and use the three round actions or Start reading at the bottom.</item>
+        <item>Translate descriptions on artwork, novel and artist pages with one tap. Translations are cached.</item>
+        <item>Recommendations has Illustration, Manga and Novel tabs. Feed includes Following, Followed series, My pixiv for mutual friends, and New with separate artwork and novel views. Search offers Illustrations &amp; manga, Novels and Users. The Users tab shows suggestions before a search.</item>
+        <item>Settings → Feed lets you hide Followed series, My pixiv and New independently and choose one to four columns. Hiding all optional tabs also hides the selector.</item>
+        <item>Artist profiles now mix illustrations, manga and novels chronologically in a two-column grid. Scroll down to load older works.</item>
+        <item>Suggested users and user search results show an avatar, up to three previews respecting R-18 and R-18G filters, and a Follow button.</item>
+        <item>Popular tags and tag summaries use the highest-ranked eligible work as their cover. Changing R-18 filters updates the covers.</item>
+        <item>Fixed merged glass selectors in Recommendations and Feed, lists jumping to the end when switching tabs, and missing avatars in user suggestions.</item>
+        <item>Scrolling avoids recomposing the entire page. Smaller offscreen reflection layers and smoother reader paging improve performance.</item>
+    </string-array>
+    <string-array name="changelog_1_6_121">
+        <item>Tags and pill buttons now stand out against dark cards. Selected tags have a clearer background.</item>
+        <item>Choose system, light or dark mode under Settings → Appearance → Theme mode. Status bar icons and window backgrounds follow the selection independently of the device theme.</item>
+        <item>Settings now groups over twenty controls into separate pages for appearance, browsing, saving and cache, external links, networking, notifications, updates and AI translation.</item>
+        <item>The entire 40 dp Expand or Collapse row on detail and tag cards is tappable. Enable Expand details by default under Browsing &amp; content to show tags and descriptions immediately.</item>
+    </string-array>
+    <string-array name="changelog_1_6_120">
+        <item>Open Feedback between Settings and About Pexiov on the Profile page to find the project website, the author’s profile, GitHub Issues and in-app feedback.</item>
+        <item>Report a bug or suggest a feature with a title, details and optional email. Submitting returns a ticket number. Device and OS details are attached automatically.</item>
+        <item>My feedback tracks submissions from receipt through scheduling, fixes, release preparation and release. Pending submissions can be deleted.</item>
+        <item>Development progress lists public features and fixes with five-stage indicators. Filter by all items, features or bug fixes. More items load as you scroll.</item>
+    </string-array>
+    <string-array name="changelog_1_6_119">
+        <item>The redesigned update card animates the version number, grid and highlights. A pulsing outline signals a new version. Tap Changelog to flip the card into a full page with a dimmed, blurred background. Use the system back gesture to return. Expand versions to read bundled notes offline.</item>
+        <item>One floating glass button handles checking, updating, download progress and installation. Check for updates on the About page opens the update screen.</item>
+        <item>Update settings now has separate controls for automatic checks and reminders. The settings row summarizes their status.</item>
+        <item>Cache management shows total usage, a one-tap cleanup action and individual sizes and oldest dates for images, novel translations, manga translations, tag translations and installers. Clear each category separately from this page.</item>
+        <item>Fixed crashes when confirming cache or history deletion. Dialogs now use their own page’s popup host, keeping them out of the glass sampling layer.</item>
+        <item>The main image now opens at the correct aspect ratio without jumping on reload. When signed in, other works by the artist use the app API for dimensions, views and bookmark counts.</item>
+        <item>Preferences and JSON for history, mute rules and followed series load in the background before the first frame. Language scripts are cached. Artist, work and reader data now lives in page-specific ViewModels and is released when the page closes.</item>
+        <item>Made interface hints more playful while keeping privacy and deletion notices direct.</item>
+    </string-array>
+    <string-array name="changelog_1_6_116">
+        <item>Fixed the search header after upgrading NexioUI and SoftGlass. Disabling glass merging in the header keeps Back, Search, Filters and the work, artist and novel controls separate.</item>
+        <item>The new pixiv-style tag card shows a tinted cover, original and translated tag names and work count. A configured AI engine translates and caches the summary in the interface language. Expand for details and related tags, then tap a tag to search. Bookmark and Share remain at the bottom.</item>
+        <item>Detail tags use compact pills with inline translations. Light mode uses pale gray without dark outlines or shadows. Dark mode retains its surface color.</item>
+        <item>Detail cards initially show the title and artist. Tap Expand to reveal tags, PID, description and mute options. Tap or hold the PID to copy it even without a hint.</item>
+        <item>Circular follow buttons show a white plus on the theme color or a colored check on a pale background. Tap to follow or unfollow, or to see the sign-in prompt when signed out.</item>
+        <item>HTTP and HTTPS links in artist profiles now open in the browser.</item>
+        <item>Updated NexioUI to 0.1.13 (local patch 0.1.13-pexiov1) and SoftGlass to 0.1.11.</item>
+    </string-array>
+    <string-array name="changelog_1_6_107">
+        <item>The manga download button now uses the same NexioUI dialog as the detail page. The heading, work title and actions for the current page, selected pages, all pages and cancellation are fully visible.</item>
+        <item>Manga translation processes up to three pages at once. Local Ollama remains sequential. Authentication failures, rate limits and network loss stop new requests and leave unstarted pages blank.</item>
+        <item>Text boxes snap individually to locally detected regions, prioritizing close matches. Only conflicting boxes revert. Larger text regions in color bubbles allow white outlines to be cleared before drawing translated text.</item>
+        <item>Fixed missing translations in tinted bubbles, including pale purple and pink. The app tests multiple background colors when clearing text and accepts a wider range of dialogue regions in color manga.</item>
+    </string-array>
+    <string-array name="changelog_1_6_106">
+        <item>Settings → Notifications groups alerts by source with playful descriptions.</item>
+        <item>Pixiv notifications cover new illustrations, manga and novels by followed artists, new chapters in followed series and official Pixivision features. Following and series alerts prompt signed-out users to sign in.</item>
+        <item>App notifications include ongoing download progress, completion and failure alerts that open the queue, and periodic checks for new versions.</item>
+        <item>Background checks can run only on Wi-Fi. Quiet hours pause background requests and notification wakeups from 11 PM to 7 AM.</item>
+        <item>Choose checks every 30 minutes, one hour, two hours (recommended) or four hours. Inexact alarms let Android batch wakeups. Series and Pixivision checks run separately at longer intervals.</item>
+        <item>Bookmark filters now cover any count or at least 250, 500, 1,000, 5,000, 10,000, 50,000 or 100,000 bookmarks. The separate bookmark milestone option was merged into this filter.</item>
+    </string-array>
+    <string-array name="changelog_1_6_105">
+        <item>The new NexioUI search field narrows when focused and reveals a glass droplet Cancel button with shadow and press highlights. Cancel clears the query and returns to tags. Submitting also collapses the field.</item>
+        <item>Removed the duplicate clear icon inside the search field. The droplet button handles cancellation.</item>
+        <item>Added glass sampling to the guide’s column and surface menus so they display frosted panels and shadows without overlapping text.</item>
+        <item>Kept the search header’s layout and styling while adopting the NexioUI 0.1.12 search field changes with local patch 0.1.11-pexiov4 and SoftGlass 0.1.10.</item>
+    </string-array>
+    <string-array name="changelog_1_6_103">
+        <item>Insert now adds a single # prefix to suggested tags so they trigger tag searches, even when a prefix is already present.</item>
+        <item>The novel reader’s Back to top action is now a round liquid glass up-arrow button matching the top bar’s Back button.</item>
+    </string-array>
+    <string-array name="changelog_1_6_102">
+        <item>Search uses keywords by default. Use #tag for an exact match, or separate multiple hashtags with spaces to require all of them.</item>
+        <item>Mixed queries search by keyword first and filter by tags locally.</item>
+        <item>Web and novel searches support keywords and hashtags. Tapping popular tags, detail tags, bookmarked tags or Pixivision tags adds # automatically. Suggestions retain the prefix.</item>
+        <item>Fixed filtered searches getting stuck at the bottom. Swipe up to request the next page even when few results remain and the list cannot scroll. A short delay between pages prevents repeated requests and rate limits.</item>
+    </string-array>
+    <string-array name="changelog_1_6_99">
+        <item>Fixed search submenus opening away from the selected filter row.</item>
+        <item>Fixed overlapping or misplaced parent menu rows after closing submenus.</item>
+        <item>Corrected anchor coordinates while preserving NexioUI’s existing animations, including the submenu moving down and the main panel receding slightly.</item>
+    </string-array>
+    <string-array name="changelog_1_6_98">
+        <item>The sign-in WebView now shows an error for page or HTTP failures and a timeout after 20 seconds without a response.</item>
+        <item>Retry generates a new authorization challenge and reloads sign-in. Alternatively, sign in with a Refresh Token to return directly on success.</item>
+        <item>The error page explains why the system browser may work while the in-app WebView fails, including a proxy that excludes the app or an untrusted certificate.</item>
+        <item>Added interface text and README details in Simplified Chinese, Traditional Chinese, English and Japanese.</item>
+    </string-array>
+    <string-array name="changelog_1_6_97">
+        <item>Translate dialogue page by page in the full-screen manga reader. AI translations appear in the original bubbles with support for horizontal, vertical, joined and irregular bubbles. Dark bubbles use contrasting text.</item>
+        <item>Switch between original and translated pages, retranslate a page or translate the entire work. Retry missed text with improved prompts. Failures preserve the previous translation or original image.</item>
+        <item>Translation progress is cached per page. Separate messages explain invalid formats, truncated responses, refusals and rate limits.</item>
+        <item>Translation covers manga dialogue only. Feature articles display their original text.</item>
+        <item>Share the original feature link from the detail page’s top bar.</item>
+        <item>Article tags are now available. Manga tags are highlighted with a Manga feature label. Tap a tag to search.</item>
+        <item>Popularity searches refresh signed-in membership status on the first page. Premium members can follow the next_url cursor beyond the first 30 results.</item>
+        <item>Non-members see the first 30 popular results. A notice at the bottom explains when membership is unconfirmed so date ordering is easy to distinguish from popularity.</item>
+    </string-array>
+</resources>

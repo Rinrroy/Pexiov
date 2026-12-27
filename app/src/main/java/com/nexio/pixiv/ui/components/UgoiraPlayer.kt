@@ -44,6 +44,7 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressindicator.InfiniteProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.UgoiraDecoder
@@ -112,11 +113,11 @@ internal fun UgoiraPlayer(illust: Illust, modifier: Modifier = Modifier) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NexioText(text = I18n.t("动图没加载好，再试一次喵"), color = NexioTheme.colorScheme.onSurfaceVariant)
-                    FlatTextButton(text = I18n.t("重试"), onClick = { attempt++ })
+                    NexioText(text = I18n.t(R.string.animation_load_failed), color = NexioTheme.colorScheme.onSurfaceVariant)
+                    FlatTextButton(text = I18n.t(R.string.retry), onClick = { attempt++ })
                 }
                 frame != null -> {
-                    val action = I18n.t(if (paused) "播放" else "暂停")
+                    val action = I18n.t(if (paused) R.string.play else R.string.pause)
                     val currentFrame = checkNotNull(frame)
                     val imageBitmap = remember(currentFrame) { currentFrame.asImageBitmap() }
                     Image(

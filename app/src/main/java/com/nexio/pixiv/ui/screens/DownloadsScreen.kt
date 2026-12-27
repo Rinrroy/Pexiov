@@ -29,10 +29,12 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadPage
 import com.nexio.pixiv.data.DownloadProgress
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.downloadLabel
 import com.nexio.pixiv.ui.components.NexioSubPage
 
 @Composable
@@ -47,7 +49,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     val saved = remember(pages) { pages.count { it.saved } }
     val failed = remember(pages) { pages.count { it.failure != null } }
     val pending = pages.size - saved - failed
-    NexioSubPage(title = t("下载队列"), onBack = onBack, recordKey = state) { behavior, _, _ ->
+    NexioSubPage(title = t(R.string.download_queue), onBack = onBack, recordKey = state) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier
@@ -68,35 +70,35 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NexioText(text = t(message), modifier = Modifier.weight(1f))
-                        FlatTextButton(text = t("重试"), onClick = DownloadQueue::wake)
+                        FlatTextButton(text = t(R.string.retry), onClick = DownloadQueue::wake)
                     }
                 }
             }
             if (pages.isEmpty() && error == null) {
-                item { DownloadCaption(t("队列还空着喵。在详情页或看图时点保存，原图就会排队下载")) }
+                item { DownloadCaption(t(R.string.nothing_queue_yet_save_original)) }
             }
             if (pages.isNotEmpty()) {
                 item(key = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         NexioText(
-                            text = "${t("已保存")} $saved / ${pages.size}    ${t("待下载")} $pending    ${t("失败")} $failed",
+                            text = t(R.string.queue_summary, saved, pages.size, pending, failed),
                             style = NexioTheme.textStyles.footnote1,
                         )
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
-                        DownloadCaption("Pictures/NexioPixiv · ${t("放心清理记录，相册里的图还在喵")}")
-                        if (state.paused) DownloadCaption(t("先歇一会儿，继续时会重新下载当前页喵"))
+                        DownloadCaption("Pictures/NexioPixiv · ${t(R.string.download_clear_summary)}")
+                        if (state.paused) DownloadCaption(t(R.string.taking_little_break_ill_restart))
                         if (pending > 0 || state.paused || failed > 0) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (pending > 0 || state.paused) {
                                     FlatTextButton(
-                                        text = t(if (state.paused) "继续下载" else "暂停下载"),
+                                        text = t(if (state.paused) R.string.resume_downloads else R.string.pause_downloads),
                                         onClick = { DownloadQueue.setPaused(!state.paused) },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
                                 if (failed > 0) {
                                     FlatTextButton(
-                                        text = t("重试全部失败项"),
+                                        text = t(R.string.retry_all_failed_downloads),
                                         onClick = { DownloadQueue.retry() },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         modifier = Modifier.weight(1f),
@@ -106,7 +108,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                         }
                         if (saved > 0) {
                             FlatTextButton(
-                                text = t("清理已完成记录"),
+                                text = t(R.string.clear_completed_entries),
                                 onClick = DownloadQueue::clearCompleted,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -140,18 +142,18 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
                 overflow = TextOverflow.Ellipsis,
             )
             val label = when {
-                page.saved -> t("已保存") + page.dir.takeIf { it.isNotBlank() }?.let { " · ${t(it)}" }.orEmpty()
-                page.failure != null -> "${t("失败")} · ${t(page.failure)}"
-                paused -> t("已暂停")
-                progress == null -> t("等待下载")
-                progress.bytes == 0L -> t("连接中…")
-                progress.total > 0L -> "${t("下载中")} ${progress.bytes * 100 / progress.total}%"
-                else -> "${t("下载中")} ${progress.bytes / 1024} KiB"
+                page.saved -> t(R.string.saved) + page.dir.takeIf { it.isNotBlank() }?.let { " · ${downloadLabel(it)}" }.orEmpty()
+                page.failure != null -> "${t(R.string.failed)} · ${downloadLabel(page.failure)}"
+                paused -> t(R.string.paused)
+                progress == null -> t(R.string.queued)
+                progress.bytes == 0L -> t(R.string.connecting)
+                progress.total > 0L -> "${t(R.string.downloading)} ${progress.bytes * 100 / progress.total}%"
+                else -> "${t(R.string.downloading)} ${progress.bytes / 1024} KiB"
             }
             val caption = if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
-                "#${page.id} · ${t("动图 GIF")} · $label"
+                "#${page.id} · ${t(R.string.animated_gif)} · $label"
             } else {
-                "#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label"
+                "#${page.id} · ${t(R.string.page_number, page.index + 1)} · $label"
             }
             DownloadCaption(caption)
             if (!paused && progress != null && progress.total > 0) {
@@ -159,13 +161,13 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
             }
         }
         if (page.failure != null) {
-            FlatTextButton(text = t("重试"), onClick = { DownloadQueue.retry(page.key) })
+            FlatTextButton(text = t(R.string.retry), onClick = { DownloadQueue.retry(page.key) })
         }
         FlatTextButton(
             text = when {
-                page.saved -> t("移除记录")
-                page.failure != null -> t("移除")
-                else -> t("取消下载")
+                page.saved -> t(R.string.remove_record)
+                page.failure != null -> t(R.string.remove)
+                else -> t(R.string.cancel_download)
             },
             onClick = { DownloadQueue.remove(page.key) },
         )

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
@@ -93,9 +94,9 @@ fun TranslatePill(
     val scheme = NexioTheme.colorScheme
     val language = AiSettings.resolvedTargetLang
     val label = when {
-        state.loading -> t("翻译中") + "…"
-        state.hasTranslation -> if (state.showingTranslation) t("看原文") else t("看译文")
-        else -> t("翻译")
+        state.loading -> t(R.string.translating) + "…"
+        state.hasTranslation -> if (state.showingTranslation) t(R.string.view_original_text) else t(R.string.translation)
+        else -> t(R.string.translate)
     }
     Box(
         modifier = modifier
@@ -117,7 +118,7 @@ fun TranslatePill(
                             if (result.isNullOrBlank()) {
                                 Toast.makeText(
                                     context,
-                                    t("翻译失败，稍后再试喵"),
+                                    t(R.string.translation_failed),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             } else {
@@ -128,7 +129,7 @@ fun TranslatePill(
                         } catch (_: Exception) {
                             Toast.makeText(
                                 context,
-                                t("翻译失败，稍后再试喵"),
+                                t(R.string.translation_failed),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } finally {

@@ -1,6 +1,8 @@
 package com.nexio.pixiv.data
 
 import com.google.gson.JsonObject
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -48,7 +50,7 @@ object AccountSettings {
     }
 
     private suspend fun getJson(url: String): JsonObject {
-        val token = AuthManager.accessToken() ?: error("未登录")
+        val token = AuthManager.accessToken() ?: error(t(R.string.not_signed_in))
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
@@ -58,12 +60,12 @@ object AccountSettings {
         AppHttp.client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             val body = response.body?.string().orEmpty()
-            return AppJson.gson.fromJson(body, JsonObject::class.java) ?: error("空响应")
+            return AppJson.gson.fromJson(body, JsonObject::class.java) ?: error(t(R.string.empty_response))
         }
     }
 
     private suspend fun post(url: String, key: String, value: String) {
-        val token = AuthManager.accessToken() ?: error("未登录")
+        val token = AuthManager.accessToken() ?: error(t(R.string.not_signed_in))
         val body = FormBody.Builder().add(key, value).build()
         val request = Request.Builder()
             .url(url)
@@ -90,7 +92,7 @@ object AccountSettings {
     /** 账号当前的年龄限制档位：0 / 1 / 2（见类注释）。 */
     suspend fun viewingRestrict(): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val cookie = PixivWeb.cookie() ?: error("没有网页登录态")
+            val cookie = PixivWeb.cookie() ?: error(t(R.string.not_signed_in_web))
             val raw = PixivWeb.getText(SETTINGS_SELF_URL, VIEWING_REFERER, cookie, accept = "application/json")
             parseViewingRestrict(raw)
         }
@@ -110,18 +112,18 @@ object AccountSettings {
 
     /** `/ajax/settings/self` → `body.user_status.user_x_restrict`（字符串数字 0/1/2）。 */
     internal fun parseViewingRestrict(body: String): Int {
-        val root = PixivWeb.parseObject(body) ?: error("空响应")
+        val root = PixivWeb.parseObject(body) ?: error(t(R.string.empty_response))
         val status = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject
             ?.get("user_status")?.takeIf { it.isJsonObject }?.asJsonObject
         val raw = status?.get("user_x_restrict")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
-            ?: error("缺少 user_x_restrict")
-        return raw.toIntOrNull()?.coerceIn(0, 2) ?: error("user_x_restrict 不认识：$raw")
+            ?: error(t(R.string.account_field_missing, "user_x_restrict"))
+        return raw.toIntOrNull()?.coerceIn(0, 2) ?: error(t(R.string.account_restrict_unknown, raw))
     }
 
     /** 字段可能包在 `body` 里，也可能在顶层，两个位置都找一遍。 */
     private fun readBool(root: JsonObject, key: String): Boolean {
         val inner = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject ?: root
-        val value = inner.get(key) ?: root.get(key) ?: error("缺少 $key")
+        val value = inner.get(key) ?: root.get(key) ?: error(t(R.string.account_field_missing, key))
         return value.asBoolean
     }
 }

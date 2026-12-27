@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelBlocks
 import com.nexio.pixiv.data.NovelLineDisplay
@@ -227,7 +229,7 @@ internal fun buildReaderParagraph(
                         linkInteractionListener = { onJumpPage(span.page) },
                     ),
                 ) {
-                    append("〔跳转第 ${span.page} 节〕")
+                    append(t(R.string.jump_section, span.page))
                 }
 
                 is NovelSpan.JumpUri -> withLink(
@@ -640,7 +642,7 @@ internal fun paginateNovel(
                         height,
                     )
                 } else {
-                    val label = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·"
+                    val label = block.pixivIllustId?.let { t(R.string.image_pid, it) } ?: t(R.string.inline_image)
                     append(ReaderSlice.Notice(index, label, noticeHeightPx), noticeHeightPx)
                 }
             }

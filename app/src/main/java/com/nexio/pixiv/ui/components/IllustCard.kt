@@ -38,7 +38,9 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -133,7 +135,7 @@ fun IllustCard(
                     if (selected) {
                         Icon(
                             imageVector = NexioIcons.Basic.Check,
-                            contentDescription = com.nexio.pixiv.data.I18n.t("已选"),
+                            contentDescription = t(R.string.selected),
                             tint = NexioTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp),
                         )
@@ -200,7 +202,7 @@ private fun IllustCardBody(
                 ) {
                     androidx.compose.material3.Icon(
                         imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = com.nexio.pixiv.data.I18n.t(if (starred) "取消星标" else "加星标"),
+                        contentDescription = t(if (starred) R.string.remove_favorite else R.string.add_favorite),
                         tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (starred) 1f else 0.9f),
                         modifier = Modifier.size(13.dp),
                     )
@@ -256,9 +258,9 @@ private fun IllustCardBody(
                 // 网页搜索接口没有浏览量/收藏数，为 0 时就不硬凑
                 text = buildString {
                     if (showBookmarks && illust.bookmarkCount > 0) {
-                        append("${formatCount(illust.bookmarkCount)} 收藏 · ")
+                        append(t(R.string.bookmark_count_separator, formatCount(illust.bookmarkCount)))
                     }
-                    if (illust.viewCount > 0) append("${illust.viewCount} 浏览 · ")
+                    if (illust.viewCount > 0) append(t(R.string.view_count_separator, illust.viewCount))
                     append("${illust.width}×${illust.height}")
                 },
                 fontSize = 10.sp,
