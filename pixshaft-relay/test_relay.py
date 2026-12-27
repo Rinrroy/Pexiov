@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -131,10 +132,12 @@ def main():
     start(borrow)
     start(data)
 
+    state = tempfile.TemporaryDirectory()
     env = dict(os.environ)
     env.update(
         {
             "PIXSHAFT_RELAY_PORT": str(RELAY_PORT),
+            "PIXSHAFT_STATE_DIR": state.name,
             "PIXSHAFT_BORROW_UPSTREAM": f"http://127.0.0.1:{BORROW_PORT}",
             "PIXSHAFT_DATA_UPSTREAM": f"http://127.0.0.1:{DATA_PORT}",
             "PIXSHAFT_CLIENT_ID": "test-id",
@@ -250,12 +253,19 @@ def main():
             out = proc.communicate()[0].decode()
         borrow.shutdown()
         data.shutdown()
+        try:
+            with open(os.path.join(state.name, "stats.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            saved = {}
+        state.cleanup()
         print("--- relay log sample ---")
         print("\n".join(out.splitlines()[:6]))
         print("secret in log:", "test-secret" in out or REAL_BASIC in out)
         if "test-secret" in out or REAL_BASIC in out:
             failures.append("secret leaked to log")
 
+    check("flush stats on shutdown", bool(stats) and all(saved.get(k) == stats.get(k) for k in ("data", "cache")))
     print("FAILURES:", failures)
     return 1 if failures else 0
 

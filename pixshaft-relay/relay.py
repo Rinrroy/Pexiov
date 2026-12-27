@@ -15,6 +15,7 @@ import http.client
 import json
 import os
 import re
+import signal
 import ssl
 import sys
 import threading
@@ -324,6 +325,8 @@ class RelayStats:
         self.since = time.time()
         self.day = time.strftime("%Y-%m-%d", time.gmtime())
         self.counts = {k: 0 for k in self.FIELDS}
+        self.revision = 0
+        self.saved_revision = 0
         self._load()
 
     def _load(self) -> None:
@@ -338,17 +341,23 @@ class RelayStats:
         except (OSError, ValueError, TypeError):
             pass
 
-    def _save(self) -> None:
-        if not STATS_PATH:
-            return
+    def flush(self) -> None:
+        # 仅由服务循环及其退出路径调用，磁盘 IO 不占用计数锁。
+        with self.lock:
+            if not STATS_PATH or self.saved_revision == self.revision:
+                return
+            snapshot = {"day": self.day, **self.counts}
+            revision = self.revision
         try:
             os.makedirs(STATE_DIR, exist_ok=True)
             tmp = STATS_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"day": self.day, **self.counts}, f)
+                json.dump(snapshot, f)
             os.replace(tmp, STATS_PATH)
         except OSError:
-            pass
+            return
+        with self.lock:
+            self.saved_revision = revision
 
     def _roll(self) -> None:
         today = time.strftime("%Y-%m-%d", time.gmtime())
@@ -362,7 +371,7 @@ class RelayStats:
         with self.lock:
             self._roll()
             self.counts[field] += n
-            self._save()
+            self.revision += 1
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -382,6 +391,13 @@ class RelayServer(ThreadingHTTPServer):
         self.cache = ResponseCache(DATA_CACHE_TTL, DATA_CACHE_MAX)
         self.tokens = TokenManager(DATA_BASE)
         self.stats = RelayStats()
+        self.next_flush = time.monotonic() + 1.0
+
+    def service_actions(self):
+        now = time.monotonic()
+        if now >= self.next_flush:
+            self.stats.flush()
+            self.next_flush = now + 1.0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -694,12 +710,14 @@ def main() -> int:
         return 1
     server = RelayServer((LISTEN_HOST, LISTEN_PORT), Handler)
     log_line(f"pexiov-pixshaft relay listening on {LISTEN_HOST}:{LISTEN_PORT}")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        server.stats.flush()
     return 0
 
 
