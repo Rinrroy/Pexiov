@@ -136,15 +136,16 @@ fun RecommendScreen(
         return
     }
 
-    val shown = rememberVisibleWorks(viewModel.items)
-    val shownManga = rememberVisibleWorks(viewModel.mangaItems)
-    val shownNovels = rememberUnmutedNovels(viewModel.novels)
-
     val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
     val surface = NexioTheme.colorScheme.surface
 
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
-    val items = if (tab == 0) shown else shownManga
+    val items = when (tab) {
+        0 -> rememberVisibleWorks(viewModel.items)
+        1 -> rememberVisibleWorks(viewModel.mangaItems)
+        else -> emptyList()
+    }
+    val shownNovels = if (tab == 2) rememberUnmutedNovels(viewModel.novels) else emptyList()
     val loading = when (tab) {
         0 -> viewModel.loading
         1 -> viewModel.mangaLoading
