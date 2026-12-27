@@ -123,7 +123,7 @@ Starting with v1.6.85, Pexiov checks the GitHub release page first and falls bac
 
 | Action | Result |
 | --- | --- |
-| Tap a work’s star | Saves it locally first. If signed in, Pexiov also bookmarks it on pixiv. **New bookmarks are private by default.** Existing visibility and tags stay intact. |
+| Tap a work’s star | Saves it locally first. If signed in, Pexiov also bookmarks it on pixiv. **New bookmarks are public by default.** Existing visibility and tags stay intact. |
 | Tap a filled star | Removes only the local star. The pixiv bookmark stays in place. |
 | Hold the star | When signed in, choose public or private, edit tags or confirm removal from pixiv. |
 | Open Saved | Switch between Local, Public and Private. Filter account bookmarks by tag or view untagged works. Retry unconfirmed syncs in Local. |
@@ -141,7 +141,7 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 
 ### Reading, series and translation
 
-- Pinch to zoom. Read manga horizontally or vertically and jump via thumbnails. Tap a Ugoira on its detail page to pause or resume playback. Downloads save the still cover only.
+- Pinch to zoom. Read manga horizontally or vertically and jump via thumbnails. Tap a Ugoira on its detail page to pause or resume playback. Save it as an animated GIF or download the still cover.
 - Export novels as TXT or resume reading from **Profile → History**. **Clearing history also clears novel reading positions.**
 - Sign in and open **Chapters and tracking** on a manga or novel page. The series list is stored locally per account. **Profile → Followed series** checks for updates on entry and supports manual refresh. Artist notifications are a separate option.
 - **Feed** has an Illustrations / Novels switch for followed accounts; **Followed series** also lists **pixiv cloud tracking**, which reads novel series you track on your pixiv account (requires in-app web sign-in).
