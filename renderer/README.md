@@ -1,12 +1,26 @@
-# Pexiov Smooth 的 Android 渲染模块
+# Pexiov 的 Android 渲染模块
 
-此目录取自 [SoftGlass 0.1.11](https://github.com/HaoZai000/SoftGlass/tree/8438fbc9a4186989013175d4903f064d87263d60)，保留上游 commonMain 与 androidMain，遵循随附的 Apache-2.0 许可证。宿主通过 Gradle composite build 将直接和间接依赖统一到这里。
+上游为 [SoftGlass 0.1.12](https://github.com/HaoZai000/SoftGlass/tree/6253dbca4ad9c1f1386711a8800e35ab0d35b912)，固定提交 `6253dbca4ad9c1f1386711a8800e35ab0d35b912`，许可证见 [LICENSE](LICENSE)。宿主通过 Gradle composite build 将直接和间接依赖统一到此模块，无需另行发布。
 
-此版修改了 Android 构建配置及以下实现。搜索“Smooth 适配”可定位改动。
+[pexiov1 补丁](../docs/softglass-0.1.12-pexiov1.patch) 是相对于上述提交的本地差异，已包含在此目录中：
 
-- DrawBackdrop.kt、GlassEffectScope.kt 通过 CompositionLocal 读取宿主窗口的运动状态，仅缩小受支持背景的中间纹理，绘制控件和内容的图层尺寸保持不变。停止运动、外扩融合和未适配效果走全分辨率。
-- Smooth 3 在详情整页平移时比较控件相对同页面背景的位置，保持相对位置的控件不再因窗口坐标变化重算采样。受支持的玻璃文字按钮和图标按钮共用可缩放着色器，静止时传入 1 倍比例。
-- LayerBackdrop.kt 使用节点原尺寸进行逆变换，避免纹理向上取整引起偏移。
-- RuntimeShaderEffect.kt、SoftGlassLiveShader.kt 保持折射、光照、外扩和模糊的逻辑尺寸，仅在采样层与逻辑坐标间换算。顶栏沿用 NexioUI 既有渐进模糊与降噪。
+- 仅构建 Android 目标，保留宿主的 SDK、依赖和构建配置。
+- `DrawBackdrop.kt` 保留 `LocalGlassInTransit`。同页整体平移期间，背景和控件的相对位置及尺寸不变时跳过重复采样更新；退出转场后恢复窗口坐标跟踪。
+- `Blur.kt` 直接使用原始模糊半径，`SoftGlassLiveShader.kt` 保留着色器初始化与坐标适配。没有启用运动降采样，上游兼容属性 `downsampleScale` 固定为 `1f`。
 
-升级 NexioUI 时需复核 RuntimeShaderEffect.kt 中的效果键和两遍渐进模糊的 downsampleScale 支持。未识别的键自动回退。
+## 重放验证
+
+从 Pexiov 仓库根目录运行以下 Git Bash 命令。验证只使用临时裸仓库的索引，不执行上游构建脚本，也不修改当前工作树。最后一条命令应无输出并返回 0。
+
+```bash
+set -e
+tmp=$(mktemp -d)
+git clone --bare --depth=1 --branch 0.1.12 https://github.com/HaoZai000/SoftGlass.git "$tmp/upstream.git"
+base=6253dbca4ad9c1f1386711a8800e35ab0d35b912
+upstream() { git -c core.autocrlf=false --git-dir="$tmp/upstream.git" --work-tree="$PWD/renderer" "$@"; }
+test "$(upstream rev-parse HEAD)" = "$base"
+upstream read-tree "$base"
+upstream apply --cached --check docs/softglass-0.1.12-pexiov1.patch
+upstream apply --cached docs/softglass-0.1.12-pexiov1.patch
+upstream diff --exit-code -- .gitignore LICENSE build.gradle.kts settings.gradle.kts gradle.properties src/commonMain src/androidMain
+```

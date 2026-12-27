@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.haooz.softglass"
-version = providers.gradleProperty("softglass.version").getOrElse("0.1.11")
+version = providers.gradleProperty("softglass.version").getOrElse("0.1.12")
 
 kotlin {
     compilerOptions {

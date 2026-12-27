@@ -78,6 +78,33 @@ data class ReaderStyle(
     }
 }
 
+/** 每个 Activity 独立持有；转场期间可能有多个阅读器同时在组合中。 */
+internal class ReaderVolumeKeys {
+    private class Reader(val active: () -> Boolean, val turn: (Int) -> Unit)
+
+    private val readers = mutableListOf<Reader>()
+    private val consumed = mutableSetOf<Int>()
+
+    fun register(active: () -> Boolean, turn: (Int) -> Unit): () -> Unit {
+        val reader = Reader(active, turn)
+        readers.add(reader)
+        return { readers.remove(reader) }
+    }
+
+    // 一次按压只翻一页。即使中途退栈，也由首次按下时的归属决定重复事件与抬起事件。
+    fun down(delta: Int, repeatCount: Int, style: ReaderStyle): Boolean {
+        if (repeatCount > 0) return delta in consumed
+        consumed.remove(delta)
+        if (!style.paged || !style.volumeKeyPaging) return false
+        val reader = readers.lastOrNull { it.active() } ?: return false
+        consumed.add(delta)
+        reader.turn(delta)
+        return true
+    }
+
+    fun up(delta: Int): Boolean = consumed.remove(delta)
+}
+
 /** 阅读器排版偏好的持久化（存 app_settings，键名见 [PrefsKeys]）。 */
 object NovelReaderSettings {
     private var prefs: SharedPreferences? = null
@@ -144,10 +171,6 @@ object NovelReaderSettings {
     }
 
     fun reset() = update { ReaderStyle() }
-
-    /** 音量键翻页的全局回调：MainActivity 收到音量键先问这里，返回 true 表示已消费。 */
-    @Volatile
-    var volumeKeyHandler: ((Boolean) -> Boolean)? = null
 
     private fun sanitize(value: ReaderStyle): ReaderStyle = value.copy(
         fontSize = value.fontSize.coerceIn(ReaderStyle.MIN_FONT, ReaderStyle.MAX_FONT),

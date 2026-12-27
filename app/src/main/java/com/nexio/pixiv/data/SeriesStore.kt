@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -61,9 +63,11 @@ internal object SeriesLibrary {
         load: suspend (SeriesEntry) -> SeriesPage,
         success: (SeriesEntry, SeriesPage) -> Unit,
         failure: (SeriesEntry, Exception) -> Unit,
-    ) {
+    ): FollowCheckResult {
+        var outcome = FollowCheckResult.Skipped
         var stopped: Exception? = null
         for (item in shelf) {
+            currentCoroutineContext().ensureActive()
             if (!active(item)) continue
             val reason = stopped
             if (reason != null) {
@@ -72,14 +76,23 @@ internal object SeriesLibrary {
             }
             try {
                 val result = load(item)
-                if (active(item)) success(item, result)
+                currentCoroutineContext().ensureActive()
+                if (active(item)) {
+                    success(item, result)
+                    outcome = outcome.merge(FollowCheckResult.Completed)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (active(item)) failure(item, error)
+                currentCoroutineContext().ensureActive()
+                if (active(item)) {
+                    failure(item, error)
+                    outcome = FollowCheckResult.Failed
+                }
                 if (error is SeriesLoginError || error.message == "HTTP 429") stopped = error
             }
         }
+        return outcome
     }
 
     // 显式字段名，避免 release 混淆后无法恢复。只保存最新篇的显示信息，不保存正文和图片。
@@ -233,16 +246,18 @@ internal object SeriesStore {
     }
 
     /** 手动与后台共用。小说缺最新篇时才翻页，失败时保留该系列的原快照。 */
-    suspend fun checkUpdates() {
+    suspend fun checkUpdates(onRefreshed: (String) -> Unit = {}): FollowCheckResult {
         val account = SeriesApi.owner
-        if (account <= 0 || !lock.tryLock()) return
+        if (account <= 0) return FollowCheckResult.Skipped
+        if (!ready) return FollowCheckResult.Failed
+        if (!lock.tryLock()) return FollowCheckResult.Skipped
         checking.value = true
         try {
             val filter = SeriesFilter.current()
             val shelf = SeriesLibrary.shelf(entries.value.values, account, filter)
             fun active(item: SeriesEntry) = account == SeriesApi.owner && filter == SeriesFilter.current() &&
                 entries.value[item.key]?.followedAt == item.followedAt
-            SeriesLibrary.checkShelf(
+            return SeriesLibrary.checkShelf(
                 shelf = shelf,
                 active = ::active,
                 load = { item ->
@@ -251,7 +266,10 @@ internal object SeriesStore {
                         SeriesApi.load(account, item.ref, filter, cursor)
                     }
                 },
-                success = { _, page -> refresh(account, page) },
+                success = { item, page ->
+                    refresh(account, page)
+                    onRefreshed(item.key)
+                },
                 failure = { item, error -> report(item.key, error) },
             )
         } finally {

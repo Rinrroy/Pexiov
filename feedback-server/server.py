@@ -3,7 +3,7 @@
 
 接口与 app 端 `FeedbackClient` / `Analytics` 一一对应：
   POST /api/feedback             提交一条反馈 → {"id": "PX-XXXXXXXX"}
-  GET  /api/feedback/mine        我这台设备（以及同邮箱）提交过的反馈
+  GET  /api/feedback/mine        我这台设备提交过的反馈
   POST /api/feedback/delete      删除自己还没被处理的反馈（只认 device_id）
   GET  /api/feedback/roadmap     公开的开发进度（分页，可按 type 过滤）
   GET  /api/feedback/ping        健康检查
@@ -18,14 +18,17 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 import re
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -49,7 +52,9 @@ MAX_ATTACHMENTS = 5
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 MAX_FILE_BYTES = 15 * 1024 * 1024
 MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024
-ATTACHMENT_KINDS = ("image", "archive", "file")
+MAX_DAILY_ATTACHMENT_BYTES = 1024 * 1024 * 1024  # 全站 UTC 自然日，删除反馈不退回
+MIN_FREE_BYTES = 1024 * 1024 * 1024
+MIME_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*")
 IMAGE_EXTS = {"jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif"}
 ARCHIVE_EXTS = {"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz"}
 ARCHIVE_MIMES = {
@@ -86,9 +91,12 @@ RATE_SHORT_WINDOW = 600
 RATE_SHORT_LIMIT = 6
 RATE_DAY_WINDOW = 86400
 RATE_DAY_LIMIT = 40
+IP_RATE_SHORT_LIMIT = 20
+IP_RATE_DAY_LIMIT = 120
 
 _lock = threading.Lock()
 _rate: dict[str, list[float]] = {}
+_last_rate_prune = 0.0
 
 # ── 匿名使用统计 ──────────────────────────────────────────────
 # 单批最多 50 条事件、单条事件最多 8 个属性；每台设备每天最多记 4000 条。
@@ -170,10 +178,10 @@ def parse_attachments(raw: object) -> tuple[list[dict], str | None]:
         if not isinstance(item, dict):
             return [], "附件格式不对喵"
         name = safe_attach_name(str(item.get("name") or ""))
-        mime = str(item.get("mime") or "application/octet-stream").strip()[:100] or "application/octet-stream"
-        kind = str(item.get("kind") or "").strip().lower()
-        if kind not in ATTACHMENT_KINDS:
-            kind = attachment_kind(mime, name)
+        mime = item.get("mime", "application/octet-stream")
+        if not isinstance(mime, str) or len(mime) > 100 or not MIME_RE.fullmatch(mime):
+            return [], "附件 MIME 格式不对喵"
+        kind = attachment_kind(mime, name)
         data = item.get("data")
         if not isinstance(data, str) or not data:
             return [], "附件是空的喵：" + name
@@ -223,6 +231,10 @@ def init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_feedback_device ON feedback(device_id);
             CREATE INDEX IF NOT EXISTS idx_feedback_email ON feedback(email);
+            CREATE TABLE IF NOT EXISTS attachment_usage (
+                day TEXT PRIMARY KEY,
+                used_bytes INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS roadmap (
                 id TEXT PRIMARY KEY,
                 type TEXT NOT NULL DEFAULT 'feature',
@@ -361,21 +373,89 @@ def announcement_public(row: sqlite3.Row) -> dict:
     }
 
 
-def check_rate(device_id: str) -> str | None:
-    """超限返回错误文案，否则记一次并返回 None。"""
-    now = time.time()
+class SubmitError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+@contextmanager
+def reserve_rate(device_id: str, ip: str):
+    """两个桶同时预占；校验、写盘或提交失败时只退回本次预占。"""
+    global _last_rate_prune
+    buckets = (
+        (device_id, RATE_SHORT_LIMIT, RATE_DAY_LIMIT),
+        ("ip:" + ip, IP_RATE_SHORT_LIMIT, IP_RATE_DAY_LIMIT),
+    )
     with _lock:
-        stamps = [t for t in _rate.get(device_id, []) if now - t < RATE_DAY_WINDOW]
-        short = [t for t in stamps if now - t < RATE_SHORT_WINDOW]
-        if len(short) >= RATE_SHORT_LIMIT:
-            _rate[device_id] = stamps
-            return "提交太频繁了喵，过几分钟再试试"
-        if len(stamps) >= RATE_DAY_LIMIT:
-            _rate[device_id] = stamps
-            return "今天提交得够多啦喵，明天再来吧"
-        stamps.append(now)
-        _rate[device_id] = stamps
-    return None
+        now = time.monotonic()
+        if now - _last_rate_prune >= 3600:
+            for key, stamps in list(_rate.items()):
+                if now - stamps[-1] >= RATE_DAY_WINDOW:
+                    del _rate[key]
+            _last_rate_prune = now
+        pending = {}
+        for key, short_limit, day_limit in buckets:
+            stamps = [t for t in _rate.get(key, ()) if now - t < RATE_DAY_WINDOW]
+            if sum(now - t < RATE_SHORT_WINDOW for t in stamps) >= short_limit:
+                raise SubmitError(429, "提交太频繁了喵，过几分钟再试试")
+            if len(stamps) >= day_limit:
+                raise SubmitError(429, "今天提交得够多啦喵，明天再来吧")
+            pending[key] = stamps + [now]
+        _rate.update(pending)
+    try:
+        yield
+    except BaseException:
+        with _lock:
+            for key, _, _ in buckets:
+                stamps = _rate.get(key, [])
+                if now in stamps:
+                    stamps.remove(now)
+                if not stamps:
+                    _rate.pop(key, None)
+        raise
+
+
+@contextmanager
+def submission(row_id: str, attachments: list[dict]):
+    """写锁覆盖检查、暂存和提交；提交失败时连已移入正式目录的文件一起清理。"""
+    cleanup = None
+    try:
+        with connect() as conn:
+            stored = []
+            if attachments:
+                conn.execute("BEGIN IMMEDIATE")
+                total = sum(item["size"] for item in attachments)
+                day = now_iso()[:10]
+                conn.execute("DELETE FROM attachment_usage WHERE day < ?", (day,))
+                conn.execute("INSERT OR IGNORE INTO attachment_usage VALUES (?, 0)", (day,))
+                result = conn.execute(
+                    "UPDATE attachment_usage SET used_bytes = used_bytes + ? WHERE day = ? AND used_bytes + ? <= ?",
+                    (total, day, total, MAX_DAILY_ATTACHMENT_BYTES),
+                )
+                if not result.rowcount:
+                    raise SubmitError(429, "今日附件额度已用完喵，请明天再试")
+                if shutil.disk_usage(ATTACH_DIR).free < MIN_FREE_BYTES + total:
+                    raise SubmitError(507, "附件存储空间不足喵")
+                cleanup = tempfile.mkdtemp(dir=ATTACH_DIR, prefix=".upload-")
+                for index, item in enumerate(attachments):
+                    filename = f"{index}_{item['name']}"
+                    with open(os.path.join(cleanup, filename), "xb") as fh:
+                        fh.write(item["bytes"])
+                    meta = {k: item[k] for k in ("name", "mime", "kind", "size")}
+                    meta["stored"] = f"{row_id}/{filename}"
+                    stored.append(meta)
+            yield conn, stored
+            if cleanup:
+                folder = os.path.join(ATTACH_DIR, row_id)
+                if os.path.lexists(folder):
+                    raise FileExistsError(folder)
+                os.rename(cleanup, folder)
+                cleanup = folder
+        cleanup = None
+    finally:
+        if cleanup:
+            shutil.rmtree(cleanup, ignore_errors=True)
 
 
 def check_analytics_bucket(key: str, short_limit: int, day_limit: int) -> str | None:
@@ -530,14 +610,24 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- 具体接口 ----
 
+    def client_ip(self) -> str:
+        peer = ipaddress.ip_address(self.client_address[0])
+        if peer.is_loopback:
+            # nginx 覆盖 X-Real-IP；不使用可由客户端追加的转发链。
+            try:
+                return str(ipaddress.ip_address(self.headers.get("X-Real-IP", "")))
+            except ValueError:
+                pass
+        return str(peer)
+
     def handle_submit(self) -> None:
         data = self.read_json(MAX_SUBMIT_BODY)
         if data is None:
             self.error(400, "请求格式不对喵")
             return
-        device_id = str(data.get("device_id") or "").strip()[:80]
-        if not device_id:
-            self.error(400, "缺少设备标识喵")
+        device_id = data.get("device_id")
+        if not isinstance(device_id, str) or not DEVICE_ID_RE.fullmatch(device_id):
+            self.error(400, "设备标识格式不对喵")
             return
         kind = str(data.get("type") or "bug").strip().lower()
         if kind not in FEEDBACK_TYPES:
@@ -551,33 +641,6 @@ class Handler(BaseHTTPRequestHandler):
         if email and not EMAIL_RE.match(email):
             self.error(400, "邮箱格式看起来不对喵")
             return
-        attachments, attach_error = parse_attachments(data.get("attachments"))
-        if attach_error:
-            self.error(400, attach_error)
-            return
-        limited = check_rate(device_id)
-        if limited:
-            self.error(429, limited)
-            return
-        row_id = new_id()
-        stamp = now_iso()
-        stored: list[dict] = []
-        if attachments:
-            folder = os.path.join(ATTACH_DIR, row_id)
-            os.makedirs(folder, exist_ok=True)
-            for index, item in enumerate(attachments):
-                filename = f"{index}_{item['name']}"
-                with open(os.path.join(folder, filename), "wb") as fh:
-                    fh.write(item["bytes"])
-                stored.append(
-                    {
-                        "name": item["name"],
-                        "mime": item["mime"],
-                        "kind": item["kind"],
-                        "size": item["size"],
-                        "stored": f"{row_id}/{filename}",
-                    }
-                )
         fields = {
             "app_version": str(data.get("app_version") or "").strip()[:40],
             "platform": str(data.get("platform") or "").strip()[:40],
@@ -585,19 +648,33 @@ class Handler(BaseHTTPRequestHandler):
             "device_model": str(data.get("device_model") or "").strip()[:80],
             "locale": str(data.get("locale") or "").strip()[:24],
         }
-        with connect() as conn:
-            conn.execute(
-                """INSERT INTO feedback
-                   (id, device_id, type, title, content, email, app_version, platform,
-                    os_version, device_model, locale, status, attachments, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)""",
-                (
-                    row_id, device_id, kind, title, content, email,
-                    fields["app_version"], fields["platform"], fields["os_version"],
-                    fields["device_model"], fields["locale"],
-                    json.dumps(stored, ensure_ascii=False), stamp, stamp,
-                ),
-            )
+        row_id = new_id()
+        stamp = now_iso()
+        try:
+            with reserve_rate(device_id, self.client_ip()):
+                attachments, attach_error = parse_attachments(data.get("attachments"))
+                if attach_error:
+                    raise SubmitError(400, attach_error)
+                with submission(row_id, attachments) as (conn, stored):
+                    conn.execute(
+                        """INSERT INTO feedback
+                           (id, device_id, type, title, content, email, app_version, platform,
+                            os_version, device_model, locale, status, attachments, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)""",
+                        (
+                            row_id, device_id, kind, title, content, email,
+                            fields["app_version"], fields["platform"], fields["os_version"],
+                            fields["device_model"], fields["locale"],
+                            json.dumps(stored, ensure_ascii=False), stamp, stamp,
+                        ),
+                    )
+        except SubmitError as exc:
+            self.error(exc.status, str(exc))
+            return
+        except (OSError, sqlite3.Error, UnicodeError) as exc:
+            self.log_error("feedback storage failed: %s", exc)
+            self.error(500, "反馈保存失败喵，请稍后再试")
+            return
         print(
             f"feedback submitted: {row_id} type={kind} len={len(content)} attachments={len(stored)}",
             flush=True,
@@ -606,29 +683,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_mine(self) -> None:
         q = self.query()
-        device_id = (q.get("device_id") or "").strip()[:80]
-        email = (q.get("email") or "").strip()[:MAX_EMAIL]
+        device_id = q.get("device_id")
         try:
             limit = int(q.get("limit") or 100)
         except ValueError:
             limit = 100
         limit = max(1, min(limit, 200))
-        if not device_id:
-            self.error(400, "缺少设备标识喵")
+        if not isinstance(device_id, str) or not DEVICE_ID_RE.fullmatch(device_id):
+            self.error(400, "设备标识格式不对喵")
             return
         with connect() as conn:
-            if email:
-                rows = conn.execute(
-                    """SELECT * FROM feedback
-                       WHERE device_id = ? OR (email <> '' AND lower(email) = lower(?))
-                       ORDER BY created_at DESC LIMIT ?""",
-                    (device_id, email, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM feedback WHERE device_id = ? ORDER BY created_at DESC LIMIT ?",
-                    (device_id, limit),
-                ).fetchall()
+            rows = conn.execute(
+                "SELECT * FROM feedback WHERE device_id = ? ORDER BY created_at DESC LIMIT ?",
+                (device_id, limit),
+            ).fetchall()
         self.send_json(200, {"records": [feedback_public(r) for r in rows]})
 
     def handle_delete(self) -> None:
@@ -636,9 +704,9 @@ class Handler(BaseHTTPRequestHandler):
         if data is None:
             self.error(400, "请求格式不对喵")
             return
-        device_id = str(data.get("device_id") or "").strip()[:80]
+        device_id = data.get("device_id")
         row_id = str(data.get("id") or "").strip()[:40]
-        if not device_id or not row_id:
+        if not isinstance(device_id, str) or not DEVICE_ID_RE.fullmatch(device_id) or not row_id:
             self.error(400, "缺少反馈编号喵")
             return
         with connect() as conn:
@@ -748,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(events) > MAX_ANALYTICS_EVENTS:
             self.error(400, "一次最多 50 条事件喵")
             return
-        limited = check_analytics_rate(device_id, self.headers.get("X-Real-IP", "").strip())
+        limited = check_analytics_rate(device_id, self.client_ip())
         if limited:
             self.error(429, limited)
             return
