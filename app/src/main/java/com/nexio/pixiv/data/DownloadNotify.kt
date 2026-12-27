@@ -13,6 +13,21 @@ import androidx.core.content.ContextCompat
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 
+/** 本轮只统计实际排过队的页。失败页挡住同作品后续页时也要结束进度通知。 */
+internal class DownloadRound {
+    private val keys = hashSetOf<String>()
+    var runnable = false
+        private set
+
+    fun update(state: DownloadState): List<DownloadPage> {
+        state.pages.forEach { if (it.waiting) keys.add(it.key) }
+        val round = state.pages.filter { it.key in keys }
+        runnable = state.nextRunnable() != null
+        if (!runnable) keys.clear()
+        return round
+    }
+}
+
 /**
  * 下载通知：后台下载时挂一条常驻进度，全部下完 / 失败后再各说一声。
  *
@@ -26,10 +41,7 @@ internal object DownloadNotify {
     private const val ID_DONE = 2002
     private const val ID_FAILURE = 2003
 
-    /** 已经报告过的页，避免同一次保存反复响。 */
-    private val savedSeen = mutableSetOf<String>()
-    private val failedSeen = mutableSetOf<String>()
-    private var seeded = false
+    private val round = DownloadRound()
 
     @Volatile
     private var channelsReady = false
@@ -39,21 +51,7 @@ internal object DownloadNotify {
     fun sync(context: Context, state: DownloadState) {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java) ?: return
-        val savedPages = state.pages.filter { it.saved }
-        val failedPages = state.pages.filter { it.failure != null }
-        val savedKeys = savedPages.mapTo(hashSetOf()) { it.key }
-        val failedKeys = failedPages.mapTo(hashSetOf()) { it.key }
-        if (!seeded) {
-            savedSeen += savedKeys
-            failedSeen += failedKeys
-            seeded = true
-        }
-        val newlySaved = savedPages.filter { it.key !in savedSeen }
-        val newlyFailed = failedPages.filter { it.key !in failedSeen }
-        savedSeen.clear()
-        savedSeen += savedKeys
-        failedSeen.clear()
-        failedSeen += failedKeys
+        val pages = round.update(state)
 
         val enabled = NotifySettings.downloadEnabledInPrefs(app) && canNotify(app)
         if (!enabled) {
@@ -64,10 +62,9 @@ internal object DownloadNotify {
             }
             return
         }
-        val waiting = state.pages.count { it.waiting }
-        if (waiting > 0) {
-            val done = state.pages.count { it.saved }
-            val total = done + waiting
+        if (round.runnable) {
+            val done = pages.count { it.saved }
+            val total = pages.size
             ensureChannels(app)
             val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
                 .setSmallIcon(R.drawable.ic_notify)
@@ -83,6 +80,8 @@ internal object DownloadNotify {
             runCatching { manager.notify(ID_PROGRESS, notification) }
         } else {
             runCatching { manager.cancel(ID_PROGRESS) }
+            val newlyFailed = pages.filter { it.failure != null }
+            val newlySaved = pages.filter { it.saved }
             if (newlyFailed.isNotEmpty()) notifyFailure(app, manager, newlyFailed)
             if (newlySaved.isNotEmpty()) notifyDone(app, manager, newlySaved)
         }
