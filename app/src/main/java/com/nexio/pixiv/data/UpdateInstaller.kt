@@ -147,7 +147,7 @@ internal object UpdateInstaller {
         check(file.isFile)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
         // 国产魔改安卓（MIUI/ColorOS/EMUI 等）上，直接 startActivity 安装器可能被系统回收/立即退出。
-        // 显式指定系统包安装器组件 + NEW_TASK，并授予读权限，确保安装界面弹出且不被回收。
+        // 加 NEW_TASK 启动到独立任务栈并授予读权限，确保安装界面弹出且不被回收。
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
