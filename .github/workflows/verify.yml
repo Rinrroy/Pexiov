@@ -42,15 +42,23 @@ jobs:
       - name: Publish patched NexioUI to mavenLocal
         run: bash tools/build-nexioui-patch.sh
 
-      # local.properties 不入库；CI 不做签名，只需写入 sdk.dir 并接受 SDK 许可
-      # （compileSdk 为 37.2，需要自动拉取平台包）。
-      - name: Configure Android SDK & permissions
+      # local.properties 不入库；写入 sdk.dir 并接受 SDK 许可（compileSdk 为 37.2，需要自动拉取平台包）。
+      # 签名材料走仓库 secrets（KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD），
+      # 解码到 runner 临时目录后交给 app/build.gradle.kts 里的 PEXIOV_KEYSTORE / PEXIOV_STOREPASS。
+      - name: Configure Android SDK & signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "ANDROID_SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$SDK_DIR" > local.properties
           if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          fi
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pexiov-release.jks"
+          else
+            echo "::warning::KEYSTORE_BASE64 未配置，本次构建不签名"
           fi
 
       # ubuntu-latest 未预装 android-37.2，缓存 platforms 与 build-tools 避免每次重下解压
@@ -70,6 +78,11 @@ jobs:
       # ktlint（既有违规在 app/config/ktlint/baseline.xml 里，只拦新增）+ 单测 + debug 装配在同一个
       # Gradle 调用里跑：共享依赖解析与增量编译。
       - name: Run ktlint + debug unit tests + assembleDebug
+        env:
+          PEXIOV_KEYSTORE: ${{ runner.temp }}/pexiov-release.jks
+          PEXIOV_STOREPASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
