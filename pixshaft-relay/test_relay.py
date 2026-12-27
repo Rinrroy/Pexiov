@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BORROW_PORT = 18081
@@ -18,6 +19,8 @@ REAL_BASIC = "Basic " + base64.b64encode(b"test-id:test-secret").decode()
 
 seen = {"borrow": [], "data": [], "token": 0}
 lock = threading.Lock()
+last_started = threading.Event()
+last_release = threading.Event()
 
 
 class BorrowUpstream(BaseHTTPRequestHandler):
@@ -53,6 +56,9 @@ class BorrowUpstream(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
+        if body == b'{"last":true}':
+            last_started.set()
+            last_release.wait(timeout=5)
         payload = json.dumps({"ok": "borrow", "path": self.path}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -244,8 +250,24 @@ def main():
         check("stats counts borrow", stats.get("borrow", 0) >= 1, str(stats)[:160])
         status, _, _ = call("GET", "/stats", {"X-Real-IP": "1.2.3.4"})
         check("stats via nginx blocked", status == 404)
+
+        # 上游已接收最后一条请求但还没响应时关停，等监听循环退出后再放行。
+        with ThreadPoolExecutor(1) as pool:
+            last = pool.submit(call, "POST", "/v1/borrow/session", {}, b'{"last":true}')
+            try:
+                check("last request started", last_started.wait(timeout=3))
+                proc.terminate()
+                try:
+                    proc.wait(timeout=0.7)
+                    check("wait for active request", False)
+                except subprocess.TimeoutExpired:
+                    pass
+            finally:
+                last_release.set()
+            check("finish active request", last.result(timeout=3)[0] == 200)
     finally:
-        proc.terminate()
+        if not last_started.is_set():
+            proc.terminate()
         try:
             out = proc.communicate(timeout=3)[0].decode()
         except subprocess.TimeoutExpired:
@@ -266,6 +288,7 @@ def main():
             failures.append("secret leaked to log")
 
     check("flush stats on shutdown", bool(stats) and all(saved.get(k) == stats.get(k) for k in ("data", "cache")))
+    check("flush last request", proc.returncode == 0 and saved.get("borrow") == stats.get("borrow", 0) + 1)
     print("FAILURES:", failures)
     return 1 if failures else 0
 

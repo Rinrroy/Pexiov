@@ -36,6 +36,7 @@ MAX_TOPIC_BODY = 8 * 1024
 MAX_QUERY = 1024
 MAX_RESPONSE = 4 * 1024 * 1024
 UPSTREAM_TIMEOUT = 25
+SHUTDOWN_TIMEOUT = 30
 DATA_PER_MINUTE = int(os.environ.get("PIXSHAFT_DATA_PER_MINUTE", "10"))
 DATA_BURST = int(os.environ.get("PIXSHAFT_DATA_BURST", "10"))
 DATA_CONCURRENCY = 2
@@ -392,6 +393,31 @@ class RelayServer(ThreadingHTTPServer):
         self.tokens = TokenManager(DATA_BASE)
         self.stats = RelayStats()
         self.next_flush = time.monotonic() + 1.0
+        self.stopping = False
+        self.active = set()
+        self.drained = threading.Condition()
+
+    def verify_request(self, request, client_address):
+        # 在创建工作线程前登记，避免关停时漏掉尚未开始执行的请求。
+        if self.stopping:
+            return False
+        with self.drained:
+            self.active.add(request)
+        return True
+
+    def shutdown_request(self, request):
+        try:
+            super().shutdown_request(request)
+        finally:
+            with self.drained:
+                self.active.discard(request)
+                if not self.active:
+                    self.drained.notify_all()
+
+    def drain(self, timeout):
+        with self.drained:
+            if not self.drained.wait_for(lambda: not self.active, timeout):
+                log_line(f"relay shutdown timed out: {len(self.active)} active requests")
 
     def service_actions(self):
         now = time.monotonic()
@@ -710,13 +736,20 @@ def main() -> int:
         return 1
     server = RelayServer((LISTEN_HOST, LISTEN_PORT), Handler)
     log_line(f"pexiov-pixshaft relay listening on {LISTEN_HOST}:{LISTEN_PORT}")
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+    def stop(signum, frame):
+        server.stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    server.timeout = 0.5
     try:
-        server.serve_forever(poll_interval=0.5)
-    except KeyboardInterrupt:
-        pass
+        while not server.stopping:
+            server.handle_request()
+            server.service_actions()
     finally:
         server.server_close()
+        server.drain(SHUTDOWN_TIMEOUT)
         server.stats.flush()
     return 0
 
