@@ -185,7 +185,11 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-CI ワークフローは `.github/workflows/verify.yml` にあります。`main` への push / PR 時に規約チェック + ktlint + 単体テスト + assembleDebug が自動実行されます（検証のみ、リリースはしません）。
+[`build.yml`](.github/workflows/build.yml) は、任意のブランチへの push、PR の作成・再オープン・コミットの追加時に Debug APK をビルドします。規約チェック、ktlint、単体テストは別のジョブでビルドと並行して実行します。
+
+**Actions → Build → Run workflow** で `debug` または `release` を選択し、必要に応じてコミット SHA をフルで指定できます。空欄の場合は選択したブランチまたはタグをビルドします。ブランチ、PR、手動ビルドの APK 名には、対象コミットの SHA の先頭 8 文字を使います（例：`Pexiov-a1b2c3d4.apk`）。
+
+`v` または `V` で始まるタグを push すると、Release APK をビルドし、自動生成したリリースノートと APK を GitHub Releases で公開します。例えば `v1.6.135` の場合は `Pexiov-1.6.135.apk` になります。
 
 ## クレジット
 

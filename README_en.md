@@ -185,7 +185,11 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-A CI workflow lives at `.github/workflows/verify.yml`: pushes and pull requests to `main` run conventions + ktlint + unit tests + assembleDebug automatically (verify only, no release).
+[`build.yml`](.github/workflows/build.yml) builds a debug APK on pushes to any branch and when a PR is opened, reopened, or updated with new commits. A separate job runs convention checks, ktlint, and unit tests in parallel with the build.
+
+Under **Actions → Build → Run workflow**, choose `debug` or `release` and optionally enter a full commit SHA. Leave it blank to build the selected branch or tag. Branch, PR, and manual builds use the first eight characters of the checked-out commit SHA, for example `Pexiov-a1b2c3d4.apk`.
+
+Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitHub Release with generated notes and the APK attached. For example, `v1.6.135` produces `Pexiov-1.6.135.apk`.
 
 ## Credits
 

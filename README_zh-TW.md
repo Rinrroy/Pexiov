@@ -185,7 +185,11 @@ bash tools/check_rules.sh
 ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug
 ```
 
-CI 工作流在 `.github/workflows/verify.yml`：push / PR 到 `main` 時自動執行護欄 + ktlint + 單測 + assembleDebug（只驗證，不發佈）。
+[`build.yml`](.github/workflows/build.yml) 在推送至任一分支，或建立、重新開啟 PR 及更新提交時建置 Debug APK。專案規範檢查、ktlint 和單元測試會在獨立的工作中與建置並行。
+
+在 **Actions → Build → Run workflow** 中可選擇 `debug` 或 `release`，並填入完整的 commit SHA（留空使用所選分支或標籤）。分支、PR 和手動建置的 APK 均以實際提交的前 8 碼雜湊值命名，例如 `Pexiov-a1b2c3d4.apk`。
+
+推送以 `v` 或 `V` 開頭的標籤會建置 Release APK，自動產生 GitHub Release 說明並附上安裝檔。例如，`v1.6.135` 對應 `Pexiov-1.6.135.apk`。
 
 ## 致謝
 
