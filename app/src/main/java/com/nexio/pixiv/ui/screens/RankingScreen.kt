@@ -341,7 +341,7 @@ private fun rankingItems(
                     emit.item(key = "featured-empty", fullSpan = true) { FeaturedStateCard(viewModel) }
                 }
             } else {
-                emit.items(artists, key = { "fa-${it.artistId ?: it.rank ?: 0}" }, fullSpan = true) { artist ->
+                emit.items(artists, key = { "fa-${it.artistId ?: it.rank ?: 0}" }, fullSpan = true, contentType = "artist") { artist ->
                     ArtistRankCard(
                         artist = artist,
                         onClick = { (artist.artistId ?: 0L).takeIf { it > 0L }?.let(onOpenUser) },
