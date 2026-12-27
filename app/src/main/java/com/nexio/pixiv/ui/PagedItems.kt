@@ -22,12 +22,11 @@ internal class PagedItems<T>(
         seen = MutableLongSet(0)
     }
 
-    /** 推荐和作品搜索的首屏沿用接口原始顺序、编号及重复项，后续页仍要去重。 */
+    /** 保留首屏原始编号时也只收每个 ID 的首条，保证列表 key 唯一。 */
     fun replace(page: List<T>, keepAsIs: Boolean = false) {
         clear()
         if (keepAsIs) {
-            page.forEach { seen.add(idOf(it)) }
-            rows.addAll(page)
+            rows.addAll(page.filter { seen.add(idOf(it)) })
         } else {
             append(page)
         }

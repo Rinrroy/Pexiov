@@ -35,12 +35,12 @@ class PagedItemsTest {
     }
 
     @Test
-    fun raw_first_page_keeps_server_ranks_and_indexes_all_ids() {
+    fun raw_first_page_keeps_first_server_rank_and_unique_ids() {
         val pages = rankedIllustPages()
         val original = listOf(work(4, 8), work(4, 9), work(2, 10))
         pages.replace(original, keepAsIs = true)
         pages.append(listOf(work(4), work(2), work(1)))
-        assertEquals(original + work(1, 4), pages.items)
+        assertEquals(listOf(work(4, 8), work(2, 10), work(1, 3)), pages.items)
     }
 
     @Test
