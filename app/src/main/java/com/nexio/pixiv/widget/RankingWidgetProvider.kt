@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -17,18 +18,25 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivOriginal
+import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PrefsKeys
 import com.nexio.pixiv.data.RankingMode
-import androidx.compose.ui.graphics.toArgb
+import com.nexio.pixiv.data.executeCancellable
 import com.nexio.pixiv.ui.components.dominantCardColor
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,7 +47,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
 /**
@@ -52,7 +65,7 @@ import okhttp3.Request
 class RankingWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        runAsync(context) { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
+        runAsync { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -62,23 +75,23 @@ class RankingWidgetProvider : AppWidgetProvider() {
         newOptions: android.os.Bundle,
     ) {
         val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
-        runAsync(context) { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
+        runAsync { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
     }
 
     override fun onEnabled(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
         if (ids.isNotEmpty()) {
-            runAsync(context) { RankingWidget.refresh(context.applicationContext, manager, ids) }
+            runAsync { RankingWidget.refresh(context.applicationContext, manager, ids) }
         }
     }
 
-    private fun runAsync(context: Context, block: suspend () -> Unit) {
+    private fun runAsync(block: suspend () -> Unit) {
         val pending = goAsync()
         val scope = CoroutineScope(Dispatchers.IO)
         scope.launch {
             try {
-                block()
+                withTimeoutOrNull(9_000L) { block() }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Throwable) {
@@ -128,21 +141,22 @@ internal object RankingWidget {
         }
     }
 
-    internal fun cached(context: Context): WidgetSnapshot? = load(context.applicationContext)
+    internal suspend fun cached(context: Context): WidgetSnapshot? = load(context.applicationContext)
 
     /** 设置页预览刷新：重新拉日榜第一并更新缓存，失败返回 null（保留旧快照）。 */
     internal suspend fun refreshSnapshot(context: Context): WidgetSnapshot? =
         fetchAndStore(context.applicationContext)
 
-    fun renderCached(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    suspend fun renderCached(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val snapshot = load(context)
         ids.forEach { id -> render(context, manager, id, snapshot) }
     }
 
     suspend fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
         // 先用缓存马上画一遍，避免刷新期间小组件空白
+        val deadline = networkDeadline()
         renderCached(context, manager, ids)
-        val fresh = fetchAndStore(context) ?: return
+        val fresh = fetchAndStore(context, deadline) ?: return
         val registered = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
         val all = if (registered.isNotEmpty()) registered else ids
         all.forEach { id -> render(context, manager, id, fresh) }
@@ -151,14 +165,39 @@ internal object RankingWidget {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PrefsKeys.FILE_WIDGET, Context.MODE_PRIVATE)
 
-    private fun imageFile(context: Context) = File(context.filesDir, "widget/$IMAGE_FILE")
+    private val refreshLock = Mutex()
 
-    private fun load(context: Context): WidgetSnapshot? {
+    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v1.bin")
+
+    private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
+
+    private suspend fun load(context: Context): WidgetSnapshot? {
+        currentCoroutineContext().ensureActive()
+        val file = snapshotFile(context)
+        if (!file.exists()) return loadLegacy(context)
+        return try {
+            DataInputStream(file.inputStream().buffered()).use { input ->
+                val id = input.readLong()
+                val title = input.readUTF()
+                val author = input.readUTF()
+                val updatedAt = input.readLong()
+                val color = input.readInt()
+                currentCoroutineContext().ensureActive()
+                val cover = BitmapFactory.decodeStream(input) ?: return null
+                WidgetSnapshot(id, title, author, updatedAt, cover, color)
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    // 首次刷新成功前，沿用旧版偏好和封面文件。
+    private fun loadLegacy(context: Context): WidgetSnapshot? {
         val prefs = prefs(context)
         val id = prefs.getLong(PrefsKeys.WIDGET_ILLUST_ID, 0L)
         if (id <= 0L) return null
         val bitmap = runCatching {
-            val file = imageFile(context)
+            val file = imageFile(context, id).takeIf { it.exists() } ?: File(context.filesDir, "widget/$IMAGE_FILE")
             if (file.isFile && file.length() > 0) BitmapFactory.decodeFile(file.absolutePath) else null
         }.getOrNull()
         val storedColor = prefs.getInt(PrefsKeys.WIDGET_CARD_COLOR, 0)
@@ -177,46 +216,64 @@ internal object RankingWidget {
         )
     }
 
-    private suspend fun fetchAndStore(context: Context): WidgetSnapshot? {
+    private fun networkDeadline() = System.nanoTime() + TimeUnit.SECONDS.toNanos(NET_TIMEOUT_SECONDS)
+
+    private suspend fun fetchAndStore(context: Context, deadline: Long = networkDeadline()): WidgetSnapshot? {
+        val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        return withTimeoutOrNull(remaining) {
+            refreshLock.withLock {
+                try {
+                    refreshTop(context, deadline)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshTop(context: Context, deadline: Long): WidgetSnapshot? {
+        val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (remaining <= 0L) return null
         val client = AppHttp.client.newBuilder()
-            .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(remaining, TimeUnit.MILLISECONDS)
             .build()
-        val top = runCatching {
-            PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
-        }.getOrNull() ?: return null
-        val cover = runCatching { downloadCover(client, top) }.getOrNull()
-        val cardColor = cover?.let { widgetCardColor(it) } ?: DefaultWidgetCardColor
+        val top = PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull() ?: return null
+        val cover = downloadCover(context, client, top, deadline) ?: return null
+        currentCoroutineContext().ensureActive()
         val snapshot = WidgetSnapshot(
             illustId = top.id,
             title = top.title,
             author = top.userName,
             updatedAt = System.currentTimeMillis(),
             cover = cover,
-            cardColor = cardColor,
+            cardColor = widgetCardColor(cover),
         )
-        runCatching { store(context, snapshot) }.getOrNull()
+        // 图文放在同一份文件中，即使榜首 ID 不变也只需要一次原子替换。
+        store(snapshotFile(context), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
         return snapshot
     }
 
-    private fun store(context: Context, snapshot: WidgetSnapshot) {
-        val file = imageFile(context)
-        snapshot.cover?.let { bitmap ->
-            file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, "$IMAGE_FILE.tmp")
-            tmp.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
+    internal suspend fun store(file: File, snapshot: WidgetSnapshot, compress: (DataOutputStream) -> Boolean) {
+        currentCoroutineContext().ensureActive()
+        file.parentFile?.mkdirs()
+        val tmp = File.createTempFile("ranking", ".tmp", file.parentFile)
+        try {
+            DataOutputStream(tmp.outputStream().buffered()).use { out ->
+                out.writeLong(snapshot.illustId)
+                out.writeUTF(snapshot.title)
+                out.writeUTF(snapshot.author)
+                out.writeLong(snapshot.updatedAt)
+                out.writeInt(snapshot.cardColor)
+                currentCoroutineContext().ensureActive()
+                check(compress(out))
             }
+            currentCoroutineContext().ensureActive()
+            Files.move(tmp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
-        prefs(context).edit()
-            .putLong(PrefsKeys.WIDGET_ILLUST_ID, snapshot.illustId)
-            .putString(PrefsKeys.WIDGET_TITLE, snapshot.title)
-            .putString(PrefsKeys.WIDGET_AUTHOR, snapshot.author)
-            .putLong(PrefsKeys.WIDGET_UPDATED_AT, snapshot.updatedAt)
-            .putInt(PrefsKeys.WIDGET_CARD_COLOR, snapshot.cardColor)
-            .apply()
     }
 
     /** 与主页卡片同一套取色：先裁中心方图并缩到 96px 再跑 Palette（整张 1440px 直接跑会慢很多）。 */
@@ -242,45 +299,63 @@ internal object RankingWidget {
     }
 
     /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */
-    private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust): Bitmap? {
+    private suspend fun downloadCover(context: Context, client: okhttp3.OkHttpClient, illust: Illust, deadline: Long): Bitmap? {
         val urls = buildList {
             addAll(PixivOriginal.candidates(illust.masterUrl, 0))
             if (illust.masterUrl.isNotBlank()) add(illust.masterUrl)
             if (illust.coverUrl.isNotBlank()) add(illust.coverUrl)
             if (illust.thumbUrl.isNotBlank()) add(illust.thumbUrl)
         }.distinct().filter { it.isNotBlank() }
-        for (url in urls) {
-            val raw = runCatching { fetchBytes(client, url) }.getOrNull() ?: continue
-            val decoded = runCatching { BitmapFactory.decodeByteArray(raw, 0, raw.size) }.getOrNull() ?: continue
-            return scaleDown(decoded)
+        val file = File.createTempFile("ranking", ".tmp", context.cacheDir)
+        try {
+            for (url in urls) {
+                currentCoroutineContext().ensureActive()
+                if (deadline - System.nanoTime() <= 0L) break
+                val bitmap = try {
+                    fetchCover(client, url, file, deadline)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
+                if (bitmap != null) return bitmap
+            }
+            return null
+        } finally {
+            file.delete()
         }
-        return null
     }
 
-    private fun fetchBytes(client: okhttp3.OkHttpClient, url: String): ByteArray? {
+    private suspend fun fetchCover(client: okhttp3.OkHttpClient, url: String, file: File, deadline: Long): Bitmap? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", PixivRepository.UA)
             .header("Referer", "https://www.pixiv.net/")
             .build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            response.body?.bytes()
+        val call = client.newCall(request)
+        call.timeout().deadlineNanoTime(deadline)
+        val coroutine = currentCoroutineContext()
+        val downloaded = call.executeCancellable { response ->
+            if (!response.isSuccessful) return@executeCancellable false
+            val body = response.body ?: return@executeCancellable false
+            coroutine.ensureActive()
+            file.outputStream().use { body.byteStream().copyTo(it) }
+            true
         }
-    }
-
-    private fun scaleDown(decoded: Bitmap): Bitmap {
-        val maxSide = max(decoded.width, decoded.height).coerceAtLeast(1)
-        if (maxSide <= STORE_MAX_PX) return decoded
-        val scale = STORE_MAX_PX.toFloat() / maxSide
-        val scaled = Bitmap.createScaledBitmap(
-            decoded,
-            (decoded.width * scale).roundToInt().coerceAtLeast(1),
-            (decoded.height * scale).roundToInt().coerceAtLeast(1),
-            true,
-        )
-        if (scaled !== decoded) decoded.recycle()
-        return scaled
+        coroutine.ensureActive()
+        if (!downloaded || deadline - System.nanoTime() <= 0L) return null
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val size = info.size
+            val side = max(size.width, size.height)
+            if (side > STORE_MAX_PX) {
+                val scale = STORE_MAX_PX.toFloat() / side
+                decoder.setTargetSize(
+                    (size.width * scale).roundToInt().coerceAtLeast(1),
+                    (size.height * scale).roundToInt().coerceAtLeast(1),
+                )
+            }
+        }
     }
 
     /** 按面积预算算缩放比：保证最终位图不超过 RENDER_MAX_PIXELS，避免 RemoteViews 超限。 */
