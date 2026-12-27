@@ -81,6 +81,11 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         writer.launch {
             for (unused in copyWrites) writeCopies()
         }
+        // 退出页面后让写入协程消费完最后一份快照再结束。
+        scope.coroutineContext[Job]?.invokeOnCompletion {
+            deviceWrites.close()
+            copyWrites.close()
+        }
     }
 
     /** 取走最新的星标快照写盘；同文件同一把锁，IO 协程与 [flush] 不会乱序互相覆盖。 */
@@ -498,6 +503,17 @@ internal object BookmarkLibrary {
         return true
     }
 
+    private val stringFields = arrayOf(
+        "title",
+        "userName",
+        "thumbUrl",
+        "createDate",
+        "comment",
+        "seriesTitle",
+        "titleTranslation",
+        "captionTranslation",
+    )
+
     // 旧版 Gson 存档没有新增字段，反射创建对象时也不会使用 Kotlin 的默认参数。
     private fun decode(array: JsonElement): List<Illust> {
         if (!array.isJsonArray) return emptyList()
@@ -509,16 +525,7 @@ internal object BookmarkLibrary {
                 if (id <= 0) return@mapNotNull null
                 // 新增的字符串字段也要补：Gson 反射建对象不走 Kotlin 默认值，缺字段会是 null，
                 // 之后 copy() 的非空检查会抛错，整条旧收藏就被丢掉了。
-                for (field in listOf(
-                    "title",
-                    "userName",
-                    "thumbUrl",
-                    "createDate",
-                    "comment",
-                    "seriesTitle",
-                    "titleTranslation",
-                    "captionTranslation",
-                )) {
+                for (field in stringFields) {
                     if (json.get(field)?.isJsonPrimitive != true) json.addProperty(field, "")
                 }
                 if (json.get("tagTranslations")?.isJsonObject != true) json.add("tagTranslations", JsonObject())
@@ -528,7 +535,7 @@ internal object BookmarkLibrary {
                 }
                 json.add("tags", tags)
                 val work = AppJson.gson.fromJson(json, Illust::class.java)
-                work.copy(pageCount = work.pageCount.coerceAtLeast(1))
+                if (work.pageCount > 0) work else work.copy(pageCount = 1)
             }.getOrNull()
         }.distinctBy { it.id }
     }
