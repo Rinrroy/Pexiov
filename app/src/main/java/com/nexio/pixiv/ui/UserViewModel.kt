@@ -5,13 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.NovelBatch
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RecommendBatch
+import com.nexio.pixiv.data.UserNovelsAppApi
 import com.nexio.pixiv.data.UserProfile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -20,8 +23,8 @@ import kotlinx.coroutines.launch
  * 画师主页数据：资料 + 插画列表 + 小说列表（页内「插画 / 小说」分页切换），页面出栈时由 [PageViewModelScope] 一起清掉。
  *
  * - 插画按 app-api 的 `next_url` 游标续页（一次 30 条），上滑触底接着拉；
- * - 小说先取作者全部小说 id（网页 profile/all，未登录也能用），再按 30 条一批水合，
- *   同样触底续页，老作品不会只停在第一页。
+ * - 小说登录后优先走 app-api 的 `v1/user/novels` 游标续页（与关注动态同源，不受网页账号隐藏 R-18 影响）；
+ *   未登录或拿不到时退回网页 profile/all 拿全部小说 id，再按 30 条一批水合，同样触底续页。
  */
 internal class UserViewModel(
     private val userId: Long,
@@ -69,6 +72,9 @@ internal class UserViewModel(
     private var moreJob: Job? = null
     private var novelCursor = 0
     private var novelsJob: Job? = null
+    /** 小说走 app-api 游标分页（登录时）：与关注动态同源，包含网页 profile/all 隐藏的 R-18 小说。 */
+    private var novelsViaApp = false
+    private var novelsNextUrl: String? = null
 
     fun selectTab(index: Int) {
         if (index == tab || index !in 0..1) return
@@ -126,11 +132,32 @@ internal class UserViewModel(
         }
     }
 
-    /** 首屏就调用（用来判断作者有没有小说）：拿全部小说 id，再水合第一批。 */
+    /**
+     * 首屏就调用（用来判断作者有没有小说）。登录后优先走 app-api 的 `v1/user/novels`：
+     * 网页 `profile/all` 的 novels 键受网页账号 `user_x_restrict` 影响，隐藏 R-18 时连 id 都不会返回，
+     * 而关注动态走 app-api 能看到这些小说，两边就会对不上。未登录或 app-api 拿不到时退回网页 id 水合。
+     */
     fun ensureNovelsLoaded() {
         if (novelsLoaded || novelsLoading) return
         novelsLoading = true
         novelsJob = viewModelScope.launch {
+            val appBatch = if (AuthManager.isLoggedIn) {
+                runCatching { UserNovelsAppApi.batch(userId) }.getOrNull()
+            } else {
+                null
+            }
+            if (appBatch != null && (appBatch.items.isNotEmpty() || appBatch.nextUrl != null)) {
+                novelsViaApp = true
+                novelsNextUrl = appBatch.nextUrl
+                novelPages.replace(appBatch.items)
+                novelIds = appBatch.items.map { it.id }
+                novelsEndReached = appBatch.nextUrl == null
+                novelsLoaded = true
+                novelsLoading = false
+                if (works.isEmpty() && novelIds.isNotEmpty()) tab = 1
+                return@launch
+            }
+            novelsViaApp = false
             val ids = runCatching { repository.userNovelIds(userId) }.getOrDefault(emptyList())
             novelIds = ids
             novelCursor = 0
@@ -146,9 +173,25 @@ internal class UserViewModel(
         }
     }
 
-    /** 小说列表上滑触底：按 id 顺序再水合一批。 */
+    /** 小说列表上滑触底：app-api 按游标续页，网页路径按 id 顺序再水合一批。 */
     fun loadMoreNovels() {
         if (novelsLoading || novelsLoadingMore || novelsEndReached || !novelsLoaded) return
+        if (novelsViaApp) {
+            val cursor = novelsNextUrl ?: run {
+                novelsEndReached = true
+                return
+            }
+            novelsLoadingMore = true
+            novelsJob = viewModelScope.launch {
+                val batch = runCatching { UserNovelsAppApi.batch(userId, cursor) }.getOrNull()
+                    ?: NovelBatch(emptyList(), null)
+                novelPages.append(batch.items)
+                novelsNextUrl = batch.nextUrl?.takeIf { it != cursor }
+                if (novelsNextUrl == null) novelsEndReached = true
+                novelsLoadingMore = false
+            }
+            return
+        }
         val ids = novelIds
         if (novelCursor >= ids.size) {
             novelsEndReached = true
