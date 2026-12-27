@@ -23,6 +23,15 @@ class NovelFavoritesTest {
     )
 
     @Test
+    fun local_copy_keeps_rating_and_ai_type_and_reads_legacy_entries() {
+        val work = novel(1).copy(xRestrict = 1, aiType = 2, content = "")
+        assertEquals(listOf(work), NovelFavorites.decode(NovelFavorites.encode(listOf(work))))
+        val legacy = NovelFavorites.decode("""[{"id":1}]""").single()
+        assertEquals(0, legacy.xRestrict)
+        assertEquals(0, legacy.aiType)
+    }
+
+    @Test
     fun toggle_updates_membership_and_strips_content_without_touching_other_favorites() {
         val first = novel(910000001L)
         val second = novel(910000002L)

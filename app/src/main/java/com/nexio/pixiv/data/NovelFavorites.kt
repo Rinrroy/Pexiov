@@ -92,14 +92,19 @@ object NovelFavorites {
         addProperty("userId", novel.userId)
         addProperty("description", novel.description)
         add("tags", JsonArray().apply { novel.tags.forEach { add(it) } })
-        add("tagTranslations", JsonObject().apply {
-            novel.tagTranslations.forEach { (key, value) -> addProperty(key, value) }
-        })
+        add(
+            "tagTranslations",
+            JsonObject().apply {
+                novel.tagTranslations.forEach { (key, value) -> addProperty(key, value) }
+            },
+        )
         addProperty("textCount", novel.textCount)
         addProperty("bookmarkCount", novel.bookmarkCount)
         addProperty("coverUrl", novel.coverUrl)
         addProperty("createDate", novel.createDate)
         addProperty("isOriginal", novel.isOriginal)
+        addProperty("xRestrict", novel.xRestrict)
+        addProperty("aiType", novel.aiType)
         novel.seriesId?.let { addProperty("seriesId", it) }
         novel.seriesTitle?.let { addProperty("seriesTitle", it) }
         novel.seriesOrder?.let { addProperty("seriesOrder", it) }
@@ -136,6 +141,8 @@ object NovelFavorites {
             coverUrl = row.string("coverUrl"),
             createDate = row.string("createDate"),
             isOriginal = row.bool("isOriginal"),
+            xRestrict = row.int("xRestrict"),
+            aiType = row.int("aiType"),
             seriesId = row.string("seriesId").toLongOrNull()?.takeIf { it > 0 },
             seriesTitle = row.string("seriesTitle").takeIf { it.isNotBlank() },
             seriesOrder = row.string("seriesOrder").toIntOrNull()?.takeIf { it > 0 },
