@@ -1427,8 +1427,8 @@
     <string name="base_url">ベース URL</string>
     <string name="refresh_token">リフレッシュトークン</string>
     <string name="xiaomi_widgets">Xiaomi ウィジェット</string>
-    <string name="xiaomi_widgets_summary">Xiaomi 端末専用のデイリーウィジェット 2 種</string>
-    <string name="xiaomi_widget_intro">Xiaomi 端末専用のデイリーランキングウィジェット（2×2 / 4×2）です。ランチャーのウィジェット一覧に表示されます。Android 標準ウィジェットはここには表示されませんにゃ。</string>
+    <string name="xiaomi_widgets_summary">Xiaomi 端末専用のデイリーウィジェット</string>
+    <string name="xiaomi_widget_intro">Xiaomi 端末専用のデイリーランキングウィジェット（2×2 / 4×2 / 4×4）です。ランチャーのウィジェット一覧に表示されます。Android 標準ウィジェットはここには表示されませんにゃ。</string>
     <string name="widget_xiaomi_compact_name">Pexiov · デイリー（2×2）</string>
     <string name="widget_xiaomi_wide_name">Pexiov · デイリー（4×2）</string>
     <string name="xiaomi_widget_compact_desc">2×2 · 全面カバー + 下部タイトル</string>
@@ -1436,4 +1436,13 @@
     <string name="widget_xiaomi_add_success">追加しました</string>
     <string name="xiaomi_widget_permission_required">システム設定で Pexiov にホーム画面ショートカットの作成を許可してから戻ってくださいにゃ</string>
     <string name="xiaomi_widget_unavailable">Xiaomi ウィジェットを追加できませんでした。ランチャーのウィジェット一覧から追加してくださいにゃ</string>
+    <string name="widget_xiaomi_large_name">Pexiov · デイリー（4×4）</string>
+    <string name="xiaomi_widget_large_desc">4×4 · 全面カバー + 大きな文字</string>
+    <string name="widget_custom_pid">PID でカバー指定</string>
+    <string name="widget_custom_pid_desc">pixiv 作品の PID を入れると、その作品をウィジェットのカバーに表示しますにゃ</string>
+    <string name="widget_custom_pid_active">現在のカバーは作品 %s です。「デイリーカバーに戻す」で戻せますにゃ</string>
+    <string name="widget_custom_pid_hint">作品 PID</string>
+    <string name="widget_custom_pid_apply">この作品をカバーにする</string>
+    <string name="widget_custom_pid_reset">デイリーカバーに戻す</string>
+    <string name="widget_custom_pid_failed">作品を読み込めませんでした。PID を確認してくださいにゃ</string>
 </resources>

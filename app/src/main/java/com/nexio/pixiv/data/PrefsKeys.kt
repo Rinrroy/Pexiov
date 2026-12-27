@@ -49,6 +49,10 @@ object PrefsKeys {
     /** 小米小部件一键添加待确认记录：`过期时间戳|原有 widget id 列表`。 */
     const val XIAOMI_PIN_COMPACT = "xiaomi_pin_compact"
     const val XIAOMI_PIN_WIDE = "xiaomi_pin_wide"
+    const val XIAOMI_PIN_LARGE = "xiaomi_pin_large"
+
+    /** 小组件主图指定为某个作品 PID（> 0 时不再被日榜刷新覆盖）。 */
+    const val WIDGET_CUSTOM_PID = "custom_pid"
 
     /** 全局浏览历史（作品 / 画师 / 特辑 / 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"

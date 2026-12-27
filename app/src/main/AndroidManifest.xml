@@ -55,7 +55,7 @@
                 android:resource="@xml/widget_ranking_info" />
         </receiver>
 
-        <!-- 小米小部件（miuiWidget）：2×2 / 4×2，按 VibeMus 适配说明声明，由小米桌面识别 -->
+        <!-- 小米小部件（miuiWidget）：2×2 / 4×2 / 4×4，按 VibeMus 适配说明声明，由小米桌面识别 -->
         <receiver
             android:name=".widget.XiaomiRankingCompactWidgetProvider"
             android:exported="false"
@@ -85,6 +85,24 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/xiaomi_ranking_widget_wide_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
+        </receiver>
+        <receiver
+            android:name=".widget.XiaomiRankingLargeWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_xiaomi_large_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_ranking_widget_large_info" />
             <meta-data
                 android:name="miuiWidget"
                 android:value="true" />

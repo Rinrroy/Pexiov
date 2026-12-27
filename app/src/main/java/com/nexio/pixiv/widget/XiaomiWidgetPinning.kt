@@ -41,6 +41,13 @@ internal enum class XiaomiWidgetVariant(
         R.string.xiaomi_widget_wide_desc,
         WidgetStyle.WIDE,
     ),
+    LARGE(
+        XiaomiRankingLargeWidgetProvider::class.java,
+        PrefsKeys.XIAOMI_PIN_LARGE,
+        R.string.widget_xiaomi_large_name,
+        R.string.xiaomi_widget_large_desc,
+        WidgetStyle.LARGE,
+    ),
     ;
 
     fun component(context: Context): ComponentName = ComponentName(context.applicationContext, providerClass)
@@ -189,13 +196,14 @@ internal object XiaomiWidgetPinning {
         }
     }
 
-    /** 「添加小部件」长按快捷方式 id（动态发布：只有非小米手机才发）。 */
+    /** 「添加小部件」长按快捷方式 id（动态发布，指向应用内的小组件页）。 */
     private const val SHORTCUT_ID = "add_widget_v3"
 
     /**
      * 按设备决定小部件入口：
-     * - 小米手机：启用两个小米小部件、禁用系统没有的通用入口快捷方式（小米桌面自带「添加小部件」）；
-     * - 其他手机：禁用两个小米小部件，只留通用安卓小组件与它的快捷方式。
+     * - 小米手机：启用三个小米小部件（2×2 / 4×2 / 4×4）；
+     * - 其他手机：禁用小米小部件，只留通用安卓小组件；
+     * 两种手机都发布「添加小部件」长按快捷方式，点开直达应用内对应的小组件页面。
      */
     fun syncDeviceWidgets(context: Context) {
         val app = context.applicationContext
@@ -209,6 +217,7 @@ internal object XiaomiWidgetPinning {
         listOf(
             XiaomiRankingCompactWidgetProvider::class.java,
             XiaomiRankingWideWidgetProvider::class.java,
+            XiaomiRankingLargeWidgetProvider::class.java,
         ).forEach { provider ->
             val component = ComponentName(app, provider)
             val current = runCatching { pm.getComponentEnabledSetting(component) }
@@ -223,24 +232,19 @@ internal object XiaomiWidgetPinning {
                 runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
             }
         }
-        publishShortcut(app, visible = !xiaomi)
+        publishShortcut(app)
     }
 
     /**
-     * 长按图标的「添加小部件」快捷方式用动态快捷方式发布：
-     * 小米桌面自带同名入口（长按菜单里重复两个），所以小米手机不发；
-     * 其他手机没有系统入口，由我们发一个，点开直达安卓小组件页。
+     * 长按图标的「添加小部件」快捷方式：点开直达应用内的小组件页
+     * （小米手机是「小米小部件」页，其他手机是「桌面小组件」页，由路由按设备判断）。
      */
-    private fun publishShortcut(context: Context, visible: Boolean) {
+    private fun publishShortcut(context: Context) {
         val shortcuts = runCatching { context.getSystemService(ShortcutManager::class.java) }.getOrNull() ?: return
         runCatching {
-            if (!visible) {
-                shortcuts.removeAllDynamicShortcuts()
-                return@runCatching
-            }
             val intent = Intent(
                 Intent.ACTION_VIEW,
-                Uri.parse("pexiov://widgets?add=1"),
+                Uri.parse("pexiov://widgets"),
                 context,
                 MainActivity::class.java,
             )

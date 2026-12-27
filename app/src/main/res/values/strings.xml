@@ -1445,8 +1445,8 @@
     <string name="base_url">Base URL</string>
     <string name="refresh_token">Refresh Token</string>
     <string name="xiaomi_widgets">Xiaomi widgets</string>
-    <string name="xiaomi_widgets_summary">Two daily-ranking widgets only on Xiaomi phones</string>
-    <string name="xiaomi_widget_intro">Two Xiaomi-style daily-ranking widgets (2×2 / 4×2) for Xiaomi phones. They appear in the launcher’s widget list; the generic Android widget is not shown here.</string>
+    <string name="xiaomi_widgets_summary">Daily-ranking widgets only on Xiaomi phones</string>
+    <string name="xiaomi_widget_intro">Three Xiaomi-style daily-ranking widgets (2×2 / 4×2 / 4×4) for Xiaomi phones. They appear in the launcher’s widget list; the generic Android widget is not shown here.</string>
     <string name="widget_xiaomi_compact_name">Pexiov · Daily (2×2)</string>
     <string name="widget_xiaomi_wide_name">Pexiov · Daily (4×2)</string>
     <string name="xiaomi_widget_compact_desc">2×2 · Full-bleed cover with the title at the bottom</string>
@@ -1454,4 +1454,13 @@
     <string name="widget_xiaomi_add_success">Added to the home screen!</string>
     <string name="xiaomi_widget_permission_required">Allow Pexiov to create home screen shortcuts in system settings, then come back.</string>
     <string name="xiaomi_widget_unavailable">Couldn’t add the Xiaomi widget. Add it from the launcher’s widget list.</string>
+    <string name="widget_xiaomi_large_name">Pexiov · Daily (4×4)</string>
+    <string name="xiaomi_widget_large_desc">4×4 · Full-bleed cover with large text</string>
+    <string name="widget_custom_pid">Cover by PID</string>
+    <string name="widget_custom_pid_desc">Enter a pixiv artwork PID to use its cover on the widget instead of the daily ranking.</string>
+    <string name="widget_custom_pid_active">Using artwork %s as the widget cover. Restore to go back to the daily ranking.</string>
+    <string name="widget_custom_pid_hint">Artwork ID (PID)</string>
+    <string name="widget_custom_pid_apply">Use this artwork</string>
+    <string name="widget_custom_pid_reset">Restore daily ranking cover</string>
+    <string name="widget_custom_pid_failed">Couldn’t load that artwork. Check the PID and try again.</string>
 </resources>

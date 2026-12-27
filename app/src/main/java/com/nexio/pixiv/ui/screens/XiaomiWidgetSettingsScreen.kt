@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -158,6 +159,9 @@ internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
             item(key = "intro") {
                 Hint(I18n.t(R.string.xiaomi_widget_intro))
             }
+            item(key = "cover") {
+                WidgetPidCard { snapshot = it }
+            }
             if (!XiaomiWidgetPinning.isMiuiLauncher(context)) {
                 item(key = "not-miui") {
                     Hint(I18n.t(R.string.this_launcher_does_not_support))
@@ -180,6 +184,11 @@ internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
                                 snapshot,
                                 WidgetStyle.WIDE,
                                 Modifier.fillMaxWidth().height(136.dp),
+                            )
+                            WidgetStyle.LARGE -> WidgetPreview(
+                                snapshot,
+                                WidgetStyle.LARGE,
+                                Modifier.fillMaxWidth().aspectRatio(1.15f),
                             )
                             else -> WidgetPreview(
                                 snapshot,

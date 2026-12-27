@@ -16,8 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 小米手机专用小组件基类：与安卓通用小组件共用同一份排行快照，
  * 同时响应系统刷新与小米桌面发的 `miui.appwidget.action.APPWIDGET_UPDATE`（换主题 / 深浅色时触发）。
  *
- * 声明成普通 AppWidget（不带 `miuiWidget` 标记）：带标记的只会在小米小部件中心（要审核上架）出现，
- * 本地安装会被藏起来，桌面小组件列表里反而找不到。两个尺寸各自一个 provider（2×2 与 4×2，`resizeMode=none`）。
+ * 三个尺寸各一个 provider（2×2 / 4×2 / 4×4，`resizeMode=none`），由小米桌面按 miuiWidget 规范加载。
  */
 abstract class XiaomiRankingWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -82,3 +81,6 @@ class XiaomiRankingCompactWidgetProvider : XiaomiRankingWidgetProvider()
 
 /** 小米小部件 4×2（300×110dp）：左封面 + 右文字信息。 */
 class XiaomiRankingWideWidgetProvider : XiaomiRankingWidgetProvider()
+
+/** 小米小部件 4×4（300×250dp）：铺满封面 + 底部大号文字。 */
+class XiaomiRankingLargeWidgetProvider : XiaomiRankingWidgetProvider()

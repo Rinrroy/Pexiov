@@ -1427,8 +1427,8 @@
     <string name="base_url">Base URL</string>
     <string name="refresh_token">Refresh Token</string>
     <string name="xiaomi_widgets">小米小部件</string>
-    <string name="xiaomi_widgets_summary">小米手机专用的两款日榜小部件</string>
-    <string name="xiaomi_widget_intro">小米手机专用的两款日榜小部件（2×2 / 4×2），在桌面小部件列表里能找到；安卓通用小组件在这里不再显示喵。</string>
+    <string name="xiaomi_widgets_summary">小米手机专用的日榜小部件</string>
+    <string name="xiaomi_widget_intro">小米手机专用的三款日榜小部件（2×2 / 4×2 / 4×4），在桌面小部件列表里能找到；安卓通用小组件在这里不再显示喵。</string>
     <string name="widget_xiaomi_compact_name">Pexiov · 日榜（2×2）</string>
     <string name="widget_xiaomi_wide_name">Pexiov · 日榜（4×2）</string>
     <string name="xiaomi_widget_compact_desc">2×2 · 封面铺满 + 底部标题</string>
@@ -1436,4 +1436,13 @@
     <string name="widget_xiaomi_add_success">添加成功</string>
     <string name="xiaomi_widget_permission_required">请在系统设置里允许 Pexiov 创建桌面快捷方式，返回后会自动再试一次喵</string>
     <string name="xiaomi_widget_unavailable">无法添加小米小部件，请在桌面小部件列表里添加喵</string>
+    <string name="widget_xiaomi_large_name">Pexiov · 日榜（4×4）</string>
+    <string name="xiaomi_widget_large_desc">4×4 · 铺满封面 + 底部大号文字</string>
+    <string name="widget_custom_pid">按 PID 指定主图</string>
+    <string name="widget_custom_pid_desc">输入 pixiv 作品 PID，用小部件主图显示那件作品，不再用日榜封面喵</string>
+    <string name="widget_custom_pid_active">当前主图是作品 %s；点「恢复日榜主图」换回日榜第 1 名喵</string>
+    <string name="widget_custom_pid_hint">作品 PID</string>
+    <string name="widget_custom_pid_apply">设为小部件主图</string>
+    <string name="widget_custom_pid_reset">恢复日榜主图</string>
+    <string name="widget_custom_pid_failed">这件作品拉不到喵，检查一下 PID 再试</string>
 </resources>

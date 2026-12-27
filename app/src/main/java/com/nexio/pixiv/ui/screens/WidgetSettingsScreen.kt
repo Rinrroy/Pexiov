@@ -51,6 +51,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topappbar.topBarContentTopPadding
@@ -230,6 +231,9 @@ internal fun WidgetSettingsScreen(
                     }
                 }
             }
+            item(key = "cover") {
+                WidgetPidCard { snapshot = it }
+            }
             item(key = "preview-small") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -303,11 +307,25 @@ internal fun WidgetPreview(
 ) {
     val shape = RoundedCornerShape(20.dp)
     val cardColor = snapshot?.cardColor?.let { Color(it) } ?: Color(0xFF454C58)
-    val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
-    val author = snapshot?.author.orEmpty()
-    val stamp = snapshot?.updatedAt?.takeIf { it > 0L }?.let {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
-    }.orEmpty()
+    val custom = snapshot?.custom == true
+    val title = when {
+        custom -> ""
+        else -> snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
+    }
+    val author = if (custom) "" else snapshot?.author.orEmpty()
+    val stamp = if (custom) {
+        ""
+    } else {
+        snapshot?.updatedAt?.takeIf { it > 0L }?.let {
+            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
+        }.orEmpty()
+    }
+    val rankText = if (custom) "" else "${I18n.t(R.string.daily_ranking)} · #1"
+    val updatedText = when {
+        custom -> ""
+        stamp.isEmpty() -> I18n.t(R.string.tap_view)
+        else -> I18n.t(R.string.updated_at, stamp)
+    }
     when (style) {
         WidgetStyle.WIDE -> Row(
             modifier = modifier.clip(shape).background(cardColor),
@@ -317,7 +335,7 @@ internal fun WidgetPreview(
                 modifier = Modifier.weight(0.58f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                RankLine(color = Color.White.copy(alpha = 0.8f))
+                RankLine(text = rankText, color = Color.White.copy(alpha = 0.8f))
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -338,7 +356,7 @@ internal fun WidgetPreview(
                     )
                 }
                 NexioText(
-                    text = if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
+                    text = updatedText,
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -358,7 +376,7 @@ internal fun WidgetPreview(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
             ) {
-                RankLine(fontSize = 12)
+                RankLine(text = rankText, fontSize = 12)
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -379,7 +397,7 @@ internal fun WidgetPreview(
                     )
                 }
                 NexioText(
-                    text = if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
+                    text = updatedText,
                     color = Color(0xFFA9A7B4),
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -399,7 +417,7 @@ internal fun WidgetPreview(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             ) {
-                RankLine(fontSize = 10)
+                RankLine(text = rankText, fontSize = 10)
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -415,9 +433,9 @@ internal fun WidgetPreview(
 }
 
 @Composable
-private fun RankLine(fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
+private fun RankLine(text: String, fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
     NexioText(
-        text = "${I18n.t(R.string.daily_ranking)} · #1",
+        text = text,
         color = color,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
@@ -437,5 +455,88 @@ private fun CoverImage(snapshot: WidgetSnapshot?, modifier: Modifier = Modifier)
         )
     } else {
         Box(modifier = modifier.background(Color(0xFF2B2B31)))
+    }
+}
+
+/**
+ * 指定 PID 作主图卡片（安卓小组件页与小米小部件页共用）：
+ * 输入 pixiv 作品 PID，确认后把该作品封面设成小组件主图；之后日榜刷新不再覆盖。
+ */
+@Composable
+internal fun WidgetPidCard(onChanged: (WidgetSnapshot?) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var currentPid by remember { mutableStateOf(RankingWidget.customPid(context)) }
+    var draft by remember { mutableStateOf(currentPid.takeIf { it > 0L }?.toString().orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PreviewLabel(
+                title = I18n.t(R.string.widget_custom_pid),
+                summary = if (currentPid > 0L) {
+                    I18n.t(R.string.widget_custom_pid_active, currentPid.toString())
+                } else {
+                    I18n.t(R.string.widget_custom_pid_desc)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextField(
+                value = draft,
+                onValueChange = { input -> draft = input.filter { it.isDigit() }.take(12) },
+                label = I18n.t(R.string.widget_custom_pid_hint),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlatTextButton(
+                text = I18n.t(R.string.widget_custom_pid_apply),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                enabled = !busy && draft.toLongOrNull()?.let { it > 0L } == true,
+                onClick = {
+                    val pid = draft.toLongOrNull() ?: return@FlatTextButton
+                    busy = true
+                    message = null
+                    scope.launch {
+                        val snapshot = withContext(Dispatchers.IO) { RankingWidget.setCustomPid(context, pid) }
+                        if (snapshot != null) {
+                            currentPid = pid
+                            onChanged(snapshot)
+                        } else {
+                            message = I18n.t(R.string.widget_custom_pid_failed)
+                        }
+                        busy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (currentPid > 0L) {
+                FlatTextButton(
+                    text = I18n.t(R.string.widget_custom_pid_reset),
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            val fresh = withContext(Dispatchers.IO) { RankingWidget.clearCustomPid(context) }
+                            currentPid = RankingWidget.customPid(context)
+                            if (currentPid <= 0L) draft = ""
+                            if (fresh != null) onChanged(fresh)
+                            busy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            message?.let { text ->
+                NexioText(
+                    text = text,
+                    style = NexioTheme.textStyles.footnote1,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

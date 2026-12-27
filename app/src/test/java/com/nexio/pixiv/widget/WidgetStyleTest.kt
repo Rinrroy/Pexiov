@@ -52,6 +52,7 @@ class WidgetStyleTest {
             assertEquals("作者", it.readUTF())
             assertEquals(123L, it.readLong())
             assertEquals(7, it.readInt())
+            assertEquals(false, it.readBoolean())
             assertEquals(10, it.read())
         }
     }

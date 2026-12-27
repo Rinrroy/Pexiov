@@ -52,6 +52,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
@@ -113,6 +114,8 @@ internal data class WidgetSnapshot(
     val cover: Bitmap?,
     /** 4×2 右侧信息区底色：与主页卡片信息栏同一套封面主色（低饱和 + 中明度）。 */
     val cardColor: Int = DefaultWidgetCardColor,
+    /** 主图是指定 PID 的作品（角标不显示日榜名次）。 */
+    val custom: Boolean = false,
 )
 
 /** 小组件按尺寸挑的三种版式。 */
@@ -127,6 +130,7 @@ internal object RankingWidget {
      *  这里把最终位图控制在约 660KB（ARGB_8888）以内，同时尽量保留清晰度。 */
     private const val RENDER_MAX_PIXELS = 165_000
     private const val IMAGE_FILE = "ranking_top.png"
+
     private const val NET_TIMEOUT_SECONDS = 8L
     private const val WIDE_IMAGE_FRACTION = 0.42f
 
@@ -172,7 +176,8 @@ internal object RankingWidget {
 
     private val refreshLock = Mutex()
 
-    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v1.bin")
+    // v2 起多了 custom 标记；旧文件留在磁盘上不用，读不到就走 loadLegacy 里的旧偏好兜底。
+    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v2.bin")
 
     private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
 
@@ -187,9 +192,10 @@ internal object RankingWidget {
                 val author = input.readUTF()
                 val updatedAt = input.readLong()
                 val color = input.readInt()
+                val custom = input.readBoolean()
                 currentCoroutineContext().ensureActive()
                 val cover = BitmapFactory.decodeStream(input) ?: return null
-                WidgetSnapshot(id, title, author, updatedAt, cover, color)
+                WidgetSnapshot(id, title, author, updatedAt, cover, color, custom)
             }
         } catch (_: IOException) {
             null
@@ -239,6 +245,8 @@ internal object RankingWidget {
     }
 
     private suspend fun refreshTop(context: Context, deadline: Long): WidgetSnapshot? {
+        // 指定了 PID 主图：不被日榜刷新覆盖
+        if (customPid(context) > 0L) return null
         val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
         if (remaining <= 0L) return null
         val client = AppHttp.client.newBuilder()
@@ -271,6 +279,7 @@ internal object RankingWidget {
                 out.writeUTF(snapshot.author)
                 out.writeLong(snapshot.updatedAt)
                 out.writeInt(snapshot.cardColor)
+                out.writeBoolean(snapshot.custom)
                 currentCoroutineContext().ensureActive()
                 check(compress(out))
             }
@@ -295,11 +304,59 @@ internal object RankingWidget {
         return color
     }
 
-    /** 所有小组件 provider：安卓通用一个 + 小米手机那两个（2×2 / 4×2）。 */
+    /** 当前指定的主图 PID，0 表示走日榜。 */
+    internal fun customPid(context: Context): Long =
+        prefs(context.applicationContext).getLong(PrefsKeys.WIDGET_CUSTOM_PID, 0L)
+
+    /**
+     * 把小组件主图指定为某个 pixiv 作品（PID）：拉作品信息与封面后替换所有小组件画面，
+     * 之后日榜刷新不再覆盖；作品不存在或网络失败返回 null，保留原状。
+     */
+    suspend fun setCustomPid(context: Context, pid: Long): WidgetSnapshot? {
+        if (pid <= 0L) return null
+        val app = context.applicationContext
+        val snapshot = withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                val deadline = networkDeadline()
+                val client = AppHttp.client.newBuilder()
+                    .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .build()
+                val illust = PixivRepository(client).illustDetail(pid) ?: return@withLock null
+                val cover = downloadCover(app, client, illust, deadline) ?: return@withLock null
+                WidgetSnapshot(
+                    illustId = pid,
+                    title = illust.title,
+                    author = illust.userName,
+                    updatedAt = System.currentTimeMillis(),
+                    cover = cover,
+                    cardColor = widgetCardColor(cover),
+                    custom = true,
+                )
+            }
+        } ?: return null
+        currentCoroutineContext().ensureActive()
+        val cover = snapshot.cover ?: return null
+        store(snapshotFile(app), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        prefs(app).edit().putLong(PrefsKeys.WIDGET_CUSTOM_PID, pid).apply()
+        renderAll(app, snapshot)
+        return snapshot
+    }
+
+    /** 放弃指定 PID，重新拉日榜主图并立即刷新所有小组件。 */
+    suspend fun clearCustomPid(context: Context): WidgetSnapshot? {
+        val app = context.applicationContext
+        prefs(app).edit().remove(PrefsKeys.WIDGET_CUSTOM_PID).apply()
+        val fresh = fetchAndStore(app, networkDeadline())
+        if (fresh != null) renderAll(app, fresh)
+        return fresh
+    }
+
+    /** 所有小组件 provider：安卓通用一个 + 小米手机那三个（2×2 / 4×2 / 4×4）。 */
     internal val providers: List<Class<out AppWidgetProvider>> = listOf<Class<out AppWidgetProvider>>(
         RankingWidgetProvider::class.java,
         XiaomiRankingCompactWidgetProvider::class.java,
         XiaomiRankingWideWidgetProvider::class.java,
+        XiaomiRankingLargeWidgetProvider::class.java,
     )
 
     /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），三套 provider 一起刷。 */
@@ -487,8 +544,19 @@ internal object RankingWidget {
         }
 
         if (snapshot != null) {
-            views.setTextViewText(R.id.widget_rank, "${I18n.t(R.string.daily_ranking)} · #1")
-            views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t(R.string.untitled) })
+            val customCover = snapshot.custom
+            views.setTextViewText(
+                R.id.widget_rank,
+                if (customCover) "" else "${I18n.t(R.string.daily_ranking)} · #1",
+            )
+            views.setTextViewText(
+                R.id.widget_title,
+                when {
+                    customCover -> ""
+                    snapshot.title.isBlank() -> I18n.t(R.string.untitled)
+                    else -> snapshot.title
+                },
+            )
             if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, snapshot.author)
                 val stamp = if (snapshot.updatedAt > 0L) {
@@ -498,7 +566,11 @@ internal object RankingWidget {
                 }
                 views.setTextViewText(
                     R.id.widget_updated,
-                    if (stamp.isEmpty()) I18n.t(R.string.tap_view) else I18n.t(R.string.updated_at, stamp),
+                    when {
+                        customCover -> ""
+                        stamp.isEmpty() -> I18n.t(R.string.tap_view)
+                        else -> I18n.t(R.string.updated_at, stamp)
+                    },
                 )
             }
             val bitmap = runCatching {
