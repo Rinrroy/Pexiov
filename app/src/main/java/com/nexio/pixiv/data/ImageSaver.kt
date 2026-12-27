@@ -57,7 +57,6 @@ object ImageSaver {
         onPending: suspend (String) -> Unit = {},
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        var inserted: Uri? = null
         try {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -67,7 +66,6 @@ object ImageSaver {
                 put(Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
-            inserted = uri
             try {
                 onPending(uri.toString())
                 val temp = File(context.cacheDir, "ugoira-gif-$illustId-${System.nanoTime()}.tmp")
@@ -119,6 +117,7 @@ object ImageSaver {
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
+                currentCoroutineContext().ensureActive()
                 val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
                 check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
             } catch (failure: Throwable) {
