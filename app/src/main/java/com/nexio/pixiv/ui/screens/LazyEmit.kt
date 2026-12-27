@@ -15,13 +15,13 @@ internal class LazyEmit(
     private val list: LazyListScope? = null,
     private val grid: LazyStaggeredGridScope? = null,
 ) {
-    fun item(key: Any, fullSpan: Boolean = false, content: @Composable () -> Unit) {
+    fun item(key: Any, fullSpan: Boolean = false, contentType: Any = key, content: @Composable () -> Unit) {
         val l = list
         if (l != null) {
-            l.item(key = key) { content() }
+            l.item(key = key, contentType = contentType) { content() }
         } else {
             val g = grid ?: return
-            g.item(key = key, span = if (fullSpan) StaggeredGridItemSpan.FullLine else null) { content() }
+            g.item(key = key, contentType = contentType, span = if (fullSpan) StaggeredGridItemSpan.FullLine else null) { content() }
         }
     }
 
@@ -29,16 +29,18 @@ internal class LazyEmit(
         items: List<T>,
         key: ((T) -> Any)? = null,
         fullSpan: Boolean = false,
+        contentType: Any = "work",
         itemContent: @Composable (T) -> Unit,
     ) {
         val l = list
         if (l != null) {
-            l.items(items = items, key = key) { itemContent(it) }
+            l.items(items = items, key = key, contentType = { contentType }) { itemContent(it) }
         } else {
             val g = grid ?: return
             g.items(
                 items = items,
                 key = key,
+                contentType = { contentType },
                 span = if (fullSpan) { _: T -> StaggeredGridItemSpan.FullLine } else null,
             ) { itemContent(it) }
         }
@@ -47,10 +49,15 @@ internal class LazyEmit(
     fun count(count: Int, key: (Int) -> Any, fullSpan: Boolean = false, itemContent: @Composable (Int) -> Unit) {
         val l = list
         if (l != null) {
-            l.items(count = count, key = key) { itemContent(it) }
+            l.items(count = count, key = key, contentType = { "skeleton" }) { itemContent(it) }
         } else {
             val g = grid ?: return
-            g.items(count = count, key = key, span = if (fullSpan) { _: Int -> StaggeredGridItemSpan.FullLine } else null) {
+            g.items(
+                count = count,
+                key = key,
+                contentType = { "skeleton" },
+                span = if (fullSpan) { _: Int -> StaggeredGridItemSpan.FullLine } else null,
+            ) {
                 itemContent(it)
             }
         }

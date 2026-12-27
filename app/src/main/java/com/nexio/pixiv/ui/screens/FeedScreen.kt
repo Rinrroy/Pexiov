@@ -532,7 +532,7 @@ private fun feedItems(
 ) {
     when (tab) {
         0 -> if (followSub == 1) {
-            emit.items(followNovels, key = { "fn-${it.id}" }, fullSpan = true) { novel ->
+            emit.items(followNovels, key = { "fn-${it.id}" }, fullSpan = true, contentType = "novel") { novel ->
                 NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
             }
             emit.item(key = "follow-novel-tail", fullSpan = true) {
@@ -592,7 +592,7 @@ private fun feedItems(
                         onCheckUpdates = { SeriesStore.checkUpdates() },
                     )
                 }
-                emit.items(shelfRows, key = { it.key }, fullSpan = true) { row ->
+                emit.items(shelfRows, key = { it.key }, fullSpan = true, contentType = "series") { row ->
                     SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
                 }
             }
@@ -600,7 +600,7 @@ private fun feedItems(
                 CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError)
             }
             cloudWatch.orEmpty().forEach { series ->
-                emit.item(key = "cloud-watch-${series.ref.id}", fullSpan = true) {
+                emit.item(key = "cloud-watch-${series.ref.id}", fullSpan = true, contentType = "watch") {
                     CloudWatchCard(series, onOpenSeries)
                 }
             }
@@ -631,7 +631,7 @@ private fun feedItems(
                     }
                 }
             } else {
-                emit.items(mypixivNovels, key = { "n-${it.id}" }, fullSpan = true) { novel ->
+                emit.items(mypixivNovels, key = { "n-${it.id}" }, fullSpan = true, contentType = "novel") { novel ->
                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                 }
             }
@@ -671,7 +671,7 @@ private fun feedItems(
                     }
                 }
             } else {
-                emit.items(newNovels, key = { "n-${it.id}" }, fullSpan = true) { novel ->
+                emit.items(newNovels, key = { "n-${it.id}" }, fullSpan = true, contentType = "novel") { novel ->
                     NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                 }
             }
