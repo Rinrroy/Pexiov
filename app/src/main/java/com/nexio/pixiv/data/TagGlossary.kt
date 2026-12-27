@@ -79,16 +79,18 @@ internal object TagGlossary {
     @Synchronized
     fun recordCandidates(candidates: List<TagCandidate>) {
         if (!::prefs.isInitialized || candidates.isEmpty()) return
-        var changed = false
-        candidates.forEach { candidate ->
-            if (candidate.translation.isNotEmpty()) {
-                changed = putAll(mapOf(candidate.tagName to candidate.translation)) || changed
-            }
-        }
-        if (changed) persist()
+        val pairs = candidates.associate { it.tagName to it.translation }
+        if (putAll(pairs)) persist()
     }
 
-    private fun putAll(pairs: Map<String, String>): Boolean {
+    /**
+     * 把一组标签对照合并到表里：有效的新增或更新，相同原标签后写覆盖前写，空值或与译文相同的跳过。
+     * 只返回是否有变更，不持久化；由调用者统一裁剪与写入，避免逐条重复分配映射与超限检查。
+     */
+    internal fun applyGlossaryPairs(
+        entries: LinkedHashMap<String, TagGlossaryEntry>,
+        pairs: Map<String, String>,
+    ): Boolean {
         var changed = false
         pairs.forEach { (rawOriginal, rawTranslation) ->
             val original = rawOriginal.trim()
@@ -103,6 +105,11 @@ internal object TagGlossary {
                 changed = true
             }
         }
+        return changed
+    }
+
+    private fun putAll(pairs: Map<String, String>): Boolean {
+        val changed = applyGlossaryPairs(entries, pairs)
         if (changed && entries.size > MAX_ENTRIES) {
             val iterator = entries.keys.iterator()
             var excess = entries.size - MAX_ENTRIES
