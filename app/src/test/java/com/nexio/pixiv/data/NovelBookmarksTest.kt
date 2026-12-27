@@ -1,5 +1,9 @@
 package com.nexio.pixiv.data
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +25,26 @@ class NovelBookmarksTest {
         excerpt = "摘录 $id",
         createdAt = ts,
     )
+
+    @Test
+    fun flush_takes_latest_snapshot_before_queued_writer_resumes() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+        try {
+            val saved = mutableListOf<Int>()
+            val writer = NovelSnapshotWriter<Int>(scope) { saved.add(it) }
+            writer.enqueue(1)
+            writer.enqueue(2)
+            writer.flush()
+            assertEquals(listOf(2), saved)
+            yield()
+            writer.enqueue(3)
+            yield()
+            writer.flush()
+            assertEquals(listOf(2, 3), saved)
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun encode_decode_round_trip() {

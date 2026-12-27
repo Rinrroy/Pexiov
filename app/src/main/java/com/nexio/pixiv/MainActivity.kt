@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nexio.pixiv.data.NovelBookmarks
+import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.data.NovelReaderSettings
 import com.nexio.pixiv.data.ReaderVolumeKeys
 import com.nexio.pixiv.data.themeModeFromPrefs
@@ -55,6 +57,13 @@ class MainActivity : ComponentActivity() {
                 onPendingLinkHandled = { pendingLink = null },
             )
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 返回前把最后一份快照交给 SharedPreferences，磁盘写入仍由 apply 异步完成。
+        NovelFavorites.flush()
+        NovelBookmarks.flush()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

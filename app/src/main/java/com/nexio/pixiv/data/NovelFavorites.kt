@@ -1,7 +1,6 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +13,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 /**
@@ -24,26 +22,26 @@ import kotlinx.coroutines.launch
  * `/v1/novel/bookmark/add|delete`；同步失败不影响本地「喜欢」，也不会撤销按钮状态。
  */
 object NovelFavorites {
-    private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val writes = Channel<List<Novel>>(Channel.CONFLATED)
+    private var writes: NovelSnapshotWriter<List<Novel>>? = null
     private val pending = mutableMapOf<Pair<Long, Long>, Job>()
 
     var items by mutableStateOf<List<Novel>>(emptyList())
         private set
 
+    @Synchronized
     fun init(context: Context) {
-        if (prefs != null) return
+        if (writes != null) return
         val app = context.applicationContext
         val p = app.getSharedPreferences(PrefsKeys.FILE_NOVEL_FAVORITES, Context.MODE_PRIVATE)
-        prefs = p
         items = decode(p.getString(PrefsKeys.NOVEL_FAVORITES, null))
-        scope.launch {
-            for (snapshot in writes) {
-                p.edit().putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)).apply()
-            }
+        writes = NovelSnapshotWriter(scope) { snapshot ->
+            p.edit().putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)).apply()
         }
+    }
+
+    internal fun flush() {
+        writes?.flush()
     }
 
     // 列表卡、详情和阅读器的喜欢按钮每次组合都会查成员；仅列表变化时重建一次 ID 集合，滚动中查询为 O(1)。
@@ -73,7 +71,7 @@ object NovelFavorites {
 
     private fun update(next: List<Novel>) {
         items = next
-        if (prefs != null) writes.trySend(next)
+        writes?.enqueue(next)
     }
 
     private fun sync(novelId: Long, liked: Boolean) {
