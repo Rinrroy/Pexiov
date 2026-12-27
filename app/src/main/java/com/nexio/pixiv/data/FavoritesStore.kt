@@ -23,6 +23,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 internal enum class BookmarkIntent(val wire: String, val visibility: BookmarkVisibility? = null) {
@@ -122,6 +124,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     }
 
     private val syncLock = Mutex()
+    private val syncSlots = Semaphore(4)
     private var revision by mutableLongStateOf(0L)
     // 仅账号内容可能改变时才重载云端页。本地移除或核对已有收藏不打断瀑布流滚动。
     internal var accountRevision by mutableLongStateOf(0L)
@@ -304,11 +307,15 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (editor != null) return 0
         val owner = BookmarkApi.owner
         resetAccount(owner)
-        val targets = works.filter { it.id > 0 && !contains(it.id) && !syncing(it.id) }
+        val targets = works.distinctBy { it.id }.filter { it.id > 0 && !contains(it.id) && !syncing(it.id) }
         if (targets.isEmpty()) return 0
         saveDevice(targets + device)
         Analytics.log("bookmark_add")
-        if (owner > 0) targets.forEach { syncOne(owner, it.id, quiet = true) }
+        if (owner > 0) {
+            val intents = targets.associate { "$owner/${it.id}" to BookmarkIntent.Ensure }
+            rememberUnconfirmed(unconfirmed + intents)
+            targets.forEach { syncOne(owner, it.id, quiet = true) }
+        }
         return targets.size
     }
 
@@ -326,18 +333,20 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     private fun syncOne(owner: Long, id: Long, quiet: Boolean = false) {
         if (owner <= 0 || syncing(id)) return
-        rememberUnconfirmed(unconfirmed + ("$owner/$id" to BookmarkIntent.Ensure))
+        if (!quiet) rememberUnconfirmed(unconfirmed + ("$owner/$id" to BookmarkIntent.Ensure))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var mayHaveChanged = false
             try {
-                val added = BookmarkLibrary.ensureBookmark(
-                    read = { BookmarkApi.detail(owner, id).saved },
-                    add = { target ->
-                        mayHaveChanged = true
-                        BookmarkApi.change(owner, id, null, target)
-                    },
-                )
+                val added = syncSlots.withPermit {
+                    BookmarkLibrary.ensureBookmark(
+                        read = { BookmarkApi.detail(owner, id).saved },
+                        add = { target ->
+                            mayHaveChanged = true
+                            BookmarkApi.change(owner, id, null, target)
+                        },
+                    )
+                }
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
                     if (!quiet) notify(if (added) "已存到本地和 pixiv 公开收藏" else "已存到本地，原收藏和标签不变")
