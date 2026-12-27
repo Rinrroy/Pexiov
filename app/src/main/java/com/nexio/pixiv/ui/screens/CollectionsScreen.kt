@@ -45,6 +45,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
+import com.nexio.pixiv.data.appendCollectionPage
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberLoadingNote
@@ -91,7 +92,7 @@ fun CollectionsScreen(
                 items = batch
                 offset = batch.size
             } else {
-                items = items + batch.filterNot { item -> items.any { it.id == item.id } }
+                items = appendCollectionPage(items, batch)
                 offset += batch.size
             }
             endReached = batch.isEmpty()
