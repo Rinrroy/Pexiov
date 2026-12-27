@@ -83,9 +83,9 @@ internal class UgoiraDecoder(val frames: List<UgoiraFrame>, private val archive:
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 
-    fun decode(index: Int): Bitmap {
+    fun decode(index: Int, cacheFrame: Boolean = true): Bitmap {
         val name = frames[index].file
-        cache.get(name)?.let { return it }
+        if (cacheFrame) cache.get(name)?.let { return it }
         val bytes = archive.read(name)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -95,7 +95,7 @@ internal class UgoiraDecoder(val frames: List<UgoiraFrame>, private val archive:
         options.inPreferredConfig = Bitmap.Config.ARGB_8888
         val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
         require(bitmap.allocationByteCount <= 6 * 1024 * 1024)
-        cache.put(name, bitmap)
+        if (cacheFrame) cache.put(name, bitmap)
         return bitmap
     }
 

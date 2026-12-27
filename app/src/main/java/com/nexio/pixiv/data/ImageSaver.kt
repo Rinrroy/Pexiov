@@ -57,7 +57,6 @@ object ImageSaver {
         onPending: suspend (String) -> Unit = {},
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        var inserted: Uri? = null
         try {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -67,7 +66,6 @@ object ImageSaver {
                 put(Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
-            inserted = uri
             try {
                 onPending(uri.toString())
                 val temp = File(context.cacheDir, "ugoira-gif-$illustId-${System.nanoTime()}.tmp")
@@ -77,7 +75,7 @@ object ImageSaver {
                     val encodeContext = Dispatchers.Default.limitedParallelism(2)
                     withUgoira(context, illustId) { decoder ->
                         require(decoder.frames.isNotEmpty()) { "动图没有可用的帧" }
-                        val first = decoder.decode(0)
+                        val first = decoder.decode(0, cacheFrame = false)
                         val width = first.width
                         val height = first.height
                         val pixels = IntArray(width * height)
@@ -85,10 +83,15 @@ object ImageSaver {
                             GifEncoder(width, height, fileOut).use { encoder ->
                                 for (index in decoder.frames.indices) {
                                     currentCoroutineContext().ensureActive()
-                                    val frame = decoder.decode(index)
-                                    check(frame.width == width && frame.height == height) { "动图帧尺寸不一致" }
-                                    withContext(encodeContext) {
+                                    // 导出顺序读一次，像素复制后立即释放这张专用位图。
+                                    val frame = if (index == 0) first else decoder.decode(index, cacheFrame = false)
+                                    try {
+                                        check(frame.width == width && frame.height == height) { "动图帧尺寸不一致" }
                                         frame.getPixels(pixels, 0, width, 0, 0, width, height)
+                                    } finally {
+                                        frame.recycle()
+                                    }
+                                    withContext(encodeContext) {
                                         // GIF 没有透明度：Alpha 一律铺满
                                         for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
                                         encoder.addFrame(pixels, decoder.frames[index].delayMs)
@@ -119,6 +122,7 @@ object ImageSaver {
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
+                currentCoroutineContext().ensureActive()
                 val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
                 check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
             } catch (failure: Throwable) {

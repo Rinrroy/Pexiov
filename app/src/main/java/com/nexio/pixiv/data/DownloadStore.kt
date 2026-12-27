@@ -1,8 +1,7 @@
 package com.nexio.pixiv.data
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.stream.JsonWriter
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -45,22 +44,40 @@ internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), v
         val retryKeys = valid.mapNotNullTo(HashSet()) { request -> known[request.key]?.takeIf { it.failure != null }?.key }
         val fresh = valid.filter { it.key !in known }.distinctBy { it.key }
         if (retryKeys.isEmpty() && fresh.isEmpty()) return this to 0
-        val next = copy(pages = pages.map { if (it.key in retryKeys) it.copy(failure = null) else it } + fresh)
-        return next to (retryKeys.size + fresh.size)
+        val next = ArrayList<DownloadPage>(pages.size + fresh.size)
+        if (retryKeys.isEmpty()) {
+            next.addAll(pages)
+        } else {
+            pages.mapTo(next) { if (it.key in retryKeys) it.copy(failure = null) else it }
+        }
+        next.addAll(fresh)
+        return copy(pages = next) to (retryKeys.size + fresh.size)
     }
 
-    fun retry(key: String?) = copy(
-        pages = pages.map { page ->
-            if (page.failure != null && (key == null || page.key == key)) page.copy(failure = null) else page
-        },
-    )
+    fun retry(key: String?): DownloadState {
+        val first = pages.indexOfFirst { it.failure != null && (key == null || key == it.key) }
+        if (first < 0) return this
+        val next = pages.toMutableList()
+        next[first] = pages[first].copy(failure = null)
+        if (key == null) {
+            for (index in first + 1 until next.size) {
+                val page = next[index]
+                if (page.failure != null) next[index] = page.copy(failure = null)
+            }
+        }
+        return copy(pages = next)
+    }
 
     /** 移除一条请求：没下完的取消，已保存的只删记录（相册里的图还在）。 */
     fun remove(key: String) = copy(pages = pages.filterNot { it.key == key })
 
     fun clearCompleted() = copy(pages = pages.filterNot { it.saved })
 
-    fun replace(page: DownloadPage) = copy(pages = pages.map { if (it.key == page.key) page else it })
+    fun replace(page: DownloadPage): DownloadState {
+        val index = pages.indexOfFirst { it.key == page.key }
+        if (index < 0 || pages[index] == page) return this
+        return copy(pages = pages.toMutableList().apply { set(index, page) })
+    }
 
     /**
      * 下一张可以开始下载的页。
@@ -68,11 +85,13 @@ internal data class DownloadState(val pages: List<DownloadPage> = emptyList(), v
      * 同一作品还有失败页没处理时（重试之前），先跳过它后面排队的页：失败页重试后是最后才写进相册的，
      * 若让它后面的页先下完，相册按时间排就会「p0、p2、p1」乱序。把失败页重试 / 移除后恢复排队。
      */
-    fun nextRunnable(): DownloadPage? {
+    fun nextRunnable(): DownloadPage? = runnablePages().firstOrNull()
+
+    fun runnablePages(): Sequence<DownloadPage> {
         val blocked = pages.mapNotNullTo(HashSet()) { page ->
             if (page.failure != null) workKey(page) else null
         }
-        return pages.firstOrNull { it.waiting && workKey(it) !in blocked }
+        return pages.asSequence().filter { it.waiting && workKey(it) !in blocked }
     }
 
     /** 同一作品的排队单位：插画 / 漫画按作品 id，动图 gif 自己一条（不挡同作品的静态页）。 */
@@ -107,31 +126,29 @@ internal class DownloadStore(private val file: File) {
     }
 
     fun save(state: DownloadState) {
-        val rows = JsonArray(state.pages.size)
-        state.pages.forEach { page ->
-            rows.add(
-                JsonObject().apply {
-                    addProperty("id", page.id)
-                    addProperty("index", page.index)
-                    addProperty("title", page.title)
-                    addProperty("url", page.url)
-                    addProperty("base", page.base)
-                    addProperty("dir", page.dir)
-                    addProperty("saved", page.saved)
-                    page.failure?.let { addProperty("failure", it) }
-                    page.pendingUri?.let { addProperty("pending", it) }
-                },
-            )
-        }
-        val root = JsonObject().apply {
-            addProperty("version", 1)
-            addProperty("paused", state.paused)
-            add("pages", rows)
-        }
         val temp = File(file.path + ".tmp")
         try {
             temp.outputStream().use { output ->
-                output.write(root.toString().toByteArray())
+                val json = JsonWriter(output.bufferedWriter())
+                json.beginObject()
+                json.name("version").value(1L)
+                json.name("paused").value(state.paused)
+                json.name("pages").beginArray()
+                for (page in state.pages) {
+                    json.beginObject()
+                    json.name("id").value(page.id)
+                    json.name("index").value(page.index.toLong())
+                    json.name("title").value(page.title)
+                    json.name("url").value(page.url)
+                    json.name("base").value(page.base)
+                    json.name("dir").value(page.dir)
+                    json.name("saved").value(page.saved)
+                    page.failure?.let { json.name("failure").value(it) }
+                    page.pendingUri?.let { json.name("pending").value(it) }
+                    json.endObject()
+                }
+                json.endArray().endObject()
+                json.flush()
                 output.fd.sync()
             }
             Files.move(temp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

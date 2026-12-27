@@ -3,13 +3,15 @@ package com.nexio.pixiv.data
 import android.content.Context
 import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +32,8 @@ object DownloadQueue {
     private lateinit var appContext: Context
     private var persisted: DownloadState? = null
     private var currentCall: Call? = null
+    private var currentJob: Job? = null
+    private var removed = false
     private var interrupted = false
     private val stateFlow = MutableStateFlow(DownloadState())
     private val progressFlow = MutableStateFlow<DownloadProgress?>(null)
@@ -52,7 +56,7 @@ object DownloadQueue {
                         synchronized(this@DownloadQueue) {
                             persisted = loaded
                             stateFlow.value = loaded.enqueue(state.value.pages)
-                            DownloadNotify.sync(app, stateFlow.value)
+                            refreshNotification()
                         }
                     }
                     checkpoint()
@@ -121,10 +125,13 @@ object DownloadQueue {
     @Synchronized
     internal fun setPaused(paused: Boolean) {
         update(state.value.copy(paused = paused))
-        if (paused) {
-            interrupted = true
-            currentCall?.cancel()
-        }
+        if (paused) interruptActive()
+    }
+
+    private fun interruptActive() {
+        interrupted = true
+        currentCall?.cancel()
+        currentJob?.cancel()
     }
 
     @Synchronized
@@ -143,9 +150,8 @@ object DownloadQueue {
         val target = before.pages.firstOrNull { it.key == key } ?: return
         val active = progressFlow.value?.key == key
         if (active) {
-            // 先记中断再取消 Call：在跑的协程收尾走 interrupted 分支，不会把已移除的页再写回队列
-            interrupted = true
-            currentCall?.cancel()
+            removed = true
+            interruptActive()
         }
         update(before.remove(key))
         val leftover = target.pendingUri
@@ -162,10 +168,15 @@ object DownloadQueue {
     private fun update(next: DownloadState) {
         stateFlow.value = next
         // 通知栏跟着队列走：有等待页就挂进度条，队列清空后补一条完成 / 失败
-        if (::appContext.isInitialized) {
-            notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, next) } }
-        }
+        refreshNotification()
         wake()
+    }
+
+    @Synchronized
+    internal fun refreshNotification() {
+        if (!::appContext.isInitialized) return
+        val snapshot = state.value
+        notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, snapshot) } }
     }
 
     // 仅在取得写锁后取快照，避免相册回调与用户操作互相覆盖。字节进度不落盘。
@@ -183,8 +194,15 @@ object DownloadQueue {
         if (progress.value != null || snapshot.paused || persisted !== snapshot) return
         val page = snapshot.nextRunnable() ?: return
         interrupted = false
+        removed = false
         progressFlow.value = DownloadProgress(page.key)
         scope.launch {
+            // 在协程启动后登记，确保入队即暂停时也一定会执行收尾。
+            val job = currentCoroutineContext().job
+            synchronized(this@DownloadQueue) {
+                currentJob = job
+                if (interrupted) job.cancel()
+            }
             var active = page
             var lastUpdate = 0L
             val result = try {
@@ -199,7 +217,7 @@ object DownloadQueue {
                         onPending = { uri ->
                             active = page.copy(pendingUri = uri)
                             synchronized(this@DownloadQueue) {
-                                stateFlow.value = state.value.replace(active)
+                                if (!removed) stateFlow.value = state.value.replace(active)
                             }
                             checkpoint()
                         },
@@ -227,7 +245,7 @@ object DownloadQueue {
                             // 先记住 MediaStore 行，再写图片。崩溃重开时核对是否已公开。
                             active = page.copy(pendingUri = uri)
                             synchronized(this@DownloadQueue) {
-                                stateFlow.value = state.value.replace(active)
+                                if (!removed) stateFlow.value = state.value.replace(active)
                             }
                             checkpoint()
                         },
@@ -240,8 +258,6 @@ object DownloadQueue {
                         },
                     )
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
             } catch (failure: Exception) {
                 Result.failure(failure)
             }
@@ -252,9 +268,11 @@ object DownloadQueue {
                     // 失败时 ImageSaver 已把没发布的相册行删掉了，别把旧 pendingUri 留给下次重试
                     else -> active.copy(failure = failureLabel(result.exceptionOrNull()), pendingUri = null)
                 }
+                currentJob = null
                 currentCall = null
                 progressFlow.value = null
-                update(state.value.replace(finished))
+                // 同一页移除又入队时，旧请求不能覆盖新任务。
+                if (removed) wake() else update(state.value.replace(finished))
             }
         }
     }

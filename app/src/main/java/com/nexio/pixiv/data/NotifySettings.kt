@@ -78,7 +78,7 @@ object NotifySettings {
     fun setDownloadNotify(context: Context, value: Boolean) {
         downloadNotify = value
         putBoolean(context, PrefsKeys.DOWNLOAD_NOTIFY, value)
-        DownloadNotify.sync(context.applicationContext, DownloadQueue.state.value)
+        DownloadQueue.refreshNotification()
     }
 
     fun setAppUpdates(context: Context, value: Boolean) {
