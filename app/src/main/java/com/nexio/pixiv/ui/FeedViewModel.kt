@@ -174,6 +174,9 @@ class FeedViewModel(
                     loadingMore = false
                     manualMore = false
                     followSub = 0
+                    followNovelsRefreshing = false
+                    mypixivRefreshing = false
+                    newRefreshing = false
                     followNovelPages.clear()
                     followNovelsNext = null
                     followNovelsEnd = false
@@ -240,7 +243,7 @@ class FeedViewModel(
     }
 
     fun loadMoreFollowNovels() {
-        val cursor = followNovelsNext ?: return
+        val cursor = followNovelsNext
         if (followNovelsLoading || followNovelsLoadingMore || followNovelsEnd) return
         loadFollowNovels(cursor)
     }
@@ -249,27 +252,18 @@ class FeedViewModel(
     fun refreshFollowNovels() {
         if (followNovelsLoading || followNovelsLoadingMore) return
         followNovelsRefreshing = true
-        followNovelsEnd = false
-        followNovelsNext = null
         loadFollowNovels(null)
     }
 
     private fun loadFollowNovels(cursor: String?) {
         if (cursor == null) followNovelsLoading = true else followNovelsLoadingMore = true
         followNovelsJob = viewModelScope.launch {
-            val batch = runCatching { repository.followNovels(cursor) }
-                .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
-            if (cursor == null) {
-                followNovelPages.replace(batch.items)
+            val batch = pageOrNull { repository.followNovels(cursor) }
+            if (batch != null) {
+                if (cursor == null) followNovelPages.replace(batch.items) else followNovelPages.append(batch.items)
                 followNovelsLoaded = true
-                followNovelsNext = batch.nextUrl
-                followNovelsEnd = batch.nextUrl == null
-            } else if (batch.items.isNotEmpty()) {
-                followNovelPages.append(batch.items)
                 followNovelsNext = batch.nextUrl?.takeIf { it != cursor }
-                if (followNovelsNext == null) followNovelsEnd = true
-            } else {
-                followNovelsEnd = true
+                followNovelsEnd = followNovelsNext == null
             }
             followNovelsLoading = false
             followNovelsLoadingMore = false
@@ -385,11 +379,11 @@ class FeedViewModel(
 
     fun loadMoreMypixiv() {
         if (mypixivTab == 0) {
-            val cursor = mypixivWorksNext ?: return
+            val cursor = mypixivWorksNext
             if (mypixivWorksLoading || mypixivWorksLoadingMore || mypixivWorksEnd) return
             loadMypixivWorks(cursor)
         } else {
-            val cursor = mypixivNovelsNext ?: return
+            val cursor = mypixivNovelsNext
             if (mypixivNovelsLoading || mypixivNovelsLoadingMore || mypixivNovelsEnd) return
             loadMypixivNovels(cursor)
         }
@@ -400,14 +394,10 @@ class FeedViewModel(
         if (mypixivTab == 0) {
             if (mypixivWorksLoading || mypixivWorksLoadingMore) return
             mypixivRefreshing = true
-            mypixivWorksEnd = false
-            mypixivWorksNext = null
             loadMypixivWorks(null)
         } else {
             if (mypixivNovelsLoading || mypixivNovelsLoadingMore) return
             mypixivRefreshing = true
-            mypixivNovelsEnd = false
-            mypixivNovelsNext = null
             loadMypixivNovels(null)
         }
     }
@@ -428,16 +418,13 @@ class FeedViewModel(
     private fun loadMypixivWorks(cursor: String?) {
         if (cursor == null) mypixivWorksLoading = true else mypixivWorksLoadingMore = true
         mypixivWorksJob = viewModelScope.launch {
-            val batch = runCatching { repository.mypixivIllusts(cursor) }
-                .getOrDefault(RecommendBatch(emptyList(), null))
-            if (cursor == null) {
-                mypixivWorkPages.replace(batch.items)
+            val batch = pageOrNull { repository.mypixivIllusts(cursor) }
+            if (batch != null) {
+                if (cursor == null) mypixivWorkPages.replace(batch.items) else mypixivWorkPages.append(batch.items)
                 mypixivWorksLoaded = true
-            } else if (batch.items.isNotEmpty()) {
-                mypixivWorkPages.append(batch.items)
+                mypixivWorksNext = batch.nextUrl?.takeIf { it != cursor }
+                mypixivWorksEnd = mypixivWorksNext == null
             }
-            mypixivWorksNext = batch.nextUrl?.takeIf { it != cursor }
-            if (mypixivWorksNext == null) mypixivWorksEnd = true
             mypixivWorksLoading = false
             mypixivWorksLoadingMore = false
             mypixivRefreshing = false
@@ -447,16 +434,13 @@ class FeedViewModel(
     private fun loadMypixivNovels(cursor: String?) {
         if (cursor == null) mypixivNovelsLoading = true else mypixivNovelsLoadingMore = true
         mypixivNovelsJob = viewModelScope.launch {
-            val batch = runCatching { repository.mypixivNovels(cursor) }
-                .getOrDefault(com.nexio.pixiv.data.NovelBatch(emptyList(), null))
-            if (cursor == null) {
-                mypixivNovelPages.replace(batch.items)
+            val batch = pageOrNull { repository.mypixivNovels(cursor) }
+            if (batch != null) {
+                if (cursor == null) mypixivNovelPages.replace(batch.items) else mypixivNovelPages.append(batch.items)
                 mypixivNovelsLoaded = true
-            } else if (batch.items.isNotEmpty()) {
-                mypixivNovelPages.append(batch.items)
+                mypixivNovelsNext = batch.nextUrl?.takeIf { it != cursor }
+                mypixivNovelsEnd = mypixivNovelsNext == null
             }
-            mypixivNovelsNext = batch.nextUrl?.takeIf { it != cursor }
-            if (mypixivNovelsNext == null) mypixivNovelsEnd = true
             mypixivNovelsLoading = false
             mypixivNovelsLoadingMore = false
             mypixivRefreshing = false

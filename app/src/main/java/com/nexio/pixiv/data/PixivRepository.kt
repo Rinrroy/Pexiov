@@ -172,28 +172,16 @@ class PixivRepository(
     }
 
     /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画（需登录，游标 next_url）。 */
-    suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch {
-        val body = appGet(PixivUrls.mypixivIllusts(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun mypixivIllusts(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.mypixivIllusts(nextUrl))
 
     /** 好P友的新小说（需登录，游标 next_url）。 */
-    suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.mypixivNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun mypixivNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.mypixivNovels(nextUrl))
 
     /** 关注者的新小说（需登录，游标 next_url；与插画关注者同源账号）。 */
-    suspend fun followNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.followNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun followNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.followNovels(nextUrl))
 
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
     suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
