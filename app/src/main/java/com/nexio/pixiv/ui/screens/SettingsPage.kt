@@ -33,6 +33,7 @@ fun SettingsPage(
     onOpenUpdateSettings: () -> Unit = {},
     onOpenAiTranslate: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
+    onOpenXiaomiWidget: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +110,12 @@ fun SettingsPage(
                     title = t(R.string.home_screen_widget),
                     summary = t(R.string.preview_add_home_screen),
                     onClick = onOpenWidget,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+                ArrowPreference(
+                    title = t(R.string.xiaomi_widgets),
+                    summary = t(R.string.xiaomi_widgets_summary),
+                    onClick = onOpenXiaomiWidget,
                     modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
                 ArrowPreference(

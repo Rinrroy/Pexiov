@@ -279,8 +279,8 @@ private fun isMiuiLauncher(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 @Composable
-private fun PreviewLabel(title: String, summary: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun PreviewLabel(title: String, summary: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NexioText(
             text = title,
             style = NexioTheme.textStyles.subtitle,
@@ -317,7 +317,7 @@ internal fun WidgetPreview(
                 modifier = Modifier.weight(0.58f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                RankLine(color = Color.White.copy(alpha = 0.8f))
+                RankLine(rank = snapshot?.rank ?: 1, color = Color.White.copy(alpha = 0.8f))
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -358,7 +358,7 @@ internal fun WidgetPreview(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
             ) {
-                RankLine(fontSize = 12)
+                RankLine(rank = snapshot?.rank ?: 1, fontSize = 12)
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -399,7 +399,7 @@ internal fun WidgetPreview(
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             ) {
-                RankLine(fontSize = 10)
+                RankLine(rank = snapshot?.rank ?: 1, fontSize = 10)
                 NexioText(
                     text = title,
                     color = Color.White,
@@ -415,9 +415,9 @@ internal fun WidgetPreview(
 }
 
 @Composable
-private fun RankLine(fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
+private fun RankLine(rank: Int = 1, fontSize: Int = 11, color: Color = Color(0xFFFFB4AB)) {
     NexioText(
-        text = "${I18n.t(R.string.daily_ranking)} · #1",
+        text = "${I18n.t(R.string.daily_ranking)} · #${rank.coerceAtLeast(1)}",
         color = color,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,

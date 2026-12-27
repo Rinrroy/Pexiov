@@ -17,6 +17,9 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- 小米桌面：查 InstallWidgetReceiver 与权限编辑页都要看得见 com.miui.home（Android 11+ 包可见性） -->
+        <package android:name="com.miui.home" />
+        <package android:name="com.miui.securitycenter" />
     </queries>
 
     <application
@@ -34,6 +37,11 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NexioPixiv">
 
+        <!-- 告诉小米桌面：本应用提供 miuiWidget 版本 1 的小部件（小米小部件列表才看得到） -->
+        <meta-data
+            android:name="miuiWidgetVersion"
+            android:value="1" />
+
         <!-- 桌面小组件：日排行榜第 1 名（2×2 / 4×2） -->
         <receiver
             android:name=".widget.RankingWidgetProvider"
@@ -45,6 +53,44 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_ranking_info" />
+        </receiver>
+
+        <!-- 小米桌面专属小组件：2×2 / 4×2（miuiWidget 规范，与安卓通用小组件各自独立添加） -->
+        <receiver
+            android:name=".widget.XiaomiRankingCompactWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_xiaomi_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_ranking_widget_compact_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
+        </receiver>
+        <receiver
+            android:name=".widget.XiaomiRankingWideWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_xiaomi_wide_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_ranking_widget_wide_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+            <meta-data
+                android:name="miuiAutoScale"
+                android:value="false" />
         </receiver>
 
         <provider

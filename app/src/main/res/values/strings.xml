@@ -698,7 +698,7 @@
     <string name="preview_add_home_screen">Preview and add it to your home screen.</string>
     <string name="this_launcher_does_not_support">This launcher does not support one-tap adding. Long-press an empty spot on the home screen to add the Pexiov widget.</string>
     <string name="could_not_open_add_prompt">Could not open the add prompt. Long-press an empty spot on the home screen to add it.</string>
-    <string name="shows_todays_1_daily_ranking">Shows today’s #1 daily ranking illustration. 2×2, 4×2, 2×4 and 4×4 layouts adapt automatically; tap to open the artwork.</string>
+    <string name="shows_todays_1_daily_ranking">Shows today’s top daily ranking illustration, skipping manga. 2×2, 4×2, 2×4 and 4×4 layouts adapt automatically; tap to open the artwork.</string>
     <string name="refreshing_preview">Refreshing preview…</string>
     <string name="add_home_screen">Add to home screen</string>
     <string name="refresh_preview">Refresh preview</string>
@@ -1283,7 +1283,7 @@
     <string name="user_search_failed_http">User search failed · HTTP %1$s</string>
     <string name="open_with_pexiov">Open with Pexiov</string>
     <string name="widget_ranking_name">Pexiov · Daily #1</string>
-    <string name="widget_ranking_desc">Tap to open today’s top-ranked work</string>
+    <string name="widget_ranking_desc">Today’s top daily ranking illustration (manga skipped). Tap to open the work.</string>
     <string name="shortcut_add_widget">Add widget</string>
     <string name="shortcut_add_widget_long">Add a Pexiov home screen widget</string>
     <string name="share_activity_log">Share activity log</string>
@@ -1444,4 +1444,14 @@
     <string name="account_restrict_unknown">Unknown user_x_restrict value: %1$s</string>
     <string name="base_url">Base URL</string>
     <string name="refresh_token">Refresh Token</string>
+    <string name="xiaomi_widgets">Xiaomi widgets</string>
+    <string name="xiaomi_widgets_summary">Widgets built for the Xiaomi launcher</string>
+    <string name="xiaomi_widget_intro">Two daily-ranking widgets loaded by the Xiaomi launcher’s own widget spec. They only show up in the Xiaomi widget picker; the Android widget stays as it is.</string>
+    <string name="widget_xiaomi_compact_name">Pexiov · Daily (2×2)</string>
+    <string name="widget_xiaomi_wide_name">Pexiov · Daily (4×2)</string>
+    <string name="xiaomi_widget_compact_desc">2×2 · Full-bleed cover with the title at the bottom</string>
+    <string name="xiaomi_widget_wide_desc">4×2 · Cover on the left; title, artist and update time on the right</string>
+    <string name="widget_xiaomi_add_success">Added to the home screen!</string>
+    <string name="xiaomi_widget_permission_required">Allow Pexiov to create home screen shortcuts in system settings, then come back.</string>
+    <string name="xiaomi_widget_unavailable">Couldn’t add the Xiaomi widget. Add it from the launcher’s widget list.</string>
 </resources>
