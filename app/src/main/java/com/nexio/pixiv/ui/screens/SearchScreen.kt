@@ -310,7 +310,7 @@ fun SearchScreen(
 
     // 筛选可能把整页都滤掉，结果条数与列表下标都不变，靠下标变化不会再触发；
     // 这里接住用户在列表底部的上滑手势，只有真的上滑才取下一页，不自动反复刷新。
-    val swipeLoadMore = remember {
+    val swipeLoadMore = remember(controller) {
         var lastAt = 0L
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -324,7 +324,7 @@ fun SearchScreen(
                 if (available.y > -0.5f) return androidx.compose.ui.geometry.Offset.Zero
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastAt < 600L) return androidx.compose.ui.geometry.Offset.Zero
-                if (loading || loadingMore || loadMoreFailed || !SearchSession.searched ||
+                if (controller.loading || controller.loadingMore || controller.loadMoreFailed || !SearchSession.searched ||
                     SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
                 ) return androidx.compose.ui.geometry.Offset.Zero
                 lastAt = now
@@ -380,7 +380,7 @@ fun SearchScreen(
             val info = listState.layoutInfo
             (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
     // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
@@ -390,7 +390,8 @@ fun SearchScreen(
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape).coerceIn(1, 5)
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
+            val nearEnd = total > 0 && last >= total - maxOf(3, columns * 2)
+            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && nearEnd) loadMore()
         }
     }
     // 小说结果按页续接，滑到尾部自动取下一页。
@@ -399,7 +400,7 @@ fun SearchScreen(
             val info = novelListState.layoutInfo
             (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 2 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            if (SearchSession.searchType == 2 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
 

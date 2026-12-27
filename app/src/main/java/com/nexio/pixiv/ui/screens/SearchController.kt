@@ -376,11 +376,11 @@ internal class SearchController(
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
                             val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                            launch { SearchSession.borrowFallbackNotice = notice }
                         },
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -478,11 +478,11 @@ internal class SearchController(
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
                             val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                            launch { SearchSession.borrowFallbackNotice = notice }
                         },
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -602,7 +602,7 @@ internal class SearchController(
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -631,7 +631,7 @@ internal class SearchController(
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -647,9 +647,10 @@ internal class SearchController(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                ensureActive()
                 loadMoreFailed = true
             } finally {
-                loadingMore = false
+                if (coroutineContext[Job]?.isActive == true) loadingMore = false
             }
         }
     }

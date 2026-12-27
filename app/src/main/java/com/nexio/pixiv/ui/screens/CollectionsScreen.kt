@@ -75,11 +75,14 @@ fun CollectionsScreen(
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
+    var generation by remember { mutableIntStateOf(0) }
     var tagsResolved by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun load(reset: Boolean) {
-        if (!reset && (loading || endReached)) return
+        if (!reset && (!tagsResolved || loading || endReached)) return
+        if (reset) generation++
+        val request = generation
         loading = true
         try {
             val nextOffset = if (reset) 0 else offset
@@ -87,6 +90,7 @@ fun CollectionsScreen(
                 tags = selected.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
                 offset = nextOffset,
             )
+            if (generation != request) return
             if (reset) {
                 items = batch
                 offset = batch.size
@@ -96,7 +100,10 @@ fun CollectionsScreen(
             }
             endReached = batch.isEmpty()
         } finally {
-            loading = false
+            if (generation == request) {
+                loading = false
+                refreshing = false
+            }
         }
     }
 
@@ -133,7 +140,6 @@ fun CollectionsScreen(
                     refreshing = true
                     scope.launch {
                         load(reset = true)
-                        refreshing = false
                     }
                 }
             },
