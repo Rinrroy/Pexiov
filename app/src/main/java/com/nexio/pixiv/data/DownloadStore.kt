@@ -1,8 +1,7 @@
 package com.nexio.pixiv.data
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.stream.JsonWriter
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -125,31 +124,29 @@ internal class DownloadStore(private val file: File) {
     }
 
     fun save(state: DownloadState) {
-        val rows = JsonArray(state.pages.size)
-        state.pages.forEach { page ->
-            rows.add(
-                JsonObject().apply {
-                    addProperty("id", page.id)
-                    addProperty("index", page.index)
-                    addProperty("title", page.title)
-                    addProperty("url", page.url)
-                    addProperty("base", page.base)
-                    addProperty("dir", page.dir)
-                    addProperty("saved", page.saved)
-                    page.failure?.let { addProperty("failure", it) }
-                    page.pendingUri?.let { addProperty("pending", it) }
-                },
-            )
-        }
-        val root = JsonObject().apply {
-            addProperty("version", 1)
-            addProperty("paused", state.paused)
-            add("pages", rows)
-        }
         val temp = File(file.path + ".tmp")
         try {
             temp.outputStream().use { output ->
-                output.write(root.toString().toByteArray())
+                val json = JsonWriter(output.bufferedWriter())
+                json.beginObject()
+                json.name("version").value(1L)
+                json.name("paused").value(state.paused)
+                json.name("pages").beginArray()
+                for (page in state.pages) {
+                    json.beginObject()
+                    json.name("id").value(page.id)
+                    json.name("index").value(page.index.toLong())
+                    json.name("title").value(page.title)
+                    json.name("url").value(page.url)
+                    json.name("base").value(page.base)
+                    json.name("dir").value(page.dir)
+                    json.name("saved").value(page.saved)
+                    page.failure?.let { json.name("failure").value(it) }
+                    page.pendingUri?.let { json.name("pending").value(it) }
+                    json.endObject()
+                }
+                json.endArray().endObject()
+                json.flush()
                 output.fd.sync()
             }
             Files.move(temp.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
