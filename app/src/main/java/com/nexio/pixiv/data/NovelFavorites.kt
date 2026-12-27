@@ -1,7 +1,6 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,7 +9,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -21,17 +22,26 @@ import kotlinx.coroutines.launch
  * `/v1/novel/bookmark/add|delete`；同步失败不影响本地「喜欢」，也不会撤销按钮状态。
  */
 object NovelFavorites {
-    private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var writes: NovelSnapshotWriter<List<Novel>>? = null
+    private val pending = mutableMapOf<Pair<Long, Long>, Job>()
 
     var items by mutableStateOf<List<Novel>>(emptyList())
         private set
 
+    @Synchronized
     fun init(context: Context) {
+        if (writes != null) return
         val app = context.applicationContext
         val p = app.getSharedPreferences(PrefsKeys.FILE_NOVEL_FAVORITES, Context.MODE_PRIVATE)
-        prefs = p
         items = decode(p.getString(PrefsKeys.NOVEL_FAVORITES, null))
+        writes = NovelSnapshotWriter(scope) { snapshot ->
+            p.edit().putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)).apply()
+        }
+    }
+
+    internal fun flush() {
+        writes?.flush()
     }
 
     // 列表卡、详情和阅读器的喜欢按钮每次组合都会查成员；仅列表变化时重建一次 ID 集合，滚动中查询为 O(1)。
@@ -61,15 +71,24 @@ object NovelFavorites {
 
     private fun update(next: List<Novel>) {
         items = next
-        prefs?.edit()?.putString(PrefsKeys.NOVEL_FAVORITES, encode(next))?.apply()
+        writes?.enqueue(next)
     }
 
     private fun sync(novelId: Long, liked: Boolean) {
         val owner = BookmarkApi.owner
         if (owner <= 0) return
-        scope.launch {
-            runCatching { BookmarkApi.setNovelLiked(owner, novelId, liked) }
+        val key = owner to novelId
+        val job = synchronized(pending) {
+            val previous = pending[key]
+            scope.launch(start = CoroutineStart.LAZY) {
+                previous?.join()
+                runCatching { BookmarkApi.setNovelLiked(owner, novelId, liked) }
+            }.also { pending[key] = it }
         }
+        job.invokeOnCompletion {
+            synchronized(pending) { pending.remove(key, job) }
+        }
+        job.start()
     }
 
     internal fun encode(list: List<Novel>): String = JsonArray().apply {
@@ -92,14 +111,19 @@ object NovelFavorites {
         addProperty("userId", novel.userId)
         addProperty("description", novel.description)
         add("tags", JsonArray().apply { novel.tags.forEach { add(it) } })
-        add("tagTranslations", JsonObject().apply {
-            novel.tagTranslations.forEach { (key, value) -> addProperty(key, value) }
-        })
+        add(
+            "tagTranslations",
+            JsonObject().apply {
+                novel.tagTranslations.forEach { (key, value) -> addProperty(key, value) }
+            },
+        )
         addProperty("textCount", novel.textCount)
         addProperty("bookmarkCount", novel.bookmarkCount)
         addProperty("coverUrl", novel.coverUrl)
         addProperty("createDate", novel.createDate)
         addProperty("isOriginal", novel.isOriginal)
+        addProperty("xRestrict", novel.xRestrict)
+        addProperty("aiType", novel.aiType)
         novel.seriesId?.let { addProperty("seriesId", it) }
         novel.seriesTitle?.let { addProperty("seriesTitle", it) }
         novel.seriesOrder?.let { addProperty("seriesOrder", it) }
@@ -136,6 +160,8 @@ object NovelFavorites {
             coverUrl = row.string("coverUrl"),
             createDate = row.string("createDate"),
             isOriginal = row.bool("isOriginal"),
+            xRestrict = row.int("xRestrict"),
+            aiType = row.int("aiType"),
             seriesId = row.string("seriesId").toLongOrNull()?.takeIf { it > 0 },
             seriesTitle = row.string("seriesTitle").takeIf { it.isNotBlank() },
             seriesOrder = row.string("seriesOrder").toIntOrNull()?.takeIf { it > 0 },

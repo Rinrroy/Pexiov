@@ -1,13 +1,17 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 
 /** 阅读器里手动收藏的一个位置。 */
 data class ReaderBookmark(
@@ -74,18 +78,48 @@ internal object NovelBookmarkRecords {
         items.filterNot { it.novelId == novelId && it.id == id }
 }
 
+/** 后台只接收唤醒信号。取最新快照和提交偏好共用一把锁，退后台补写后旧信号也不会回写旧值。 */
+internal class NovelSnapshotWriter<T : Any>(scope: CoroutineScope, private val write: (T) -> Unit) {
+    private val pending = AtomicReference<T?>(null)
+    private val signals = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            for (signal in signals) flush()
+        }
+    }
+
+    fun enqueue(snapshot: T) {
+        pending.set(snapshot)
+        signals.trySend(Unit)
+    }
+
+    @Synchronized
+    fun flush() {
+        val snapshot = pending.getAndSet(null) ?: return
+        write(snapshot)
+    }
+}
+
 /** 本机小说书签，与正文断点分开存（novel_reader）。只在主线程读写。 */
 object NovelBookmarks {
-    private var prefs: SharedPreferences? = null
+    private var writes: NovelSnapshotWriter<List<ReaderBookmark>>? = null
     private var items = emptyList<ReaderBookmark>()
     var version by mutableIntStateOf(0)
         private set
 
+    @Synchronized
     fun init(context: Context) {
-        if (prefs != null) return
+        if (writes != null) return
         val store = context.getSharedPreferences(PrefsKeys.FILE_NOVEL_READER, Context.MODE_PRIVATE)
-        prefs = store
         items = NovelBookmarkRecords.decode(store.getString(PrefsKeys.NOVEL_BOOKMARKS, null))
+        writes = NovelSnapshotWriter(CoroutineScope(Dispatchers.IO)) { snapshot ->
+            store.edit().putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(snapshot)).apply()
+        }
+    }
+
+    internal fun flush() {
+        writes?.flush()
     }
 
     fun list(novelId: Long): List<ReaderBookmark> {
@@ -104,7 +138,7 @@ object NovelBookmarks {
     }
 
     private fun persist() {
-        prefs?.edit()?.putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(items))?.apply()
+        writes?.enqueue(items)
         version++
     }
 }
