@@ -162,7 +162,6 @@ import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
-import com.nexio.pixiv.ui.screens.XiaomiWidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
 import com.nexio.pixiv.ui.screens.feedTabs
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
@@ -263,11 +262,6 @@ sealed interface Page {
     /** 桌面小组件设置页；[autoPin] 为 true 时进入后自动调起系统添加确认（长按图标快捷方式用）。 */
     data class WidgetSettings(val autoPin: Boolean = false) : Page {
         override val key get() = "widget-settings"
-    }
-
-    /** 小米小部件设置页（小米桌面专属 2×2 / 4×2）。 */
-    data object XiaomiWidgetSettings : Page {
-        override val key get() = "xiaomi-widget-settings"
     }
 
     /** pixivision 特辑正文。 */
@@ -903,7 +897,6 @@ private fun NexioPixivAppContent(
                         raw.startsWith("pexiov://widgets") -> push(
                             Page.WidgetSettings(autoPin = raw.contains("add=1")),
                         )
-                        raw.startsWith("pexiov://xiaomi-widgets") -> push(Page.XiaomiWidgetSettings)
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
                     }
                     return@LaunchedEffect
@@ -1578,7 +1571,6 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     autoPin = page.autoPin,
                                 )
-                                Page.XiaomiWidgetSettings -> XiaomiWidgetSettingsScreen(onBack = { pop() })
                                 Page.Collections -> CollectionsScreen(
                                     onBack = { pop() },
                                     onOpenCollection = { item ->
@@ -1683,7 +1675,6 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                     onOpenWidget = { push(Page.WidgetSettings()) },
-                                    onOpenXiaomiWidget = { push(Page.XiaomiWidgetSettings) },
                                     onOpenPrivacy = { push(Page.PrivacySettings) },
                                 )
                                 Page.AppearanceSettings -> AppearanceSettingsScreen(

@@ -692,7 +692,7 @@
     <string name="preview_add_home_screen">预览并添加到桌面喵</string>
     <string name="this_launcher_does_not_support">当前桌面不支持一键添加，请长按桌面空白处添加 Pexiov 小组件</string>
     <string name="could_not_open_add_prompt">没能调起添加确认，请在桌面长按空白处添加喵</string>
-    <string name="shows_todays_1_daily_ranking">桌面小组件显示今天的日排行最高的插画（跳过漫画），2×2、4×2、2×4、4×4 会自动换版式；点它直接打开作品详情喵</string>
+    <string name="shows_todays_1_daily_ranking">桌面小组件显示今天的日排行第 1 名，2×2、4×2、2×4、4×4 会自动换版式；点它直接打开作品详情喵</string>
     <string name="refreshing_preview">正在刷新预览…</string>
     <string name="add_home_screen">添加到桌面</string>
     <string name="refresh_preview">刷新预览</string>
@@ -1277,7 +1277,7 @@
     <string name="user_search_failed_http">用户搜索失败 HTTP %1$s</string>
     <string name="open_with_pexiov">用 Pexiov 打开</string>
     <string name="widget_ranking_name">Pexiov · 日榜第一</string>
-    <string name="widget_ranking_desc">日排行榜最高的插画（跳过漫画），点一下直接看作品</string>
+    <string name="widget_ranking_desc">日排行榜第 1 名，点一下直接看作品</string>
     <string name="shortcut_add_widget">添加小部件</string>
     <string name="shortcut_add_widget_long">添加 Pexiov 桌面小部件</string>
     <string name="share_activity_log">分享功能日志</string>
@@ -1426,14 +1426,4 @@
     <string name="account_restrict_unknown">user_x_restrict 不认识：%1$s</string>
     <string name="base_url">Base URL</string>
     <string name="refresh_token">Refresh Token</string>
-    <string name="xiaomi_widgets">小米小部件</string>
-    <string name="xiaomi_widgets_summary">小米桌面专属小组件，按小米小部件规范加载</string>
-    <string name="xiaomi_widget_intro">两款按小米自家小部件规范加载的日榜小组件，只在小米桌面的小部件列表里出现；安卓通用小组件保持不变喵。</string>
-    <string name="widget_xiaomi_compact_name">Pexiov · 日榜（2×2）</string>
-    <string name="widget_xiaomi_wide_name">Pexiov · 日榜（4×2）</string>
-    <string name="xiaomi_widget_compact_desc">2×2 · 封面铺满 + 底部标题</string>
-    <string name="xiaomi_widget_wide_desc">4×2 · 左封面 + 右侧标题、画师、更新时间</string>
-    <string name="widget_xiaomi_add_success">添加成功</string>
-    <string name="xiaomi_widget_permission_required">请在系统设置里允许 Pexiov 创建桌面快捷方式，返回后会自动再试一次喵</string>
-    <string name="xiaomi_widget_unavailable">无法添加小米小组件，请在桌面小部件列表里添加喵</string>
 </resources>

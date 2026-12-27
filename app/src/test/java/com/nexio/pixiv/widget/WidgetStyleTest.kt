@@ -1,7 +1,6 @@
 package com.nexio.pixiv.widget
 
 import com.nexio.pixiv.data.AppHttp
-import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.executeCancellable
 import java.io.DataInputStream
 import java.io.IOException
@@ -28,7 +27,7 @@ class WidgetStyleTest {
     @Test
     fun failedOrCancelledCoverWriteKeepsPreviousSnapshotForSameWork() = runBlocking {
         val file = folder.root.resolve("snapshot")
-        val original = WidgetSnapshot(42, "旧标题", "作者", 123, null, 7, 3)
+        val original = WidgetSnapshot(42, "旧标题", "作者", 123, null, 7)
         RankingWidget.store(file, original) {
             it.writeByte(10)
             true
@@ -53,7 +52,6 @@ class WidgetStyleTest {
             assertEquals("作者", it.readUTF())
             assertEquals(123L, it.readLong())
             assertEquals(7, it.readInt())
-            assertEquals(3, it.readInt())
             assertEquals(10, it.read())
         }
     }
@@ -87,42 +85,6 @@ class WidgetStyleTest {
         val pixels = (1440f * scale) * (480f * scale)
         assertTrue(pixels <= 165_000f + 1f)
         assertEquals(1f, RankingWidget.renderDownscale(200f, 100f), 0.0001f)
-    }
-
-    private fun work(
-        id: Long,
-        rank: Int,
-        type: Int = 0,
-        tags: List<String> = emptyList(),
-    ) = Illust(
-        rank = rank,
-        id = id,
-        title = "w$id",
-        userName = "u",
-        userId = 1L,
-        tags = tags,
-        width = 100,
-        height = 100,
-        viewCount = 0,
-        thumbUrl = "",
-        type = type,
-    )
-
-    @Test
-    fun widgetTopPickSkipsMangaAtMostTwice() {
-        val illust = work(1, 1)
-        val manga = work(2, 2, type = 1)
-        val taggedManga = work(3, 3, tags = listOf("漫画"))
-        // 第 1 名就是插画：照常取第 1
-        assertEquals(illust.id, WidgetTopPick.pick(listOf(illust, manga, taggedManga))?.id)
-        // 第 1 名漫画 → 取第 2 名
-        assertEquals(illust.id, WidgetTopPick.pick(listOf(manga, illust, taggedManga))?.id)
-        // 前两名漫画 → 取第 3 名
-        assertEquals(illust.id, WidgetTopPick.pick(listOf(manga, taggedManga, illust))?.id)
-        // 前两名漫画、第 3 名也是漫画（tagged）：最多往后看两次，退回第 1 名
-        assertEquals(manga.id, WidgetTopPick.pick(listOf(manga, taggedManga, work(4, 4, type = 1), illust))?.id)
-        // 空列表没有可挑的
-        assertEquals(null, WidgetTopPick.pick(emptyList()))
     }
 
     @Test

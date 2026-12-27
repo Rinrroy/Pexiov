@@ -113,27 +113,7 @@ internal data class WidgetSnapshot(
     val cover: Bitmap?,
     /** 4×2 右侧信息区底色：与主页卡片信息栏同一套封面主色（低饱和 + 中明度）。 */
     val cardColor: Int = DefaultWidgetCardColor,
-    /** 该作品在日榜里的名次（跳过漫画后取到的实际名次），角标显示 `#rank`。 */
-    val rank: Int = 1,
 )
-
-/**
- * 主图挑作品：默认不推漫画——日榜第 1 名是漫画就看第 2 名，还是漫画再看第 3 名（最多往后两次）；
- * 三个都是漫画时退回第 1 名，宁可推漫画也不留空。
- */
-internal object WidgetTopPick {
-    /** 最多跳过多少名漫画作品。 */
-    const val MAX_SKIP = 2
-
-    /** 漫画标签：pixiv 作品类型「漫画」或打了漫画类标签。 */
-    private val MANGA_TAGS = setOf("漫画", "マンガ", "manga", "comic", "comics")
-
-    fun isManga(work: Illust): Boolean =
-        work.isManga || work.tags.any { it.trim().lowercase(Locale.ROOT) in MANGA_TAGS }
-
-    fun pick(items: List<Illust>): Illust? =
-        items.take(MAX_SKIP + 1).firstOrNull { !isManga(it) } ?: items.firstOrNull()
-}
 
 /** 小组件按尺寸挑的三种版式。 */
 internal enum class WidgetStyle { SMALL, WIDE, LARGE }
@@ -172,17 +152,12 @@ internal object RankingWidget {
         ids.forEach { id -> render(context, manager, id, snapshot) }
     }
 
-    suspend fun refresh(
-        context: Context,
-        manager: AppWidgetManager,
-        ids: IntArray,
-        provider: Class<out AppWidgetProvider> = RankingWidgetProvider::class.java,
-    ) {
+    suspend fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
         // 先用缓存马上画一遍，避免刷新期间小组件空白
         val deadline = networkDeadline()
         renderCached(context, manager, ids)
         val fresh = fetchAndStore(context, deadline) ?: return
-        val registered = manager.getAppWidgetIds(ComponentName(context, provider))
+        val registered = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
         val all = if (registered.isNotEmpty()) registered else ids
         all.forEach { id -> render(context, manager, id, fresh) }
     }
@@ -192,10 +167,7 @@ internal object RankingWidget {
 
     private val refreshLock = Mutex()
 
-    // v2 起多了 rank 字段；v1 文件留在磁盘上不用，读不到就走 loadLegacy 里的旧偏好兜底。
-    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v2.bin")
-
-    private fun legacySnapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v1.bin")
+    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v1.bin")
 
     private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
 
@@ -210,10 +182,9 @@ internal object RankingWidget {
                 val author = input.readUTF()
                 val updatedAt = input.readLong()
                 val color = input.readInt()
-                val rank = input.readInt()
                 currentCoroutineContext().ensureActive()
                 val cover = BitmapFactory.decodeStream(input) ?: return null
-                WidgetSnapshot(id, title, author, updatedAt, cover, color, rank)
+                WidgetSnapshot(id, title, author, updatedAt, cover, color)
             }
         } catch (_: IOException) {
             null
@@ -268,7 +239,7 @@ internal object RankingWidget {
         val client = AppHttp.client.newBuilder()
             .callTimeout(remaining, TimeUnit.MILLISECONDS)
             .build()
-        val top = WidgetTopPick.pick(PixivRepository(client).ranking(RankingMode.DAILY, 1)) ?: return null
+        val top = PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull() ?: return null
         val cover = downloadCover(context, client, top, deadline) ?: return null
         currentCoroutineContext().ensureActive()
         val snapshot = WidgetSnapshot(
@@ -278,11 +249,9 @@ internal object RankingWidget {
             updatedAt = System.currentTimeMillis(),
             cover = cover,
             cardColor = widgetCardColor(cover),
-            rank = top.rank.coerceAtLeast(1),
         )
         // 图文放在同一份文件中，即使榜首 ID 不变也只需要一次原子替换。
         store(snapshotFile(context), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        legacySnapshotFile(context).delete()
         return snapshot
     }
 
@@ -297,7 +266,6 @@ internal object RankingWidget {
                 out.writeUTF(snapshot.author)
                 out.writeLong(snapshot.updatedAt)
                 out.writeInt(snapshot.cardColor)
-                out.writeInt(snapshot.rank)
                 currentCoroutineContext().ensureActive()
                 check(compress(out))
             }
@@ -322,21 +290,12 @@ internal object RankingWidget {
         return color
     }
 
-    /** 所有小组件 provider：安卓通用一个 + 小米桌面专属 2×2 / 4×2 两个。 */
-    internal val providers: List<Class<out AppWidgetProvider>> = listOf<Class<out AppWidgetProvider>>(
-        RankingWidgetProvider::class.java,
-        XiaomiRankingCompactWidgetProvider::class.java,
-        XiaomiRankingWideWidgetProvider::class.java,
-    )
-
-    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），三套 provider 一起刷。 */
+    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效）。 */
     fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
-        val app = context.applicationContext
-        val manager = AppWidgetManager.getInstance(app)
-        providers.forEach { provider ->
-            val ids = manager.getAppWidgetIds(ComponentName(app, provider))
-            ids.forEach { id -> render(app, manager, id, snapshot) }
-        }
+        val manager = AppWidgetManager.getInstance(context.applicationContext)
+        val ids = manager.getAppWidgetIds(ComponentName(context.applicationContext, RankingWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        ids.forEach { id -> render(context.applicationContext, manager, id, snapshot) }
     }
 
     /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */
@@ -514,7 +473,7 @@ internal object RankingWidget {
         }
 
         if (snapshot != null) {
-            views.setTextViewText(R.id.widget_rank, "${I18n.t(R.string.daily_ranking)} · #${snapshot.rank.coerceAtLeast(1)}")
+            views.setTextViewText(R.id.widget_rank, "${I18n.t(R.string.daily_ranking)} · #1")
             views.setTextViewText(R.id.widget_title, snapshot.title.ifBlank { I18n.t(R.string.untitled) })
             if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, snapshot.author)

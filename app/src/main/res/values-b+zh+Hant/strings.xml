@@ -692,7 +692,7 @@
     <string name="preview_add_home_screen">預覽並加入桌面喵</string>
     <string name="this_launcher_does_not_support">目前桌面不支援一鍵加入，請長按桌面空白處新增 Pexiov 小工具</string>
     <string name="could_not_open_add_prompt">無法開啟加入確認，請在桌面長按空白處新增喵</string>
-    <string name="shows_todays_1_daily_ranking">桌面小工具顯示今天的日排行最高的插畫（跳過漫畫），2×2、4×2、2×4、4×4 會自動換版式；點它直接開啟作品詳情喵</string>
+    <string name="shows_todays_1_daily_ranking">桌面小工具顯示今天的日排行第 1 名，2×2、4×2、2×4、4×4 會自動換版式；點它直接開啟作品詳情喵</string>
     <string name="refreshing_preview">正在重新整理預覽…</string>
     <string name="add_home_screen">加入桌面</string>
     <string name="refresh_preview">重新整理預覽</string>
@@ -1277,7 +1277,7 @@
     <string name="user_search_failed_http">使用者搜尋失敗 HTTP %1$s</string>
     <string name="open_with_pexiov">用 Pexiov 開啟</string>
     <string name="widget_ranking_name">Pexiov · 日榜第一</string>
-    <string name="widget_ranking_desc">日排行榜最高的插畫（跳過漫畫），點一下直接看作品</string>
+    <string name="widget_ranking_desc">日排行榜第 1 名，點一下直接看作品</string>
     <string name="shortcut_add_widget">新增小部件</string>
     <string name="shortcut_add_widget_long">新增 Pexiov 桌面小部件</string>
     <string name="share_activity_log">分享功能日誌</string>
@@ -1426,14 +1426,4 @@
     <string name="account_restrict_unknown">無法識別 user_x_restrict：%1$s</string>
     <string name="base_url">基礎 URL</string>
     <string name="refresh_token">Refresh Token</string>
-    <string name="xiaomi_widgets">小米小工具</string>
-    <string name="xiaomi_widgets_summary">小米桌面專屬小工具，依小米小工具規範載入</string>
-    <string name="xiaomi_widget_intro">兩款依小米自家小工具規範載入的日榜小工具，只在小米桌面的小工具清單裡出現；安卓通用小工具保持不變喵。</string>
-    <string name="widget_xiaomi_compact_name">Pexiov · 日榜（2×2）</string>
-    <string name="widget_xiaomi_wide_name">Pexiov · 日榜（4×2）</string>
-    <string name="xiaomi_widget_compact_desc">2×2 · 封面鋪滿 + 底部標題</string>
-    <string name="xiaomi_widget_wide_desc">4×2 · 左封面 + 右側標題、畫師、更新時間</string>
-    <string name="widget_xiaomi_add_success">加入成功</string>
-    <string name="xiaomi_widget_permission_required">請在系統設定裡允許 Pexiov 建立桌面捷徑，返回後會自動再試一次喵</string>
-    <string name="xiaomi_widget_unavailable">無法加入小米小工具，請在桌面小工具清單裡加入喵</string>
 </resources>
