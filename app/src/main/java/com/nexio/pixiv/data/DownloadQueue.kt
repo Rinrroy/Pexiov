@@ -56,7 +56,7 @@ object DownloadQueue {
                         synchronized(this@DownloadQueue) {
                             persisted = loaded
                             stateFlow.value = loaded.enqueue(state.value.pages)
-                            DownloadNotify.sync(app, stateFlow.value)
+                            refreshNotification()
                         }
                     }
                     checkpoint()
@@ -168,10 +168,15 @@ object DownloadQueue {
     private fun update(next: DownloadState) {
         stateFlow.value = next
         // 通知栏跟着队列走：有等待页就挂进度条，队列清空后补一条完成 / 失败
-        if (::appContext.isInitialized) {
-            notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, next) } }
-        }
+        refreshNotification()
         wake()
+    }
+
+    @Synchronized
+    internal fun refreshNotification() {
+        if (!::appContext.isInitialized) return
+        val snapshot = state.value
+        notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, snapshot) } }
     }
 
     // 仅在取得写锁后取快照，避免相册回调与用户操作互相覆盖。字节进度不落盘。
