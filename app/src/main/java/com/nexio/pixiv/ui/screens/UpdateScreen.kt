@@ -338,12 +338,12 @@ internal fun UpdateScreen(
         if (updates.checkSerial == toastSerial) return@LaunchedEffect
         toastSerial = updates.checkSerial
         when {
-            updates.failed -> Toast.makeText(context, updates.failure, Toast.LENGTH_SHORT).show()
+            updates.failed -> Toast.makeText(context, t(updates.failure), Toast.LENGTH_SHORT).show()
             !updates.hasUpdate -> Toast.makeText(context, t("已是最新版本"), Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(updates.error) {
-        updates.error?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        updates.error?.let { Toast.makeText(context, t(it), Toast.LENGTH_LONG).show() }
     }
 
     // ── 安装交接：权限申请 + 拉起系统安装器（与 UpdateHost 同一套流程，页面内直接走）──
