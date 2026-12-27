@@ -1445,4 +1445,6 @@
     <string name="widget_custom_pid_apply">この作品をカバーにする</string>
     <string name="widget_custom_pid_reset">デイリーカバーに戻す</string>
     <string name="widget_custom_pid_failed">作品を読み込めませんでした。PID を確認してくださいにゃ</string>
+    <string name="widget_custom_pid_rank">PID %s</string>
+    <string name="widget_custom_stats">%1$s 閲覧 · %2$s ブックマーク</string>
 </resources>

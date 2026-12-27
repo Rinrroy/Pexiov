@@ -37,6 +37,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -114,8 +115,10 @@ internal data class WidgetSnapshot(
     val cover: Bitmap?,
     /** 4×2 右侧信息区底色：与主页卡片信息栏同一套封面主色（低饱和 + 中明度）。 */
     val cardColor: Int = DefaultWidgetCardColor,
-    /** 主图是指定 PID 的作品（角标不显示日榜名次）。 */
+    /** 主图是指定 PID 的作品；标题/画师/浏览量/收藏量都来自该作品，角标显示 PID。 */
     val custom: Boolean = false,
+    val views: Int = 0,
+    val bookmarks: Int = 0,
 )
 
 /** 小组件按尺寸挑的三种版式。 */
@@ -177,7 +180,8 @@ internal object RankingWidget {
     private val refreshLock = Mutex()
 
     // v2 起多了 custom 标记；旧文件留在磁盘上不用，读不到就走 loadLegacy 里的旧偏好兜底。
-    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v2.bin")
+    // v3 起多存自定义主图作品的浏览量与收藏量；旧文件留在磁盘上不用。
+    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v3.bin")
 
     private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
 
@@ -193,9 +197,11 @@ internal object RankingWidget {
                 val updatedAt = input.readLong()
                 val color = input.readInt()
                 val custom = input.readBoolean()
+                val views = input.readInt()
+                val bookmarks = input.readInt()
                 currentCoroutineContext().ensureActive()
                 val cover = BitmapFactory.decodeStream(input) ?: return null
-                WidgetSnapshot(id, title, author, updatedAt, cover, color, custom)
+                WidgetSnapshot(id, title, author, updatedAt, cover, color, custom, views, bookmarks)
             }
         } catch (_: IOException) {
             null
@@ -245,16 +251,21 @@ internal object RankingWidget {
     }
 
     private suspend fun refreshTop(context: Context, deadline: Long): WidgetSnapshot? {
-        // 指定了 PID 主图：不被日榜刷新覆盖
-        if (customPid(context) > 0L) return null
         val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
         if (remaining <= 0L) return null
         val client = AppHttp.client.newBuilder()
             .callTimeout(remaining, TimeUnit.MILLISECONDS)
             .build()
-        val top = PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull() ?: return null
+        // 指定了 PID 主图：继续拉那件作品（刷新它的数据），不被日榜覆盖
+        val pid = customPid(context)
+        val top = if (pid > 0L) {
+            PixivRepository(client).illustDetail(pid) ?: return null
+        } else {
+            PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull() ?: return null
+        }
         val cover = downloadCover(context, client, top, deadline) ?: return null
         currentCoroutineContext().ensureActive()
+        val custom = pid > 0L
         val snapshot = WidgetSnapshot(
             illustId = top.id,
             title = top.title,
@@ -262,6 +273,9 @@ internal object RankingWidget {
             updatedAt = System.currentTimeMillis(),
             cover = cover,
             cardColor = widgetCardColor(cover),
+            custom = custom,
+            views = if (custom) top.viewCount else 0,
+            bookmarks = if (custom) top.bookmarkCount else 0,
         )
         // 图文放在同一份文件中，即使榜首 ID 不变也只需要一次原子替换。
         store(snapshotFile(context), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
@@ -280,6 +294,8 @@ internal object RankingWidget {
                 out.writeLong(snapshot.updatedAt)
                 out.writeInt(snapshot.cardColor)
                 out.writeBoolean(snapshot.custom)
+                out.writeInt(snapshot.views)
+                out.writeInt(snapshot.bookmarks)
                 currentCoroutineContext().ensureActive()
                 check(compress(out))
             }
@@ -331,6 +347,8 @@ internal object RankingWidget {
                     cover = cover,
                     cardColor = widgetCardColor(cover),
                     custom = true,
+                    views = illust.viewCount,
+                    bookmarks = illust.bookmarkCount,
                 )
             }
         } ?: return null
@@ -521,6 +539,12 @@ internal object RankingWidget {
         return output
     }
 
+    /** 自定义主图作品的数据行：浏览量 + 收藏量（千分位按系统语言）。 */
+    private fun customStats(views: Int, bookmarks: Int): String {
+        val format = NumberFormat.getIntegerInstance(Locale.getDefault())
+        return I18n.t(R.string.widget_custom_stats, format.format(views), format.format(bookmarks))
+    }
+
     private fun render(context: Context, manager: AppWidgetManager, widgetId: Int, snapshot: WidgetSnapshot?) {
         val options = manager.getAppWidgetOptions(widgetId)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
@@ -547,15 +571,15 @@ internal object RankingWidget {
             val customCover = snapshot.custom
             views.setTextViewText(
                 R.id.widget_rank,
-                if (customCover) "" else "${I18n.t(R.string.daily_ranking)} · #1",
+                if (customCover) {
+                    I18n.t(R.string.widget_custom_pid_rank, snapshot.illustId.toString())
+                } else {
+                    "${I18n.t(R.string.daily_ranking)} · #1"
+                },
             )
             views.setTextViewText(
                 R.id.widget_title,
-                when {
-                    customCover -> ""
-                    snapshot.title.isBlank() -> I18n.t(R.string.untitled)
-                    else -> snapshot.title
-                },
+                if (snapshot.title.isBlank()) I18n.t(R.string.untitled) else snapshot.title,
             )
             if (style != WidgetStyle.SMALL) {
                 views.setTextViewText(R.id.widget_author, snapshot.author)
@@ -567,7 +591,7 @@ internal object RankingWidget {
                 views.setTextViewText(
                     R.id.widget_updated,
                     when {
-                        customCover -> ""
+                        customCover -> customStats(snapshot.views, snapshot.bookmarks)
                         stamp.isEmpty() -> I18n.t(R.string.tap_view)
                         else -> I18n.t(R.string.updated_at, stamp)
                     },

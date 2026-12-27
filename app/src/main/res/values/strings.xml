@@ -1463,4 +1463,6 @@
     <string name="widget_custom_pid_apply">Use this artwork</string>
     <string name="widget_custom_pid_reset">Restore daily ranking cover</string>
     <string name="widget_custom_pid_failed">Couldn’t load that artwork. Check the PID and try again.</string>
+    <string name="widget_custom_pid_rank">PID %s</string>
+    <string name="widget_custom_stats">%1$s views · %2$s bookmarks</string>
 </resources>

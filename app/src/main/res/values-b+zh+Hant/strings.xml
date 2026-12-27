@@ -1445,4 +1445,6 @@
     <string name="widget_custom_pid_apply">設為小工具主圖</string>
     <string name="widget_custom_pid_reset">恢復日榜主圖</string>
     <string name="widget_custom_pid_failed">這件作品載不到喵，檢查一下 PID 再試</string>
+    <string name="widget_custom_pid_rank">PID %s</string>
+    <string name="widget_custom_stats">%1$s 瀏覽 · %2$s 收藏</string>
 </resources>

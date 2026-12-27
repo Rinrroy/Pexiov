@@ -63,6 +63,7 @@ import com.nexio.pixiv.widget.RankingWidgetProvider
 import com.nexio.pixiv.widget.WidgetPinReceiver
 import com.nexio.pixiv.widget.WidgetSnapshot
 import com.nexio.pixiv.widget.WidgetStyle
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -308,21 +309,21 @@ internal fun WidgetPreview(
     val shape = RoundedCornerShape(20.dp)
     val cardColor = snapshot?.cardColor?.let { Color(it) } ?: Color(0xFF454C58)
     val custom = snapshot?.custom == true
-    val title = when {
-        custom -> ""
-        else -> snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
-    }
-    val author = if (custom) "" else snapshot?.author.orEmpty()
-    val stamp = if (custom) {
-        ""
+    val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
+    val author = snapshot?.author.orEmpty()
+    val stamp = snapshot?.updatedAt?.takeIf { it > 0L }?.let {
+        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
+    }.orEmpty()
+    val rankText = if (custom) {
+        I18n.t(R.string.widget_custom_pid_rank, snapshot?.illustId.toString())
     } else {
-        snapshot?.updatedAt?.takeIf { it > 0L }?.let {
-            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
-        }.orEmpty()
+        "${I18n.t(R.string.daily_ranking)} · #1"
     }
-    val rankText = if (custom) "" else "${I18n.t(R.string.daily_ranking)} · #1"
     val updatedText = when {
-        custom -> ""
+        custom -> {
+            val format = NumberFormat.getIntegerInstance(Locale.getDefault())
+            I18n.t(R.string.widget_custom_stats, format.format(snapshot?.views ?: 0), format.format(snapshot?.bookmarks ?: 0))
+        }
         stamp.isEmpty() -> I18n.t(R.string.tap_view)
         else -> I18n.t(R.string.updated_at, stamp)
     }

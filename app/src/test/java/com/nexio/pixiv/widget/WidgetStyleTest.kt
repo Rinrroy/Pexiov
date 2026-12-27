@@ -53,6 +53,8 @@ class WidgetStyleTest {
             assertEquals(123L, it.readLong())
             assertEquals(7, it.readInt())
             assertEquals(false, it.readBoolean())
+            assertEquals(0, it.readInt())
+            assertEquals(0, it.readInt())
             assertEquals(10, it.read())
         }
     }
