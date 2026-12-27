@@ -441,6 +441,8 @@ internal fun NovelReaderScreen(
         }
         translateJob = scope.launch {
             var warned = false
+            var latest = before
+            var update: Job? = null
             try {
                 AiTranslator.translateNovel(lines, before, engine, rules, language, only) { snapshot ->
                     withContext(NonCancellable) {
@@ -450,7 +452,15 @@ internal fun NovelReaderScreen(
                                 toast(t("小说译文") + " · " + t("保存失败"))
                                 warned = true
                             }
-                            progress = snapshot
+                            // 每个断点都已落盘，短时间内多批返回时只用最近一批重新排版。
+                            latest = snapshot
+                            if (update?.isActive != true) {
+                                progress = latest
+                                update = scope.launch {
+                                    delay(500)
+                                    progress = latest
+                                }
+                            }
                         }
                     }
                 }
@@ -459,6 +469,8 @@ internal fun NovelReaderScreen(
             } catch (_: Exception) {
                 toast(t("翻译中断，请检查当前服务配置"))
             } finally {
+                update?.cancel()
+                progress = latest
                 translateJob = null
             }
         }
