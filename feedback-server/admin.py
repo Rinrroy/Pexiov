@@ -137,6 +137,7 @@ def cmd_set(args: argparse.Namespace) -> None:
     if args.status and args.status not in STATUSES:
         die("状态只能是：" + " / ".join(STATUSES))
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM feedback WHERE id = ?", (args.id,)).fetchone()
         if row is None:
             die("找不到这条反馈")

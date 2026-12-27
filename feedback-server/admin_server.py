@@ -1296,6 +1296,7 @@ class Handler(BaseHTTPRequestHandler):
         note = str(data.get("note") or "")[:1000]
         version = str(data.get("version") or "").strip()[:40]
         with connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT * FROM feedback WHERE id = ?", (row_id,)).fetchone()
             if row is None:
                 self.error(404, "找不到这条反馈")

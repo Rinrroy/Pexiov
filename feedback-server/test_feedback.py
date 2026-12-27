@@ -105,6 +105,18 @@ class FeedbackTests(unittest.TestCase):
         admin.cmd_delete(SimpleNamespace(id=row["id"]))
         self.assertFalse((self.files / row["id"]).exists())
 
+    def test_concurrent_admin_updates_keep_every_timeline_entry(self):
+        self.override(admin, DB_PATH=server.DB_PATH)
+        _, row, _ = self.submit()
+        notes = [f"note-{i}" for i in range(6)]
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(admin.cmd_set, [
+                SimpleNamespace(id=row["id"], status="reviewing", note=note, version=None) for note in notes
+            ]))
+        with server.connect() as db:
+            timeline = db.execute("SELECT timeline FROM feedback WHERE id = ?", (row["id"],)).fetchone()[0]
+        self.assertCountEqual([entry["note"] for entry in json.loads(timeline)], notes)
+
     def test_rate_checks_both_buckets_atomically(self):
         self.override(server, RATE_SHORT_LIMIT=1, IP_RATE_SHORT_LIMIT=1)
         self.assertEqual(self.submit()[0], 201)
