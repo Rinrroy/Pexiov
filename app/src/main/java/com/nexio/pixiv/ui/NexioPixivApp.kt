@@ -866,8 +866,10 @@ private fun NexioPixivAppContent(
             }
 
             // 站内链接 / 通知点击：先回到主层，再按链接压一页
+            var pixivMeJob by remember { mutableStateOf<Job?>(null) }
             LaunchedEffect(pendingLink) {
                 val raw = pendingLink ?: return@LaunchedEffect
+                pixivMeJob?.cancel()
                 onPendingLinkHandled()
                 // 浏览器登录回调：pixiv://account/login?code=… 换令牌，成功后关掉登录页
                 val loginCode = com.nexio.pixiv.data.AuthManager.loginCodeFromCallback(raw)
@@ -958,11 +960,14 @@ private fun NexioPixivAppContent(
                     )
 
                     is com.nexio.pixiv.data.PixivLink.Me -> {
-                        val userId = runCatching { repository.resolvePixivMe(link.name) }.getOrNull()
-                        if (userId != null && userId > 0) {
-                            push(Page.User(userId))
-                        } else {
-                            com.nexio.pixiv.data.ExternalOpen.open(context, raw)
+                        // 清空 pendingLink 不应中断解析；只有下一条链接或离开页面才取消。
+                        pixivMeJob = scope.launch {
+                            val userId = repository.resolvePixivMe(link.name)
+                            if (userId != null && userId > 0) {
+                                push(Page.User(userId))
+                            } else {
+                                com.nexio.pixiv.data.ExternalOpen.open(context, raw)
+                            }
                         }
                     }
 
@@ -1554,6 +1559,7 @@ private fun NexioPixivAppContent(
                                 ) {
                                     NovelReaderScreen(
                                         novel = page.novel,
+                                        isTopLayer = { stack.lastOrNull()?.key == layerKey },
                                         onBack = { pop() },
                                         onOpenSeries = { push(Page.Series(it)) },
                                         onOpenEpisode = { push(Page.NovelReader(it)) },

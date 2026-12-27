@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -41,7 +42,6 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -95,16 +95,16 @@ fun RecommendScreen(
     /** 推荐页编辑底栏宿主（主界面底栏槽位统一绘制玻璃编辑底栏）。 */
     editBar: EditBarHost? = null,
 ) {
-    // 数据在 ViewModel 里跨页面切换存活：切 tab / 从二级页回来直接复用，不重新请求
-    LaunchedEffect(AuthManager.isLoggedIn, viewModel.tab) {
-        if (AuthManager.isLoggedIn) {
-            when (viewModel.tab) {
-                0 -> viewModel.ensureLoaded()
-                1 -> viewModel.ensureMangaLoaded()
-                else -> viewModel.ensureNovelsLoaded()
+    val account = viewModel.currentAccount
+    // 等待 ViewModel 清完旧账号缓存再挂载列表，避免首帧显示上一个账号的推荐。
+    if (account != viewModel.owner) return
+    LaunchedEffect(account, viewModel.tab) {
+        if (account > 0L) {
+            if (viewModel.consumeScrollReset()) {
+                listState.requestScrollToItem(0)
+                gridState.requestScrollToItem(0)
             }
-        } else {
-            viewModel.clear()
+            viewModel.selectTab(viewModel.tab)
         }
     }
 
@@ -124,7 +124,7 @@ fun RecommendScreen(
         }
     }
 
-    if (!AuthManager.isLoggedIn) {
+    if (account <= 0L) {
         Box(
             modifier = modifier.fillMaxSize().padding(20.dp),
             contentAlignment = Alignment.Center,
@@ -165,11 +165,31 @@ fun RecommendScreen(
 
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
     val items = if (tab == 0) shown else shownManga
-    val loading = if (tab == 0) viewModel.loading else viewModel.mangaLoading
-    val loaded = if (tab == 0) viewModel.loaded else viewModel.mangaLoaded
-    val loadingMore = if (tab == 0) viewModel.loadingMore else viewModel.mangaLoadingMore
-    val endReached = if (tab == 0) viewModel.endReached else viewModel.mangaEndReached
-    val error = if (tab == 0) viewModel.error else viewModel.mangaError
+    val loading = when (tab) {
+        0 -> viewModel.loading
+        1 -> viewModel.mangaLoading
+        else -> viewModel.novelsLoading
+    }
+    val loaded = when (tab) {
+        0 -> viewModel.loaded
+        1 -> viewModel.mangaLoaded
+        else -> viewModel.novelsLoaded
+    }
+    val loadingMore = when (tab) {
+        0 -> viewModel.loadingMore
+        1 -> viewModel.mangaLoadingMore
+        else -> viewModel.novelsLoadingMore
+    }
+    val endReached = when (tab) {
+        0 -> viewModel.endReached
+        1 -> viewModel.mangaEndReached
+        else -> viewModel.novelsEndReached
+    }
+    val error = when (tab) {
+        0 -> viewModel.error
+        1 -> viewModel.mangaError
+        else -> viewModel.novelsError
+    }
     val refreshing = when (tab) {
         0 -> viewModel.refreshing
         1 -> viewModel.mangaRefreshing
@@ -177,7 +197,7 @@ fun RecommendScreen(
     }
 
     // 多选编辑态（与星标 / 排行同一套编辑底栏）：长按插画 / 漫画卡片进入，点按切换选中；小说卡片不参与。
-    val selection = rememberIllustMultiSelectState()
+    val selection = key(account) { rememberIllustMultiSelectState() }
     // 切推荐分类（插画 / 漫画 / 小说）时退出编辑，避免选中集混到另一份列表里
     LaunchedEffect(viewModel.tab) { if (selection.editing) selection.exit() }
     BackHandler(enabled = selection.editing) { selection.exit() }

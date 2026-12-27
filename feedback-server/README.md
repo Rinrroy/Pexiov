@@ -9,7 +9,7 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/feedback` | 提交一条反馈，返回 `{"id": "PX-XXXXXXXX"}`；可带 `attachments`（图片 / 压缩包 / 任意文件，JSON base64，最多 5 个、合计 20MB） |
-| GET | `/api/feedback/mine?device_id=&email=&limit=` | 这台设备（及同邮箱）提交过的反馈 |
+| GET | `/api/feedback/mine?device_id=&limit=` | 仅这台设备提交过的反馈；邮箱仅用于联系 |
 | POST | `/api/feedback/delete` | 删除自己还没被处理的反馈（只认 `device_id`） |
 | GET | `/api/feedback/roadmap?limit=&offset=&type=` | 公开的开发进度（分页，`type=bug\|feature`） |
 | GET | `/api/feedback/ping` | 健康检查 |
@@ -34,14 +34,14 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 
 - `server.py`：监听 `127.0.0.1:8011`，SQLite 数据库 `feedback.db`，由 systemd 服务
   `pexiov-feedback.service` 以 `nobody` 身份运行（`ReadWritePaths=/opt/pexiov-feedback`）。
+- 反馈提交按设备和来源 IP 分别限流，10 分钟 / 24 小时上限分别为 6 / 40 次、20 / 120 次。全站附件按 UTC 自然日累计最多 1 GiB，删除不返还配额；上传后须保留至少 1 GiB 可用空间。设备 UUID 是查询依据，不能替代账号认证。
 - 反馈附件存 `/opt/pexiov-feedback/attachments/<反馈编号>/<序号>_<安全文件名>`（可用 `PEXIOV_FEEDBACK_ATTACH_DIR` 改），
   元数据写在 `feedback.attachments` 列；`/api/feedback/mine` 返回公开元数据 `attachments:[{name,mime,kind,size}]`。
   管理后台列表可直接下载附件（`GET /api/feedback/attachment?id=PX-XXXXXXXX&index=0`，需令牌），`admin.py show` 打印附件路径。
-- `setup_tls.sh`：生成自签 CA（`tls/ca.crt`）与服务器证书（SAN 写死 IP `103.236.70.241`），
-  并写一份 nginx 站点 `pexiov-feedback-site`：监听 `23533 ssl`，`/api/feedback` 反代到 8011（`client_max_body_size 40m`，附件上限 20MB 原始字节）。
-  生成出来的 `ca.crt` 同时拷进 app 的 `app/src/main/res/raw/pexiov_feedback_ca.crt`，
-  `network_security_config.xml` 里只对 `103.236.70.241` 信任它。
-- `setup_vps.py`：给现有的 pexiov-site nginx 站点加 `/api/feedback` 反代（走域名时用，幂等）。
+- `bash setup_tls.sh` 只生成自签 CA（`tls/ca.crt`）与服务器证书（SAN 写死 IP `103.236.70.241`），不改 nginx。已有证书的站点升级无需重签。首次部署时将 `ca.crt` 拷进 app 的 `app/src/main/res/raw/pexiov_feedback_ca.crt`。
+- 备份现有站点后执行 `python3 setup_vps.py --tls`，更新 `pexiov-feedback-site`（23533 ssl），配置反馈、统计、公告和捐赠反代；保留已有中转路由。首次部署需将站点软链接到 `/etc/nginx/sites-enabled/`。另有域名站点 `pexiov-site` 时再运行不带参数的 `python3 setup_vps.py`。
+- 确认 nginx 的 `http` 块在 `sites-enabled` 之前包含 `conf.d/*.conf`。反馈反代须覆盖 `X-Real-IP` 为 `$remote_addr`，每 IP 每秒 2 次（突发 10 次）、并发 3 个，每个监听地址并发 12 个。若脚本提示存在自定义路由，按 `setup_vps.py` 的 `ZONES`、`LIMITS` 和 `PROXY` 手动合并，勿覆盖其他路由。
+- 更新服务代码后重启 `pexiov-feedback` 和 `pexiov-feedback-admin`，执行 `nginx -t && systemctl reload nginx`，核对反馈和统计的 `/ping` 及公告、捐赠接口。
 
 > 之所以直连 VPS 的 NAT 端口而不是走 `pexiov.cc.cd`：域名走 Cloudflare，国内网络会被间歇重置。
 

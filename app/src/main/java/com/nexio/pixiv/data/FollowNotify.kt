@@ -13,12 +13,13 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.WorkManager
 import com.nexio.pixiv.BuildConfig
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.notify.FollowCheckReceiver
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 后台提醒的总调度：一次唤醒按开关和冷却期分头检查。
@@ -74,6 +75,7 @@ object FollowNotify {
     }
 
     fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(ACTION_CHECK)
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         runCatching { manager.cancel(pending(context)) }
     }
@@ -88,54 +90,57 @@ object FollowNotify {
         )
     }
 
-    /** 跑一次检查（阻塞，调用方负责放到后台线程）。 */
-    fun check(context: Context) {
+    internal suspend fun check(context: Context, retry: Boolean): FollowCheckResult {
         val app = context.applicationContext
-        if (!NotifySettings.isBackgroundEnabledInPrefs(app)) return
-        if (NotifySettings.isQuietNow(app)) return
-        if (NotifySettings.isWifiOnlyBlocked(app)) return
+        if (!NotifySettings.isBackgroundEnabledInPrefs(app) || NotifySettings.isQuietNow(app) ||
+            NotifySettings.isWifiOnlyBlocked(app)
+        ) {
+            return FollowCheckResult.Skipped
+        }
         val prefs = prefs(app)
-        if (prefs.getBoolean(PrefsKeys.FOLLOW_NOTIFY, false)) checkFollow(app, prefs)
-        if (prefs.getBoolean(PrefsKeys.SERIES_NOTIFY, false) &&
-            due(prefs, PrefsKeys.SERIES_LAST_CHECK, SERIES_COOLDOWN_MS)
+        var result = FollowCheckResult.Skipped
+        suspend fun run(
+            enabledKey: String,
+            lastKey: String,
+            cooldown: Long,
+            task: suspend (Context, SharedPreferences) -> FollowCheckResult,
         ) {
-            checkSeries(app, prefs)
+            if (!prefs.getBoolean(enabledKey, false)) return
+            val outcome = runFollowCheck(
+                lastSuccess = prefs.getLong(lastKey, 0L),
+                cooldownMs = cooldown,
+                recordSuccess = { prefs.edit().putLong(lastKey, it).apply() },
+            ) { task(app, prefs) }
+            result = result.merge(outcome)
         }
-        if (prefs.getBoolean(PrefsKeys.PIXIVISION_NOTIFY, false) &&
-            due(prefs, PrefsKeys.PIXIVISION_LAST_CHECK, PIXIVISION_COOLDOWN_MS)
-        ) {
-            checkPixivision(app, prefs)
-        }
-        if (prefs.getBoolean(PrefsKeys.UPDATE_NOTIFY, false) &&
-            due(prefs, PrefsKeys.UPDATE_LAST_CHECK, UPDATE_COOLDOWN_MS)
-        ) {
-            checkUpdate(app, prefs)
-        }
-    }
-
-    private fun due(prefs: SharedPreferences, key: String, cooldownMs: Long): Boolean {
-        val last = prefs.getLong(key, 0L)
-        return last <= 0L || System.currentTimeMillis() - last >= cooldownMs
+        // 关注时间线平时由闹钟控制频率；其他项失败重试时不重复拉取已成功的时间线。
+        val followCooldown = if (retry) NotifySettings.intervalInPrefs(app) * 60_000L else 0L
+        run(PrefsKeys.FOLLOW_NOTIFY, PrefsKeys.FOLLOW_LAST_CHECK, followCooldown, ::checkFollow)
+        run(PrefsKeys.SERIES_NOTIFY, PrefsKeys.SERIES_LAST_CHECK, SERIES_COOLDOWN_MS, ::checkSeries)
+        run(PrefsKeys.PIXIVISION_NOTIFY, PrefsKeys.PIXIVISION_LAST_CHECK, PIXIVISION_COOLDOWN_MS, ::checkPixivision)
+        run(PrefsKeys.UPDATE_NOTIFY, PrefsKeys.UPDATE_LAST_CHECK, UPDATE_COOLDOWN_MS, ::checkUpdate)
+        return result
     }
 
     // ── 关注画师新作 ──────────────────────────────────────────
 
-    private fun checkFollow(context: Context, prefs: SharedPreferences) {
-        val items = runCatching { fetchFollow(context) }.getOrDefault(emptyList())
-        if (items.isEmpty()) {
-            prefs.edit().putLong(PrefsKeys.FOLLOW_LAST_CHECK, System.currentTimeMillis()).apply()
-            return
-        }
+    private suspend fun checkFollow(context: Context, prefs: SharedPreferences): FollowCheckResult {
+        AuthManager.init(context)
+        MuteStore.init(context)
+        val owner = FollowFeed.owner.takeIf { it > 0 } ?: return FollowCheckResult.Skipped
+        val items = FollowFeed.load(owner).entries.map { it.work }.filter { visibleUnderPrefs(context, it) }
+        currentCoroutineContext().ensureActive()
+        if (owner != FollowFeed.owner) return FollowCheckResult.Skipped
+        if (items.isEmpty()) return FollowCheckResult.Completed
         val seen = prefs.getStringSet(PrefsKeys.FOLLOW_SEEN, emptySet()).orEmpty()
         val fresh = items.filter { it.id.toString() !in seen }
         // 第一次跑：只记基线，不一次性弹一堆旧作品
         val baselineOnly = seen.isEmpty()
-        val merged = (fresh.map { it.id.toString() } + seen).take(KEEP_SEEN).toSet()
-        prefs.edit()
-            .putStringSet(PrefsKeys.FOLLOW_SEEN, merged)
-            .putLong(PrefsKeys.FOLLOW_LAST_CHECK, System.currentTimeMillis())
-            .apply()
-        if (baselineOnly || fresh.isEmpty()) return
+        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN).toSet()
+        if (baselineOnly || fresh.isEmpty()) {
+            prefs.edit().putStringSet(PrefsKeys.FOLLOW_SEEN, merged).apply()
+            return FollowCheckResult.Completed
+        }
         val first = fresh.first()
         val title = if (fresh.size == 1) {
             "${first.userName} 有新作"
@@ -154,13 +159,8 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, first.id.toInt(), "https://www.pixiv.net/artworks/${first.id}"),
         )
-    }
-
-    private fun fetchFollow(context: Context): List<Illust> = runBlocking(Dispatchers.IO) {
-        AuthManager.init(context)
-        MuteStore.init(context)
-        val owner = FollowFeed.owner.takeIf { it > 0 } ?: return@runBlocking emptyList()
-        FollowFeed.load(owner).entries.map { it.work }.filter { visibleUnderPrefs(context, it) }
+        prefs.edit().putStringSet(PrefsKeys.FOLLOW_SEEN, merged).apply()
+        return FollowCheckResult.Completed
     }
 
     /** 后台进程里没有 Compose 状态，直接照偏好文件判定 R-18 / AI。 */
@@ -181,10 +181,42 @@ object FollowNotify {
 
     // ── 追更小说 / 漫画连载 ──────────────────────────────────
 
-    private fun checkSeries(context: Context, prefs: SharedPreferences) {
-        prefs.edit().putLong(PrefsKeys.SERIES_LAST_CHECK, System.currentTimeMillis()).apply()
-        val fresh = runCatching { collectSeriesUpdates(context, prefs) }.getOrDefault(emptyList())
-        if (fresh.isEmpty()) return
+    private suspend fun checkSeries(context: Context, prefs: SharedPreferences): FollowCheckResult {
+        AuthManager.init(context)
+        MuteStore.init(context)
+        AppSettings.init(context)
+        SeriesStore.init(context)
+        val owner = SeriesApi.owner
+        val refreshed = mutableSetOf<String>()
+        val result = SeriesStore.checkUpdates { refreshed += it }
+        currentCoroutineContext().ensureActive()
+        if (refreshed.isEmpty()) return result
+        if (owner != SeriesApi.owner) return FollowCheckResult.Skipped
+        val filter = SeriesFilter.current()
+        val entries = SeriesLibrary.shelf(SeriesStore.state.value.values, owner, filter)
+        val stored = prefs.getStringSet(PrefsKeys.SERIES_SEEN, emptySet()).orEmpty()
+        val seen = stored.mapNotNull { line ->
+            val key = line.substringBefore('=', "")
+            val id = line.substringAfter('=', "").toLongOrNull() ?: return@mapNotNull null
+            key.takeIf { it.isNotEmpty() }?.let { it to id }
+        }.toMap()
+        val fresh = mutableListOf<Pair<SeriesEntry, SeriesLatest>>()
+        val updated = mutableSetOf<String>()
+        entries.forEach { entry ->
+            val old = seen[entry.key]
+            // 部分失败时保留原基线，成功项本轮就通知，重试时不会再弹。
+            if (entry.key !in refreshed) {
+                if (old != null) updated += "${entry.key}=$old"
+                return@forEach
+            }
+            val latest = entry.latest ?: return@forEach
+            updated += "${entry.key}=${latest.id}"
+            if (old != null && old > 0 && old != latest.id) fresh += entry to latest
+        }
+        if (fresh.isEmpty()) {
+            prefs.edit().putStringSet(PrefsKeys.SERIES_SEEN, updated).apply()
+            return result
+        }
         val first = fresh.first()
         val title = if (fresh.size == 1) {
             "《${first.first.ref.title.ifBlank { "追更的连载" }}》更新了"
@@ -205,57 +237,24 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, ID_SERIES, "pexiov://series/${first.first.ref.key}"),
         )
-    }
-
-    private fun collectSeriesUpdates(
-        context: Context,
-        prefs: SharedPreferences,
-    ): List<Pair<SeriesEntry, SeriesLatest>> = runBlocking(Dispatchers.IO) {
-        AuthManager.init(context)
-        MuteStore.init(context)
-        AppSettings.init(context)
-        SeriesStore.init(context)
-        val owner = SeriesApi.owner
-        if (owner <= 0) return@runBlocking emptyList()
-        runCatching { SeriesStore.checkUpdates() }
-        val filter = SeriesFilter.current()
-        val entries = SeriesStore.state.value.values.filter { entry ->
-            val latest = entry.latest
-            entry.owner == owner && entry.followed && latest != null &&
-                !filter.hiddenUser(entry.authorId) && filter.allows(entry.ref, latest)
-        }
-        val stored = prefs.getStringSet(PrefsKeys.SERIES_SEEN, emptySet()).orEmpty()
-        val seen = stored.mapNotNull { line ->
-            val key = line.substringBefore('=', "")
-            val id = line.substringAfter('=', "").toLongOrNull() ?: return@mapNotNull null
-            key.takeIf { it.isNotEmpty() }?.let { it to id }
-        }.toMap()
-        val fresh = mutableListOf<Pair<SeriesEntry, SeriesLatest>>()
-        val updated = mutableSetOf<String>()
-        entries.forEach { entry ->
-            val latest = entry.latest ?: return@forEach
-            val old = seen[entry.key]
-            updated += "${entry.key}=${latest.id}"
-            if (old != null && old > 0 && old != latest.id) fresh += entry to latest
-        }
         prefs.edit().putStringSet(PrefsKeys.SERIES_SEEN, updated).apply()
-        fresh
+        return result
     }
 
     // ── Pixivision 特辑 ──────────────────────────────────────
 
-    private fun checkPixivision(context: Context, prefs: SharedPreferences) {
-        prefs.edit().putLong(PrefsKeys.PIXIVISION_LAST_CHECK, System.currentTimeMillis()).apply()
-        val items = runCatching {
-            runBlocking(Dispatchers.IO) { PixivisionApi.list(12) }
-        }.getOrDefault(emptyList())
-        if (items.isEmpty()) return
+    private suspend fun checkPixivision(context: Context, prefs: SharedPreferences): FollowCheckResult {
+        val items = PixivisionApi.list(12)
+        currentCoroutineContext().ensureActive()
+        // 首页没有卡片意味着网络请求或页面解析失败。
+        if (items.isEmpty()) return FollowCheckResult.Failed
         val seen = prefs.getStringSet(PrefsKeys.PIXIVISION_SEEN, emptySet()).orEmpty()
         val fresh = items.filter { it.id.toString() !in seen }
-        val merged = (fresh.map { it.id.toString() } + seen).take(KEEP_SEEN).toSet()
-        prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
-        // 第一次跑只记基线
-        if (seen.isEmpty() || fresh.isEmpty()) return
+        val merged = (items.map { it.id.toString() } + seen).distinct().take(KEEP_SEEN).toSet()
+        if (seen.isEmpty() || fresh.isEmpty()) {
+            prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
+            return FollowCheckResult.Completed
+        }
         val first = fresh.first()
         val title = if (fresh.size == 1) "Pixivision 新特辑" else "Pixivision 新特辑 ${fresh.size} 篇"
         val detail = fresh.take(5).joinToString("\n") { it.title }
@@ -270,18 +269,17 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, ID_PIXIVISION, first.url),
         )
+        prefs.edit().putStringSet(PrefsKeys.PIXIVISION_SEEN, merged).apply()
+        return FollowCheckResult.Completed
     }
 
     // ── 应用更新 ─────────────────────────────────────────────
 
-    private fun checkUpdate(context: Context, prefs: SharedPreferences) {
-        prefs.edit().putLong(PrefsKeys.UPDATE_LAST_CHECK, System.currentTimeMillis()).apply()
-        val info = runCatching {
-            runBlocking(Dispatchers.IO) { UpdateChecker.latest().getOrNull() }
-        }.getOrNull() ?: return
-        if (!UpdateChecker.isNewer(info.tag, BuildConfig.VERSION_NAME)) return
-        if (prefs.getString(PrefsKeys.UPDATE_NOTIFIED_TAG, null) == info.tag) return
-        prefs.edit().putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag).apply()
+    private suspend fun checkUpdate(context: Context, prefs: SharedPreferences): FollowCheckResult {
+        val info = UpdateChecker.latest().getOrThrow()
+        currentCoroutineContext().ensureActive()
+        if (!UpdateChecker.isNewer(info.tag, BuildConfig.VERSION_NAME)) return FollowCheckResult.Completed
+        if (prefs.getString(PrefsKeys.UPDATE_NOTIFIED_TAG, null) == info.tag) return FollowCheckResult.Completed
         post(
             context = context,
             channelId = CHANNEL_UPDATE,
@@ -293,6 +291,8 @@ object FollowNotify {
             detail = info.notes.take(300).ifBlank { "点一下去发布页看看喵" },
             tap = tap(context, ID_UPDATE, info.pageUrl),
         )
+        prefs.edit().putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag).apply()
+        return FollowCheckResult.Completed
     }
 
     // ── 通知发送 ─────────────────────────────────────────────
@@ -345,7 +345,7 @@ object FollowNotify {
             .setOnlyAlertOnce(true)
             .setContentIntent(tap)
             .build()
-        runCatching { manager.notify(id, notification) }
+        manager.notify(id, notification)
     }
 
     private fun prefs(context: Context): SharedPreferences =

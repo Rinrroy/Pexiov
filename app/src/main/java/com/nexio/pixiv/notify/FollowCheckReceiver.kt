@@ -3,28 +3,39 @@ package com.nexio.pixiv.notify
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.nexio.pixiv.data.FollowCheckResult
 import com.nexio.pixiv.data.FollowNotify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/**
- * 闹钟到点：拉一次关注时间线。
- *
- * 用 goAsync 把工作挪到独立线程，收完就走，不留常驻服务；
- * 一次唤醒只有一个 HTTP 请求，拿不满 10 秒的广播窗口。
- */
+/** 广播只等任务入队；实际网络请求不占用广播窗口。 */
 class FollowCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != FollowNotify.ACTION_CHECK) return
-        val appContext = context.applicationContext
+        val request = OneTimeWorkRequestBuilder<FollowCheckWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        val operation = WorkManager.getInstance(context)
+            .enqueueUniqueWork(FollowNotify.ACTION_CHECK, ExistingWorkPolicy.KEEP, request)
         val pending = goAsync()
-        Thread {
-            try {
-                FollowNotify.check(appContext)
-            } catch (_: Throwable) {
-                // 网络抖动、token 失效都在 check 内部兜过，这里只保证不把进程带崩
-            } finally {
-                pending.finish()
-            }
-        }.start()
+        operation.result.addListener({ pending.finish() }, context.mainExecutor)
+    }
+}
+
+class FollowCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        when (FollowNotify.check(applicationContext, retry = runAttemptCount > 0)) {
+            FollowCheckResult.Completed, FollowCheckResult.Skipped -> Result.success()
+            // 有限重试，避免持续失败的任务一直占用唯一工作名。
+            FollowCheckResult.Failed -> if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
     }
 }
 

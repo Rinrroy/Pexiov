@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -12,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nexio.pixiv.data.NovelReaderSettings
+import com.nexio.pixiv.data.ReaderVolumeKeys
 import com.nexio.pixiv.data.themeModeFromPrefs
 import com.nexio.pixiv.ui.NexioPixivApp
 
@@ -19,6 +22,22 @@ class MainActivity : ComponentActivity() {
 
     /** 待处理的站内链接（通知点击 / 浏览器跳转），交给 Compose 层路由。 */
     private var pendingLink by mutableStateOf<String?>(null)
+
+    internal val readerVolumeKeys = ReaderVolumeKeys()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val delta = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        val consumed = when (event.action) {
+            KeyEvent.ACTION_DOWN -> readerVolumeKeys.down(delta, event.repeatCount, NovelReaderSettings.style)
+            KeyEvent.ACTION_UP -> readerVolumeKeys.up(delta)
+            else -> false
+        }
+        return consumed || super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 手势条不要底色遮罩，只保留系统给的留白高度

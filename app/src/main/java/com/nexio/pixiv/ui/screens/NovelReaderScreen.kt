@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import android.content.ClipData
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -124,6 +125,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
@@ -223,6 +225,7 @@ internal class NovelViewerRequest(val pages: List<NovelViewerPage>, val startInd
 @Composable
 internal fun NovelReaderScreen(
     novel: Novel,
+    isTopLayer: () -> Boolean,
     onBack: () -> Unit,
     onOpenSeries: (SeriesRef) -> Unit = {},
     onOpenEpisode: (Novel) -> Unit = {},
@@ -765,7 +768,7 @@ internal fun NovelReaderScreen(
         }
         val latestReaderPages by rememberUpdatedState(pages)
         val latestPaged by rememberUpdatedState(style.paged)
-        val latestVolumeKey by rememberUpdatedState(style.volumeKeyPaging)
+        val latestIsTopLayer by rememberUpdatedState(isTopLayer)
         fun cancelPendingPageTurn() {
             pagedTurn.token++
             pagedTurn.acceptingRetarget = false
@@ -943,14 +946,16 @@ internal fun NovelReaderScreen(
             onDispose { persist() }
         }
 
-        // 音量键翻页
-        DisposableEffect(novel.id) {
-            NovelReaderSettings.volumeKeyHandler = handler@{ next ->
-                if (!latestVolumeKey || !latestPaged) return@handler false
-                latestTurnPagedBy(if (next) 1 else -1)
-                true
-            }
-            onDispose { NovelReaderSettings.volumeKeyHandler = null }
+        val volumeKeys = (LocalActivity.current as? MainActivity)?.readerVolumeKeys
+        DisposableEffect(volumeKeys, novel.id) {
+            val unregister = volumeKeys?.register(
+                active = {
+                    latestIsTopLayer() && latestReaderPages.isNotEmpty() && viewerRequest == null &&
+                        !showSettings && !showToc && !showBookmarks && !showMore && !searchActive
+                },
+                turn = { latestTurnPagedBy(it) },
+            )
+            onDispose { unregister?.invoke() }
         }
 
         // 搜索：命中列表变化后自动跳到当前进度之后的第一个命中
