@@ -184,20 +184,12 @@ class PixivRepository(
         novelPage(PixivUrls.followNovels(nextUrl))
 
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 为上一批最后一条的 id。 */
-    suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch {
-        val body = appGet(PixivUrls.newIllusts(contentType, maxId)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseAppSearchBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun newIllusts(contentType: String, maxId: Long? = null): RecommendBatch =
+        illustPage(PixivUrls.newIllusts(contentType, maxId))
 
     /** 最新小说：`maxId` 为上一批最后一条的 id。 */
-    suspend fun newNovels(maxId: Long? = null): NovelBatch {
-        val body = appGet(PixivUrls.newNovels(maxId)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun newNovels(maxId: Long? = null): NovelBatch =
+        novelPage(PixivUrls.newNovels(maxId))
 
     /**
      * 热门标签 + 封面。
