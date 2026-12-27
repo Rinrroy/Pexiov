@@ -406,7 +406,7 @@ internal fun List<ReaderPage>.pageForBlock(block: Int, saved: NovelProgress? = n
             if (slice.blockIndex < block) continue
             if (slice.blockIndex > block) return target ?: index
             if (saved == null) return index
-            if (slice is ReaderSlice.Heading) continue
+            if (slice is ReaderSlice.Heading || slice is ReaderSlice.SeriesEnd) continue
             if (slice !is ReaderSlice.Paragraph) return index
             if (slice.start > saved.offsetFor(line, slice.extent)) return target ?: index
             target = index

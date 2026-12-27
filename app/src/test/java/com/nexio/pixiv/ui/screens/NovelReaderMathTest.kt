@@ -26,6 +26,7 @@ class NovelReaderMathTest {
             ReaderPage(1, listOf(slice(30))),
             ReaderPage(1, listOf(slice(80), slice(0, paired = true))),
             ReaderPage(1, listOf(slice(20, paired = true))),
+            ReaderPage(1, listOf(ReaderSlice.SeriesEnd(1))),
         )
         val lines = listOf("chapter", "paragraph")
         assertEquals(0, pages.pageForBlock(1))
