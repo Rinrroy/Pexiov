@@ -440,11 +440,18 @@ internal fun NovelReaderScreen(
             }
         }
         translateJob = scope.launch {
+            var warned = false
             try {
                 AiTranslator.translateNovel(lines, before, engine, rules, language, only) { snapshot ->
                     withContext(NonCancellable) {
-                        cache.save(snapshot)
-                        withContext(Dispatchers.Main.immediate) { progress = snapshot }
+                        val saved = cache.save(snapshot)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!saved && !warned) {
+                                toast(t("小说译文") + " · " + t("保存失败"))
+                                warned = true
+                            }
+                            progress = snapshot
+                        }
                     }
                 }
             } catch (cancel: CancellationException) {
