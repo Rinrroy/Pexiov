@@ -81,7 +81,7 @@ internal fun WidgetSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    var snapshot by remember { mutableStateOf(RankingWidget.cached(context)) }
+    var snapshot by remember { mutableStateOf<WidgetSnapshot?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var autoPinDone by remember { mutableStateOf(false) }
     var pinStatus by remember { mutableStateOf<String?>(null) }
@@ -90,17 +90,24 @@ internal fun WidgetSettingsScreen(
         if (refreshing) return
         refreshing = true
         scope.launch {
-            val fresh = withContext(Dispatchers.IO) {
-                val next = RankingWidget.refreshSnapshot(context)
-                if (next != null) RankingWidget.renderAll(context, next)
-                next
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    val next = RankingWidget.refreshSnapshot(context)
+                    if (next != null) RankingWidget.renderAll(context, next)
+                    next
+                }
+                if (fresh != null) snapshot = fresh
+            } finally {
+                refreshing = false
             }
-            if (fresh != null) snapshot = fresh
-            refreshing = false
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(context) {
+        val cached = withContext(Dispatchers.IO) { RankingWidget.cached(context) }
+        if (snapshot == null) snapshot = cached
+        refresh()
+    }
 
     fun requestPinFallback(manager: AppWidgetManager, provider: ComponentName) {
         if (!manager.isRequestPinAppWidgetSupported) {

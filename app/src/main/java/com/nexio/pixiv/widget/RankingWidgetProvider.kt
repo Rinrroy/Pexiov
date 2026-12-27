@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -42,9 +43,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
 /**
@@ -57,7 +61,7 @@ import okhttp3.Request
 class RankingWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        runAsync(context) { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
+        runAsync { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -67,23 +71,23 @@ class RankingWidgetProvider : AppWidgetProvider() {
         newOptions: android.os.Bundle,
     ) {
         val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
-        runAsync(context) { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
+        runAsync { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
     }
 
     override fun onEnabled(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
         if (ids.isNotEmpty()) {
-            runAsync(context) { RankingWidget.refresh(context.applicationContext, manager, ids) }
+            runAsync { RankingWidget.refresh(context.applicationContext, manager, ids) }
         }
     }
 
-    private fun runAsync(context: Context, block: suspend () -> Unit) {
+    private fun runAsync(block: suspend () -> Unit) {
         val pending = goAsync()
         val scope = CoroutineScope(Dispatchers.IO)
         scope.launch {
             try {
-                block()
+                withTimeoutOrNull(9_000L) { block() }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Throwable) {
@@ -146,8 +150,9 @@ internal object RankingWidget {
 
     suspend fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
         // 先用缓存马上画一遍，避免刷新期间小组件空白
+        val deadline = networkDeadline()
         renderCached(context, manager, ids)
-        val fresh = fetchAndStore(context) ?: return
+        val fresh = fetchAndStore(context, deadline) ?: return
         val registered = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
         val all = if (registered.isNotEmpty()) registered else ids
         all.forEach { id -> render(context, manager, id, fresh) }
@@ -185,9 +190,13 @@ internal object RankingWidget {
         )
     }
 
-    private suspend fun fetchAndStore(context: Context): WidgetSnapshot? = refreshLock.withLock {
+    private fun networkDeadline() = System.nanoTime() + TimeUnit.SECONDS.toNanos(NET_TIMEOUT_SECONDS)
+
+    private suspend fun fetchAndStore(context: Context, deadline: Long = networkDeadline()): WidgetSnapshot? = refreshLock.withLock {
+        val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (remaining <= 0L) return null
         val client = AppHttp.client.newBuilder()
-            .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(remaining, TimeUnit.MILLISECONDS)
             .build()
         val top = try {
             PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull()
@@ -196,7 +205,12 @@ internal object RankingWidget {
         } catch (_: Exception) {
             null
         } ?: return null
-        val cover = downloadCover(client, top) ?: return null
+        val cover = try {
+            downloadCover(context, client, top, deadline)
+        } catch (_: java.io.IOException) {
+            null
+        } ?: return null
+        currentCoroutineContext().ensureActive()
         val cardColor = widgetCardColor(cover)
         val snapshot = WidgetSnapshot(
             illustId = top.id,
@@ -261,45 +275,53 @@ internal object RankingWidget {
     }
 
     /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */
-    private fun downloadCover(client: okhttp3.OkHttpClient, illust: Illust): Bitmap? {
+    private suspend fun downloadCover(context: Context, client: okhttp3.OkHttpClient, illust: Illust, deadline: Long): Bitmap? {
         val urls = buildList {
             addAll(PixivOriginal.candidates(illust.masterUrl, 0))
             if (illust.masterUrl.isNotBlank()) add(illust.masterUrl)
             if (illust.coverUrl.isNotBlank()) add(illust.coverUrl)
             if (illust.thumbUrl.isNotBlank()) add(illust.thumbUrl)
         }.distinct().filter { it.isNotBlank() }
-        for (url in urls) {
-            val raw = runCatching { fetchBytes(client, url) }.getOrNull() ?: continue
-            val decoded = runCatching { BitmapFactory.decodeByteArray(raw, 0, raw.size) }.getOrNull() ?: continue
-            return scaleDown(decoded)
+        val file = File.createTempFile("ranking", ".tmp", context.cacheDir)
+        try {
+            for (url in urls) {
+                currentCoroutineContext().ensureActive()
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0L) break
+                val bitmap = runCatching { fetchCover(client, url, file, remaining) }.getOrNull()
+                if (bitmap != null) return bitmap
+            }
+            return null
+        } finally {
+            file.delete()
         }
-        return null
     }
 
-    private fun fetchBytes(client: okhttp3.OkHttpClient, url: String): ByteArray? {
+    private fun fetchCover(client: okhttp3.OkHttpClient, url: String, file: File, remaining: Long): Bitmap? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", PixivRepository.UA)
             .header("Referer", "https://www.pixiv.net/")
             .build()
-        return client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        call.timeout().timeout(remaining, TimeUnit.NANOSECONDS)
+        call.execute().use { response ->
             if (!response.isSuccessful) return null
-            response.body?.bytes()
+            val body = response.body ?: return null
+            file.outputStream().use { body.byteStream().copyTo(it) }
         }
-    }
-
-    private fun scaleDown(decoded: Bitmap): Bitmap {
-        val maxSide = max(decoded.width, decoded.height).coerceAtLeast(1)
-        if (maxSide <= STORE_MAX_PX) return decoded
-        val scale = STORE_MAX_PX.toFloat() / maxSide
-        val scaled = Bitmap.createScaledBitmap(
-            decoded,
-            (decoded.width * scale).roundToInt().coerceAtLeast(1),
-            (decoded.height * scale).roundToInt().coerceAtLeast(1),
-            true,
-        )
-        if (scaled !== decoded) decoded.recycle()
-        return scaled
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val size = info.size
+            val side = max(size.width, size.height)
+            if (side > STORE_MAX_PX) {
+                val scale = STORE_MAX_PX.toFloat() / side
+                decoder.setTargetSize(
+                    (size.width * scale).roundToInt().coerceAtLeast(1),
+                    (size.height * scale).roundToInt().coerceAtLeast(1),
+                )
+            }
+        }
     }
 
     /** 按面积预算算缩放比：保证最终位图不超过 RENDER_MAX_PIXELS，避免 RemoteViews 超限。 */
