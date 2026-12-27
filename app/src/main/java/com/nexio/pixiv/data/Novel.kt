@@ -407,10 +407,16 @@ internal object NovelParsers {
     }
 
     /** 作者的小说 id 列表：`ajax/user/{id}/profile/all` 的 `body.novels` 键（新→旧）。 */
-    fun parseUserNovelIds(body: String): List<Long> {
-        val root = parseObject(body) ?: return emptyList()
-        val novels = root.getAsJsonObject("body")?.getAsJsonObject("novels") ?: return emptyList()
-        return novels.keySet().mapNotNull { it.toLongOrNull() }.sortedDescending()
+    fun parseUserNovelIds(body: String): List<Long> = userNovelIdsOrNull(body).orEmpty()
+
+    fun userNovelIdsOrNull(body: String): List<Long>? {
+        val root = parseObject(body) ?: return null
+        if (root.get("error")?.asBoolean == true) return null
+        val novels = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject?.get("novels") ?: return null
+        // profile/all 在没有小说时也可能返回空数组。
+        if (novels.isJsonArray && novels.asJsonArray.size() == 0) return emptyList()
+        if (!novels.isJsonObject) return null
+        return novels.asJsonObject.keySet().mapNotNull { it.toLongOrNull() }.sortedDescending()
     }
 
     /**

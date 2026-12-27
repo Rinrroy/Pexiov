@@ -1231,8 +1231,7 @@ class PixivRepository(
 
     /** 作者的小说 id 列表（网页 profile/all 的 novels 键，新→旧；未登录可用）。 */
     suspend fun userNovelIds(userId: Long): List<Long> = withContext(Dispatchers.IO) {
-        runCatching { NovelParsers.parseUserNovelIds(webGet(PixivUrls.userWorkIds(userId), webLanguage())) }
-            .getOrDefault(emptyList())
+        checkNotNull(NovelParsers.userNovelIdsOrNull(webGet(PixivUrls.userWorkIds(userId), webLanguage())))
     }
 
     /** 按 id 批量水合作者的小说（网页，未登录可用）；保持 [ids] 的顺序。 */

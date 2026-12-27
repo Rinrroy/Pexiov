@@ -234,6 +234,16 @@ fun UserScreen(
                         }
                     }
 
+                    // 首批 ID 请求失败时尚无小说分段，重试入口放在资料卡下方。
+                    if (!selection.editing && !novelsLoaded && viewModel.novelsMoreFailed) {
+                        item(key = "novels-retry", span = StaggeredGridItemSpan.FullLine) {
+                            FlatTextButton(
+                                text = t("小说") + " · " + t("加载失败，点此重试"),
+                                onClick = viewModel::ensureNovelsLoaded,
+                            )
+                        }
+                    }
+
                     if (anyLoading && itemCount == 0) {
                         item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
                             Box(

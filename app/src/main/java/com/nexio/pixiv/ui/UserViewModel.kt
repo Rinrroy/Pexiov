@@ -148,6 +148,7 @@ internal class UserViewModel(
     fun ensureNovelsLoaded() {
         if (novelsLoaded || novelsLoading) return
         novelsLoading = true
+        novelsMoreFailed = false
         novelsJob = viewModelScope.launch {
             val appBatch = if (AuthManager.isLoggedIn) {
                 pageOrNull { UserNovelsAppApi.batch(userId) }
@@ -166,7 +167,12 @@ internal class UserViewModel(
                 return@launch
             }
             novelsViaApp = false
-            val ids = runCatching { repository.userNovelIds(userId) }.getOrDefault(emptyList())
+            val ids = pageOrNull { repository.userNovelIds(userId) }
+            if (ids == null) {
+                novelsMoreFailed = true
+                novelsLoading = false
+                return@launch
+            }
             novelIds = ids
             novelCursor = 0
             appendWebNovels()
