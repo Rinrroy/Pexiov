@@ -40,9 +40,9 @@
         <error line="1670" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/data/NovelFavorites.kt">
-        <error line="91" column="13" source="standard:wrapping" />
-        <error line="91" column="31" source="standard:wrapping" />
-        <error line="93" column="9" source="standard:wrapping" />
+        <error line="95" column="13" source="standard:wrapping" />
+        <error line="95" column="31" source="standard:wrapping" />
+        <error line="97" column="9" source="standard:wrapping" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/data/UpdateInstaller.kt">
         <error line="42" column="20" source="standard:binary-expression-wrapping" />
