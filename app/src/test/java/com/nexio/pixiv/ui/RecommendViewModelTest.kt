@@ -43,6 +43,32 @@ class RecommendViewModelTest {
     )
 
     @Test
+    fun failedRefreshPreservesRowsAndNextCursor() {
+        var fail = false
+        val calls = mutableListOf<String?>()
+        val vm = RecommendViewModel(
+            account = { 1L },
+            illustrations = { cursor ->
+                calls += cursor
+                if (fail) error("offline")
+                page(if (cursor == null) 1L else 2L)
+            },
+            manga = { page(1) },
+            novelPage = { NovelBatch(emptyList(), null) },
+            features = { emptyList() },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        fail = true
+        vm.refresh()
+        assertFalse(vm.refreshing)
+        fail = false
+        vm.loadMore()
+        assertEquals(listOf(null, null, "next-1"), calls)
+        assertEquals(listOf(1L, 2L), vm.items.map { it.id })
+    }
+
+    @Test
     fun switchingWhileLoggedInInvalidatesAllTabsAndReloadsOnlySelectedTab() {
         val calls = mutableListOf<Pair<Long, String?>>()
         val vm = RecommendViewModel(

@@ -141,9 +141,13 @@ internal object NovelParsers {
     }
 
     /** app-api 小说列表（`/v1/novel/recommended`、`/v1/novel/new` 等）：`novels[]` + `next_url`。 */
-    fun parseAppNovels(body: String): NovelBatch {
-        val root = parseObject(body) ?: return NovelBatch(emptyList(), null)
-        val array = root.getAsJsonArray("novels") ?: return NovelBatch(emptyList(), null)
+    fun parseAppNovels(body: String): NovelBatch = appNovelPage(body) ?: NovelBatch(emptyList(), null)
+
+    fun requireNovelPage(body: String): NovelBatch = checkNotNull(appNovelPage(body))
+
+    private fun appNovelPage(body: String): NovelBatch? {
+        val root = parseObject(body) ?: return null
+        val array = root.getAsJsonArray("novels") ?: return null
         val next = root.get("next_url")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
         val items = array.mapNotNull { element ->
             element.takeIf { it.isJsonObject }?.asJsonObject?.let { parseAppNovel(it) }

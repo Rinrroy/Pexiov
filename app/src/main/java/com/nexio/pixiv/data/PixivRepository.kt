@@ -130,42 +130,38 @@ class PixivRepository(
      * 首页推荐：v1/illust/recommended（按账号口味，需要登录）。
      * 首屏传 null；后续续接传上一批响应里的 `next_url`（含翻页游标）。
      */
-    suspend fun recommended(nextUrl: String? = null): RecommendBatch = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext RecommendBatch(emptyList(), null)
-        val request = appRequest(PixivUrls.recommended(nextUrl), token).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("推荐加载失败 HTTP ${response.code}")
-            PixivParsers.parseRecommendBatch(response.body?.string().orEmpty())
-        }
+    suspend fun recommended(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.recommended(nextUrl))
+
+    private suspend fun appPage(url: String): String {
+        val token = AuthManager.accessToken() ?: error("HTTP 401")
+        return executeAppGet(url, "Bearer $token")
     }
 
-    /** app-api GET 小工具：带账号令牌，未登录或失败返回 null。 */
-    private suspend fun appGet(url: String): String? = withContext(Dispatchers.IO) {
-        val token = AuthManager.accessToken() ?: return@withContext null
-        runCatching {
-            val request = appRequest(url, token).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                response.body?.string().orEmpty()
-            }
-        }.getOrNull()
+    private suspend fun illustPage(url: String): RecommendBatch = withContext(Dispatchers.IO) {
+        PixivParsers.requireIllustPage(appPage(url))
+    }
+
+    private suspend fun novelPage(url: String): NovelBatch = withContext(Dispatchers.IO) {
+        NovelParsers.requireNovelPage(appPage(url))
+    }
+
+    /** 可选的补充数据：请求失败时由调用方回退。 */
+    private suspend fun appGet(url: String): String? = try {
+        appPage(url)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
     }
 
     /** 推荐页 · 漫画（按账号口味，需登录）。 */
-    suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch {
-        val body = appGet(PixivUrls.recommendedManga(nextUrl)) ?: return RecommendBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { PixivParsers.parseRecommendBatch(body) }.getOrDefault(RecommendBatch(emptyList(), null))
-        }
-    }
+    suspend fun recommendedManga(nextUrl: String? = null): RecommendBatch =
+        illustPage(PixivUrls.recommendedManga(nextUrl))
 
     /** 推荐页 · 小说（按账号口味，需登录）。 */
-    suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch {
-        val body = appGet(PixivUrls.recommendedNovels(nextUrl)) ?: return NovelBatch(emptyList(), null)
-        return withContext(Dispatchers.Default) {
-            runCatching { NovelParsers.parseAppNovels(body) }.getOrDefault(NovelBatch(emptyList(), null))
-        }
-    }
+    suspend fun recommendedNovels(nextUrl: String? = null): NovelBatch =
+        novelPage(PixivUrls.recommendedNovels(nextUrl))
 
     /** 推荐用户（按账号口味，需登录）：搜索页「用户」与动态页「好P友」共用。 */
     suspend fun recommendedUsers(nextUrl: String? = null): UserBatch {

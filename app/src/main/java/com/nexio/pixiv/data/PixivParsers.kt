@@ -45,6 +45,13 @@ internal object PixivParsers {
         return RecommendBatch(items = parseAppIllusts(root), nextUrl = nextUrlOf(root))
     }
 
+    /** 分页加载需要区分返回空数组与请求失败。 */
+    fun requireIllustPage(body: String): RecommendBatch {
+        val root = checkNotNull(parseObject(body))
+        check(root.get("illusts")?.isJsonArray == true)
+        return RecommendBatch(parseAppIllusts(root), nextUrlOf(root))
+    }
+
     /** app-api 搜索响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseAppSearchBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
