@@ -172,7 +172,7 @@ internal class UpdateViewModel : ViewModel() {
     fun permissionResult(granted: Boolean) {
         if (!waitingForPermission) return
         waitingForPermission = false
-        if (granted && visible) installRequested = true else error = "未允许安装，安装包已保留"
+        if (granted) installRequested = true else error = "未允许安装，安装包已保留"
     }
 
     fun installerFailed() {
