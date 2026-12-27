@@ -305,7 +305,7 @@ fun ImageViewerScreen(
                 hasStore = store != null,
                 hasLines = progress.lines.getOrNull(current) != null,
                 hasIssue = current in progress.issues,
-                busy = translating,
+                busy = translateJob != null,
             )
         }
             .distinctUntilChanged()
