@@ -1,19 +1,13 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -25,22 +19,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.anim.folmeSpring
-import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
@@ -52,8 +44,10 @@ import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.bookmarkTags
 import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.TagChip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -70,41 +64,20 @@ internal val BookmarkVisibility.label: String
         BookmarkVisibility.PRIVATE -> t(R.string.bookmark_private)
     }
 
-/** 收藏编辑 / 引导页里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
+/** 收藏编辑里的公开 / 私密切换：实底分段控件，不采材质。 */
 @Composable
 internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) -> Unit) {
-    val colors = NexioTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val selected = i == index
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                FlatTextButton(
-                    text = label,
-                    onClick = { onSelect(i) },
-                    colors = ButtonDefaults.textButtonColors(
-                        alpha = 0f,
-                        textColor = if (selected) colors.primary else colors.onSurfaceVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val indicatorWidth by animateDpAsState(
-                    targetValue = if (selected) 24.dp else 0.dp,
-                    animationSpec = folmeSpring(damping = 0.8f, response = 0.3f),
-                    label = "bookmarkTabIndicator",
-                )
-                Box(
-                    modifier = Modifier
-                        .width(indicatorWidth)
-                        .height(2.dp)
-                        .clip(ContinuousCapsule)
-                        .background(if (selected) colors.primary else Color.Transparent),
-                )
-            }
-        }
-    }
+    // 页内玻璃组件不传页面采样层，避免把自己录进采样层循环采样。
+    val backdrop = rememberLayerBackdrop()
+    SegmentedControl(
+        options = options,
+        selectedIndex = index.coerceIn(0, options.lastIndex),
+        onSelect = onSelect,
+        backdrop = backdrop,
+        surfaceAlpha = 0f,
+        selectOnPress = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -116,6 +89,15 @@ internal fun BookmarkNote(text: String, error: Boolean = false) {
     )
 }
 
+/** 最近一次打开收藏编辑时所在页面的采样层，供根部的弹窗做柔光玻璃采样。 */
+private var editorBackdrop: GlassBackdrop? = null
+
+/** 打开收藏编辑弹窗：入口把当前页面的采样层一起带进来（长按爱心可能来自任意页面）。 */
+internal fun openBookmarkEditor(favorites: FavoritesStore, work: Illust, backdrop: GlassBackdrop?) {
+    editorBackdrop = backdrop
+    favorites.edit(work)
+}
+
 @Composable
 internal fun BookmarkEditorHost(favorites: FavoritesStore) {
     val owner = BookmarkApi.owner
@@ -123,16 +105,17 @@ internal fun BookmarkEditorHost(favorites: FavoritesStore) {
     val edit = favorites.editor ?: return
     if (edit.owner != owner || owner <= 0L) return
     key(edit) {
+        // 入口可能来自任意页面，根部自带弹层宿主，避免离开页面脚手架后无处显示。
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             popupHost = { NexioPopupHost() },
-        ) { BookmarkEditor(favorites, edit) }
+        ) { BookmarkEditor(favorites, edit, editorBackdrop) }
     }
 }
 
 @Composable
-private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
+private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit, backdrop: GlassBackdrop?) {
     var attempt by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<BookmarkDetail?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -158,7 +141,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
             if (retrySync) favorites.retry(edit)
         },
         renderInRootScaffold = false,
-        liquidGlassBackdrop = null,
+        liquidGlassBackdrop = backdrop,
         onDismissRequest = dismiss,
         enablePredictiveBackGesture = false,
     ) {
@@ -257,9 +240,6 @@ private fun BookmarkForm(
     }
     val modes = BookmarkVisibility.entries
     BookmarkOptions(modes.map { it.label }, modes.indexOf(mode)) { mode = modes[it] }
-    if (mode == BookmarkVisibility.PUBLIC) {
-        BookmarkNote(t(R.string.bookmark_public_hint))
-    }
     val typed = bookmarkTags(draft)
     val target = BookmarkSelection(mode, selected + typed)
     val suggestions = remember(detail.suggestions, edit.work.tags, mode) {
@@ -300,17 +280,15 @@ private fun BookmarkForm(
             chooseTag = false
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (selected + suggestions).forEach { tag ->
+    // 顺序固定：接口建议 / 作品标签在前，新加且不在建议里的接在末尾；选中只高亮不换位。
+    val tags = remember(suggestions, selected) { (suggestions + selected).distinct() }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tags.forEach { tag ->
             val active = tag in selected
-            val colors = NexioTheme.colorScheme
-            NexioText(
-                text = if (active) "$tag  ×" else "+ $tag",
-                style = NexioTheme.textStyles.footnote1,
-                color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                modifier = Modifier.clip(ContinuousCapsule).background(if (active) colors.primaryContainer else colors.secondaryContainer)
-                    .clickable { selected = if (active) selected - tag else selected + tag }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            TagChip(
+                tag = tag,
+                selected = active,
+                onClick = { selected = if (active) selected - tag else selected + tag },
             )
         }
     }

@@ -407,7 +407,7 @@ internal fun DetailBottomBar(
                 when (index) {
                     0 -> {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        favorites.edit(detail)
+                        openBookmarkEditor(favorites, detail, backdrop)
                     }
                     2 -> {
                         // 长按下载：整份作品所有页一起入队
