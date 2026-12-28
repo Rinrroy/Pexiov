@@ -1,8 +1,6 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
@@ -29,16 +25,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.card.PressFeedbackType
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -88,7 +80,6 @@ fun IllustCard(
     } else {
         Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
     }
-    val accent = NexioTheme.colorScheme.primary
     Card(
         onClick = {
             // 编辑态点击只是切换选中，不进入详情，也不登记形变源
@@ -116,39 +107,12 @@ fun IllustCard(
                     Modifier
                 },
             )
-            // 多选编辑态：主色描边 + 左上角勾选圈（与瀑布流卡片同款）；被选中的卡片不压暗
             if (selectionMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp).size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) accent else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f))
-                        .then(
-                            if (selected) {
-                                Modifier
-                            } else {
-                                Modifier.border(1.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), CircleShape)
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = NexioIcons.Basic.Check,
-                            contentDescription = com.nexio.pixiv.data.I18n.t(R.string.selected),
-                            tint = NexioTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                if (selected) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .border(2.5.dp, accent, ContinuousRoundedRectangle(CardDefaults.CornerRadius)),
-                    )
-                }
+                IllustSelectedScrim(selected)
+                IllustSelectionCheck(
+                    selected = selected,
+                    modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
+                )
             }
         }
     }
@@ -241,26 +205,6 @@ private fun IllustCardBody(
                     )
                 }
             }
-        }
-    }
-}
-
-/** 设置分组：小标题 + 卡片。 */
-@Composable
-fun SettingsGroup(
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        SmallTitle(text = title)
-        // 行直接铺满卡面、首尾相贴：不额外留上下内边距或行间距，
-        // 圆角由各行 preferenceClip 按 First/Middle/Last 拼接（Nexio 设置页同款）
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(0.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) { content() }
         }
     }
 }

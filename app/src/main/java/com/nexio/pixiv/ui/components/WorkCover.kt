@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,8 +43,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import coil.transition.CrossfadeTransition
-import coil.transition.Transition
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.theme.NexioTheme
@@ -62,8 +58,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val StripWidth = 72
-private const val StripHeight = 32
+private const val StripWidth = 160
+private const val StripHeight = 64
+private const val MaxStripCacheBytes = 6 * 1024 * 1024
 
 /** 用积分图在常数时间内求任意半径的均值。上缘保留细节，往下逐行增大模糊半径。 */
 internal fun blurCoverStrip(pixels: IntArray, width: Int, height: Int): IntArray {
@@ -98,7 +95,10 @@ internal fun blurCoverStrip(pixels: IntArray, width: Int, height: Int): IntArray
     return out
 }
 
-private val strips = android.util.LruCache<String, ImageBitmap>(256)
+// 按解码后的像素占用限容（约 6 MB），提分辨率后内存仍有上限，不会无限涨。
+private val strips = object : android.util.LruCache<String, ImageBitmap>(MaxStripCacheBytes) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
 private val stripDispatcher = Dispatchers.Default.limitedParallelism(2)
 
 private fun coverStrip(bitmap: Bitmap): ImageBitmap {
@@ -125,7 +125,7 @@ internal class WorkArt(val url: String) {
     }
 }
 
-/** 只重用 Coil 已解码的封面。缓存里每张图仅保存一条 72 × 32 像素的渐进模糊带。 */
+/** 只重用 Coil 已解码的封面。缓存里每张图仅保存一条 160 × 64 像素的渐进模糊带，按字节数限容。 */
 @Composable
 internal fun WorkCover(
     art: WorkArt,
@@ -135,6 +135,7 @@ internal fun WorkCover(
     scale: ContentScale = ContentScale.Crop,
     allowRetry: Boolean = true,
     onReady: () -> Unit = {},
+    onSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = key(art) { rememberCoroutineScope() }
@@ -142,16 +143,8 @@ internal fun WorkCover(
     var failed by remember(art, attempt) { mutableStateOf(false) }
     var loading by remember(art, attempt) { mutableStateOf(true) }
     val request = remember(context, art, attempt, gridState) {
-        val fade = CrossfadeTransition.Factory()
         ImageRequest.Builder(context).data(art.url).allowHardware(false)
             .setParameter("attempt", attempt, memoryCacheKey = null)
-            .transitionFactory { target, result ->
-                if (Snapshot.withoutReadObservation { gridState?.isScrollInProgress == true }) {
-                    Transition.Factory.NONE.create(target, result)
-                } else {
-                    fade.create(target, result)
-                }
-            }
             .build()
     }
     val dark = NexioTheme.isDark
@@ -171,6 +164,9 @@ internal fun WorkCover(
                 loading = false
                 failed = false
                 val bitmap = (state.result.drawable as? BitmapDrawable)?.bitmap
+                if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+                    onSize?.invoke(bitmap.width, bitmap.height)
+                }
                 if (bitmap == null || art.strip != null) {
                     onReady()
                 } else {
@@ -214,24 +210,26 @@ internal fun WorkCover(
 internal fun Modifier.coverBand(art: WorkArt) = drawWithCache {
     val strip = art.strip
     val overlap = 16.dp.roundToPx()
+    val dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
+    val fadeTopLeft = androidx.compose.ui.geometry.Offset(0f, -overlap.toFloat())
+    val fadeSize = androidx.compose.ui.geometry.Size(size.width, size.height + overlap)
+    // 底部遮罩：整体淡出提前，信息带上缘基本透出镜像纹理，深色只压在下半部保证白字可读。
     val fade = Brush.verticalGradient(
         0f to Color.Transparent,
-        0.26f to Color(0x8F13161F),
+        0.30f to Color(0x4013161F),
+        0.62f to Color(0x8F13161F),
+        0.86f to Color(0xC213161F),
         1f to Color(0xCC10121A),
         startY = -overlap.toFloat(),
         endY = size.height,
     )
     onDrawBehind {
         if (strip != null) {
-            drawImage(strip, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
+            drawImage(strip, dstSize = dstSize, filterQuality = FilterQuality.Low)
         } else {
             drawRect(Color(0xFF727B8A))
         }
-        drawRect(
-            fade,
-            topLeft = androidx.compose.ui.geometry.Offset(0f, -overlap.toFloat()),
-            size = size.copy(height = size.height + overlap),
-        )
+        drawRect(fade, topLeft = fadeTopLeft, size = fadeSize)
     }
 }
 
@@ -296,7 +294,7 @@ internal fun WorkHeart(
             if (retry || syncing) {
                 Box(
                     Modifier.align(Alignment.TopEnd).size(7.dp)
-                        .background(if (retry) Color(0xFFFFB64A) else colors.primary, CircleShape),
+                        .background(if (retry) Color(0xFFFFB64A) else colors.primary, ContinuousCapsule),
                 )
             }
         }

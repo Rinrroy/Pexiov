@@ -1,8 +1,6 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,8 +41,6 @@ import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
@@ -104,7 +98,6 @@ fun IllustTile(
     val master = AppSettings.masterImage
     val art = remember(illust.thumbUrl, master) { WorkArt(if (master) illust.masterUrl else illust.coverUrl) }
     val placeholderColor = NexioTheme.colorScheme.surfaceContainer
-    val accent = NexioTheme.colorScheme.primary
     // 一镜到底源挂在整张卡片上（封面 + 信息栏一起形变）
     val morphBounds = rememberMorphSourceBounds(20f)
     // 内层图片和色带可以独立重绘。等两者完成再预热，避免慢网下把占位帧一直当作转场快照。
@@ -214,28 +207,14 @@ fun IllustTile(
                 )
             }
 
-            // 多选编辑态：选中压暗 + 主色描边 + 左上角勾选圈（与收藏星标同位，进编辑态即替换）
             if (selectionMode) {
-                IllustSelectedScrim(selected = selected)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .size(if (dense) 22.dp else 24.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) accent else Color.Black.copy(alpha = 0.34f))
-                        .then(if (selected) Modifier else Modifier.border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = NexioIcons.Basic.Check,
-                            contentDescription = com.nexio.pixiv.data.I18n.t(R.string.selected),
-                            tint = NexioTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(if (dense) 13.dp else 14.dp),
-                        )
-                    }
-                }
+                IllustSelectedScrim(selected)
+                IllustSelectionCheck(
+                    selected = selected,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    size = if (dense) 22.dp else 24.dp,
+                    iconSize = if (dense) 13.dp else 14.dp,
+                )
             }
         }
     }

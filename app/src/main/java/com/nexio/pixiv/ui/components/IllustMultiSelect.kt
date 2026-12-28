@@ -1,10 +1,11 @@
 package com.nexio.pixiv.ui.components
 
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,7 +43,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -52,6 +51,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
@@ -144,7 +144,7 @@ fun rememberIllustEditActionSet(
     val actions = remember(enabled, favorites) {
         listOf(
             EditBarAction(t(R.string.like), PexiovIcons.Heart, enabled && favorites != null),
-            EditBarAction(t(R.string.download), NexioIcons.Download, enabled),
+            EditBarAction(t(R.string.download), PexiovIcons.Downloads, enabled),
         )
     }
     // 点击分发器每次用最新闭包：EditBarHost.onAction 是普通 var，绝不能缓存进入编辑那一刻的旧选中集
@@ -169,8 +169,8 @@ fun rememberIllustEditActionSet(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
-                else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
+                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+                else -> I18n.quantity(R.plurals.queue_pages, added)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -335,7 +335,7 @@ fun IllustEditHeader(
     ) {
         FlatTextButton(text = t(R.string.cancel), onClick = onCancel, enabled = !busy)
         NexioText(
-            text = "${t(R.string.selected)} $count ${t(R.string.local_ui_0141)}",
+            text = I18n.quantity(R.plurals.selected_items, count),
             style = NexioTheme.textStyles.footnote1,
             color = NexioTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -406,13 +406,13 @@ fun IllustSelectionCheck(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(if (selected) accent else Color.Black.copy(alpha = 0.34f))
             .then(
                 if (selected) {
                     Modifier
                 } else {
-                    Modifier.border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+                    Modifier.continuousBorder(1.5.dp, Color.White.copy(alpha = 0.9f), ContinuousCapsule)
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -438,6 +438,6 @@ fun BoxScope.IllustSelectedScrim(selected: Boolean, cornerRadius: Dp = CardDefau
     Box(
         Modifier
             .matchParentSize()
-            .border(2.5.dp, NexioTheme.colorScheme.primary, shape),
+            .continuousBorder(2.5.dp, NexioTheme.colorScheme.primary, shape),
     )
 }
