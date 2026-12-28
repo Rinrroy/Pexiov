@@ -165,86 +165,75 @@ internal object OnboardingText {
         "指先のちょっとしたコツ",
     )
     val practiceHint get() = text(
-        "拿下面的爱心练练手吧，不会改动真实的喜欢喵",
-        "拿下面的愛心練練手吧，不會改動真實的喜歡喵",
-        "Try the heart below. This demo won’t save or sync anything.",
-        "下のハートで練習してみてね。実際には保存も同期もしないにゃ",
+        "在下面的爱心上试试，不会影响真实收藏。",
+        "在下面的愛心上試試，不會影響真實收藏。",
+        "Practice on the heart below. Nothing is saved.",
+        "下のハートで試してみよう。実際には保存されないよ。",
     )
     val tryStar get() = text(
-        "轻点一下，再试试长按",
-        "輕點一下，再試試長按",
-        "Tap the heart, then press and hold",
-        "ハートをタップしてから長押ししてみよう",
+        "先轻点爱心，再试试长按",
+        "先輕點愛心，再試試長按",
+        "Tap the heart, then hold it",
+        "まずハートをタップ、次に長押し",
     )
     val practiceStarred get() = text(
-        "爱心亮啦，长按试试，或再点一次移除",
-        "愛心亮啦，長按試試，或再點一次移除",
-        "Hold to edit, or tap again to remove.",
-        "ハートが光ったにゃ。長押しで編集、もう一度タップで解除",
+        "已点亮，再点取消，长按试试",
+        "已點亮，再點取消，長按試試",
+        "Lit up. Tap to undo, hold to edit",
+        "点灯したよ。タップで解除、長押しで編集",
     )
     val tryVisibility get() = text(
-        "试着切换公开和私密",
-        "試著切換公開和私人",
-        "Try switching visibility",
+        "切换公开或私密试试",
+        "切換公開或私人試試",
+        "Try switching public or private",
         "公開・非公開を切り替えてみよう",
     )
+    val tapStarTitle get() = text("轻点爱心", "輕點愛心", "Tap the heart", "ハートをタップ")
     val tapStar get() = text(
-        "在「我的 → 我的喜欢」里，作品左上角也有爱心。轻点空心加到本地并同步为 pixiv 公开喜欢，长按爱心可选择私密喜欢；点实心只移除本地记录。",
-        "在「我的 → 我的喜歡」裡，作品左上角也有愛心。輕點空心加入本機並同步為 pixiv 公開喜歡，長按愛心可選擇私人喜歡；點實心只移除本機紀錄。",
-        "In Profile → My likes, tap the heart to save locally and publicly on pixiv. Hold for private bookmarks. " +
-            "Tap a filled heart to remove only the local copy.",
-        "「マイページ → お気に入り」でハートをタップすると端末と pixiv に公開で保存。ハートを長押しすると非公開も選べるよ。もう一度タップすると端末からだけ外れるにゃ",
+        "收藏或取消收藏，「我的 → 我的喜欢」里也一样。",
+        "收藏或取消收藏，「我的 → 我的喜歡」裡也一樣。",
+        "Save or remove the like. Same in Profile → My likes.",
+        "タップで保存・解除。「マイページ → お気に入り」でも同じ。",
     )
-    val holdStar get() = text(
-        "长按爱心，编辑公开范围",
-        "長按愛心，編輯公開範圍",
-        "Hold the heart to edit a bookmark",
-        "ハートを長押しして公開範囲を選択",
-    )
+    val holdStar get() = text("长按爱心", "長按愛心", "Hold the heart", "ハートを長押し")
+    val holdStarAction get() = text("编辑公开范围", "編輯公開範圍", "Edit visibility", "公開範囲を編集")
     val visibilityHint get() = text(
-        "在本地、公开或私密栏，登录后长按爱心就能改公开范围和标签。取消 pixiv 喜欢要另行确认。爱心有橙点时，长按可重试同步喵",
-        "在本機、公開或私人欄，登入後長按愛心就能改公開範圍和標籤。取消 pixiv 喜歡要另外確認。愛心有橘點時，長按可重試同步喵",
-        "In Local, Public or Private, hold the heart to edit visibility and tags after signing in. Removing a pixiv bookmark requires confirmation. Hold an orange-dotted heart to retry sync.",
-        "ブックマークの各一覧でも、ログイン後にハートを長押しして公開範囲とタグを編集できます。pixiv 側の削除には確認が必要です。オレンジの点があれば長押しで同期を再試行できます。",
+        "切换公开或私密，登录后同步到 pixiv。",
+        "切換公開或私人，登入後同步到 pixiv。",
+        "Switch between public and private. Syncs to pixiv when signed in.",
+        "公開・非公開を切り替え。ログイン中は pixiv に同期されるよ。",
     )
+    val muteTitle get() = text("屏蔽内容", "屏蔽內容", "Mute", "ミュート")
     val muteTip get() = text(
-        "想隐藏作品、画师或标签？在详情页点「屏蔽」，选好后点「完成」。标签可以多选喵",
-        "想隱藏作品、繪師或標籤？在詳情頁點「封鎖」，選好後點「完成」。標籤可以複選喵",
-        "Choose Mute on a work’s detail page, select the work, artist or several tags, then tap Done.",
-        "作品詳細の「ミュート」で作品・作者・複数のタグを選び、「完了」をタップしてね。",
+        "详情页点「屏蔽」，可屏蔽作品、画师或多个标签。",
+        "詳情頁點「封鎖」，可封鎖作品、繪師或多個標籤。",
+        "Tap Mute on a detail page to mute works, artists or several tags.",
+        "詳細ページの「ミュート」で作品・作者・複数のタグを隠せるよ。",
     )
     val tagGestures get() = text(
-        "搜索页也能长按",
-        "搜尋頁也能長按",
+        "搜索页长按",
+        "搜尋頁長按",
         "Long press in Search",
-        "検索画面でも長押し",
+        "検索画面で長押し",
     )
     val tagHint get() = text(
-        "长按热门标签就能收藏，在「我的标签」里轻点可叠加搜索。长按一条搜索历史，只删这一条喵",
-        "長按熱門標籤就能收藏，在「我的標籤」裡輕點可疊加搜尋。長按一筆搜尋紀錄，只刪這一筆喵",
-        "Hold a trending tag to save it. Tap saved tags to combine them. Hold a search history entry to remove just that one.",
-        "人気タグは長押しで保存。保存したタグをタップすると組み合わせて検索できるよ。検索履歴は長押しで一件だけ削除できます。",
+        "长按热门标签可收藏；长按搜索历史只删这一条。",
+        "長按熱門標籤可收藏；長按搜尋紀錄只刪這一筆。",
+        "Hold a trending tag to save it; hold a history entry to delete just that one.",
+        "人気タグは長押しで保存。検索履歴は長押しで一件だけ削除。",
     )
     val readerGestures get() = text(
-        "看图和续读",
+        "看图与续读",
         "看圖與續讀",
         "Viewing and reading",
-        "画像と小説の操作",
-    )
-    val moreTitle get() = text("还有这些", "還有這些", "More to explore", "そのほかにも")
-    val moreHint get() = text(
-        "小说阅读页可调字号、行距和翻页方式；系列追更、下载队列、珍藏册和问题反馈都在「我的」里，外观主题与材质在设置里随时能改喵",
-        "小說閱讀頁可調字級、行距和翻頁方式；系列追更、下載佇列、珍藏冊和問題回饋都在「我的」裡，外觀主題與材質在設定裡隨時能改喵",
-        "The novel reader has its own text size, line spacing and paging controls. Series updates, downloads, collections and feedback live in Profile; theme and material can change anytime in Settings.",
-        "小説リーダーでは文字サイズ・行間・ページ送りを調整できます。シリーズの新着チェック、ダウンロード、コレクション、フィードバックはマイページに。テーマと質感は設定でいつでも変更できます。",
+        "画像と小説",
     )
     val readerHint get() = text(
-        "看大图时轻点收起工具栏，横向翻页时双击缩放。小说读到一半，从「我的 → 浏览历史」接着读喵",
-        "看大圖時輕點收起工具列，橫向翻頁時點兩下縮放。小說讀到一半，從「我的 → 瀏覽紀錄」接著讀喵",
-        "Tap an image to hide controls. Double-tap to zoom in horizontal mode. Resume novels from Profile → History.",
-        "大きな画像はタップでツールバーを隠せます。横読みではダブルタップで拡大。小説の続きはマイページの閲覧履歴から読めるにゃ",
+        "轻点收起工具栏，双击缩放；小说从「我的 → 浏览历史」续读。",
+        "輕點收起工具列，點兩下縮放；小說從「我的 → 瀏覽紀錄」續讀。",
+        "Tap to hide controls and double-tap to zoom. Resume novels from Profile → History.",
+        "タップでツールバーを隠す、ダブルタップで拡大。小説はマイページの閲覧履歴から続きを読めるよ。",
     )
-
     val mangaTranslate get() = text(
         "漫画翻译",
         "漫畫翻譯",
@@ -252,10 +241,17 @@ internal object OnboardingText {
         "漫画翻訳",
     )
     val mangaTranslateHint get() = text(
-        "打开漫画作品，点详情页右下角的「翻译」按钮，或在阅读页右上角点翻译图标，就能自动翻译漫画里的文字喵",
-        "打開漫畫作品，點詳情頁右下角的「翻譯」按鈕，或在閱讀頁右上角點翻譯圖示，就能自動翻譯漫畫裡的文字喵",
-        "Open a manga work and tap the Translate button at the bottom of its detail page, or the translate icon at the top right of the reader, to translate the manga text automatically.",
-        "漫画作品を開き、詳細ページ右下の翻訳ボタンか、リーダー右上の翻訳アイコンをタップすると、漫画の文字を自動翻訳できます。",
+        "详情页点「翻译」，或在阅读页点右上角翻译图标。",
+        "詳情頁點「翻譯」，或在閱讀頁點右上角翻譯圖示。",
+        "Tap Translate on a manga’s detail page, or the translate icon in the reader.",
+        "詳細ページの「翻訳」か、リーダー右上の翻訳アイコンをタップ。",
+    )
+    val moreTitle get() = text("更多设置", "更多設定", "More settings", "その他の設定")
+    val moreHint get() = text(
+        "主题、材质等在「设置」里随时可改。",
+        "主題、材質等在「設定」裡隨時能改。",
+        "Change theme, surface style and more anytime in Settings.",
+        "テーマや質感などは設定でいつでも変更できるよ。",
     )
 
     val setup get() = text("基础设置", "基本設定", "Basic settings", "基本設定")
@@ -323,6 +319,8 @@ internal object OnboardingText {
     val echUnsupported get() = text("需要 Android 17 或更高版本", "需要 Android 17 以上版本", "Requires Android 17 or later", "Android 17 以降が必要です")
     val enabled get() = text("开启", "開啟", "On", "オン")
     val disabled get() = text("关闭", "關閉", "Off", "オフ")
+    val review get() = text("查看设置", "查看設定", "Review settings", "設定を確認")
+    val collapse get() = text("收起设置", "收起設定", "Hide settings", "設定を閉じる")
     val ready get() = text("准备好了", "準備好了", "You’re all set", "準備ができました")
     val readyHint get() = text(
         "走吧，一起找下一幅心动的作品喵",
