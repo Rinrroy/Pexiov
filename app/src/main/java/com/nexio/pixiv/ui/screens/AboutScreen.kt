@@ -491,10 +491,6 @@ internal fun AboutScreen(
                                             uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.onboarding_design_credit), "NexioSchedule") {
-                                            uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow("NexioUI", "HaoZai000") {
                                             uriHandler.openUri("https://github.com/HaoZai000/NexioUI")
                                         }
@@ -513,10 +509,6 @@ internal fun AboutScreen(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow("Coil", "Coil-kt") {
                                             uriHandler.openUri("https://github.com/coil-kt/coil")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.community_contributions), "suiren0219 · tanxue0118") {
-                                            uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow("Gson", "Google") {

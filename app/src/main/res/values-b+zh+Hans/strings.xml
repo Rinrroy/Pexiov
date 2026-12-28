@@ -862,8 +862,6 @@
     <string name="technical_support">技术支持</string>
     <string name="data_sources">数据来源</string>
     <string name="special_thanks">特别致谢</string>
-    <string name="community_contributions">社区贡献</string>
-    <string name="onboarding_design_credit">首次引导设计参考</string>
     <string name="pull_refresh">下拉刷新</string>
     <string name="refreshing">刷新中…</string>
     <string name="refreshed">刷新完成</string>
@@ -1600,6 +1598,7 @@
     <string name="legacy_loading_replies">正在加载回复…</string>
     <string name="legacy_loading_more">正在加载更多…</string>
     <string name="developers_subtitle">感谢每一位为 Pexiov 付出过的成员</string>
-    <string name="developer_role_ui_libraries">NexioUI / SoftGlass 作者</string>
-    <string name="developer_role_testing_feedback">测试与反馈</string>
+    <string name="developer_role_ui_design">UI 设计</string>
+    <string name="developer_role_standards_tests">规范与测试</string>
+    <string name="developer_role_performance">性能优化</string>
 </resources>

@@ -28,10 +28,10 @@ private data class Developer(@StringRes val role: Int, val github: String)
 private val PexiovDevelopers = listOf(
     Developer(R.string.developer, "Rinrroy"),
     Developer(R.string.technical_support, "SoxiaLiSA"),
-    Developer(R.string.developer_role_ui_libraries, "HaoZai000"),
-    Developer(R.string.developer_role_testing_feedback, "Star-ZER0"),
+    Developer(R.string.developer_role_ui_design, "HaoZai000"),
+    Developer(R.string.developer_role_standards_tests, "Star-ZER0"),
     Developer(R.string.ui_landscape_adaptation, "Sennagi"),
-    Developer(R.string.community_contributions, "SystemTemp"),
+    Developer(R.string.developer_role_performance, "SystemTemp"),
 )
 
 /** 开发者页：列出为 Pexiov 出过力的成员，点按打开对应 GitHub 主页。 */
