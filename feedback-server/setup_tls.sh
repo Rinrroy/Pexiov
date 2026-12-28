@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 VPS 上生成反馈接口用的自签 CA + 服务器证书（SAN 写死 IP），不改动 nginx 站点。
+# 历史脚本：在 VPS 上生成反馈接口用的自签 CA + 服务器证书，不改动 nginx 站点（现已停用，客户端走 pexiov.top）。
 set -euo pipefail
 umask 077
 
@@ -23,7 +23,7 @@ if [ ! -f server.crt ]; then
 basicConstraints=CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
-subjectAltName=IP:103.236.70.241,IP:127.0.0.1
+subjectAltName=IP:127.0.0.1
 EOF
   openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
     -out server.crt -days 3650 -sha256 -extfile server.ext 2>/dev/null

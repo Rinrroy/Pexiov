@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pexiov 反馈管理后台（网页版）：只监听 127.0.0.1:8012，由 nginx 在 23541 端口用 TLS 反代出去。
+"""Pexiov 反馈管理后台（网页版）：只监听 127.0.0.1:8012，由 pexiov.top 的 /admin/ 反代出去。
 
 鉴权：请求头 `X-Admin-Token`（或 ?token=），令牌存在同目录 admin_token 文件里。
 接口与 server.py 共用同一个 SQLite 库 feedback.db。

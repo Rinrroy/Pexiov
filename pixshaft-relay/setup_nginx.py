@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VPS 上一次性配置：给 pexiov-feedback-site（23533 ssl）加 /api/pixshaft/ 反代（幂等）。"""
+"""历史脚本：给旧 pexiov-feedback-site（23533 ssl，已停用）加 /api/pixshaft/ 反代；现在由 pexiov-site 的 /api/pixshaft/ 提供。"""
 
 from pathlib import Path
 

@@ -24,11 +24,11 @@ data class DonationsPage(
 /**
  * 捐赠名单的数据层：接口与 VPS 上的 `/opt/pexiov-feedback/server.py` 对应。
  *
- * 与反馈同一台 VPS（自签 CA 已在 network_security_config 里信任），只读两个 GET：
+ * 与反馈同一后端（经 pexiov.top 转发），只读两个 GET：
  * `/api/donations`（按时间倒序分页）与 `/api/donations/top`（累计金额前三，匿名不进榜）。
  */
 object DonationsClient {
-    internal const val BASE_URL = "https://103.236.70.241:23533/api/donations"
+    internal const val BASE_URL = "https://pexiov.top/api/donations"
     const val PAGE_SIZE = 10
 
     suspend fun fetch(offset: Int = 0, limit: Int = PAGE_SIZE): DonationsPage = withContext(Dispatchers.IO) {
