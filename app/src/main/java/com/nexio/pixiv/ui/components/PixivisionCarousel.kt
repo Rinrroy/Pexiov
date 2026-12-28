@@ -122,8 +122,8 @@ fun PixivisionCarousel(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.35f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.72f),
+                                0.55f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.64f),
                             ),
                         ),
                 )
