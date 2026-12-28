@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -63,8 +65,6 @@ import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.nexio.pixiv.R
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.data.ChangelogEntry
@@ -237,8 +237,7 @@ internal fun HeroCardFace(
 internal fun HeroCardFront(
     version: String,
     entry: ChangelogEntry?,
-    hasUpdate: Boolean,
-    checking: Boolean = false,
+    status: UpdateStatus,
     glass: GlassBackdrop? = null,
     animateIn: Boolean = true,
     onOpenChangelog: () -> Unit,
@@ -266,7 +265,7 @@ internal fun HeroCardFront(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 NexioText(
-                    text = t(R.string.app_name),
+                    text = "Pexiov",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.1).sp,
@@ -275,7 +274,7 @@ internal fun HeroCardFront(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 NexioText(
-                    text = displayVersion(version),
+                    text = t(R.string.local_ui_0036),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.3.sp,
@@ -293,6 +292,7 @@ internal fun HeroCardFront(
         ) {
             AnimatedHeroVersion(heroNumber = heroNumber, color = onCard, animateIn = animateIn)
             if (entry != null) {
+                val changes = I18n.array(entry.changes)
                 Spacer(modifier = Modifier.height(9.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NexioText(
@@ -302,7 +302,6 @@ internal fun HeroCardFront(
                         color = onCard.copy(alpha = 0.42f),
                         maxLines = 1,
                     )
-                    val changes = I18n.array(entry.changes)
                     if (changes.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
@@ -313,7 +312,7 @@ internal fun HeroCardFront(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         NexioText(
-                            text = I18n.quantity(R.plurals.changes, changes.size),
+                            text = "${changes.size} ${t(R.string.local_ui_0142)}",
                             fontSize = 12.sp,
                             color = onCard.copy(alpha = 0.42f),
                             maxLines = 1,
@@ -330,8 +329,7 @@ internal fun HeroCardFront(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             UpdateStatusAction(
-                hasUpdate = hasUpdate,
-                checking = checking,
+                status = status,
                 glass = glass,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -416,20 +414,16 @@ internal fun HeroMonogram() {
  */
 @Composable
 internal fun UpdateStatusAction(
-    hasUpdate: Boolean,
-    checking: Boolean,
+    status: UpdateStatus,
     glass: GlassBackdrop?,
 ) {
     val colorScheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
-    val actionable = hasUpdate && !checking
+    val actionable = status == UpdateStatus.Available
+    val checking = status == UpdateStatus.Checking
     val isLightTheme = !isDark
     val tint = if (actionable) Color.White else colorScheme.onSurface.copy(alpha = 0.85f)
-    val label = when {
-        checking -> t(R.string.checking)
-        hasUpdate -> t(R.string.update_available)
-        else -> t(R.string.up_to_date)
-    }
+    val label = t(status.label)
     val containerColor = if (actionable) {
         colorScheme.primary.copy(
             alpha = AppMaterialSettings.solidSurfaceAlpha(if (isLightTheme) 0.72f else 0.62f),
@@ -489,6 +483,7 @@ internal fun UpdateStatusAction(
             tint = when {
                 actionable -> Color.White
                 checking -> colorScheme.primary
+                status == UpdateStatus.Failed -> colorScheme.error
                 else -> colorScheme.onSurface.copy(alpha = 0.30f)
             },
         )

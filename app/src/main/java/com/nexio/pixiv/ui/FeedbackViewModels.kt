@@ -239,6 +239,7 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
     fun loadMore() {
         if (loading || loadingMore || !hasMore) return
         loadingMore = true
+        error = null
         request = viewModelScope.launch {
             val result = FeedbackClient.fetchRoadmap(offset = records.size, kind = filter)
             ensureActive()
@@ -247,7 +248,7 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
                     records = records + page.records
                     hasMore = page.hasMore
                 },
-                onFailure = { /* 留在底部，滚动再触发重试 */ },
+                onFailure = { error = it.message ?: t(R.string.failed_load) },
             )
             loadingMore = false
         }

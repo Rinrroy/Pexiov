@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CacheBucket
@@ -281,7 +281,7 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
                 )
                 Box(
                     modifier = Modifier
-                        .background(NexioTheme.colorScheme.tertiaryContainer, RoundedCornerShape(50))
+                        .background(NexioTheme.colorScheme.tertiaryContainer, ContinuousCapsule)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     NexioText(

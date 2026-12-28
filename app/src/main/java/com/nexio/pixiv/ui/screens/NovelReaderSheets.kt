@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,7 +51,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelChapterEntry
@@ -62,6 +62,8 @@ import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.ReaderStyle
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -190,7 +192,7 @@ internal fun ReaderSettingsSheet(
                                     } else {
                                         NexioTheme.colorScheme.outline.copy(alpha = 0.4f)
                                     },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = ContinuousRoundedRectangle(16.dp),
                                 )
                                 .padding(2.dp),
                         ) {
@@ -477,15 +479,10 @@ internal fun ReaderTocSheet(
                 .padding(top = SheetTitleBar)
                 .heightIn(max = maxHeight),
         ) {
-            if (chapters.isEmpty() && episodes.isEmpty() && !episodesLoading) {
-                NexioText(
-                    text = t(R.string.no_chapter_breaks_here_just),
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                )
-            }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = sheetBottomPadding())) {
+                if (chapters.isEmpty() && episodes.isEmpty() && !episodesLoading) {
+                    item { EmptyState(t(R.string.local_ui_0135)) }
+                }
                 if (chapters.isNotEmpty()) {
                     item(key = "toc-caption") {
                         NexioText(
@@ -535,14 +532,7 @@ internal fun ReaderTocSheet(
                         )
                     }
                     if (episodesLoading && episodes.isEmpty()) {
-                        item(key = "series-loading") {
-                            NexioText(
-                                text = t(R.string.loading_series),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                            )
-                        }
+                        item(key = "series-loading") { LoadingNote(text = t(R.string.local_ui_0076)) }
                     } else {
                         item(key = "series-card") {
                             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -644,12 +634,9 @@ internal fun ReaderBookmarkSheet(
                 }
             }
             if (bookmarks.isEmpty()) {
-                NexioText(
-                    text = t(R.string.no_bookmarks_yet_add_one),
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
-                )
+                LazyColumn(contentPadding = PaddingValues(bottom = sheetBottomPadding())) {
+                    item { EmptyState(t(R.string.local_ui_0120), detail = t(R.string.local_ui_0089)) }
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.padding(top = 10.dp),
@@ -675,7 +662,7 @@ internal fun ReaderBookmarkSheet(
                                         )
                                         NexioText(
                                             text = bookmark.excerpt.ifBlank {
-                                                t(R.string.paragraph_number, bookmark.paragraphIndex + 1)
+                                                t(R.string.local_ui_0100) + " " + (bookmark.paragraphIndex + 1) + " " + t(R.string.local_ui_0078)
                                             },
                                             style = NexioTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceVariant,
@@ -685,7 +672,7 @@ internal fun ReaderBookmarkSheet(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
+                                            .clip(ContinuousCapsule)
                                             .clickable(onClick = { onRemove(bookmark) })
                                             .padding(8.dp),
                                     ) {

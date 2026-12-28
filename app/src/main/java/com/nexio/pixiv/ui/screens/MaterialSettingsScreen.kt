@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.basiccomponent.BasicComponent
@@ -29,7 +28,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.PexiovBottomBar
@@ -121,7 +120,7 @@ private fun MaterialPreviewCard() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(160.dp)
-                .clip(RoundedCornerShape(20.dp)),
+                .continuousClip(20.dp),
         ) {
             // 采样层：铺一层饱和的纯蓝色底，底栏的折射 / 柔光在这上面最显眼
             Box(
@@ -158,8 +157,8 @@ private val PreviewBackdropColor = Color(0xFF3D7BFF)
 
 /** 材质档的说明小字。 */
 private fun materialSummary(level: String): String = when (level) {
-    AppMaterialSettings.BEST -> t(R.string.material_best_summary)
-    AppMaterialSettings.LIQUID -> t(R.string.liquid_stronger_refraction_shift)
-    AppMaterialSettings.BALANCED -> t(R.string.frosted_blur_only_no_refraction)
-    else -> t(R.string.no_glass_solid_colors_saves)
+    AppMaterialSettings.BEST -> "最通透：柔光加折射边光"
+    AppMaterialSettings.LIQUID -> "流动液态：折射位移更明显"
+    AppMaterialSettings.BALANCED -> "清透磨砂：只做模糊，不折射"
+    else -> "关闭玻璃：纯实色，最省电"
 }

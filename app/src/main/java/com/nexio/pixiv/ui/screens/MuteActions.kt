@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -35,15 +35,15 @@ import com.haooz.nexioui.icon.extended.Hide
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
 import com.nexio.pixiv.data.MuteStore
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 
 @Composable
 internal fun MuteActions(illust: Illust) {
@@ -62,7 +62,7 @@ internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names
     val tint = if (active) colors.primary else colors.onSurfaceVariant
     var panel by remember(work?.key, userId.takeIf { work == null }) { mutableStateOf<List<MuteEntry>?>(null) }
     Row(
-        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button) { panel = entries }
+        modifier = Modifier.clip(ContinuousCapsule).clickable(role = Role.Button) { panel = entries }
             .heightIn(min = 40.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -71,8 +71,8 @@ internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names
         NexioText(
             when {
                 active -> t(R.string.manage_mutes)
-                work == null -> t(R.string.mute_mute_artist)
-                else -> t(R.string.mute_mute)
+                work == null -> muteText("屏蔽画师", "封鎖繪師", "Mute artist", "作者をミュート")
+                else -> muteText("屏蔽", "封鎖", "Mute", "ミュート")
             },
             color = tint,
             style = NexioTheme.textStyles.footnote1,
@@ -93,7 +93,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
     }
     OverlayDialog(
         show = showing,
-        title = t(R.string.mute_local_mutes),
+        title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
         renderInRootScaffold = false,
         // 二级页弹层：共用页面顶层采样源（DetailPageBackdrop 透出的那一份）；无页面采样层时保持实色。
         liquidGlassBackdrop = LocalOverlayDialogBackdrop.current,
@@ -106,9 +106,9 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                     val artist = entry.kind == MuteKind.USER
                     SwitchPreference(
                         title = if (artist) {
-                            t(R.string.mute_mute_artist)
+                            muteText("屏蔽画师", "封鎖繪師", "Mute artist", "作者をミュート")
                         } else {
-                            t(R.string.mute_mute_this_work)
+                            muteText("屏蔽这篇作品", "封鎖這篇作品", "Mute this work", "この作品をミュート")
                         },
                         summary = if (artist) entry.label else null,
                         checked = entry in selected,
@@ -119,7 +119,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                 if (tags.isNotEmpty()) {
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     NexioText(
-                        t(R.string.mute_mute_tags_select_any),
+                        muteText("屏蔽标签 · 可多选", "封鎖標籤 · 可複選", "Mute tags · Select any", "タグをミュート・複数選択可"),
                         style = NexioTheme.textStyles.footnote1,
                         color = colors.onSurfaceVariant,
                     )
@@ -132,20 +132,32 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
                             val checked = entry in selected
                             val tint = if (checked) colors.onPrimaryContainer else colors.onSurface
                             Row(
-                                Modifier.clip(CircleShape).background(if (checked) colors.primaryContainer else colors.secondaryContainer)
+                                Modifier.clip(ContinuousCapsule)
+                                    .background(if (checked) colors.primaryContainer else colors.secondaryContainer)
                                     .toggleable(checked, role = Role.Checkbox) { select(entry, it) }
                                     .heightIn(min = 40.dp).padding(horizontal = 13.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 if (checked) Icon(NexioIcons.Basic.Check, null, Modifier.size(16.dp), tint = tint)
-                                NexioText("#${entry.label}", color = tint, style = NexioTheme.textStyles.footnote1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                NexioText(
+                                    "#${entry.label}",
+                                    color = tint,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
                 NexioText(
-                    t(R.string.mute_device_only),
+                    muteText(
+                        "只在这台设备生效，可到「我的 → 屏蔽管理」解除喵",
+                        "只在這台裝置生效，可到「我的 → 封鎖管理」解除喵",
+                        "Applies on this device. Undo in Profile → Manage mutes.",
+                        "この端末のみ有効です。マイページ → ミュート管理で解除できます。",
+                    ),
                     modifier = Modifier.padding(vertical = 12.dp),
                     style = NexioTheme.textStyles.footnote2,
                     color = colors.onSurfaceVariant,
@@ -154,7 +166,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlatTextButton(text = t(R.string.cancel), onClick = { showing = false }, modifier = Modifier.weight(1f))
                 FlatTextButton(
-                    text = t(R.string.mute_done),
+                    text = muteText("完成", "完成", "Done", "完了"),
                     enabled = selected != initial && showing,
                     onClick = {
                         val changed = entries.filter { (it in initial) != (it in selected) }

@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -83,23 +84,23 @@ import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
+import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Lock
 import com.haooz.nexioui.icon.extended.Notes
-import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -110,11 +111,10 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.LangSettings
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.AppIcon
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
-import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.screens.OnboardingText as Words
+import com.nexio.pixiv.ui.theme.NexioPixivTheme
 
 private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
@@ -360,7 +360,7 @@ private fun WelcomeGlow(step: Step, modifier: Modifier = Modifier) {
 private fun StepBar(step: Step, modifier: Modifier, onBack: () -> Unit) {
     Box(modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape)
+            Modifier.align(Alignment.CenterStart).size(48.dp).clip(ContinuousCapsule)
                 .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
@@ -372,7 +372,7 @@ private fun StepBar(step: Step, modifier: Modifier, onBack: () -> Unit) {
         ) {
             Step.entries.forEach { item ->
                 val width by animateDpAsState(if (item == step) 24.dp else 6.dp, tween(280), label = "step")
-                Spacer(Modifier.size(width, 6.dp).background(if (item == step) accent else ink.copy(alpha = 0.18f), CircleShape))
+                Spacer(Modifier.size(width, 6.dp).background(if (item == step) accent else ink.copy(alpha = 0.18f), ContinuousCapsule))
             }
         }
     }
@@ -427,7 +427,7 @@ private fun PageHeader(step: Step, modifier: Modifier) {
                     Step.Notice -> NexioIcons.Lock
                     Step.Privacy -> NexioIcons.Notes
                     Step.Home -> NexioIcons.Promotions
-                    Step.Gestures -> NexioIcons.FavoritesFill
+                    Step.Gestures -> PexiovIcons.HeartFilled
                     else -> NexioIcons.Tune
                 },
                 contentDescription = null,
@@ -630,7 +630,7 @@ private fun GestureLesson() {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f))
+                    Modifier.size(56.dp).clip(ContinuousCapsule).background(accent.copy(alpha = 0.12f))
                         .combinedClickable(
                             role = Role.Button,
                             onClick = {
@@ -643,8 +643,8 @@ private fun GestureLesson() {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        if (starred) I18n.t(R.string.remove_favorite) else I18n.t(R.string.add_favorite),
+                        if (starred) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                        if (starred) I18n.t(R.string.liked) else I18n.t(R.string.like),
                         tint = accent,
                         modifier = Modifier.size(28.dp),
                     )

@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.annotation.SuppressLint
 import android.os.Build
 import android.view.View
@@ -14,12 +15,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -43,14 +48,15 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.navstack.LocalContentFrozen
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UserAgents
+import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.RetryButton
+import com.nexio.pixiv.ui.components.ScrollablePageState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -232,7 +238,7 @@ fun LoginScreen(
                                                         status = t(R.string.sign_failed_please_try_again)
                                                         web.loaded = false
                                                         web.error = if (reason != null) {
-                                                            t(R.string.login_failed_reason, reason)
+                                                            "${t(R.string.sign_failed_please_try_again)}（$reason）"
                                                         } else {
                                                             t(R.string.sign_failed_please_try_again)
                                                         }
@@ -252,94 +258,95 @@ fun LoginScreen(
                         },
                     )
                 }
-                if (browserLogin || !web.loaded) {
-                    Box(
+            }
+        }
+
+        if (browserLogin || !web.loaded) {
+            val statusHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            ScrollablePageState(
+                modifier = Modifier.background(surface),
+                padding = PaddingValues(top = statusHeight + LoginHeaderHeight, bottom = 32.dp),
+            ) {
+                val error = web.error
+                if (browserLogin && error == null) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(surface),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        val error = web.error
-                        if (browserLogin && error == null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                CircularProgressIndicator()
-                                NexioText(
-                                    text = t(R.string.browser_login_pending),
-                                    style = NexioTheme.textStyles.body1,
-                                    textAlign = TextAlign.Center,
-                                )
-                                NexioText(
-                                    text = t(R.string.if_asked_which_app_open),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                                NexioText(
-                                    text = t(R.string.browser_sign_in_hint),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FlatTextButton(
-                                        text = t(R.string.open_browser_again),
-                                        onClick = ::openInBrowser,
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
-                                    FlatTextButton(
-                                        text = t(R.string.use_app_sign),
-                                        onClick = {
-                                            browserLogin = false
-                                            reload()
-                                        },
-                                    )
-                                }
-                            }
-                        } else if (error == null) {
-                            CircularProgressIndicator()
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                NexioText(
-                                    text = error,
-                                    style = NexioTheme.textStyles.body1,
-                                    textAlign = TextAlign.Center,
-                                )
-                                NexioText(
-                                    text = t(R.string.web_authorization_hint),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FlatTextButton(
-                                        text = t(R.string.retry),
-                                        onClick = ::reload,
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
-                                    FlatTextButton(
-                                        text = t(R.string.sign_with_browser),
-                                        onClick = ::openInBrowser,
-                                    )
-                                    FlatTextButton(
-                                        text = t(R.string.switch_to_refresh_token),
-                                        onClick = onTokenLogin,
-                                    )
-                                }
-                            }
+                        LoadingNote(text = t(R.string.local_ui_0088))
+                        NexioText(
+                            text = t(R.string.if_asked_which_app_open),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        NexioText(
+                            text = bookmarkText(
+                                "浏览器登录只拿到 App 令牌；评论、贴纸、云端追更和网页浏览设置同步要用应用内网页登录补齐网页登录态，之后可在「我的 → 账号管理 → 登录凭证」里刷新喵",
+                                "瀏覽器登入只拿到 App 令牌；評論、貼圖、雲端追更和網頁瀏覽設定同步要用應用內網頁登入補齊網頁登入態，之後可在「我的 → 帳號管理 → 登入憑證」裡重新整理喵",
+                                "Browser sign-in only gets the app token. Comments, stickers, cloud watchlist and web viewing-settings sync need an in-app web sign-in; you can refresh it in Profile → Account → Sign-in credentials.",
+                                "ブラウザログインではアプリ用トークンのみ取得します。コメント・スタンプ・クラウド追更・Web閲覧設定の同期にはアプリ内Webログインが必要です（「マイページ → アカウント管理 → ログイン資格情報」から更新できます）。",
+                            ),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FlatTextButton(
+                                text = t(R.string.open_browser_again),
+                                onClick = ::openInBrowser,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            )
+                            FlatTextButton(
+                                text = t(R.string.use_app_sign),
+                                onClick = {
+                                    browserLogin = false
+                                    reload()
+                                },
+                            )
                         }
                     }
+                } else if (error != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        NexioText(
+                            text = error,
+                            style = NexioTheme.textStyles.body1,
+                            textAlign = TextAlign.Center,
+                        )
+                        NexioText(
+                            text = bookmarkText(
+                                "网页授权使用系统 WebView。这里打不开时，多半是代理没有覆盖本应用或证书不受信任。浏览器登录和 Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie：评论、贴纸、云端追更要用应用内登录补齐网页登录态喵",
+                                "網頁授權使用系統 WebView。這裡打不開時，多半是代理沒有覆蓋本應用或憑證不受信任。瀏覽器登入和 Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie：評論、貼圖、雲端追更要用應用內登入補齊網頁登入態喵",
+                                "Web authorization uses the system WebView. If it won't open here, the proxy probably doesn't cover this app or the certificate isn't trusted. Browser sign-in and Refresh Token sign-in only get the app token and no web cookies: comments, stickers and cloud watchlist need an in-app web sign-in.",
+                                "Web 認証はシステム WebView を使います。ここで開けない場合は、プロキシが本アプリを対象にしていないか証明書が信頼されていない可能性があります。ブラウザログイン・Refresh Token ログインではアプリ用トークンのみで Web Cookie は保存されないため、コメント・スタンプ・クラウド追更にはアプリ内Webログインが必要です。",
+                            ),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RetryButton(onClick = ::reload)
+                            FlatTextButton(
+                                text = t(R.string.sign_with_browser),
+                                onClick = ::openInBrowser,
+                            )
+                            FlatTextButton(
+                                text = t(R.string.switch_to_refresh_token),
+                                onClick = onTokenLogin,
+                            )
+                        }
+                    }
+                } else {
+                    LoadingNote()
                 }
             }
         }
@@ -356,12 +363,12 @@ fun LoginScreen(
             FlatIconButton(onClick = onClose) {
                 Icon(
                     imageVector = NexioIcons.Close,
-                    contentDescription = t(R.string.close),
+                    contentDescription = "关闭",
                     tint = NexioTheme.colorScheme.onSurface,
                 )
             }
             NexioText(
-                text = status ?: t(R.string.sign_in_pixiv),
+                text = status ?: "登录 pixiv",
                 style = NexioTheme.textStyles.headline1,
                 maxLines = 1,
                 modifier = Modifier

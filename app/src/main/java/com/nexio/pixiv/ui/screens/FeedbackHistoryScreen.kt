@@ -1,11 +1,11 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -46,16 +44,18 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.FeedbackHistoryViewModel
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.stateItem
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -102,40 +102,17 @@ internal fun FeedbackHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when {
-                    vm.loading && vm.records.isEmpty() -> item(key = "loading") {
-                        FeedbackPlaceholder(text = rememberLoadingNote())
-                    }
-
-                    vm.error != null && vm.records.isEmpty() -> item(key = "error") {
-                        FeedbackPlaceholder(
-                            text = vm.error.orEmpty(),
-                            actionText = t(R.string.retry),
-                            onAction = vm::load,
-                        )
-                    }
-
-                    vm.records.isEmpty() -> item(key = "empty") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            NexioText(
-                                text = t(R.string.no_feedback_yet),
-                                style = NexioTheme.textStyles.body1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            NexioText(
-                                text = t(R.string.see_replies_progress_here),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            FlatTextButton(
-                                text = t(R.string.write_feedback),
-                                onClick = onWriteFeedback,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                            )
+                    vm.records.isEmpty() -> stateItem(listState) {
+                        when {
+                            vm.loading -> LoadingNote()
+                            vm.error != null -> LoadFailure(vm.error.orEmpty(), onRetry = vm::load)
+                            else -> EmptyState(t(R.string.local_ui_0125), detail = t(R.string.local_ui_0045)) {
+                                FlatTextButton(
+                                    text = t(R.string.write_feedback),
+                                    onClick = onWriteFeedback,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
                         }
                     }
 
@@ -286,40 +263,6 @@ private fun FeedbackHistoryCard(
                         color = Color(0xFFF44336),
                     )
                 }
-            }
-        }
-    }
-}
-
-/** 加载 / 错误提示；有 actionText 时提供重试按钮。 */
-@Composable
-internal fun FeedbackPlaceholder(
-    text: String,
-    actionText: String = "",
-    onAction: () -> Unit = {},
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(top = 18.dp, bottom = 14.dp, start = 14.dp, end = 14.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            NexioText(
-                text = text,
-                fontSize = 14.sp,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (actionText.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                FlatTextButton(
-                    text = actionText,
-                    onClick = onAction,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }

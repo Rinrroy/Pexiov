@@ -1,38 +1,27 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
@@ -53,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.basiccomponent.BasicComponent
@@ -62,8 +49,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Share
@@ -81,7 +66,8 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
@@ -92,12 +78,15 @@ import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.data.NovelSaver
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.ui.NovelViewModel
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.CommentDialogs
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.ExpandToggle
 import com.nexio.pixiv.ui.components.InlineCommentsSection
 import com.nexio.pixiv.ui.components.ResampleOnChange
+import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -142,14 +131,11 @@ fun NovelScreen(
     val descText = rememberTranslatedText(shown.description, shown.descriptionTranslation)
 
     if (MuteStore.hidden(shown.id, shown.userId, shown.tags, novel = true)) {
-        Column(
-            modifier = modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            NexioText(text = t(R.string.this_novel_muted), color = NexioTheme.colorScheme.onSurfaceVariant)
-            MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
-            NovelSmallButton(text = t(R.string.back), onClick = onBack)
+        ScrollablePageState(modifier) {
+            EmptyState(t(R.string.this_novel_muted)) {
+                MuteActions(MuteEntry.novel(shown.id, shown.title), shown.userId, shown.userName, shown.tags)
+                NovelSmallButton(text = t(R.string.back), onClick = onBack)
+            }
         }
         return
     }
@@ -171,7 +157,7 @@ fun NovelScreen(
             val text = buildString {
                 appendLine(shown.title)
                 appendLine(shown.userName)
-                shown.seriesTitle?.let { appendLine(t(R.string.series_with_name, it)) }
+                shown.seriesTitle?.let { appendLine("系列：$it") }
                 appendLine("PID ${shown.id}")
                 appendLine()
                 append(content)
@@ -187,7 +173,7 @@ fun NovelScreen(
             hint = if (result.isSuccess) {
                 t(R.string.saved_download_nexio_pixiv)
             } else {
-                t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
+                t(R.string.save_error) + "：" + result.exceptionOrNull()?.message.orEmpty()
             }
             toast(hint ?: "")
         }
@@ -256,7 +242,7 @@ fun NovelScreen(
                                 modifier = Modifier
                                     .width(112.dp)
                                     .height(158.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .continuousClip(14.dp)
                                     .background(NexioTheme.colorScheme.surfaceContainer),
                             )
                             Spacer(Modifier.width(14.dp))
@@ -311,11 +297,7 @@ fun NovelScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NovelStat(
-                                    value = shown.bookmarkCount.toString(),
-                                    label = t(R.string.bookmark),
-                                    modifier = Modifier.weight(1f),
-                                )
+                                NovelStat(value = shown.bookmarkCount.toString(), label = t(R.string.bookmark), modifier = Modifier.weight(1f))
                                 NovelStat(value = shown.viewCount.toString(), label = t(R.string.browse), modifier = Modifier.weight(1f))
                             }
                         }
@@ -374,7 +356,7 @@ fun NovelScreen(
                                     )
                                     shown.seriesOrder?.let { order ->
                                         NexioText(
-                                            text = t(R.string.episode_number, order),
+                                            text = t(R.string.local_ui_0100) + " $order " + t(R.string.local_ui_0106),
                                             style = NexioTheme.textStyles.footnote1,
                                             color = NexioTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -408,6 +390,7 @@ fun NovelScreen(
                             onAddComment = { commentComposer.open(null) },
                             onReply = { target -> commentComposer.open(target) },
                             onDelete = { target -> commentComposer.askDelete(target) },
+                            onOpenUser = onOpenUser,
                             onOpenAll = onOpenComments,
                             collapsible = AppSettings.detailCommentsCollapsed,
                         )
@@ -492,7 +475,7 @@ fun NovelScreen(
                     CollapsibleTopAppBar(
                         title = shown.title,
                         largeTitle = shown.title,
-                        showLargeTitle = false,
+                        showLargeTitle = true,
                         // 顶栏右侧有两颗圆钮（喜欢 + 更多）：库里标题按整屏居中排，只留对称边距时长标题会压到按钮上。
                         // 左右不对称留白（左 18dp / 右 66dp，差 48dp = 右侧比左侧多出的那颗 42dp 圆钮 + 6dp 间距）
                         // 把标题文字的中心挪到「返回」和右侧两颗钮之间的空白正中，可用宽度也一并收进这段空白里。
@@ -526,8 +509,8 @@ fun NovelScreen(
                                             toast(if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked))
                                         },
                                         backdrop = backdrop,
-                                        icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                                        contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
+                                        icon = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                                        contentDescription = if (liked) t(R.string.liked) else t(R.string.like),
                                         iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
                                         performHapticFeedback = false,
                                         iconSize = 22.dp,
@@ -582,7 +565,7 @@ internal fun NovelSmallButton(
     val scheme = NexioTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ContinuousCapsule)
             .background(scheme.primary.copy(alpha = 0.10f))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -604,7 +587,7 @@ private fun NovelMetaRow(novel: Novel) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .continuousClip(6.dp)
                 .background(scheme.primary.copy(alpha = 0.14f))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {

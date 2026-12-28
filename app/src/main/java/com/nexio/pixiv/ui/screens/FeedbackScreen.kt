@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -51,8 +53,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackClient
 import com.nexio.pixiv.data.FeedbackDraftAttachment
@@ -264,7 +266,7 @@ private fun FeedbackForm(
             style = NexioTheme.textStyles.footnote1,
             color = theme.primary,
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .clickable { onOpenHistory() }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
@@ -339,7 +341,7 @@ private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .continuousClip(12.dp)
             .background(theme.secondaryContainer)
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

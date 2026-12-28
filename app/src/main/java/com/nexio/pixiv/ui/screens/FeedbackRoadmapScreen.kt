@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,16 +36,20 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RoadmapRecord
 import com.nexio.pixiv.ui.FeedbackRoadmapViewModel
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 开发进度：公开的功能 / 修复条目，每条一张带五段进度条的卡。 */
@@ -74,7 +79,7 @@ internal fun FeedbackRoadmapScreen(
         snapshotFlow { listState.canScrollForward to vm.records.size }
             .distinctUntilChanged()
             .collect { (canScroll, _) ->
-                if (vm.records.isNotEmpty() && !canScroll) vm.loadMore()
+                if (vm.records.isNotEmpty() && !canScroll && vm.error == null) vm.loadMore()
             }
     }
 
@@ -131,22 +136,12 @@ internal fun FeedbackRoadmapScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
-                vm.loading && vm.records.isEmpty() -> item(key = "loading") {
-                    FeedbackPlaceholder(text = rememberLoadingNote())
-                }
-
-                vm.error != null && vm.records.isEmpty() -> item(key = "error") {
-                    FeedbackPlaceholder(
-                        text = vm.error.orEmpty(),
-                        actionText = t(R.string.retry),
-                        onAction = vm::loadFirst,
-                    )
-                }
-
-                visible.isEmpty() -> item(key = "empty") {
-                    FeedbackPlaceholder(
-                        text = if (vm.filter == null) t(R.string.nothing_published_yet) else t(R.string.nothing_matches_this_filter),
-                    )
+                visible.isEmpty() -> stateItem(listState) {
+                    when {
+                        vm.loading || vm.loadingMore -> LoadingNote()
+                        vm.error != null -> LoadFailure(vm.error.orEmpty(), onRetry = vm::loadFirst)
+                        else -> EmptyState(if (vm.filter == null) t(R.string.local_ui_0056) else t(R.string.local_ui_0087))
+                    }
                 }
 
                 else -> {
@@ -155,8 +150,10 @@ internal fun FeedbackRoadmapScreen(
                     }
                     if (vm.loadingMore) {
                         item(key = "more") {
-                            FeedbackPlaceholder(text = rememberLoadingNote())
+                            LoadingMoreNote()
                         }
+                    } else if (vm.error != null) {
+                        item(key = "retry-more") { RetryNote(onRetry = vm::loadMore) }
                     }
                 }
             }

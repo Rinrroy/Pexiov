@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -30,20 +31,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NotifySettings
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 
-/**
- * 通知管理（二级页）：来自 pixiv / 来自本应用 / 后台省电策略 / 后台检查频率。
- */
+/** 在通知管理和后台更新通知中共用系统权限状态。 */
 @Composable
-internal fun NotifyScreen(onBack: () -> Unit) {
+internal fun rememberNotificationPermission(): Pair<Boolean, () -> Unit> {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val activity = LocalActivity.current
@@ -61,16 +59,19 @@ internal fun NotifyScreen(onBack: () -> Unit) {
         lifecycle?.addObserver(observer)
         onDispose { lifecycle?.removeObserver(observer) }
     }
+    return granted to { if (!granted) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+}
+
+@Composable
+internal fun NotifyScreen(onBack: () -> Unit) {
+    val appContext = LocalContext.current.applicationContext
+    val (granted, askPermission) = rememberNotificationPermission()
     val loggedIn = AuthManager.isLoggedIn
-    fun askPermission() {
-        if (!granted) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
     val recordKey = listOf(
         NotifySettings.followArtists,
         NotifySettings.seriesUpdates,
         NotifySettings.pixivisionUpdates,
         NotifySettings.downloadNotify,
-        NotifySettings.appUpdates,
         NotifySettings.wifiOnly,
         NotifySettings.quietHours,
         NotifySettings.intervalMinutes,
@@ -130,17 +131,7 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                     },
                     title = t(R.string.download_notifications),
                     summary = t(R.string.download_progress_summary),
-                    modifier = Modifier.preferenceClip(RowPosition.First),
-                )
-                SwitchPreference(
-                    checked = NotifySettings.appUpdates,
-                    onCheckedChange = { on ->
-                        if (on) askPermission()
-                        NotifySettings.setAppUpdates(appContext, on)
-                    },
-                    title = t(R.string.update_notifications),
-                    summary = t(R.string.check_background_let_know_when),
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                    modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
             }
             SettingsGroup(title = t(R.string.background_battery_saving)) {
@@ -160,10 +151,10 @@ internal fun NotifyScreen(onBack: () -> Unit) {
                 )
             }
             val intervals = listOf(
-                30 to R.string.every_30_minutes,
-                60 to R.string.every_hour,
-                120 to R.string.every_2_hours_recommended,
-                240 to R.string.every_4_hours,
+                30 to "每 30 分钟",
+                60 to "每 1 小时",
+                120 to "每 2 小时（推荐）",
+                240 to "每 4 小时",
             )
             SettingsGroup(title = t(R.string.background_check_frequency)) {
                 intervals.forEachIndexed { index, (minutes, label) ->

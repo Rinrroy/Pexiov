@@ -64,21 +64,26 @@ internal fun versionCore(version: String): String? {
     return core.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() || c == '.' } }
 }
 
-/** 当前版本对应的更新日志：先按完整版本号匹配，再退回前两位，最后取最新一条。 */
+/** 只显示与目标版本匹配的日志，避免把已安装版本的条目当作新版说明。 */
 internal fun changelogFor(version: String): ChangelogEntry? {
-    val core = versionCore(version)
-    if (core != null) {
-        changelogData.firstOrNull { versionCore(it.version) == core }?.let { return it }
-    }
-    val parts = (core ?: return changelogData.firstOrNull()).split('.')
-    if (parts.size >= 2) {
-        val key = "${parts[0]}.${parts[1]}"
-        changelogData.firstOrNull { entry ->
-            val c = versionCore(entry.version) ?: return@firstOrNull false
-            c == key || c.startsWith("$key.")
-        }?.let { return it }
-    }
-    return changelogData.firstOrNull()
+    val core = versionCore(version) ?: return null
+    return changelogData.firstOrNull { versionCore(it.version) == core }
+}
+
+internal enum class UpdateStatus(val label: String) {
+    Unchecked("未检查"),
+    Checking("检查中…"),
+    Available("发现新版本"),
+    Failed("检查失败"),
+    Current("暂无更新"),
+}
+
+internal fun updateStatus(checking: Boolean, available: Boolean, failed: Boolean, checkedToday: Boolean): UpdateStatus = when {
+    checking -> UpdateStatus.Checking
+    available -> UpdateStatus.Available
+    failed -> UpdateStatus.Failed
+    checkedToday -> UpdateStatus.Current
+    else -> UpdateStatus.Unchecked
 }
 
 /** 带 `v` 前缀的版本号；非数字版本原样返回。 */

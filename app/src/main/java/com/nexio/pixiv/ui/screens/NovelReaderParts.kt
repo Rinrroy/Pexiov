@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,7 +66,9 @@ import com.haooz.nexioui.slider.SliderColors
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.ReaderPageAnimation
@@ -173,7 +175,7 @@ internal fun NovelImageViewerOverlay(
                     translationY = targetTransY
                     transformOrigin = TransformOrigin.Center
                     clip = activeAnchor != null && p < 0.999f
-                    shape = RoundedCornerShape((10f * (1f - p)).coerceAtLeast(0f).dp)
+                    shape = ContinuousRoundedRectangle((10f * (1f - p)).coerceAtLeast(0f).dp)
                     alpha = if (activeAnchor != null) 1f else p
                 },
         ) {
@@ -231,7 +233,7 @@ internal fun NovelImageViewerOverlay(
                 fontSize = 13.sp,
                 color = Color.White,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(ContinuousCapsule)
                     .background(Color.Black.copy(alpha = 0.45f))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
@@ -390,7 +392,7 @@ internal fun ReaderPageBody(
                                 .fillMaxWidth()
                                 .height(heightDp)
                                 .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .continuousClip(10.dp)
                                 .clickable { onOpenImage?.invoke(slice.imageId) }
                                 .onGloballyPositioned {
                                     imageBounds?.put(slice.imageId, it.boundsInRoot())
@@ -425,8 +427,8 @@ internal fun SeriesEndCard(
     onOpenSeries: () -> Unit,
 ) {
     val accent = NexioTheme.colorScheme.primary
-    val cardShape = RoundedCornerShape(20.dp)
-    val coverShape = RoundedCornerShape(12.dp)
+    val cardShape = ContinuousRoundedRectangle(20.dp)
+    val coverShape = ContinuousRoundedRectangle(12.dp)
     val surface = if (palette.dark) Color.White.copy(alpha = 0.06f) else palette.ink.copy(alpha = 0.04f)
     val borderColor = palette.ink.copy(alpha = if (palette.dark) 0.12f else 0.08f)
 
@@ -488,7 +490,7 @@ internal fun SeriesEndCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(ContinuousCapsule)
                                     .background(accent.copy(alpha = 0.14f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
@@ -502,7 +504,7 @@ internal fun SeriesEndCard(
                             }
                             next.order?.let { order ->
                                 NexioText(
-                                    text = t(R.string.episode_number, order),
+                                    text = t(R.string.local_ui_0100) + " $order " + t(R.string.local_ui_0106),
                                     fontSize = 11.sp,
                                     color = palette.subtle,
                                     maxLines = 1,
@@ -567,7 +569,7 @@ internal fun SeriesEndCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(accent.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
@@ -603,7 +605,7 @@ internal fun SeriesEndCard(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .clip(ContinuousCapsule)
                 .clickable { onOpenSeries() }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {

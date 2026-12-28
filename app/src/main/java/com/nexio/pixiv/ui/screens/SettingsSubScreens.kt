@@ -1,22 +1,21 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
@@ -24,13 +23,11 @@ import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkQuick
-import com.nexio.pixiv.data.CacheStore
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.GallerySaveOrder
 import com.nexio.pixiv.data.HomeTab
@@ -38,14 +35,11 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.LangSettings
 import com.nexio.pixiv.data.SystemSettings
 import com.nexio.pixiv.data.ThemeMode
-import com.nexio.pixiv.data.cacheSizeLabel
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 设置子页统一骨架：NexioSubPage + 本页自己的 popupHost，下拉菜单挂在页面里；
@@ -74,19 +68,18 @@ internal fun SettingsSubScaffold(
 }
 
 /** 主题模式在界面上的名字。 */
-private fun themeModeLabel(mode: ThemeMode): String = t(
+internal fun themeModeLabel(mode: ThemeMode): String = t(
     when (mode) {
-        ThemeMode.SYSTEM -> R.string.follow_system
-        ThemeMode.LIGHT -> R.string.light
-        ThemeMode.DARK -> R.string.dark
+        ThemeMode.SYSTEM -> "跟随系统"
+        ThemeMode.LIGHT -> "浅色"
+        ThemeMode.DARK -> "深色"
     },
 )
 
-/** 外观：主题模式、语言、材质与排列（材质另开一页，带底栏预览）、启动与操作。 */
+/** 外观：主题模式、语言、材质与排列（材质另开一页，带底栏预览）。 */
 @Composable
 internal fun AppearanceSettingsScreen(
     onBack: () -> Unit,
-    onOpenGuide: () -> Unit,
     onOpenMaterial: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -98,13 +91,10 @@ internal fun AppearanceSettingsScreen(
         recordKey = listOf(
             AppSettings.themeMode,
             AppSettings.monetColor,
-            AppSettings.haptic,
-            AppSettings.startTab,
             columns,
             rowScale,
             AppMaterialSettings.level,
             AppMaterialSettings.trueProgressiveBlur,
-            AppSettings.disablePredictiveBack,
         ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.theme_language)) {
@@ -206,11 +196,7 @@ internal fun AppearanceSettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = listOf(
-                            "0" to t(R.string.tight),
-                            "1" to t(R.string.standard),
-                            "2" to t(R.string.loose),
-                        ).map { (value, name) ->
+                        items = listOf("0" to t(R.string.tight), "1" to t(R.string.standard), "2" to t(R.string.loose)).map { (value, name) ->
                             DropdownItem(
                                 text = name,
                                 selected = value == rowScale.toString(),
@@ -230,21 +216,18 @@ internal fun AppearanceSettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t(R.string.startup_controls)) {
-            SwitchPreference(
-                checked = AppSettings.haptic,
-                onCheckedChange = { AppSettings.updateHaptic(it) },
-                title = t(R.string.haptic_feedback),
-                summary = t(R.string.haptics_summary),
-                modifier = Modifier.preferenceClip(RowPosition.First),
-            )
-            SwitchPreference(
-                checked = AppSettings.disablePredictiveBack,
-                onCheckedChange = { AppSettings.updateDisablePredictiveBack(it) },
-                title = t(R.string.turn_off_predictive_back),
-                summary = t(R.string.no_follow_finger_preview_when),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
+    }
+}
+
+@Composable
+internal fun StartupSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
+    SettingsSubScaffold(
+        title = t(R.string.startup_controls),
+        onBack = onBack,
+        recordKey = listOf(AppSettings.startTab, AppSettings.haptic, AppSettings.disablePredictiveBack),
+        hasSmallTitle = false,
+    ) { backdrop ->
+        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
@@ -261,6 +244,20 @@ internal fun AppearanceSettingsScreen(
                 summary = t(R.string.applies_next_launch),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.haptic,
+                onCheckedChange = { AppSettings.updateHaptic(it) },
+                title = t(R.string.haptic_feedback),
+                summary = t(R.string.haptics_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.disablePredictiveBack,
+                onCheckedChange = { AppSettings.updateDisablePredictiveBack(it) },
+                title = t(R.string.turn_off_predictive_back),
+                summary = t(R.string.no_follow_finger_preview_when),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             ArrowPreference(
@@ -299,7 +296,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 result?.isSuccess == true -> t(R.string.browsing_settings_synced)
                 else -> {
                     val why = result?.exceptionOrNull()?.message
-                    if (why.isNullOrBlank()) t(R.string.sync_settings_failed) else t(R.string.sync_settings_error, why)
+                    if (why.isNullOrBlank()) t(R.string.sync_settings_failed) else t(R.string.sync_settings_error).format(why)
                 }
             }
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -355,6 +352,37 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 },
                 title = t(R.string.ai_works),
                 summary = t(R.string.turn_off_filter_out_ai),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            ArrowPreference(
+                title = t(R.string.pixiv_web_browsing_settings),
+                summary = t(R.string.this_same_account_setting_as),
+                onClick = {
+                    ExternalOpen.open(context, "https://www.pixiv.net/settings/viewing")
+                },
+                modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = t(R.string.browse)) {
+            SwitchPreference(
+                checked = AppSettings.masterImage,
+                onCheckedChange = { AppSettings.updateMasterImage(it) },
+                title = t(R.string.load_larger_images),
+                summary = t(R.string.lists_load_1200px_long_edge),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.detailDefaultExpanded,
+                onCheckedChange = { AppSettings.updateDetailDefaultExpanded(it) },
+                title = t(R.string.expand_details_by_default),
+                summary = t(R.string.local_ui_0041),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.detailCommentsCollapsed,
+                onCheckedChange = { AppSettings.updateDetailCommentsCollapsed(it) },
+                title = t(R.string.collapse_comments_by_default),
+                summary = t(R.string.comments_collapse_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
@@ -376,42 +404,6 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Single),
-            )
-        }
-        SettingsGroup(title = t(R.string.browse)) {
-            SwitchPreference(
-                checked = AppSettings.masterImage,
-                onCheckedChange = { AppSettings.updateMasterImage(it) },
-                title = t(R.string.load_larger_images),
-                summary = t(R.string.lists_load_1200px_long_edge),
-                modifier = Modifier.preferenceClip(RowPosition.First),
-            )
-            SwitchPreference(
-                checked = AppSettings.detailDefaultExpanded,
-                onCheckedChange = { AppSettings.updateDetailDefaultExpanded(it) },
-                title = t(R.string.expand_details_by_default),
-                summary = t(R.string.show_tags_description_right_away),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            SwitchPreference(
-                checked = AppSettings.detailCommentsCollapsed,
-                onCheckedChange = { AppSettings.updateDetailCommentsCollapsed(it) },
-                title = t(R.string.collapse_comments_by_default),
-                summary = t(R.string.comments_collapse_summary),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            ArrowPreference(
-                title = t(R.string.pixiv_web_browsing_settings),
-                summary = t(R.string.this_same_account_setting_as),
-                onClick = {
-                    ExternalOpen.open(context, "https://www.pixiv.net/settings/viewing")
-                },
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            BasicComponent(
-                title = t(R.string.ranking_source),
-                summary = t(R.string.its_pixiv_nets_ranking_php),
-                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
     }
@@ -454,7 +446,7 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                 entries = listOf(
                     DropdownEntry(
                         items = listOf(
-                            "1" to t(R.string.single_column),
+                            "1" to "单列",
                             "2" to t(R.string.two_columns),
                             "3" to t(R.string.three_columns),
                             "4" to t(R.string.four_columns),
@@ -482,25 +474,15 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 保存与缓存：命名、分类文件夹与缓存管理入口。 */
+/** 保存设置：命名、保存顺序与分类文件夹。 */
 @Composable
-internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) {
-    val context = LocalContext.current
-    var cacheSize by remember { mutableStateOf<String?>(null) }
-    // 缓存页清完会 bump revision，回到这里时摘要跟着刷新
-    LaunchedEffect(CacheStore.revision) {
-        val report = withContext(Dispatchers.IO) {
-            CacheStore.scan(context.applicationContext)
-        }
-        cacheSize = cacheSizeLabel(report.totalBytes)
-    }
-    val cacheSummary = cacheSize?.let { "$it · ${t(R.string.open_clear_by_category)}" } ?: t(R.string.counting)
+internal fun StorageSettingsScreen(onBack: () -> Unit) {
     SettingsSubScaffold(
-        title = t(R.string.saving_cache),
+        title = t(R.string.local_ui_0014),
         onBack = onBack,
-        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveOrder, AppSettings.saveByType, cacheSummary),
+        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveOrder, AppSettings.saveByType),
     ) { backdrop ->
-        SettingsGroup(title = t(R.string.save)) {
+        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             SwitchPreference(
                 checked = AppSettings.renameOnSave,
                 onCheckedChange = { AppSettings.updateRenameOnSave(it) },
@@ -539,14 +521,6 @@ internal fun StorageSettingsScreen(onBack: () -> Unit, onOpenCache: () -> Unit) 
                 title = t(R.string.sort_into_folders_by_type),
                 summary = t(R.string.save_by_type_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
-            )
-        }
-        SettingsGroup(title = t(R.string.cache)) {
-            ArrowPreference(
-                title = t(R.string.cache_management),
-                summary = cacheSummary,
-                onClick = onOpenCache,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }
     }
@@ -619,11 +593,7 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
             ),
         ),
         title = t(R.string.progressive_blur_style),
-        summary = when {
-            blurDisabled -> t(R.string.blur_unavailable)
-            defaultStyle -> t(R.string.default_style)
-            else -> t(R.string.coui_style)
-        },
+        summary = if (blurDisabled) t(R.string.blur_unavailable) else if (defaultStyle) t(R.string.default_style) else t(R.string.coui_style),
         enabled = !blurDisabled,
         renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,

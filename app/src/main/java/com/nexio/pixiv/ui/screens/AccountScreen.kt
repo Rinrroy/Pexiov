@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -43,7 +44,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivWeb
@@ -58,6 +58,7 @@ internal fun PreferenceBody(
     scrollBehavior: com.haooz.nexioui.topappbar.SharedScrollBehavior,
     scrollable: Boolean = true,
     hasSmallTitle: Boolean = true,
+    bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -72,10 +73,10 @@ internal fun PreferenceBody(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle),
-                    bottom = 24.dp,
+                    bottom = bottomPadding,
                 ),
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
 }
@@ -138,7 +139,7 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit, onOpenLogin
         recordKey = Triple(busy to status, webLogin, webCheck),
     ) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t(R.string.refresh_token)) {
+            SettingsGroup(title = "Refresh Token") {
                 ArrowPreference(
                     title = t(R.string.export_token),
                     summary = t(R.string.peek_or_copy_own_devices),
@@ -158,11 +159,32 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit, onOpenLogin
                 val state = webLogin
                 val summary = when (state) {
                     null -> t(R.string.checking_web_sign)
+                    PixivWeb.WebLoginState.Unavailable -> t(R.string.local_ui_0053)
                     PixivWeb.WebLoginState.Ok ->
-                        t(R.string.web_session_active)
-                    PixivWeb.WebLoginState.None -> t(R.string.web_session_missing)
-                    PixivWeb.WebLoginState.Expired -> t(R.string.web_session_expired_summary)
-                    is PixivWeb.WebLoginState.Mismatch -> t(R.string.web_session_mismatch, state.webUid)
+                        bookmarkText(
+                            "正常，和当前账号一致；评论、贴纸、云端追更和网页浏览设置同步都能用喵",
+                            "正常，和目前帳號一致；評論、貼圖、雲端追更和網頁瀏覽設定同步都能用喵",
+                            "Active and matches the current account. Comments, stickers, cloud watchlist and web viewing-settings sync all work.",
+                            "有効で現在のアカウントと一致しています。コメント・スタンプ・クラウド追更・Web閲覧設定の同期が使えます。",
+                        )
+                    PixivWeb.WebLoginState.None -> bookmarkText(
+                        "还没有网页登录态：评论、贴纸、云端追更用不了；点下面用应用内登录补一次就能补齐喵",
+                        "還沒有網頁登入態：評論、貼圖、雲端追更用不了；點下面用應用內登入補一次就能補齊喵",
+                        "No web session yet: comments, stickers and cloud watchlist aren't available. Sign in again in-app below to get it.",
+                        "Webログイン状態がまだありません。下のアプリ内ログインをもう一度行うと使えるようになります。",
+                    )
+                    PixivWeb.WebLoginState.Expired -> bookmarkText(
+                        "网页登录态过期了：评论、贴纸会提示去登录；点下面用应用内登录刷新一下喵",
+                        "網頁登入態過期了：評論、貼圖會提示去登入；點下面用應用內登入重新整理一下喵",
+                        "Web session expired: comments and stickers will ask you to sign in. Sign in again in-app below to refresh it.",
+                        "Webログイン状態の有効期限が切れました。下のアプリ内ログインで更新してください。",
+                    )
+                    is PixivWeb.WebLoginState.Mismatch -> bookmarkText(
+                        "应用内网页登录的是另一个账号（UID ${state.webUid}），评论写不了；重新用应用内登录换成当前账号喵",
+                        "應用內網頁登入的是另一個帳號（UID ${state.webUid}），評論寫不了；重新用應用內登入換成目前帳號喵",
+                        "The in-app web session belongs to another account (UID ${state.webUid}), so comments won't post. Sign in again in-app with the current account.",
+                        "アプリ内Webログインが別のアカウント（UID ${state.webUid}）になっています。現在のアカウントでログインし直してください。",
+                    )
                 }
                 ArrowPreference(
                     title = t(R.string.web_sign_status),
@@ -173,13 +195,23 @@ internal fun AccountScreen(onBack: () -> Unit, onExport: () -> Unit, onOpenLogin
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 ArrowPreference(
                     title = t(R.string.refresh_web_session),
-                    summary = t(R.string.web_session_refresh_hint),
+                    summary = bookmarkText(
+                        "用应用内网页登录再登一次（同一个账号），只为了补齐网页 Cookie 喵",
+                        "用應用內網頁登入再登一次（同一個帳號），只為了補齊網頁 Cookie 喵",
+                        "Sign in again in-app with the same account to refresh the web cookies.",
+                        "同じアカウントでアプリ内Webログインをやり直し、Web Cookie を更新します。",
+                    ),
                     onClick = onOpenLogin,
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
             Hint(
-                t(R.string.browser_sign_in_limitations),
+                bookmarkText(
+                    "浏览器登录、Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie；要用评论 / 贴纸 / 云端追更，得用应用内登录补一次喵",
+                    "瀏覽器登入、Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie；要用評論 / 貼圖 / 雲端追更，得用應用內登入補一次喵",
+                    "Browser sign-in and Refresh Token sign-in only give the app token, not web cookies. Use in-app sign-in to get them.",
+                    "ブラウザログイン・Refresh Token ログインはアプリ用トークンのみで、Web Cookie は保存されません。コメント等を使うにはアプリ内ログインを行ってください。",
+                ),
             )
         }
     }
@@ -230,18 +262,19 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
             }
         }
     }
-    NexioSubPage(
-        title = t(if (export) R.string.export_token else R.string.token_sign_in),
-        onBack = onBack,
-        recordKey = visible,
-    ) { behavior, _, _ ->
+    NexioSubPage(title = t(if (export) "导出 Token" else "使用 Refresh Token 登录"), onBack = onBack, recordKey = visible) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t(R.string.refresh_token)) {
+            SettingsGroup(title = "Refresh Token") {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Hint(t(if (export) R.string.refresh_token_export_warning else R.string.refresh_token_paste_hint))
+                    Hint(t(if (export) "拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵" else "把令牌贴进来就行，不用开网页喵"))
                     if (!export) {
                         Hint(
-                            t(R.string.token_sign_in_hint),
+                            bookmarkText(
+                                "注意：Refresh Token 登录只拿到 App 令牌，不会种下网页 Cookie；评论、贴纸、云端追更和网页浏览设置同步要用「应用内登录」补齐网页登录态（之后可在 我的 → 账号管理 → 登录凭证 里刷新）喵",
+                                "注意：Refresh Token 登入只拿到 App 令牌，不會種下網頁 Cookie；評論、貼圖、雲端追更和網頁瀏覽設定同步要用「應用內登入」補齊網頁登入態（之後可在 我的 → 帳號管理 → 登入憑證 裡重新整理）喵",
+                                "Note: Refresh Token sign-in only gets the app token and no web cookies. Comments, stickers, cloud watchlist and web viewing-settings sync need an in-app sign-in (you can refresh it in Profile → Account → Sign-in credentials).",
+                                "注意：Refresh Token ログインではアプリ用トークンのみで Web Cookie は保存されません。コメント・スタンプ・クラウド追更・Web閲覧設定の同期には「アプリ内ログイン」が必要です（「マイページ → アカウント管理 → ログイン資格情報」から更新できます）。",
+                            ),
                         )
                     }
                     if (export) {
@@ -252,7 +285,7 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             FlatTextButton(
-                                text = t(if (visible) R.string.hide else R.string.view),
+                                text = t(if (visible) "隐藏" else "查看"),
                                 onClick = {
                                     if (visible) {
                                         visible = false
@@ -276,11 +309,11 @@ internal fun TokenScreen(export: Boolean, onBack: () -> Unit) {
                             onValueChange = { if (!busy) text = it },
                             visible = visible,
                             onToggleVisible = { visible = !visible },
-                            label = t(R.string.refresh_token),
+                            label = "Refresh Token",
                             modifier = Modifier.fillMaxWidth(),
                         )
                         FlatTextButton(
-                            text = t(if (busy) R.string.signing else R.string.sign_in),
+                            text = t(if (busy) "登录中…" else "登录"),
                             onClick = {
                                 if (!busy) {
                                     val input = text.trim()

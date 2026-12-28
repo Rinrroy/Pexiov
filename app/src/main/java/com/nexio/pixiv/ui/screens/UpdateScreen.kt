@@ -1,9 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.widget.Toast
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +32,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,8 +49,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,10 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -92,6 +94,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -105,16 +108,20 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.cardexpand.CardExpand
 import com.haooz.nexioui.divider.HorizontalDivider
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.interaction.InteractiveHighlight
 import com.haooz.nexioui.interaction.ProvideGlassPressLight
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.motion.ArcBendAxis
-import com.haooz.nexioui.motion.ArcBendShape
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
+import com.haooz.nexioui.motion.ArcBendShape
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT
@@ -133,6 +140,7 @@ import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -144,23 +152,29 @@ import com.haooz.softglass.glass.BrightTone
 import com.haooz.softglass.glass.CustomizeFill
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.shape.Continuity
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
 import com.nexio.pixiv.BuildConfig
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 import com.nexio.pixiv.ui.UpdateViewModel
+import com.nexio.pixiv.ui.releaseNotes
+import java.time.LocalDate
+import com.nexio.pixiv.ui.rememberScreenCornerRadiiPx
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import com.nexio.pixiv.ui.rememberScreenCornerRadiiPx
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -177,18 +191,32 @@ import kotlinx.coroutines.launch
 internal fun UpdateScreen(
     updates: UpdateViewModel,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val currentVersion = remember { BuildConfig.VERSION_NAME }
     val heroEntry = remember(currentVersion) { changelogFor(currentVersion) }
+    // 进入更新页也走一次每日自动检查（同 NexioSchedule 更新页的 LaunchedEffect(Unit)）
+    LaunchedEffect(Unit) { updates.checkIfDue(prompt = false) }
 
     val checking = updates.checking
-    val hasUpdate = updates.hasUpdate
     val info = updates.info
-    val heroHasUpdate = hasUpdate && info != null && !checking
-    val changelogCard = remember(heroEntry, info, I18n.locale) { changelogCardContent(heroEntry, info) }
+    val lastCheck = remember(updates.checkSerial) { AppSettings.updateLastCheckDate() }
+    val status = updateStatus(
+        checking = checking,
+        available = updates.hasUpdate,
+        failed = updates.failed,
+        checkedToday = lastCheck == LocalDate.now().toString(),
+    )
+    val checkDetail = when {
+        updates.failed -> t(updates.failure)
+        status == UpdateStatus.Unchecked && !AppSettings.autoUpdateCheck -> t(R.string.auto_update_check_off)
+        status == UpdateStatus.Current -> t(R.string.local_ui_0010).format(lastCheck)
+        else -> null
+    }
+    val changelogCard = remember(info) { info?.let(::changelogCardContent) }
 
     // ── 日志页翻转：与 NexioSchedule 同一套进度（flip 翻转 / grow 展开 / 实时背景缩放模糊）──
     var origin by remember { mutableStateOf<UpdateChangelogOrigin?>(null) }
@@ -298,6 +326,7 @@ internal fun UpdateScreen(
     val stage = when {
         checking -> UpdateActionStage.Checking
         updates.hasUpdate && info != null -> when {
+            info.asset == null -> UpdateActionStage.ReleasePage
             updates.downloading -> UpdateActionStage.Downloading
             updates.apk != null -> UpdateActionStage.Install
             else -> UpdateActionStage.UpdateAvailable
@@ -312,7 +341,7 @@ internal fun UpdateScreen(
             UpdateActionStage.Check,
             UpdateActionStage.Checking,
             -> actionMix.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
-            UpdateActionStage.UpdateAvailable -> {
+            UpdateActionStage.ReleasePage, UpdateActionStage.UpdateAvailable -> {
                 actionMix.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
                 actionCover.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
                 downloadFadeDone = false
@@ -334,14 +363,13 @@ internal fun UpdateScreen(
         }
     }
 
-    // 检查结束的提示（失败原因 / 已是最新）
+    // 失败原因保留在版本卡下，成功且没有更新时给出即时反馈。
     var toastSerial by remember { mutableStateOf(updates.checkSerial) }
     LaunchedEffect(updates.checkSerial) {
         if (updates.checkSerial == toastSerial) return@LaunchedEffect
         toastSerial = updates.checkSerial
-        when {
-            updates.failed -> Toast.makeText(context, t(updates.failure), Toast.LENGTH_SHORT).show()
-            !updates.hasUpdate -> Toast.makeText(context, t(R.string.already_up_to_date), Toast.LENGTH_SHORT).show()
+        if (!updates.failed && !updates.hasUpdate) {
+            Toast.makeText(context, t(R.string.already_up_to_date), Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(updates.error) {
@@ -381,6 +409,11 @@ internal fun UpdateScreen(
                 haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 updates.check(manual = true, prompt = false)
             }
+            UpdateActionStage.ReleasePage -> {
+                if (info != null && !ExternalOpen.open(context, info.pageUrl)) {
+                    Toast.makeText(context, t(R.string.local_ui_0049), Toast.LENGTH_SHORT).show()
+                }
+            }
             UpdateActionStage.UpdateAvailable, UpdateActionStage.Install -> {
                 haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 updates.downloadOrInstall(context)
@@ -405,43 +438,43 @@ internal fun UpdateScreen(
                 sourceIds = setOf(UPDATE_CHANGELOG_SOURCE_ID),
                 hideSources = { mounted },
             ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .background(NexioTheme.colorScheme.surface),
-        ) {
-                UpdatePageContent(
-                    currentVersion = currentVersion,
-                    heroEntry = heroEntry,
-                    heroHasUpdate = heroHasUpdate,
-                    checking = checking,
-                    changelogCard = changelogCard,
-                    heroRect = heroRect,
-                    stage = stage,
+                ) {
+                    UpdatePageContent(
+                        onOpenSettings = onOpenSettings,
+                        currentVersion = currentVersion,
+                        heroEntry = heroEntry,
+                        status = status,
+                        checkDetail = checkDetail,
+                        changelogCard = changelogCard,
+                        heroRect = heroRect,
+                        stage = stage,
                         mix = { actionMix.value },
                         cover = { actionCover.value },
-                    fading = stage == UpdateActionStage.Downloading && !downloadFadeDone,
-                    onBack = onBack,
-                    onAction = ::onActionClick,
-                    onOpenChangelog = { rect ->
-                        origin = UpdateChangelogOrigin(
-                            rect = rect,
-                            version = currentVersion,
-                            entry = heroEntry,
-                            hasUpdate = heroHasUpdate,
-                            checking = checking,
-                        )
-                        pageReady = true
-                        mounted = true
-                        scope.launch {
-                            backdropScale.snapTo(1f)
-                            backdropBlur.snapTo(0f)
-                            open = true
-                        }
-                    },
-                )
+                        fading = stage == UpdateActionStage.Downloading && !downloadFadeDone,
+                        onBack = onBack,
+                        onAction = ::onActionClick,
+                        onOpenChangelog = { rect ->
+                            origin = UpdateChangelogOrigin(
+                                rect = rect,
+                                version = currentVersion,
+                                entry = heroEntry,
+                                status = status,
+                            )
+                            pageReady = true
+                            mounted = true
+                            scope.launch {
+                                backdropScale.snapTo(1f)
+                                backdropBlur.snapTo(0f)
+                                open = true
+                            }
+                        },
+                    )
+                }
             }
-        }
         }
 
         // 同一张卡翻出来的日志页：盖在更新页（含顶栏）之上，长满即页面本身
@@ -463,10 +496,11 @@ internal fun UpdateScreen(
 /** 更新页主体：采样层 + 渐进模糊顶栏 + 列表 + 底部玻璃按钮。 */
 @Composable
 private fun UpdatePageContent(
+    onOpenSettings: () -> Unit,
     currentVersion: String,
     heroEntry: ChangelogEntry?,
-    heroHasUpdate: Boolean,
-    checking: Boolean,
+    status: UpdateStatus,
+    checkDetail: String?,
     changelogCard: ChangelogCardContent?,
     heroRect: HeroRectRef,
     stage: UpdateActionStage,
@@ -479,10 +513,20 @@ private fun UpdatePageContent(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val haptics = LocalHapticFeedback.current
-    val title = t(R.string.update)
+    val title = t(R.string.app_updates)
+    // 右上角「更多」：顶栏只放 42dp 占位槽用于量位置和同步材质透明度，触发器由 MorphDropdownMenu 自己绘制
+    var moreOpen by remember { mutableStateOf(false) }
+    val moreFraction = remember { Animatable(0f) }
+    val moreSlotTopPx = remember { mutableFloatStateOf(0f) }
+    val moreSlotRightPx = remember { mutableFloatStateOf(0f) }
+    val overlayLeftPx = remember { mutableFloatStateOf(0f) }
+    val overlayTopPx = remember { mutableFloatStateOf(0f) }
+    val overlayWidthPx = remember { mutableFloatStateOf(0f) }
+    val moreMaterialAlpha = remember { mutableFloatStateOf(1f) }
+    val shadowPaddingPx = with(LocalDensity.current) { MorphDropdownShadowPadding.toPx() }
 
     DetailPageBackdrop(
-        recordKey = listOf(heroHasUpdate, checking, changelogCard, stage),
+        recordKey = listOf(status, checkDetail, changelogCard, stage),
         content = { scrollBehavior, _ ->
             val listState = rememberLazyListState()
             LazyColumn(
@@ -515,8 +559,7 @@ private fun UpdatePageContent(
                             HeroCardPlaceholder(
                                 version = currentVersion,
                                 entry = heroEntry,
-                                hasUpdate = heroHasUpdate,
-                                checking = checking,
+                                status = status,
                                 onBoundsChanged = { heroRect.rect = it },
                                 onOpenChangelog = {
                                     val rect = heroRect.rect
@@ -528,12 +571,23 @@ private fun UpdatePageContent(
                             )
                         }
                         // 检查到新版本后，更新日志紧跟在版本卡下面展开（CardExpand：高度 spring + 模糊散尽）
-                        CardExpand(visible = heroHasUpdate && changelogCard != null) {
+                        CardExpand(visible = status == UpdateStatus.Available && changelogCard != null) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 changelogCard?.let { content -> ChangelogCard(content = content) }
                             }
                         }
+                    }
+                }
+                if (checkDetail != null) {
+                    item(key = "checkDetail") {
+                        NexioText(
+                            text = checkDetail,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            textAlign = TextAlign.Center,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -553,6 +607,7 @@ private fun UpdatePageContent(
                 CollapsibleTopAppBar(
                     title = title,
                     largeTitle = title,
+                    showLargeTitle = true,
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
@@ -569,7 +624,77 @@ private fun UpdatePageContent(
                             shadowAlpha = shadowAlpha,
                         )
                     },
+                    endAction = { backdropAlpha, _ ->
+                        SideEffect { moreMaterialAlpha.floatValue = backdropAlpha }
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .onGloballyPositioned {
+                                    val pos = it.positionInRoot()
+                                    moreSlotTopPx.floatValue = pos.y
+                                    moreSlotRightPx.floatValue = pos.x + it.size.width
+                                },
+                        )
+                    },
                 )
+            }
+            // 右上角「更多」→ 更新设置（同 NexioSchedule 更新页：占位槽量位置，浮层内定位玻璃下拉）
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned {
+                        val pos = it.positionInRoot()
+                        overlayLeftPx.floatValue = pos.x
+                        overlayTopPx.floatValue = pos.y
+                        overlayWidthPx.floatValue = it.size.width.toFloat()
+                    }
+                    .graphicsLayer {
+                        clip = false
+                        // 占位槽顶边减掉阴影外扩，才是菜单内容顶边（相对浮层，去掉页面平移）
+                        val measured = moreSlotTopPx.floatValue - overlayTopPx.floatValue - shadowPaddingPx
+                        translationY = if (measured > 0f) measured else 0f
+                    }
+                    .offset {
+                        IntOffset(
+                            x = (
+                                moreSlotRightPx.floatValue -
+                                    (overlayLeftPx.floatValue + overlayWidthPx.floatValue)
+                                ).roundToInt() + MorphDropdownShadowPadding.roundToPx(),
+                            y = 0,
+                        )
+                    },
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                if (moreOpen) {
+                    // 点空白收起
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { moreOpen = false },
+                    )
+                }
+                MorphDropdownMenu(
+                    show = moreOpen,
+                    backdrop = backdrop,
+                    fraction = moreFraction,
+                    onDismiss = { moreOpen = false },
+                    onExpand = { moreOpen = true },
+                    triggerIcon = NexioIcons.More,
+                    triggerContentDescription = t(R.string.more),
+                    materialAlpha = moreMaterialAlpha.floatValue,
+                    baseStyle = NexioGlassStyle,
+                ) {
+                    MorphDropdownMenuItem(
+                        text = t(R.string.update_settings),
+                        onClick = {
+                            moreOpen = false
+                            onOpenSettings()
+                        },
+                    )
+                }
             }
             // 底部悬浮按钮：在列表之外，不参与内容层模糊
             UpdateActionButton(
@@ -589,8 +714,8 @@ private fun UpdatePageContent(
     )
 }
 
-/** 底部悬浮按钮的五个阶段；只有 Check / UpdateAvailable / Install 可点。 */
-internal enum class UpdateActionStage { Check, Checking, UpdateAvailable, Downloading, Install }
+/** 底部悬浮按钮的状态。检查和下载过程中不可重复触发。 */
+internal enum class UpdateActionStage { Check, Checking, UpdateAvailable, ReleasePage, Downloading, Install }
 
 /**
  * 更新页底部悬浮主按钮：胶囊 50dp，单层柔光玻璃，投影由玻璃自绘。
@@ -622,11 +747,13 @@ private fun UpdateActionButton(
     val label = when (stage) {
         UpdateActionStage.Check -> t(R.string.check_updates)
         UpdateActionStage.Checking -> t(R.string.checking)
+        UpdateActionStage.ReleasePage -> t(R.string.view_release)
         UpdateActionStage.UpdateAvailable -> t(R.string.update_now)
-        UpdateActionStage.Downloading -> if (fading) t(R.string.update_now) else t(R.string.download_percent, percent)
+        UpdateActionStage.Downloading -> if (fading) t(R.string.update_now) else "${t(R.string.download_percent)} $percent%"
         UpdateActionStage.Install -> t(R.string.install_now)
     }
     val enabled = stage == UpdateActionStage.Check ||
+        stage == UpdateActionStage.ReleasePage ||
         stage == UpdateActionStage.UpdateAvailable ||
         stage == UpdateActionStage.Install
     val interactionSource = remember { MutableInteractionSource() }
@@ -754,8 +881,7 @@ private fun UpdateActionButton(
 private fun HeroCardPlaceholder(
     version: String,
     entry: ChangelogEntry?,
-    hasUpdate: Boolean,
-    checking: Boolean,
+    status: UpdateStatus,
     onBoundsChanged: (Rect) -> Unit,
     onOpenChangelog: () -> Unit,
 ) {
@@ -773,12 +899,11 @@ private fun HeroCardPlaceholder(
                 .matchParentSize()
                 .cardEnterLayer { enter.value },
         ) {
-            HeroCardFace(sheenOnEnter = true, highlighted = hasUpdate) { glass ->
+            HeroCardFace(sheenOnEnter = true, highlighted = status == UpdateStatus.Available) { glass ->
                 HeroCardFront(
                     version = version,
                     entry = entry,
-                    hasUpdate = hasUpdate,
-                    checking = checking,
+                    status = status,
                     glass = glass,
                     onOpenChangelog = onOpenChangelog,
                 )
@@ -814,41 +939,14 @@ private data class ChangelogCardContent(
     val items: List<String>,
 )
 
-/** 发布说明里以「- 」开头的行，去掉 Markdown 记号后当条目。 */
-private fun notesItems(notes: String): List<String> = notes.lineSequence()
-    .map { it.trim() }
-    .filter { it.startsWith("- ") }
-    .map { line ->
-        line.removePrefix("- ")
-            .replace("**", "")
-            .replace("`", "")
-            .trim()
-    }
-    .filter { it.isNotEmpty() }
-    .take(40)
-    .toList()
-
-/**
- * 日志卡取数：优先用检查到的新版本发布说明，其次退回本地更新日志；
- * 检查到的新版本不在本地日志里时，日期留空。
- */
-private fun changelogCardContent(
-    entry: ChangelogEntry?,
-    release: UpdateInfo?,
-): ChangelogCardContent? {
-    val notes = notesItems(release?.notes.orEmpty())
-    if (release != null && notes.isNotEmpty()) {
-        val local = changelogFor(release.tag)
-        val date = local?.date.takeIf { versionCore(local?.version.orEmpty()) == versionCore(release.tag) }.orEmpty()
-        return ChangelogCardContent(
-            version = release.tag,
-            date = date,
-            items = notes,
-        )
-    }
-    return entry?.let {
-        ChangelogCardContent(it.version, it.date, I18n.array(it.changes))
-    }
+private fun changelogCardContent(release: UpdateInfo): ChangelogCardContent {
+    val entry = changelogFor(release.tag)
+    val changes = releaseNotes(release.notes).take(40).ifEmpty { entry?.let { I18n.array(it.changes) }.orEmpty() }
+    return ChangelogCardContent(
+        version = release.tag,
+        date = entry?.date.orEmpty(),
+        items = if (release.asset == null) changes + "找不到匹配的安装包，请查看发布页" else changes,
+    )
 }
 
 /** 版本卡下面那张更新日志卡。 */
@@ -888,7 +986,7 @@ private fun ChangelogCard(content: ChangelogCardContent) {
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(13.dp))
+            if (content.items.isNotEmpty()) Spacer(modifier = Modifier.height(13.dp))
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 content.items.forEach { item ->
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -944,17 +1042,12 @@ private class ChangelogRevealShape(
             .coerceAtLeast(cardRadius)
             .interpolateFrom(cardRadius, grown)
             .scaled(1f / scale)
-        return Outline.Rounded(
-            RoundRect(
-                left = 0f,
-                top = 0f,
-                right = size.width,
-                bottom = height,
-                topLeftCornerRadius = CornerRadius(corners.topLeft, corners.topLeft),
-                topRightCornerRadius = CornerRadius(corners.topRight, corners.topRight),
-                bottomRightCornerRadius = CornerRadius(corners.bottomRight, corners.bottomRight),
-                bottomLeftCornerRadius = CornerRadius(corners.bottomLeft, corners.bottomLeft),
-            ),
+        return Continuity.Default.createRoundedRectangleOutline(
+            Size(size.width, height),
+            corners.topLeft,
+            corners.topRight,
+            corners.bottomRight,
+            corners.bottomLeft,
         )
     }
 }
@@ -964,8 +1057,7 @@ internal class UpdateChangelogOrigin(
     val rect: Rect,
     val version: String,
     val entry: ChangelogEntry?,
-    val hasUpdate: Boolean,
-    val checking: Boolean,
+    val status: UpdateStatus,
 )
 
 /**
@@ -1110,12 +1202,11 @@ internal fun UpdateChangelogMorphLayer(
             ) {
                 // 内层按原卡片宽度排版，外层多出来的横向余量只供弯曲绘制。
                 Box(modifier = Modifier.padding(horizontal = flipBleedDp).fillMaxSize()) {
-                    HeroCardFace(highlighted = origin.hasUpdate, replayEnter = false) { glass ->
+                    HeroCardFace(highlighted = origin.status == UpdateStatus.Available, replayEnter = false) { glass ->
                         HeroCardFront(
                             version = origin.version,
                             entry = origin.entry,
-                            hasUpdate = origin.hasUpdate,
-                            checking = origin.checking,
+                            status = origin.status,
                             glass = glass,
                             animateIn = false,
                             onOpenChangelog = onClose,
@@ -1167,6 +1258,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
                 CollapsibleTopAppBar(
                     title = title,
                     largeTitle = title,
+                    showLargeTitle = true,
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,

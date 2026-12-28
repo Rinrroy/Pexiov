@@ -50,13 +50,19 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DonationItem
 import com.nexio.pixiv.data.DonationsClient
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.RetryNote
 import kotlinx.coroutines.launch
 
 /** 名单的加载状态：区分「加载中 / 成功 / 失败」，失败时给重试入口。 */
@@ -223,7 +229,7 @@ private fun DonateHeroCard() {
             Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(WarmGold.copy(alpha = if (isDark) 0.14f else 0.18f))
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             ) {
@@ -411,13 +417,9 @@ private fun RecentSupportCard(
     onRetry: () -> Unit,
 ) {
     when {
-        loadState == DonateLoadState.Loading && donations.isEmpty() -> FeedbackPlaceholder(text = rememberLoadingNote())
-        loadState == DonateLoadState.Failed && donations.isEmpty() -> FeedbackPlaceholder(
-            text = t(R.string.couldnt_load_list),
-            actionText = t(R.string.retry),
-            onAction = onRetry,
-        )
-        donations.isEmpty() -> FeedbackPlaceholder(text = t(R.string.no_public_donations_yet))
+        loadState == DonateLoadState.Loading && donations.isEmpty() -> LoadingNote()
+        loadState == DonateLoadState.Failed && donations.isEmpty() -> LoadFailure(title = t(R.string.local_ui_0047), onRetry = onRetry)
+        donations.isEmpty() -> EmptyState(t(R.string.local_ui_0122))
         else -> Card(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(0.dp),
@@ -524,18 +526,8 @@ private fun DonateListTail(
     onLoadMore: () -> Unit,
 ) {
     when {
-        loadingMore -> NexioText(
-            text = rememberLoadingNote(),
-            fontSize = 12.5.sp,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        )
-        loadMoreFailed -> FlatTextButton(
-            text = t(R.string.retry_loading_more),
-            onClick = onLoadMore,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        loadingMore -> LoadingMoreNote()
+        loadMoreFailed -> RetryNote(onRetry = onLoadMore)
         hasMore -> FlatTextButton(
             text = t(R.string.load_more),
             onClick = onLoadMore,

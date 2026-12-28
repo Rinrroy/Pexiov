@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,15 +10,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,17 +45,26 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.nexio.pixiv.R
-import com.nexio.pixiv.data.I18n.t
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.TagCandidate
 import com.nexio.pixiv.data.TagGlossary
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.launch
+
+internal fun muteText(hans: String, hant: String, en: String, ja: String): String = when (I18n.locale.language) {
+    "en" -> en
+    "ja" -> ja
+    "zh" -> if (I18n.locale.country in listOf("TW", "HK", "MO") || I18n.locale.script == "Hant") hant else hans
+    else -> hans
+}
 
 @Composable
 internal fun MuteScreen(onBack: () -> Unit) {
@@ -78,22 +89,33 @@ internal fun MuteScreen(onBack: () -> Unit) {
     val tabs = remember(tabKinds) { listOf<MuteKind?>(null) + tabKinds }
     LaunchedEffect(filter) { list.scrollToItem(0) }
     NexioSubPage(
-        title = t(R.string.mute_local_mutes),
+        title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
         onBack = onBack,
         recordKey = MuteStore.version,
     ) { behavior, _, _ ->
+        val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+            modifier = Modifier.fillMaxSize()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 24.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = 24.dp + navigationBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "intro") {
                 Hint(
-                    t(R.string.mute_list_summary),
+                    muteText(
+                        "从作品详情或画师主页点「屏蔽」，或直接在下面手动加标签；不想看的就藏好啦。本机所有账号共用这份清单喵",
+                        "從作品詳情或繪師主頁點「封鎖」，或直接在下面手動加標籤；不想看的就藏好啦。本機所有帳號共用這份清單喵",
+                        "Mutes affect lists on this device for all accounts. Add them from a work, artist profile, or manually below.",
+                        "この端末の全アカウントの一覧に適用されます。作品詳細や作者ページのほか、下で手動でも追加できます。",
+                    ),
                 )
             }
             item(key = "tabs") {
@@ -105,25 +127,16 @@ internal fun MuteScreen(onBack: () -> Unit) {
                     ManualTagAdder()
                 }
             }
-            val shownKinds: List<MuteKind> = filter?.let(::listOf) ?: kindOrder.filter { groups[it].orEmpty().isNotEmpty() }
+            val shownKinds: List<MuteKind> = kindOrder.filter { (filter == null || it == filter) && groups[it].orEmpty().isNotEmpty() }
             if (shownKinds.isEmpty()) {
-                item(key = "empty-tab") {
-                    Hint(
-                        t(R.string.mute_category_empty),
-                    )
+                stateItem(list) {
+                    EmptyState(I18n.t(R.string.local_ui_0077))
                 }
             }
             shownKinds.forEach { kind ->
                 val entries = groups[kind].orEmpty()
                 item(key = "header-${kind.code}") {
                     MuteSectionHeader(kind, entries.size)
-                }
-                if (entries.isEmpty()) {
-                    item(key = "empty-${kind.code}") {
-                        Hint(
-                            t(R.string.mute_category_empty),
-                        )
-                    }
                 }
                 items(entries, key = { it.key }) { entry ->
                     MuteEntryCard(kind, entry)
@@ -148,7 +161,7 @@ private fun MuteFilterRow(
         tabs.forEach { kind ->
             val active = kind == selected
             FlatTextButton(
-                text = kind?.let(::muteKindLabel) ?: t(R.string.all),
+                text = kind?.let(::muteKindLabel) ?: muteText("全部", "全部", "All", "すべて"),
                 onClick = { onSelect(kind) },
                 colors = if (active) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
                 minHeight = 40.dp,
@@ -161,10 +174,10 @@ private fun MuteFilterRow(
 
 /** 分类名（画师 / 标签 / 作品 / 小说），四语。 */
 private fun muteKindLabel(kind: MuteKind): String = when (kind) {
-    MuteKind.USER -> t(R.string.mute_artists)
-    MuteKind.TAG -> t(R.string.tags)
-    MuteKind.NOVEL -> t(R.string.novels_category)
-    MuteKind.WORK -> t(R.string.mute_works)
+    MuteKind.USER -> muteText("画师", "繪師", "Artists", "作者")
+    MuteKind.TAG -> muteText("标签", "標籤", "Tags", "タグ")
+    MuteKind.NOVEL -> muteText("小说", "小說", "Novels", "小説")
+    MuteKind.WORK -> muteText("作品", "作品", "Works", "作品")
 }
 
 /** 分类小标题：左侧主题色短竖条 + 分类名 + 条数，让标签 / 作品 / 画师一眼分开。 */
@@ -184,7 +197,7 @@ private fun MuteSectionHeader(kind: MuteKind, count: Int) {
         Box(
             modifier = Modifier
                 .size(width = 4.dp, height = 18.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(accent),
         )
         NexioText(text = muteKindLabel(kind), style = NexioTheme.textStyles.headline2)
@@ -210,16 +223,16 @@ private fun MuteEntryCard(kind: MuteKind, entry: MuteEntry) {
                     MuteKind.TAG -> {
                         val translation = TagGlossary.translationOf(entry.label).orEmpty()
                         if (translation.isNotEmpty() && !translation.equals(entry.label, ignoreCase = true)) {
-                            Hint(t(R.string.mute_translation) + " · " + translation)
+                            Hint(muteText("译文", "譯文", "Translation", "訳") + " · " + translation)
                         }
                     }
                 }
             }
             Icon(
                 imageVector = NexioIcons.Show,
-                contentDescription = t(R.string.mute_unmute) + " · " + entry.label,
+                contentDescription = muteText("解除屏蔽", "解除封鎖", "Unmute", "解除") + " · " + entry.label,
                 tint = NexioTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp).clip(CircleShape)
+                modifier = Modifier.size(44.dp).clip(ContinuousCapsule)
                     .clickable(role = Role.Button) { MuteStore.setMuted(entry, false) }.padding(11.dp),
             )
         }
@@ -243,9 +256,14 @@ private fun ManualTagAdder() {
         val already = MuteStore.contains(entry)
         MuteStore.setMuted(entry, true)
         note = when {
-            already -> t(R.string.mute_already_muted, name)
-            viaTranslation != null -> t(R.string.translated_tag_muted, viaTranslation, name)
-            else -> t(R.string.tag_muted, name)
+            already -> muteText("「#$name」已经在屏蔽清单里啦", "「#$name」已經在封鎖清單裡啦", "#$name is already muted.", "「#$name」はすでにミュート済みです")
+            viaTranslation != null -> muteText(
+                "已屏蔽译文「$viaTranslation」→ 原标签 #$name",
+                "已封鎖譯文「$viaTranslation」→ 原標籤 #$name",
+                "Muted \"$viaTranslation\" → original tag #$name",
+                "訳文「$viaTranslation」→ 元タグ #$name をミュートしました",
+            )
+            else -> muteText("已屏蔽 #$name", "已封鎖 #$name", "Muted #$name", "#$name をミュートしました")
         }
         input = ""
         candidates = emptyList()
@@ -269,7 +287,12 @@ private fun ManualTagAdder() {
             candidates = list
             pendingLiteral = cleaned
             if (originalHit == null) {
-                note = t(R.string.mute_tag_matches, cleaned)
+                note = muteText(
+                    "「$cleaned」对应这些原标签，点一个添加喵",
+                    "「$cleaned」對應這些原標籤，點一個新增喵",
+                    "\"$cleaned\" matches these original tags. Tap one to mute it.",
+                    "「$cleaned」は次の元タグに対応しています。1 つ選んで追加してくださいにゃ",
+                )
                 return
             }
         }
@@ -290,7 +313,12 @@ private fun ManualTagAdder() {
                     } else {
                         candidates = byTranslation
                         pendingLiteral = cleaned
-                        note = t(R.string.mute_tag_matches, cleaned)
+                        note = muteText(
+                            "「$cleaned」对应这些原标签，点一个添加喵",
+                            "「$cleaned」對應這些原標籤，點一個新增喵",
+                            "\"$cleaned\" matches these original tags. Tap one to mute it.",
+                            "「$cleaned」は次の元タグに対応しています。1 つ選んで追加してくださいにゃ",
+                        )
                     }
                 }
                 else -> {
@@ -305,12 +333,17 @@ private fun ManualTagAdder() {
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NexioText(
-                text = t(R.string.mute_add_tag_manually),
+                text = muteText("手动添加标签", "手動新增標籤", "Add a tag manually", "タグを手動で追加"),
                 style = NexioTheme.textStyles.subtitle,
                 color = NexioTheme.colorScheme.onSurface,
             )
             NexioText(
-                text = t(R.string.mute_input_hint),
+                text = muteText(
+                    "输入原文或译文都行，不用写 #；输入译文会帮你找到它指向的原标签喵",
+                    "輸入原文或譯文都行，不用寫 #；輸入譯文會幫你找到它指向的原標籤喵",
+                    "Enter the original tag or its translation, no # needed. A translation is matched back to the original tag.",
+                    "原文でも訳文でも OK、# は不要。訳文を入れると元のタグを探しますにゃ",
+                ),
                 style = NexioTheme.textStyles.footnote1,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
@@ -322,14 +355,14 @@ private fun ManualTagAdder() {
                     candidates = emptyList()
                     pendingLiteral = ""
                 },
-                label = t(R.string.mute_tag_or_translation),
+                label = muteText("标签原文或译文", "標籤原文或譯文", "Tag or translation", "タグ原文または訳文"),
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlatTextButton(
-                    text = t(R.string.add_tag),
+                    text = muteText("添加", "新增", "Add", "追加"),
                     enabled = input.isNotBlank() && !busy,
                     onClick = { submit() },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -337,7 +370,7 @@ private fun ManualTagAdder() {
                 )
             }
             if (busy) {
-                LoadingMoreNote(text = R.string.searching)
+                LoadingMoreNote(text = "正在查找…")
             }
             note?.let { text ->
                 NexioText(
@@ -365,7 +398,12 @@ private fun ManualTagAdder() {
                 }
                 if (pendingLiteral.isNotEmpty() && candidates.none { it.tagName.equals(pendingLiteral, ignoreCase = true) }) {
                     FlatTextButton(
-                        text = t(R.string.mute_literal_tag, pendingLiteral),
+                        text = muteText(
+                            "按原文「$pendingLiteral」添加",
+                            "按原文「$pendingLiteral」新增",
+                            "Add as written: \"$pendingLiteral\"",
+                            "原文「$pendingLiteral」のまま追加",
+                        ),
                         onClick = { addTag(pendingLiteral) },
                         minHeight = 36.dp,
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

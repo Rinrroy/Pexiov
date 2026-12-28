@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,14 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +53,7 @@ import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxApi
@@ -75,9 +72,13 @@ import com.nexio.pixiv.data.FanboxTagCount
 import com.nexio.pixiv.data.FanboxUrls
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.StateCard
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.quietClick
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -99,7 +100,6 @@ internal fun FanboxHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     val scope = rememberCoroutineScope()
     // 列表内分段的采样层：永不录制的空层 → 实色玻璃观感，不会采到自己（同排行 / 推荐页）。
     val tabsBackdrop = rememberLayerBackdrop()
@@ -117,7 +117,7 @@ internal fun FanboxHomeScreen(
     // 关注
     var followCreators by remember { mutableStateOf<List<FanboxCreator>>(emptyList()) }
     var followPosts by remember { mutableStateOf<List<FanboxPost>>(emptyList()) }
-    var followLoading by remember { mutableStateOf(false) }
+    var followLoading by remember { mutableStateOf(true) }
     var followError by remember { mutableStateOf<String?>(null) }
     var followAttempt by remember { mutableIntStateOf(0) }
 
@@ -166,7 +166,10 @@ internal fun FanboxHomeScreen(
         title = "FANBOX",
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(tab, limit, loading, error, creators.size, official.size, endReached, followLoading, followError, followCreators.size, followPosts.size),
+        recordKey = listOf(
+            tab, limit, loading, error, creators.size, official.size, endReached, followLoading, followError,
+            followCreators.size, followPosts.size,
+        ),
     ) { behavior, _, _ ->
         LazyColumn(
             state = listState,
@@ -190,7 +193,7 @@ internal fun FanboxHomeScreen(
                     config = GlassMeltConfig(enabled = false),
                 ) {
                     SegmentedControl(
-                        options = listOf(t(R.string.follow), t(R.string.recommendations)),
+                        options = listOf(t(R.string.following), t(R.string.recommendations)),
                         selectedIndex = tab,
                         onSelect = { index ->
                             if (index != tab) {
@@ -215,35 +218,17 @@ internal fun FanboxHomeScreen(
 
             if (tab == 0) {
                 when {
-                    !loggedIn -> item(key = "follow-login") {
-                        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NexioText(
-                                    text = t(R.string.login_recommendations),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                                FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
-                            }
+                    !loggedIn -> stateItem(listState) {
+                        EmptyState(t(R.string.local_ui_0093)) {
+                            FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                         }
                     }
-                    followLoading && followCreators.isEmpty() -> item(key = "follow-loading") {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                            NexioText(
-                                text = loadingNote,
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    followLoading && followCreators.isEmpty() -> stateItem(listState) { LoadingNote() }
+                    followError != null && followCreators.isEmpty() -> stateItem(listState) {
+                        LoadFailure(followError.orEmpty()) { followAttempt += 1 }
                     }
-                    followError != null && followCreators.isEmpty() -> item(key = "follow-error") {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StateCard(text = followError.orEmpty())
-                            FlatTextButton(text = t(R.string.retry), onClick = { followAttempt += 1 })
-                        }
-                    }
-                    followCreators.isEmpty() && !followLoading -> item(key = "follow-empty") {
-                        StateCard(text = t(R.string.none_artists_follow_have_fanbox))
+                    followCreators.isEmpty() && !followLoading -> stateItem(listState) {
+                        EmptyState(text = t(R.string.local_ui_0018))
                     }
                     else -> {
                         item(key = "follow-head") {
@@ -252,10 +237,7 @@ internal fun FanboxHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SmallTitle(
-                                    text = t(R.string.artists_followed) + " · ${followCreators.size}",
-                                    modifier = Modifier.weight(1f),
-                                )
+                                SmallTitle(text = t(R.string.artists_followed) + " · ${followCreators.size}", modifier = Modifier.weight(1f))
                                 FlatTextButton(text = t(R.string.view_all), onClick = onOpenFollowing)
                             }
                         }
@@ -263,13 +245,11 @@ internal fun FanboxHomeScreen(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(followCreators, key = { "fc-${it.creatorId}" }) { c ->
                                     Column(
-                                        modifier = Modifier.width(68.dp).clickable { onOpenCreator(c.creatorId) },
+                                        modifier = Modifier.width(68.dp).quietClick { onOpenCreator(c.creatorId) },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        if (c.iconUrl.isNotBlank()) {
-                                            FanboxImage(c.iconUrl, Modifier.size(52.dp).clip(CircleShape))
-                                        }
+                                        FanboxAvatar(c.name, c.iconUrl, 52.dp)
                                         NexioText(
                                             text = c.name,
                                             style = NexioTheme.textStyles.footnote2,
@@ -287,34 +267,17 @@ internal fun FanboxHomeScreen(
                                 FanboxPostCard(post = post, onClick = { onOpenPost(post.id, post.title) })
                             }
                         } else if (!followLoading) {
-                            item(key = "follow-posts-empty") {
-                                NexioText(
-                                    text = t(R.string.following_feed_empty),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            stateItem(listState) { EmptyState(t(R.string.local_ui_0062)) }
                         }
                     }
                 }
             } else {
                 if (loading && creators.isEmpty()) {
-                    item(key = "loading") {
-                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                            NexioText(
-                                text = loadingNote,
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    stateItem(listState) { LoadingNote() }
                 }
                 if (error != null && creators.isEmpty()) {
-                    item(key = "error") {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StateCard(text = error.orEmpty())
-                            FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
-                        }
+                    stateItem(listState) {
+                        LoadFailure(error.orEmpty()) { attempt += 1 }
                     }
                 }
                 if (creators.isNotEmpty()) {
@@ -326,17 +289,16 @@ internal fun FanboxHomeScreen(
                         item(key = "rec-tail") {
                             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                                 if (loadingMore) {
-                                    NexioText(
-                                        text = loadingNote,
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    LoadingMoreNote()
                                 } else {
                                     FlatTextButton(text = t(R.string.view_more), onClick = { loadMore() })
                                 }
                             }
                         }
                     }
+                }
+                if (!loading && creators.isEmpty() && error == null && official.isEmpty()) {
+                    stateItem(listState) { EmptyState(t(R.string.local_ui_0063)) }
                 }
                 if (official.isNotEmpty()) {
                     item(key = "official-head") { SmallTitle(text = t(R.string.latest_from_fanbox)) }
@@ -361,7 +323,6 @@ internal fun FanboxSearchScreen(
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     val focus = LocalFocusManager.current
     var input by remember { mutableStateOf(initialQuery) }
     var query by remember { mutableStateOf("") }
@@ -473,31 +434,14 @@ internal fun FanboxSearchScreen(
             }
 
             if (!searched) {
-                item(key = "hint") {
-                    NexioText(
-                        text = t(R.string.search_fanbox_creators_tags_just),
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                stateItem(listState) { EmptyState(t(R.string.local_ui_0046)) }
             }
             if (loading) {
-                item(key = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = loadingNote,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                stateItem(listState) { LoadingNote() }
             }
             if (error != null && !loading) {
-                item(key = "error") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t(R.string.retry), onClick = { doSearch(query) })
-                    }
+                stateItem(listState) {
+                    LoadFailure(error.orEmpty()) { doSearch(query) }
                 }
             }
             if (!loading && error == null && tags.isNotEmpty()) {
@@ -525,15 +469,14 @@ internal fun FanboxSearchScreen(
                     FanboxListTail(
                         loadingMore = loadingMore,
                         endReached = endReached,
-                        endText = t(R.string.no_more_creators),
+                        endText = t(R.string.local_ui_0031),
                         error = loadMoreError,
                         onMore = { loadMore() },
-                        loadingNote = loadingNote,
                     )
                 }
             }
             if (searched && !loading && error == null && tags.isEmpty() && creators.isEmpty()) {
-                item(key = "empty") { StateCard(text = t(R.string.no_matching_creators_or_tags)) }
+                stateItem(listState) { EmptyState(text = t(R.string.local_ui_0083)) }
             }
         }
     }
@@ -551,7 +494,6 @@ internal fun FanboxCreatorScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     var creator by remember { mutableStateOf<FanboxCreator?>(null) }
     var plans by remember { mutableStateOf<List<FanboxPlan>>(emptyList()) }
     var featuredTags by remember { mutableStateOf<List<FanboxTag>>(emptyList()) }
@@ -590,7 +532,6 @@ internal fun FanboxCreatorScreen(
         plans = plansDeferred.await().getOrDefault(emptyList())
         featuredTags = tagsDeferred.await().getOrDefault(emptyList())
         val urls = pagesDeferred.await().getOrDefault(emptyList())
-        loading = false
         if (urls.isNotEmpty()) {
             pageUrls = urls
             FanboxApi.postsByUrl(urls[0]).fold(
@@ -617,6 +558,7 @@ internal fun FanboxCreatorScreen(
                 },
             )
         }
+        loading = false
     }
 
     fun loadMore() {
@@ -661,22 +603,11 @@ internal fun FanboxCreatorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading && creator == null) {
-                item(key = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = loadingNote,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                stateItem(listState) { LoadingNote() }
             }
             if (error != null && creator == null) {
-                item(key = "error") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
-                    }
+                stateItem(listState) {
+                    LoadFailure(error.orEmpty()) { attempt += 1 }
                 }
             }
             creator?.let { c ->
@@ -739,15 +670,22 @@ internal fun FanboxCreatorScreen(
                 items(posts, key = { "p-${it.id}" }) { post ->
                     FanboxPostCard(post = post, onClick = { onOpenPost(post.id, post.title) })
                 }
-                if (loading || posts.isNotEmpty() || tailError != null) {
+                if (posts.isEmpty()) {
+                    stateItem(listState) {
+                        when {
+                            loading -> LoadingNote()
+                            tailError != null -> LoadFailure(tailError.orEmpty()) { attempt += 1 }
+                            else -> EmptyState(t(R.string.local_ui_0127))
+                        }
+                    }
+                } else {
                     item(key = "tail") {
                         FanboxListTail(
                             loadingMore = loadingMore,
                             endReached = endReached,
-                            endText = if (posts.isEmpty()) t(R.string.no_posts_yet) else t(R.string.no_more_posts),
+                            endText = t(R.string.local_ui_0031),
                             error = tailError,
                             onMore = { loadMore() },
-                            loadingNote = loadingNote,
                         )
                     }
                 }
@@ -771,9 +709,7 @@ private fun FanboxCreatorHeader(c: FanboxCreator, onOpenLink: (String) -> Unit) 
             }
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (c.iconUrl.isNotBlank()) {
-                        FanboxImage(c.iconUrl, Modifier.size(56.dp).clip(CircleShape))
-                    }
+                    FanboxAvatar(c.name, c.iconUrl, 56.dp)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
                             text = c.name,
@@ -824,7 +760,6 @@ internal fun FanboxTagScreen(
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     val posts = remember { mutableStateListOf<FanboxPost>() }
     var nextUrl by remember { mutableStateOf<String?>(null) }
     var totalCount by remember { mutableIntStateOf(0) }
@@ -892,29 +827,18 @@ internal fun FanboxTagScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
-                item(key = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = loadingNote,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                stateItem(listState) { LoadingNote() }
             }
             if (error != null && !loading) {
-                item(key = "error") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
-                    }
+                stateItem(listState) {
+                    LoadFailure(error.orEmpty()) { attempt += 1 }
                 }
             }
             if (!loading && error == null) {
                 item(key = "summary") {
                     NexioText(
                         text = t(R.string.found) + " $totalCount " +
-                            t(R.string.posts_tagged, tag),
+                            t(R.string.posts_tagged).format(tag),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
@@ -927,14 +851,13 @@ internal fun FanboxTagScreen(
                         FanboxListTail(
                             loadingMore = loadingMore,
                             endReached = endReached,
-                            endText = t(R.string.no_more_posts),
+                            endText = t(R.string.local_ui_0031),
                             error = tailError,
                             onMore = { loadMore() },
-                            loadingNote = loadingNote,
                         )
                     }
                 } else if (posts.isEmpty()) {
-                    item(key = "empty") { StateCard(text = t(R.string.no_posts_under_this_tag)) }
+                    stateItem(listState) { EmptyState(text = t(R.string.local_ui_0132)) }
                 }
             }
         }
@@ -958,7 +881,6 @@ internal fun FanboxPostScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     val language = AiSettings.resolvedTargetLang
     var detail by remember { mutableStateOf<FanboxPostDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -1056,16 +978,9 @@ internal fun FanboxPostScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
-                loading -> item(key = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                        NexioText(text = loadingNote, style = NexioTheme.textStyles.footnote1, color = NexioTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                error != null -> item(key = "error") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t(R.string.retry), onClick = { attempt += 1 })
-                    }
+                loading -> stateItem(listState) { LoadingNote() }
+                error != null -> stateItem(listState) {
+                    LoadFailure(error.orEmpty()) { attempt += 1 }
                 }
                 detail != null -> {
                     val d = detail!!
@@ -1106,16 +1021,11 @@ internal fun FanboxPostScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .quietClick(enabled = d.creatorId.isNotBlank()) { onOpenCreator(d.creatorId) },
                                 ) {
-                                    if (d.authorIconUrl.isNotBlank()) {
-                                        FanboxImage(d.authorIconUrl, Modifier.size(32.dp).clip(CircleShape))
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable(enabled = d.creatorId.isNotBlank()) { onOpenCreator(d.creatorId) },
-                                    ) {
+                                    FanboxAvatar(d.authorName, d.authorIconUrl, 32.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
                                         NexioText(
                                             text = d.authorName.ifBlank { "@${d.creatorId}" },
                                             style = NexioTheme.textStyles.body2,
@@ -1207,24 +1117,22 @@ internal fun FanboxPostScreen(
                                 } else {
                                     d.excerpt
                                 }
-                                NexioText(text = excerptShown, style = NexioTheme.textStyles.body2, color = NexioTheme.colorScheme.onSurface)
+                                NexioText(
+                                    text = excerptShown,
+                                    style = NexioTheme.textStyles.body2,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
                             }
                         }
                         if (!d.isRestricted && d.feeRequired == 0) {
-                            item(key = "empty") {
-                                NexioText(
-                                    text = t(R.string.this_post_has_no_body),
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            item(key = "empty") { EmptyState(t(R.string.local_ui_0134)) }
                         }
                     }
                     if (d.coverImageUrl.isNotBlank() && d.blocks.none { it.type == "image" }) {
                         item(key = "cover") {
                             FanboxImage(
                                 url = d.coverImageUrl,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                                modifier = Modifier.fillMaxWidth().continuousClip(12.dp),
                                 contentScale = ContentScale.Fit,
                             )
                         }
@@ -1269,7 +1177,7 @@ private fun FanboxBlockView(
                 val ratio = if (img.width > 0 && img.height > 0) img.width.toFloat() / img.height else 1f
                 FanboxImage(
                     url = img.url,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).aspectRatio(ratio.coerceIn(0.4f, 2.5f)),
+                    modifier = Modifier.fillMaxWidth().continuousClip(12.dp).aspectRatio(ratio.coerceIn(0.4f, 2.5f)),
                     contentScale = ContentScale.Fit,
                 )
             }
@@ -1280,7 +1188,13 @@ private fun FanboxBlockView(
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp), onClick = { onClickUrl(f.url) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
-                            NexioText(text = "📎 ${f.name}", style = NexioTheme.textStyles.body2, color = theme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NexioText(
+                                text = "📎 ${f.name}",
+                                style = NexioTheme.textStyles.body2,
+                                color = theme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (f.size > 0) {
                                 NexioText(
                                     text = "%.1f MB".format(java.util.Locale.ROOT, f.size / (1024f * 1024f)),

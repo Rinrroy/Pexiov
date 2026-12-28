@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -79,6 +78,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -109,8 +109,6 @@ import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.ListView
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Notes
@@ -126,6 +124,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
@@ -158,8 +158,12 @@ import com.nexio.pixiv.data.displayNovelLines
 import com.nexio.pixiv.data.isTranslatableProse
 import com.nexio.pixiv.data.resolveReaderHeadingTitle
 import com.nexio.pixiv.ui.NovelViewModel
-import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.ScrollablePageState
+import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.util.UUID
 import kotlin.math.PI
@@ -1442,11 +1446,8 @@ internal fun NovelReaderScreen(
                         }
                     }
                     if (pages.isEmpty() && paginating) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().padding(top = topInset + 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(text = rememberLoadingNote(), color = palette.subtle)
+                        ScrollablePageState(padding = PaddingValues(top = topInset, bottom = 32.dp)) {
+                            LoadingNote(text = t(R.string.local_ui_0079), color = palette.subtle)
                         }
                     }
                 } else {
@@ -1553,7 +1554,7 @@ internal fun NovelReaderScreen(
                                                     .fillMaxWidth()
                                                     .padding(vertical = 6.dp)
                                                     .aspectRatio(ratio)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .continuousClip(10.dp)
                                                     .clickable { openImage(block.imageId) }
                                                     .onGloballyPositioned {
                                                         imageBounds[block.imageId] = it.boundsInRoot()
@@ -1785,7 +1786,7 @@ internal fun NovelReaderScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(ContinuousCapsule)
                         .background(palette.chrome.copy(alpha = 0.86f))
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
@@ -1953,7 +1954,7 @@ internal fun NovelReaderScreen(
                         style = NexioTheme.textStyles.footnote2,
                         color = palette.ink,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(palette.chrome.copy(alpha = 0.86f))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -1965,7 +1966,7 @@ internal fun NovelReaderScreen(
                         style = NexioTheme.textStyles.footnote2,
                         color = palette.ink,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(palette.chrome.copy(alpha = 0.86f))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -1982,7 +1983,7 @@ internal fun NovelReaderScreen(
                             style = NexioTheme.textStyles.footnote2,
                             color = palette.ink,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .clip(ContinuousCapsule)
                                 .background(palette.chrome.copy(alpha = 0.86f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
@@ -2062,7 +2063,7 @@ internal fun NovelReaderScreen(
                     }
                     val liked = NovelFavorites.contains(shown.id)
                     ReaderToolGlass(
-                        icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
+                        icon = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
                         label = if (liked) t(R.string.liked) else t(R.string.like),
                         active = liked,
                         backdrop = contentBackdrop,

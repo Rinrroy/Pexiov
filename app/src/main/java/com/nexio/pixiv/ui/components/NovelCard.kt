@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,34 +13,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
+import com.nexio.pixiv.ui.PexiovIcons
 
 /** 小说列表项：封面 + 标题 + 作者 + 突出的字数/收藏徽标 + 喜欢按钮 + 标签。 */
 @Composable
@@ -49,21 +45,14 @@ fun NovelCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
+    val art = remember(novel.coverUrl) { WorkArt(novel.coverUrl) }
     Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().coverWash(art, scheme.surfaceContainer).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (novel.coverUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = novel.coverUrl,
-                    contentDescription = novel.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(88.dp)
-                        .continuousClip(10.dp),
-                )
+                WorkCover(art, novel.title, Modifier.width(82.dp).height(114.dp).continuousClip(12.dp))
             } else {
                 Box(
                     modifier = Modifier
@@ -79,9 +68,10 @@ fun NovelCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(verticalAlignment = Alignment.Top) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     NexioText(
                         text = novel.title,
+                        fontWeight = FontWeight.SemiBold,
                         style = NexioTheme.textStyles.body1,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -136,7 +126,7 @@ private fun NovelMetaBadge(text: String, primary: Boolean) {
     val fg = if (primary) scheme.primary else scheme.onSurfaceVariant
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ContinuousCapsule)
             .background(bg)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
@@ -153,8 +143,8 @@ internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Box(
         modifier = modifier
-            .size(34.dp)
-            .clip(CircleShape)
+            .size(44.dp)
+            .clip(ContinuousCapsule)
             .clickable(role = Role.Button) {
                 val nowLiked = NovelFavorites.toggle(novel)
                 Toast.makeText(
@@ -166,9 +156,9 @@ internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-            contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
-            tint = if (liked) scheme.primary else scheme.onSurfaceVariant,
+            imageVector = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+            contentDescription = if (liked) t(R.string.liked) else t(R.string.like),
+            tint = if (liked) Color(0xFFED527B) else scheme.onSurface.copy(alpha = 0.8f),
             modifier = Modifier.size(20.dp),
         )
     }
