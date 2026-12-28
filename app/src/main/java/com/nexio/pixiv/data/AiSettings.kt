@@ -28,14 +28,6 @@ internal enum class EngineSlot(
         AiSettings.DEFAULT_MODEL,
     ),
     SECONDARY("secondary", R.string.compatible_service_2, PrefsKeys.AI_SECOND_ENDPOINT, PrefsKeys.AI_SECOND_KEY, PrefsKeys.AI_SECOND_MODEL),
-    OLLAMA(
-        "ollama",
-        R.string.local_ollama_server,
-        PrefsKeys.AI_OLLAMA_ENDPOINT,
-        PrefsKeys.AI_OLLAMA_KEY,
-        PrefsKeys.AI_OLLAMA_MODEL,
-        "http://127.0.0.1:11434",
-    ),
     ;
 
     val label: String get() = t(labelRes)
@@ -60,7 +52,7 @@ internal data class EngineProfile(
         apiKey.trim(),
         model.trim(),
         noThinking,
-        slot == EngineSlot.OLLAMA,
+        ollama = false,
     )
 
     override fun toString(): String = "EngineProfile($slot)"

@@ -306,7 +306,7 @@ fun AiScreen(
                                     modifier = Modifier.padding(start = 16.dp),
                                 )
                                 ApiKeyField(
-                                    label = if (slot == EngineSlot.OLLAMA) t(R.string.api_key_optional) else t(R.string.api_key),
+                                    label = t(R.string.api_key),
                                     value = draft.apiKey,
                                     onValueChange = remember(slot) {
                                         { value -> drafts[slot] = drafts.getValue(slot).copy(apiKey = value) }
@@ -534,11 +534,7 @@ fun AiScreen(
                     item {
                         NexioText(
                             text = t(R.string.supports_open_ai_compatible_apis) +
-                                if (slot == EngineSlot.OLLAMA) {
-                                    t(R.string.start_ollama_then_tap_fetch)
-                                } else {
-                                    t(R.string.models_use_current_draft_choose)
-                                },
+                                t(R.string.models_use_current_draft_choose),
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,

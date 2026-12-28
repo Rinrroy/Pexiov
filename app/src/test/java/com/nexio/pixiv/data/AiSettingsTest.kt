@@ -27,7 +27,7 @@ class AiSettingsTest {
             assertEquals(slot, EngineSlot.fromId(slot.id))
             listOf(slot.endpointKey, slot.apiKeyKey, slot.modelKey)
         }
-        assertEquals(9, keys.toSet().size)
+        assertEquals(6, keys.toSet().size)
     }
 
     @Test
@@ -44,13 +44,8 @@ class AiSettingsTest {
     }
 
     @Test
-    fun onlyOllamaCanRunWithoutAKey() {
-        val local = EngineProfile(EngineSlot.OLLAMA, model = "local-model").engine(noThinking = true)
-        assertEquals("http://127.0.0.1:11434", local.endpoint)
-        assertEquals("", local.key)
-        assertTrue(local.ollama)
-        assertTrue(local.ready)
-        assertTrue(local.noThinking)
+    fun removedOllamaSlotFallsBackToPrimaryAndStillNeedsAKey() {
+        assertEquals(EngineSlot.PRIMARY, EngineSlot.fromId("ollama"))
         val secondary = EngineProfile(EngineSlot.SECONDARY, "https://second.example/v1", model = "other")
         assertFalse(secondary.engine(noThinking = false).ready)
         val custom = secondary.copy(apiKey = "another-key").engine(noThinking = false)

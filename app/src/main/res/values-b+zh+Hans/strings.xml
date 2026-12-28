@@ -1122,7 +1122,6 @@
     <string name="solid">无材质</string>
     <string name="compatible_service_1">兼容服务 1</string>
     <string name="compatible_service_2">兼容服务 2</string>
-    <string name="local_ollama_server">Ollama 本地服务</string>
     <string name="cannot_read_file">无法读取文件</string>
     <string name="prompt_draft_imported">已导入草稿，确认后再启用并保存喵</string>
     <string name="invalid_rule_format">规则格式不正确</string>
@@ -1142,7 +1141,6 @@
     <string name="active">使用中 %1$s · %2$s</string>
     <string name="connection_settings">连接配置</string>
     <string name="invalid_url">请填写有效的服务地址</string>
-    <string name="api_key_optional">API Key（可选）</string>
     <string name="api_key">API Key</string>
     <string name="tests_model_requests_use_these">测试与获取模型使用当前输入，保存后才切换服务。</string>
     <string name="not_tested">尚未测试</string>
@@ -1169,7 +1167,6 @@
     <string name="import_file">导入文件</string>
     <string name="insert_example">填入示例</string>
     <string name="supports_open_ai_compatible_apis">支持 OpenAI 兼容接口，Base URL 填到 /v1 即可。</string>
-    <string name="start_ollama_then_tap_fetch">先启动 Ollama 服务，再点获取模型选择已安装的模型喵</string>
     <string name="models_use_current_draft_choose">获取模型使用当前服务的草稿，选择或填写模型 ID 后点保存生效。</string>
     <string name="hide_field">隐藏 %1$s</string>
     <string name="show_field">显示 %1$s</string>

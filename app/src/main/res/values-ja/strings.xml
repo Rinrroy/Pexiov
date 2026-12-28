@@ -1122,7 +1122,6 @@
     <string name="solid">効果なし</string>
     <string name="compatible_service_1">互換サービス 1</string>
     <string name="compatible_service_2">互換サービス 2</string>
-    <string name="local_ollama_server">ローカル Ollama サーバー</string>
     <string name="cannot_read_file">ファイルを読み込めません</string>
     <string name="prompt_draft_imported">下書きを読み込みました。確認してから有効にして保存してください。</string>
     <string name="invalid_rule_format">ルールの形式が正しくありません</string>
@@ -1142,7 +1141,6 @@
     <string name="active">使用中 · %1$s · %2$s</string>
     <string name="connection_settings">接続設定</string>
     <string name="invalid_url">有効なサービス URL を入力してください</string>
-    <string name="api_key_optional">API キー（任意）</string>
     <string name="api_key">API キー</string>
     <string name="tests_model_requests_use_these">テストとモデル取得には現在の入力内容を使います。保存するとサービスが切り替わります。</string>
     <string name="not_tested">未テスト</string>
@@ -1169,7 +1167,6 @@
     <string name="import_file">ファイルを読み込む</string>
     <string name="insert_example">入力例を挿入</string>
     <string name="supports_open_ai_compatible_apis">OpenAI 互換 API に対応。ベース URL は /v1 まで入力してください。</string>
-    <string name="start_ollama_then_tap_fetch">Ollama を起動してから「モデルを取得」でインストール済みのモデルを選んでください。</string>
     <string name="models_use_current_draft_choose">現在の下書きでモデルを取得します。モデル ID を選ぶか入力して保存してください。</string>
     <string name="hide_field">%1$s を隠す</string>
     <string name="show_field">%1$s を表示</string>
