@@ -750,9 +750,11 @@ private fun NexioPixivAppContent(
                     val source = DetailHeroRegistry.take(page.illust.id)
                     if (source != null) {
                         val host = morphHosts[source.layerKey]
-                        if (host != null && host.open(page, source)) {
-                            // 有源卡片就走形变浮层；同源重复点击 / 有会话挡住时 open 返回 false，
-                            // 这时不能把点击吞掉：落到下面按普通页面栈转场打开详情。
+                        if (host != null) {
+                            // 有源卡片就交给该层形变宿主：同一作品已在打开 / 形变中，或本层有未退出
+                            // 会话挡住时 open 返回 false，表示这次点击应忽略，不能落到下面再压一层
+                            // 普通详情页（会与形变浮层叠成两层一样的页面）。
+                            host.open(page, source)
                             return
                         }
                     }

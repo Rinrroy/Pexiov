@@ -18,6 +18,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -352,34 +354,55 @@ private fun DetailMorphSessionOverlay(
         backgroundColor = NexioTheme.colorScheme.surface,
         dimLightMax = MORPH_BACKGROUND_DIM_LIGHT_CARD,
     ) {
-        CompositionLocalProvider(
-            LocalDetailMorphLayerKey provides host.layerKey,
-            LocalInDetailOverlay provides true,
-            LocalDetailMorphActive provides localMorphActive,
-            LocalPageVisible provides (layerPageVisible && !covered.value),
-            // 形变浮层整树一起缩放/平移：同树采样层相对坐标不变时跳过窗口坐标失效重采样，
-            // 模糊与折射参数不变；与采样层不同步移动时 delta 改变，仍照常精确重采。
-            LocalGlassInTransit provides true,
+        // 展开动画落定前消费浮层内全部触摸：内容此时按整屏布局、只是随形变缩小裁剪，
+        // 点击源卡片位置会命中尚未展开完成的详情控件（主图 / 顶栏等），甚至漏到下层源卡再开一层。
+        Box(
+            Modifier.fillMaxSize().morphEnterShield {
+                !settled.value && !transition.animating.value
+            },
         ) {
-            Box(Modifier.fillMaxSize()) {
-                if (composeDetail) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
-                    ) {
-                        // 每个形变会话自己的 ViewModel 仓：退场后随会话一起清掉，
-                        // 不再挂到 Activity 上常驻（被盖住 / 已退出的详情数据不留在内存里）。
-                        PageViewModelScope(layerKey = "morph-${host.layerKey}-${session.id}") {
-                            detailContent(
-                                payload.page,
-                                { transition.close() },
-                                { settled.value },
-                            )
+            CompositionLocalProvider(
+                LocalDetailMorphLayerKey provides host.layerKey,
+                LocalInDetailOverlay provides true,
+                LocalDetailMorphActive provides localMorphActive,
+                LocalPageVisible provides (layerPageVisible && !covered.value),
+                // 形变浮层整树一起缩放/平移：同树采样层相对坐标不变时跳过窗口坐标失效重采样，
+                // 模糊与折射参数不变；与采样层不同步移动时 delta 改变，仍照常精确重采。
+                LocalGlassInTransit provides true,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    if (composeDetail) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
+                        ) {
+                            // 每个形变会话自己的 ViewModel 仓：退场后随会话一起清掉，
+                            // 不再挂到 Activity 上常驻（被盖住 / 已退出的详情数据不留在内存里）。
+                            PageViewModelScope(layerKey = "morph-${host.layerKey}-${session.id}") {
+                                detailContent(
+                                    payload.page,
+                                    { transition.close() },
+                                    { settled.value },
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 形变展开期间吞掉指针事件：事件期读取 [active]，落定后不消费，把触摸正常交还内容。
+ * 用 Initial 阶段先于子控件消费，避免详情页可点击区域在缩放错位状态下被点到。
+ */
+private fun Modifier.morphEnterShield(active: () -> Boolean): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (active()) event.changes.forEach { it.consume() }
         }
     }
 }
