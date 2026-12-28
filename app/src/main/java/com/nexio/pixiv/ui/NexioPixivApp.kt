@@ -823,6 +823,26 @@ private fun NexioPixivAppContent(
                 direction = NavStackDirection.Push
             }
 
+            /**
+             * 打开搜索页：带 [query] 时先记下待搜索词（页面会立刻执行）。
+             * 搜索页已在页面栈里（例如从搜索结果点进详情后，详情是叠在搜索层上的形变浮层）
+             * 就不再重复压栈（重复 routeKey 会被 `push` 的栈顶去重挡掉，看起来就是「点了没反应」），
+             * 而是退回到那一层并收掉它上面的详情浮层，由搜索页自己接住新的待搜索词。
+             */
+            fun openSearch(query: String? = null) {
+                if (query != null) {
+                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = query
+                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                }
+                val existing = stack.indexOfFirst { it.key == Page.Search.key }
+                if (existing < 0) {
+                    push(Page.Search)
+                    return
+                }
+                while (stack.size > existing + 1) pop()
+                morphHosts[Page.Search.key]?.closeTop()
+            }
+
             // 详情页内容：常规栈内页与一镜到底形变外壳共用同一份（返回由调用方决定）
             val detailPageContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit = { detailPage, detailBack, ready ->
                 CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
@@ -857,18 +877,13 @@ private fun NexioPixivAppContent(
                         },
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
-                        onOpenSearch = { push(Page.Search) },
+                        onOpenSearch = { openSearch() },
                         onOpenComments = {
                             push(Page.Comments(id = detailPage.illust.id, novel = false, title = detailPage.illust.title))
                         },
                         onOpenLogin = { push(Page.Login) },
                         // 点击详情页标签后直接打开对应的搜索结果
-                        onOpenTag = { tag ->
-                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                            push(Page.Search)
-                        },
+                        onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
                     )
                 }
             }
@@ -985,9 +1000,7 @@ private fun NexioPixivAppContent(
                     }
 
                     is com.nexio.pixiv.data.PixivLink.Tag -> {
-                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(link.name)
-                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                        push(Page.Search)
+                        openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(link.name))
                     }
 
                     com.nexio.pixiv.data.PixivLink.Unknown -> Unit
@@ -1129,7 +1142,7 @@ private fun NexioPixivAppContent(
                                                             items = HomeTab.entries.map { it.navigationItem() },
                                                             selectedIndex = tab,
                                                             onSelect = ::selectTab,
-                                                            onSearch = { push(Page.Search) },
+                                                            onSearch = { openSearch() },
                                                             backdrop = contentBackdrop,
                                                             dockProgress = dockProgress,
                                                             dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
@@ -1182,7 +1195,7 @@ private fun NexioPixivAppContent(
                                                 contentBackdrop = contentBackdrop,
                                                 resampleEpoch = topBarResampleEpoch.intValue,
                                                 sampleTrack = tabletNavExpandSampleTrack,
-                                                onSearch = { push(Page.Search) },
+                                                onSearch = { openSearch() },
                                                 showActions = activeTab != HomeTab.PROFILE,
                                                 onSettings = if (activeTab == HomeTab.PROFILE) ({ push(Page.Settings) }) else null,
                                                 // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
@@ -1445,10 +1458,7 @@ private fun NexioPixivAppContent(
                                                 onBack = { pop() },
                                                 onOpenUser = { push(Page.User(it)) },
                                                 onOpenTag = { tag ->
-                                                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                                        com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                                    push(Page.Search)
+                                                    openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag))
                                                 },
                                                 onStartReading = { push(Page.NovelReader(page.novel)) },
                                                 onOpenComments = {
@@ -1501,10 +1511,7 @@ private fun NexioPixivAppContent(
                                             onBack = { pop() },
                                             onOpenIllust = { push(Page.Detail(previewIllust(it))) },
                                             onOpenTag = { tag ->
-                                                com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                                    com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                                com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                                push(Page.Search)
+                                                openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag))
                                             },
                                             onOpenLink = { link ->
                                                 when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
