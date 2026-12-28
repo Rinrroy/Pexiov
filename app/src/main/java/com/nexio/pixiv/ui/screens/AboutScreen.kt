@@ -114,6 +114,7 @@ private fun rememberAboutBlurBackdrop(): LayerBackdrop? {
 @Composable
 internal fun AboutScreen(
     onBack: () -> Unit,
+    onOpenDevelopers: () -> Unit = {},
     onOpenSecret: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -373,7 +374,7 @@ internal fun AboutScreen(
                             ArrowPreference(
                                 title = t(R.string.developer),
                                 summary = "Rinrroy",
-                                onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
+                                onClick = onOpenDevelopers,
                             )
                             ArrowPreference(
                                 title = t(R.string.source_repository),
@@ -490,10 +491,6 @@ internal fun AboutScreen(
                                             uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.ui_landscape_adaptation), "Sennagi") {
-                                            uriHandler.openUri("https://github.com/Sennagi")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow(t(R.string.onboarding_design_credit), "NexioSchedule") {
                                             uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
                                         }
@@ -518,11 +515,7 @@ internal fun AboutScreen(
                                             uriHandler.openUri("https://github.com/coil-kt/coil")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.technical_support), "SoxiaLiSA") {
-                                            uriHandler.openUri("https://github.com/SoxiaLiSA")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.community_contributions), "suiren0219 · tanxue0118 · SystemTemp") {
+                                        ThanksRow(t(R.string.community_contributions), "suiren0219 · tanxue0118") {
                                             uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -573,7 +566,7 @@ private fun ThanksRow(name: String, author: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
@@ -588,6 +581,8 @@ private fun ThanksRow(name: String, author: String, onClick: () -> Unit) {
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = NexioTheme.colorScheme.onSurfaceVariantActions,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
         )
     }
 }
