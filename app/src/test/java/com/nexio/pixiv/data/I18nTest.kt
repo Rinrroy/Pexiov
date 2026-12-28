@@ -6,6 +6,7 @@ import com.nexio.pixiv.R
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 
@@ -77,5 +78,21 @@ class I18nTest : LocalizedTest() {
         val manager = checkNotNull(app.getSystemService(LocaleManager::class.java))
         assertEquals(AppLanguage.System, LangSettings.current)
         assertEquals(manager.systemLocales[0], I18n.locale)
+    }
+
+    @Test
+    fun settingsAndProgressUseTheirOwnLocalizedLabels() {
+        val ids = listOf(R.string.settings_interface, R.string.settings_content, R.string.settings_data, R.string.settings_off)
+        for ((locale, labels) in listOf(
+            Locale.SIMPLIFIED_CHINESE to listOf("界面与操作", "内容与工具", "数据与应用", "未启用"),
+            Locale.TAIWAN to listOf("介面與操作", "內容與工具", "資料與應用程式", "未啟用"),
+            Locale.ENGLISH to listOf("Interface & controls", "Content & tools", "Data & app", "Off"),
+            Locale.JAPANESE to listOf("画面と操作", "コンテンツとツール", "データとアプリ", "オフ"),
+        )) {
+            I18n.applyLocale(locale)
+            assertEquals(labels, ids.map { I18n.t(it) })
+            assertTrue(I18n.t(R.string.download_percent, 62L).contains("62%"))
+            assertTrue(I18n.t(R.string.page_number, 3).contains("3"))
+        }
     }
 }
