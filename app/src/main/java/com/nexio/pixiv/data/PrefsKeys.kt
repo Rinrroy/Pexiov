@@ -83,7 +83,8 @@ object PrefsKeys {
     const val AI_TARGET = "ai_translate_target"
     const val AI_NO_THINKING = "ai_translate_no_thinking"
     const val AI_ENGINE = "ai_translate_engine"
-    // 第一个兼容服务沿用旧版键名。
+    const val AI_PROVIDER = "ai_translate_provider"
+    // 连接配置继续沿用旧版主服务 keys。
     const val AI_ENDPOINT = "ai_translate_endpoint"
     const val AI_KEY = "ai_translate_key"
     const val AI_MODEL = "ai_translate_model"

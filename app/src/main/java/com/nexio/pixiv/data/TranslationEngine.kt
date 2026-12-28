@@ -25,8 +25,10 @@ internal class TranslationEngine(
     } else {
         when {
             base.endsWith("/chat/completions") -> base.removeSuffix("/chat/completions")
-            base.endsWith("/v1") -> base
-            else -> "$base/v1"
+            base.endsWith("/models") -> base.removeSuffix("/models")
+            // 兼容旧版只填域名的配置；预设地址本身已带兼容层路径（/v1、/api/paas/v4、/api/v3 等）。
+            base.isEmpty() -> "/v1"
+            else -> base
         }
     }
     private fun path(suffix: String) = url?.newBuilder()?.encodedPath(prefix + suffix)?.build()?.toString().orEmpty()

@@ -116,6 +116,10 @@ internal object PexiovIcons {
         "Downloads",
         "M12 3V14.6M7.4 10.2L12 14.8L16.6 10.2M3.5 14.5V17.5Q3.5 20.5 6.5 20.5H17.5Q20.5 20.5 20.5 17.5V14.5",
     )
+    val Paperclip = glyph(
+        "Paperclip",
+        "M17 7.5V16.5A5 5 0 0 1 7 16.5V6.5A3.5 3.5 0 0 1 14 6.5V15.5A2 2 0 0 1 10 15.5V7.5",
+    )
     val Following = glyph(
         "Following",
         "M9 3.5A3.6 3.6 0 1 1 9 10.7A3.6 3.6 0 1 1 9 3.5ZM2.5 20V19C2.5 12.2 15.5 12.2 15.5 19V20Z" +

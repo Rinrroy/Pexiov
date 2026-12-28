@@ -13,22 +13,25 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,12 +41,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
@@ -69,11 +77,12 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AiProviders
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
-import com.nexio.pixiv.data.EngineSlot
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TranslationRules
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.SettingsGroup
@@ -95,15 +104,14 @@ private val TargetLangs = AiSettings.TARGET_LANGS
 private sealed interface TestState {
     data object Idle : TestState
     data object Running : TestState
-    data class Ok(val detail: String) : TestState
+    data class Ok(val elapsedMs: Long) : TestState
     data class Failed(val message: String) : TestState
 }
 
 /**
- * AI 翻译设置（二级页）：一页滚动，按「翻译引擎 / 连接配置 / 测试 / 模型 / 设置 / 翻译规则」分组。
- *
- * 版式照 NexioSchedule 的「AI 功能」页：分组小标题 + 实色卡片，下拉走 NexioUI 的
- * [OptionDropdownMenu]，连接测试单独一张卡（左侧状态、右侧蓝色胶囊按钮）。
+ * AI 翻译设置（二级页）：按 NexioSchedule「AI 功能」页的版式重构，分组小标题 + 实色卡片，
+ * 卡片内使用行式输入行，下拉走 NexioUI 的 [OptionDropdownMenu]，连接测试单独一张卡
+ * （左侧状态、右侧蓝色胶囊按钮）。Pexiov 不提供免费 AI，因此只保留自带服务商（BYOK）配置。
  * 页内下拉与顶栏按钮共用 [DetailPageBackdrop] 透出的同一份顶层采样源。
  */
 @Composable
@@ -113,10 +121,7 @@ fun AiScreen(
 ) {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(AiSettings.enabled) }
-    var selected by remember { mutableStateOf(AiSettings.profile.slot) }
-    val drafts = remember { mutableStateMapOf(selected to AiSettings.profile) }
-    val slot = selected
-    val draft = drafts.getValue(slot)
+    var draft by remember { mutableStateOf(AiSettings.profile) }
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
     var noThinking by remember { mutableStateOf(AiSettings.noThinking) }
     val context = LocalContext.current
@@ -148,65 +153,41 @@ fun AiScreen(
         }
     }
 
-    fun saveRules() {
-        AiSettings.saveRules(rulesEnabled, rules)
-        rulesEnabled = AiSettings.rulesEnabled
-        rules = AiSettings.rules
+    val provider = draft.provider
+    val isCustomProvider = AiProviders.isCustom(provider.id)
+    var modelCustom by remember {
+        mutableStateOf(
+            isCustomProvider || (draft.model.isNotBlank() && draft.model !in provider.models),
+        )
     }
-
-    var showKey by remember(slot, draft.endpoint) { mutableStateOf(false) }
 
     // 切换或修改草稿后，旧请求即使返回也只能写旧状态，不能覆盖当前服务的结果。
     val engine = remember(draft, noThinking) { draft.engine(noThinking) }
     val requestScope = key(engine) { rememberCoroutineScope() }
-    var models by remember(engine) { mutableStateOf<List<String>>(emptyList()) }
-    var busy by remember(engine) { mutableStateOf(false) }
     var testState by remember(engine) { mutableStateOf<TestState>(TestState.Idle) }
-    var modelMessage by remember(engine) { mutableStateOf<String?>(null) }
-    val unsaved = draft != AiSettings.profile || enabled != AiSettings.enabled ||
-        targetLang != AiSettings.targetLang || noThinking != AiSettings.noThinking
+
+    // 没有保存按钮：连接配置与翻译规则都随修改实时写盘。
+    LaunchedEffect(draft, enabled, targetLang, noThinking) {
+        AiSettings.update(draft, enabled, targetLang, noThinking)
+    }
+    LaunchedEffect(rulesEnabled, rules) {
+        AiSettings.saveRules(rulesEnabled, rules)
+    }
 
     val listState = rememberLazyListState()
     val resampleEpoch = remember { mutableIntStateOf(0) }
     ResampleOnChange(resampleEpoch, { listState.isScrollInProgress })
 
-    fun persist() {
-        AiSettings.update(draft, enabled, targetLang, noThinking)
-        drafts[slot] = AiSettings.profile
-        val status = when {
-            !enabled -> t(R.string.saved_translation_off)
-            !AiSettings.isReady() -> t(R.string.engine_saved_incomplete, slot.label)
-            else -> t(R.string.saved_enabled, slot.label)
-        }
-        Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
-    }
-
     fun runTest() {
-        busy = true
         testState = TestState.Running
         requestScope.launch {
+            val started = System.nanoTime()
             val result = AiTranslator.testConnection(engine)
-            busy = false
+            val elapsedMs = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(0L)
             testState = if (result.isSuccess) {
-                TestState.Ok(result.getOrNull()?.joinToString(" ").orEmpty().take(60))
+                TestState.Ok(elapsedMs)
             } else {
                 TestState.Failed(result.exceptionOrNull()?.message ?: t(R.string.unknown_error))
-            }
-        }
-    }
-
-    fun fetchModels() {
-        busy = true
-        models = emptyList()
-        modelMessage = t(R.string.fetching_models, slot.label)
-        requestScope.launch {
-            val result = AiTranslator.fetchModels(engine)
-            busy = false
-            models = result.getOrDefault(emptyList())
-            modelMessage = when {
-                result.isFailure -> t(R.string.fetch_failed, result.exceptionOrNull()?.message)
-                models.isEmpty() -> t(R.string.service_returned_no_models)
-                else -> null
             }
         }
     }
@@ -219,103 +200,125 @@ fun AiScreen(
     ) { _ ->
         DetailPageBackdrop(
             modifier = Modifier.fillMaxSize(),
-            recordKey = remember(slot, models.size, testState, modelMessage, rulesEnabled, importing, targetLang) {
-                listOf(slot, models.size, testState, modelMessage, rulesEnabled, importing, targetLang)
+            recordKey = remember(provider.id, draft, testState, rulesEnabled, importing, targetLang) {
+                listOf(provider.id, draft, testState, rulesEnabled, importing, targetLang)
             },
             content = { scrollBehavior, backdrop ->
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .scrollEdge(listState, scrollBehavior)
                         .collapsibleTopInset(scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(
                         top = subPageTopPadding(hasSmallTitle = true),
-                        bottom = 32.dp,
+                        bottom = SubPageBottomPadding,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
                         SettingsGroup(title = t(R.string.translation_engine)) {
-                            OptionDropdownMenu(
-                                entries = listOf(
-                                    DropdownEntry(
-                                        items = EngineSlot.entries.map { option ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                OptionDropdownMenu(
+                                    entry = DropdownEntry(
+                                        items = AiProviders.presets.map { preset ->
                                             DropdownItem(
-                                                text = option.label,
-                                                selected = option == slot,
+                                                text = AiProviders.label(preset),
+                                                selected = preset.id == provider.id,
                                                 onClick = {
-                                                    if (option !in drafts) drafts[option] = AiSettings.loadProfile(option)
-                                                    selected = option
+                                                    draft = if (preset.models.isNotEmpty()) {
+                                                        // 预设服务商：地址与模型跟随预设，密钥保留。
+                                                        draft.copy(
+                                                            providerId = preset.id,
+                                                            endpoint = preset.baseUrl,
+                                                            model = preset.defaultModel,
+                                                        )
+                                                    } else {
+                                                        draft.copy(providerId = preset.id)
+                                                    }
+                                                    modelCustom = AiProviders.isCustom(preset.id)
+                                                    testState = TestState.Idle
                                                 },
                                             )
                                         },
                                     ),
-                                ),
-                                title = t(R.string.provider),
-                                renderInRootScaffold = false,
-                                liquidGlassBackdrop = backdrop,
-                                modifier = Modifier.preferenceClip(RowPosition.First),
-                            )
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            NexioText(
-                                text = when {
-                                    unsaved -> t(R.string.unsaved_draft_tap_save_below)
-                                    !AiSettings.enabled -> t(R.string.saved_disabled, AiSettings.engineLabel)
-                                    !AiSettings.isReady() -> t(R.string.saved_setup_incomplete, AiSettings.engineLabel)
-                                    else -> t(R.string.active, AiSettings.engineLabel, AiSettings.model)
-                                },
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .preferenceClip(RowPosition.Last)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                            )
-                        }
-                    }
-                    item(key = "connection-${slot.id}") {
-                        SettingsGroup(title = t(R.string.connection_settings)) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .preferenceClip(RowPosition.Single)
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // 长链接改用多行折行显示：单行 EditText 横向滚动时光标会和文字错位（还看不全地址）。
-                                // 换行符不进地址，回车/粘贴里的换行直接剔掉。
-                                TextField(
-                                    value = draft.endpoint,
-                                    onValueChange = { raw ->
-                                        val cleaned = raw.replace("\n", "").replace("\r", "")
-                                        drafts[slot] = drafts.getValue(slot).editEndpoint(cleaned)
-                                    },
-                                    label = t(R.string.base_url),
-                                    singleLine = false,
-                                    maxLines = 4,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    title = t(R.string.provider),
+                                    collapseOnSelection = true,
+                                    maxHeight = 420.dp,
+                                    renderInRootScaffold = false,
+                                    liquidGlassBackdrop = backdrop,
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                if (isCustomProvider) {
+                                    SettingInputRow(
+                                        label = t(R.string.base_url),
+                                        value = draft.endpoint,
+                                        onValueChange = { value -> draft = draft.editEndpoint(value) },
+                                        hint = t(R.string.base_url_hint),
+                                        keyboardType = KeyboardType.Uri,
+                                    )
+                                    SettingInputRow(
+                                        label = t(R.string.model_name),
+                                        value = draft.model,
+                                        onValueChange = { value -> draft = draft.copy(model = value) },
+                                        hint = t(R.string.model_id),
+                                        keyboardType = KeyboardType.Text,
+                                    )
+                                } else {
+                                    OptionDropdownMenu(
+                                        entry = DropdownEntry(
+                                            items = provider.models.map { name ->
+                                                DropdownItem(
+                                                    text = name,
+                                                    selected = !modelCustom && name == draft.model,
+                                                    onClick = {
+                                                        draft = draft.copy(model = name)
+                                                        modelCustom = false
+                                                    },
+                                                )
+                                            } + DropdownItem(
+                                                text = t(R.string.model_custom),
+                                                selected = modelCustom,
+                                                onClick = { modelCustom = true },
+                                            ),
+                                        ),
+                                        title = t(R.string.model_name),
+                                        collapseOnSelection = true,
+                                        maxHeight = 360.dp,
+                                        renderInRootScaffold = false,
+                                        liquidGlassBackdrop = backdrop,
+                                    )
+                                    AnimatedVisibility(
+                                        visible = modelCustom,
+                                        enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
+                                        exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
+                                    ) {
+                                        SettingInputRow(
+                                            label = t(R.string.model_name),
+                                            value = draft.model,
+                                            onValueChange = { value -> draft = draft.copy(model = value) },
+                                            hint = t(R.string.model_id),
+                                            keyboardType = KeyboardType.Text,
+                                        )
+                                    }
+                                }
+                                SettingInputRow(
+                                    label = t(R.string.api_key),
+                                    value = draft.apiKey,
+                                    onValueChange = { value -> draft = draft.copy(apiKey = value) },
+                                    hint = t(R.string.api_key_hint),
+                                    masked = true,
                                 )
                                 NexioText(
-                                    text = engine.chatUrl.takeIf { it.isNotBlank() }?.let { "POST $it" } ?: t(R.string.invalid_url),
+                                    text = t(R.string.privacy_api_key_local),
                                     style = NexioTheme.textStyles.footnote2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    // 和输入框里的文字同一条左基线（输入框自身有 16dp 内边距）
-                                    modifier = Modifier.padding(start = 16.dp),
+                                    fontSize = 14.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
                                 )
-                                ApiKeyField(
-                                    label = if (slot == EngineSlot.OLLAMA) t(R.string.api_key_optional) else t(R.string.api_key),
-                                    value = draft.apiKey,
-                                    onValueChange = remember(slot) {
-                                        { value -> drafts[slot] = drafts.getValue(slot).copy(apiKey = value) }
-                                    },
-                                    visible = showKey,
-                                    onToggleVisible = { showKey = !showKey },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Hint(t(R.string.tests_model_requests_use_these))
                             }
                         }
                     }
@@ -332,9 +335,8 @@ fun AiScreen(
                                     text = when (val state = testState) {
                                         TestState.Idle -> t(R.string.not_tested)
                                         TestState.Running -> t(R.string.testing)
-                                        is TestState.Ok -> state.detail.takeIf { it.isNotBlank() }
-                                            ?.let { t(R.string.test_passed, it) } ?: t(R.string.test_success)
-                                        is TestState.Failed -> t(R.string.test_failed, state.message)
+                                        is TestState.Ok -> t(R.string.test_connection_ok, state.elapsedMs)
+                                        is TestState.Failed -> t(R.string.test_connection_failed, state.message)
                                     },
                                     fontSize = 17.sp,
                                     color = when (testState) {
@@ -346,7 +348,7 @@ fun AiScreen(
                                 )
                                 FlatTextButton(
                                     text = t(R.string.test),
-                                    enabled = !busy,
+                                    enabled = testState != TestState.Running,
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                     cornerRadius = 100.dp,
                                     minWidth = 72.dp,
@@ -357,71 +359,8 @@ fun AiScreen(
                             }
                         }
                     }
-                    item(key = "model-${slot.id}") {
-                        SettingsGroup(title = t(R.string.model)) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .preferenceClip(RowPosition.Single)
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                TextField(
-                                    value = draft.model,
-                                    onValueChange = { drafts[slot] = drafts.getValue(slot).copy(model = it) },
-                                    label = t(R.string.model_id),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FlatTextButton(
-                                        text = t(R.string.fetch_models),
-                                        enabled = !busy,
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        cornerRadius = 100.dp,
-                                        minWidth = 72.dp,
-                                        minHeight = 36.dp,
-                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                                        onClick = { fetchModels() },
-                                    )
-                                }
-                                if (modelMessage != null) Hint(modelMessage!!)
-                                AnimatedVisibility(
-                                    visible = models.isNotEmpty(),
-                                    enter = fadeIn(FadeSpring) + expandVertically(SizeSpring),
-                                    exit = fadeOut(FadeSpring) + shrinkVertically(SizeSpring),
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        NexioText(
-                                            text = t(R.string.tap_select_available, models.size),
-                                            style = NexioTheme.textStyles.footnote2,
-                                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        models.take(40).forEach { name ->
-                                            NexioText(
-                                                text = name,
-                                                style = NexioTheme.textStyles.footnote1,
-                                                color = if (name == draft.model) {
-                                                    NexioTheme.colorScheme.primary
-                                                } else {
-                                                    NexioTheme.colorScheme.onSurface
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        drafts[slot] = draft.copy(model = name)
-                                                        models = emptyList()
-                                                    }
-                                                    .padding(vertical = 6.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                     item {
-                        SettingsGroup(title = t(R.string.settings)) {
+                        SettingsGroup(title = t(R.string.translation_options)) {
                             SwitchPreference(
                                 checked = enabled,
                                 onCheckedChange = { enabled = it },
@@ -437,23 +376,23 @@ fun AiScreen(
                                 modifier = Modifier.preferenceClip(RowPosition.Middle),
                             )
                             OptionDropdownMenu(
-                                entries = listOf(
-                                    DropdownEntry(
-                                        items = TargetLangs.map { lang ->
-                                            DropdownItem(
-                                                text = if (lang == AiSettings.TARGET_FOLLOW_SYSTEM) t(R.string.follow_system) else lang,
-                                                selected = lang == targetLang,
-                                                onClick = { targetLang = lang },
-                                            )
-                                        },
-                                    ),
+                                entry = DropdownEntry(
+                                    items = TargetLangs.map { lang ->
+                                        DropdownItem(
+                                            text = if (lang == AiSettings.TARGET_FOLLOW_SYSTEM) t(R.string.follow_system) else lang,
+                                            selected = lang == targetLang,
+                                            onClick = { targetLang = lang },
+                                        )
+                                    },
                                 ),
                                 title = t(R.string.target_language),
                                 summary = if (targetLang == AiSettings.TARGET_FOLLOW_SYSTEM) {
-                                    "${t(R.string.follow_system)} · ${AiSettings.resolveTargetLang(targetLang)}"
+                                    AiSettings.resolveTargetLang(targetLang)
                                 } else {
-                                    targetLang
+                                    null
                                 },
+                                collapseOnSelection = true,
+                                maxHeight = 420.dp,
                                 renderInRootScaffold = false,
                                 liquidGlassBackdrop = backdrop,
                                 modifier = Modifier.preferenceClip(RowPosition.Last),
@@ -477,23 +416,21 @@ fun AiScreen(
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Hint(t(R.string.prompt_import_hint))
-                                TextField(
-                                    value = rules,
-                                    onValueChange = {
-                                        rules = it
-                                        if (it.isBlank()) rulesEnabled = false
-                                    },
-                                    enabled = !importing,
-                                    label = t(R.string.translation_prompt),
-                                    minLines = 3,
-                                    maxLines = 7,
-                                    maxLength = TranslationRules.MAX_CHARS,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FlatTextButton(
-                                        text = if (importing) t(R.string.reading_file) else t(R.string.import_file),
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    TextField(
+                                        value = rules,
+                                        onValueChange = {
+                                            rules = it
+                                            if (it.isBlank()) rulesEnabled = false
+                                        },
+                                        enabled = !importing,
+                                        label = t(R.string.translation_prompt),
+                                        minLines = 4,
+                                        maxLines = 7,
+                                        maxLength = TranslationRules.MAX_CHARS,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    FlatIconButton(
                                         onClick = {
                                             if (!importing) {
                                                 importRules.launch(
@@ -506,43 +443,39 @@ fun AiScreen(
                                                 )
                                             }
                                         },
-                                    )
-                                    FlatTextButton(
-                                        text = if (rules.isBlank()) t(R.string.insert_example) else t(R.string.clear),
-                                        onClick = {
-                                            if (!importing) {
-                                                rules = if (rules.isBlank()) TranslationRules.EXAMPLE else ""
-                                                rulesEnabled = false
-                                            }
-                                        },
-                                    )
+                                        enabled = !importing,
+                                        cornerRadius = 100.dp,
+                                        minWidth = 40.dp,
+                                        minHeight = 40.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(end = 8.dp, bottom = 8.dp)
+                                            .size(40.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = PexiovIcons.Paperclip,
+                                            contentDescription = if (importing) {
+                                                t(R.string.reading_file)
+                                            } else {
+                                                t(R.string.import_file)
+                                            },
+                                            tint = if (importing) {
+                                                NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                                            } else {
+                                                NexioTheme.colorScheme.primary
+                                            },
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 }
+                                NexioText(
+                                    text = t(R.string.prompt_import_hint),
+                                    style = NexioTheme.textStyles.footnote2,
+                                    fontSize = 14.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
                             }
                         }
-                    }
-                    item {
-                        FlatTextButton(
-                            text = t(R.string.save),
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                persist()
-                                saveRules()
-                            },
-                        )
-                    }
-                    item {
-                        NexioText(
-                            text = t(R.string.supports_open_ai_compatible_apis) +
-                                if (slot == EngineSlot.OLLAMA) {
-                                    t(R.string.start_ollama_then_tap_fetch)
-                                } else {
-                                    t(R.string.models_use_current_draft_choose)
-                                },
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                        )
                     }
                 }
             },
@@ -585,6 +518,62 @@ fun AiScreen(
                 }
             },
             overlay = { _, _ -> },
+        )
+    }
+}
+
+/**
+ * 设置页行内输入行：左标签、右输入框同行，17sp/Medium，行高与 NexioSchedule「AI 功能」页一致
+ * （左右 16dp、上下 14dp）。[masked] 为 true 时聚焦显示明文，失焦恢复掩码。
+ */
+@Composable
+private fun SettingInputRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String = "",
+    enabled: Boolean = true,
+    masked: Boolean = false,
+    keyboardType: KeyboardType = if (masked) KeyboardType.Password else KeyboardType.Uri,
+) {
+    val theme = NexioTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NexioText(
+            text = label,
+            modifier = Modifier.weight(1f),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = theme.onSurface,
+        )
+        NativeTextField(
+            value = value,
+            onValueChange = {
+                if (it.length <= 4096 && '\n' !in it && '\r' !in it) {
+                    onValueChange(it)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(0.65f),
+            hint = hint,
+            textStyle = TextStyle(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                color = theme.onSurface,
+            ),
+            singleLine = true,
+            textAlign = TextAlign.End,
+            enabled = enabled,
+            password = masked && !focused,
+            onFocusChanged = { focused = it },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                autoCorrectEnabled = false,
+            ),
         )
     }
 }
