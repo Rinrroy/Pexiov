@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -7,7 +8,6 @@ import ceui.pixiv.nana7mi.session.AcquireResult
 import ceui.pixiv.nana7mi.session.FallbackReason
 import ceui.pixiv.nana7mi.session.PaginationEndReason
 import ceui.pixiv.nana7mi.session.SearchCacheKind
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -73,31 +73,31 @@ internal fun borrowFallbackText(reason: FallbackReason): String = when {
         val info = (reason.result as AcquireResult.RateLimited).info
         val seconds = info.retryAfterSeconds
         val minutes = if (seconds != null && seconds > 0L) ((seconds + 59L) / 60L).coerceAtLeast(1L) else 0L
-        val retrySuffix = if (minutes > 0L) t(R.string.quota_retry_minutes, minutes) else t(R.string.search_limit_end)
+        val retrySuffix = if (minutes > 0L) "，约 $minutes 分钟后再试喵" else "喵"
         when (info.scope) {
             "device_5h" ->
-                t(R.string.device_quota_limit, retrySuffix)
+                "这台设备 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
             "uid_5h" ->
-                t(R.string.account_quota_limit, retrySuffix)
+                "当前账号 5 小时内的借号次数用完了，先显示热门预览（前 30 条）$retrySuffix"
             "device_weekly", "uid_weekly" ->
-                t(R.string.weekly_quota_limit, retrySuffix)
+                "本周热度搜索借号额度已用完，先显示热门预览（前 30 条）$retrySuffix"
             "app_daily" ->
-                t(R.string.daily_quota_limit, retrySuffix)
+                "今天应用的热度借号总额度已用完，先显示热门预览（前 30 条）$retrySuffix"
             else ->
-                t(R.string.search_quota_limit, retrySuffix)
+                "热度搜索额度已用完，先显示热门预览（前 30 条）$retrySuffix"
         }
     }
     reason is FallbackReason.AcquireFailed && reason.result is AcquireResult.NoAccount ->
-        t(R.string.premium_account_unavailable)
+        "当前暂无可用会员号，先显示热门预览（前 30 条）喵"
     reason is FallbackReason.AcquireFailed ->
-        t(R.string.popularity_search_unavailable)
-    else -> t(R.string.premium_renewal_failed)
+        "热度借号服务暂不可用，先显示热门预览（前 30 条）喵"
+    else -> "会员账号续期失败，先显示热门预览（前 30 条）喵"
 }
 
 /** 借号翻页途中会话失效的轻提示。 */
 internal fun borrowPaginationEndedText(reason: PaginationEndReason): String = when (reason) {
-    PaginationEndReason.RENEWAL_FAILED -> t(R.string.session_renewal_or_quota_limit)
-    PaginationEndReason.ALREADY_LOST -> t(R.string.expired_session_results)
+    PaginationEndReason.RENEWAL_FAILED -> "借号会话续期或额度受限，已保留当前结果，重新搜索可再试喵"
+    PaginationEndReason.ALREADY_LOST -> "借号会话已失效，已保留当前结果，重新搜索可继续查看完整热度喵"
 }
 
 /** 搜索在途协程：首屏 / 翻页 / 词条查询，换词或取消时一起停掉。 */
@@ -160,12 +160,18 @@ internal class SearchController(
     var recUsersEnd by mutableStateOf(false)
         private set
     private var recUsersNext: String? = null
-    private var recUsersLoaded = false
+    var recUsersLoaded by mutableStateOf(false)
+        private set
+    var tagsPending by mutableStateOf(true)
+        private set
+    var novelTagsPending by mutableStateOf(true)
+        private set
 
     /** 标签墙：没拉过才拉；登录走官方推荐标签，未登录用固定标签。 */
     fun ensureTagWall(novel: Boolean) {
         if (novel) {
             if (novelTags.isNotEmpty()) return
+            novelTagsPending = true
             scope.launch {
                 novelTags = if (AuthManager.isLoggedIn) {
                     runCatching { repository.recommendedTags(TAG_WALL_SIZE, novel = true) }.getOrDefault(emptyList())
@@ -174,10 +180,12 @@ internal class SearchController(
                         FallbackNovelTags.map { RecommendedTag(it, "", 0) }
                     }
                 }
+                novelTagsPending = false
                 scheduleCoverFill(novel)
             }
         } else {
             if (tags.isNotEmpty()) return
+            tagsPending = true
             scope.launch {
                 tags = if (AuthManager.isLoggedIn) {
                     runCatching { repository.recommendedTags(TAG_WALL_SIZE) }.getOrDefault(emptyList())
@@ -187,6 +195,7 @@ internal class SearchController(
                         FallbackTags.map { RecommendedTag(it, "", 0) }
                     }
                 }
+                tagsPending = false
                 scheduleCoverFill(novel = false)
             }
         }
@@ -251,7 +260,7 @@ internal class SearchController(
             onStartSearch()
             loading = false
             loadingMore = false
-            SearchSession.error = t(R.string.enter_search_term)
+            SearchSession.error = t(R.string.local_ui_0116)
             SearchSession.searched = true
             SearchSession.resultPages.clear()
             SearchSession.users = emptyList()
@@ -288,7 +297,7 @@ internal class SearchController(
                 ensureActive()
                 loading = false
                 when {
-                    illust == null -> SearchSession.error = t(R.string.no_work_found_pid, w)
+                    illust == null -> SearchSession.error = t(R.string.local_ui_0080).format(w)
                     MuteStore.hidden(illust.id, illust.userId, illust.tags) -> SearchSession.error = t(R.string.this_work_muted_this_device)
                     else -> onOpenDetail(illust)
                 }
