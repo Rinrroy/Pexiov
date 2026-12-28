@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -47,6 +46,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.TagTile
@@ -158,7 +158,7 @@ internal fun LazyListScope.searchLandingItems(
                                 )
                                 if (favoriteDeleteMode) {
                                     Icon(
-                                        imageVector = NexioIcons.Basic.Close,
+                                        imageVector = PexiovIcons.Close,
                                         contentDescription = "删除标签",
                                         tint = NexioTheme.colorScheme.primary,
                                         modifier = Modifier
@@ -263,7 +263,7 @@ internal fun LazyListScope.searchLandingItems(
                                 )
                                 if (historyDeleteMode) {
                                     Icon(
-                                        imageVector = NexioIcons.Basic.Close,
+                                        imageVector = PexiovIcons.Close,
                                         contentDescription = "删除历史",
                                         tint = NexioTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
@@ -280,7 +280,7 @@ internal fun LazyListScope.searchLandingItems(
         }
         // 搜索类型改由搜索框右部胶囊下拉选择，这里只用 NexioUI 标准分割线隔开个人区与热门标签/推荐用户；
         // LazyColumn item 间距 8dp + 这里上下各 12dp = 与上下内容各 20dp，左右各内缩 8dp
-        if (favoriteItems.isNotEmpty() || history.items.isNotEmpty()) {
+        if (history.items.isNotEmpty()) {
             item(key = "landing-divider") {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
             }
@@ -339,6 +339,9 @@ internal fun TagWall(
             // 这样标签永远不会被顶到「热度 / 最新 / 筛选」下面去叠字。
             item(key = "tag-block") {
                 Column(
+                    modifier = Modifier.padding(
+                        top = if (history.items.isEmpty() && favorites?.items.orEmpty().isNotEmpty()) 4.dp else 0.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,10 +70,8 @@ import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Refresh
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -101,6 +99,7 @@ import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.UserPreviewThumb
 import com.nexio.pixiv.ui.PagedItems
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
@@ -495,7 +494,7 @@ fun SearchScreen(
         }
     }
 
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     // 顶栏自带状态栏内边距，实测高度即整页顶部避让高度（未量到前按状态栏 + 折叠顶栏兜底）
     val headerHeight = if (headerHeightPx > 0) {
         with(density) { headerHeightPx.toDp() }
@@ -589,10 +588,14 @@ fun SearchScreen(
     ) {
         DetailPageBackdrop(
             modifier = Modifier.fillMaxSize(),
-            recordKey = recordKey,
+            recordKey = recordKey to headerHeightPx,
             overlayTopBar = false,
             // 联想层在采样层外，位置独立于头部实测高度，不挤动筛选锚点和结果列表。
             overlay = { scrollBehavior, backdrop ->
+                // 点击搜索框展开输入时自动折叠大标题；退出输入后不自动恢复。
+                LaunchedEffect(expanded) {
+                    if (expanded) scrollBehavior.collapse()
+                }
                 // 顶栏：标准 startAction / endAction 槽位；搜索框在顶栏内紧接左侧返回槽位；
                 // 右端两个按钮：刷新 + 筛选（筛选触发器由浮层里的 MorphDropdownMenu 按占位槽绘制）。
                 val threshold = with(density) { TopBarMaterialThreshold.toPx() }
@@ -627,13 +630,12 @@ fun SearchScreen(
                         CollapsibleTopAppBar(
                             title = t(R.string.search),
                             showLargeTitle = true,
-                            titleModifier = Modifier.padding(start = 18.dp, end = 66.dp),
                             scrollBehavior = scrollBehavior,
                             materialState = material,
                             startAction = { backdropAlpha, shadowAlpha ->
                                 if (selection.editing) {
                                     TopBarEditIconButton(
-                                        icon = NexioIcons.Close,
+                                        icon = PexiovIcons.Close,
                                         contentDescription = t(R.string.cancel),
                                         onClick = {
                                             showFilter = false
@@ -760,7 +762,7 @@ fun SearchScreen(
                                     if (it) kindMenuOpen = false
                                 },
                                 expanded = expanded,
-                                actionIcon = NexioIcons.Basic.Close,
+                                actionIcon = PexiovIcons.Close,
                                 onActionClick = { cancelSearchInput() },
                                 backdrop = backdrop,
                                 backdropAlpha = actionAlpha,
@@ -976,7 +978,7 @@ fun SearchScreen(
                             contentPadding = PaddingValues(
                                 start = 12.dp,
                                 end = 12.dp,
-                                top = topInset + 2.dp,
+                                top = topInset + if (history.items.isEmpty() && tagFavorites.items.isEmpty()) 12.dp else 2.dp,
                                 bottom = 60.dp,
                             ),
                             historyDeleteMode = historyDeleteMode,
@@ -987,7 +989,9 @@ fun SearchScreen(
                                 {
                                     item(key = "rec-users-head") {
                                         Column(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.fillMaxWidth().padding(
+                                                top = if (history.items.isEmpty() && tagFavorites.items.isNotEmpty()) 4.dp else 0.dp,
+                                            ),
                                             verticalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
                                             NexioText(
