@@ -32,15 +32,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -130,6 +135,11 @@ internal fun AboutScreen(
     val noneTier = AppMaterialSettings.isNoneTier()
     val glassCards = backdrop != null && !noneTier
     val lazyListState = rememberLazyListState()
+    // 长按彩蛋入口：logo 那一层在 LazyColumn 底下，指针事件会被列表截走，
+    // 所以在列表上监听按下位置，命中 logo 范围时按住 5 秒进入彩蛋页（松手 / 滑动即取消）。
+    val latestOnOpenSecret = rememberUpdatedState(onOpenSecret)
+    var logoBounds by remember { mutableStateOf<Rect?>(null) }
+    var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     // 顶部留白高度：spacer 与滚动进度共用同一个来源
     val logoSpacerHeightPx = with(LocalDensity.current) { AboutLogoSpacerHeight.toPx() }
@@ -248,6 +258,7 @@ internal fun AboutScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(100.dp)
+                            .onGloballyPositioned { logoBounds = it.boundsInRoot() }
                             .graphicsLayer {
                                 val iconProgress = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
                                 alpha = 1 - iconProgress
@@ -257,21 +268,7 @@ internal fun AboutScreen(
                     ) {
                         AppIcon(
                             size = 88.dp,
-                            modifier = Modifier
-                                .clip(ContinuousRoundedRectangle(22.dp))
-                                // 长按入口：按住计时，松手即取消
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            val job = scope.launch {
-                                                delay(5_000)
-                                                onOpenSecret()
-                                            }
-                                            tryAwaitRelease()
-                                            job.cancel()
-                                        },
-                                    )
-                                },
+                            modifier = Modifier.clip(ContinuousRoundedRectangle(22.dp)),
                         )
                     }
                     NexioText(
@@ -322,6 +319,29 @@ internal fun AboutScreen(
                 state = lazyListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { listCoordinates = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = { pos ->
+                                val coordinates = listCoordinates
+                                val bounds = logoBounds
+                                val hitLogo = bounds != null &&
+                                    coordinates != null &&
+                                    coordinates.isAttached &&
+                                    scrollProgress < 0.35f &&
+                                    bounds.contains(coordinates.localToRoot(pos))
+                                if (hitLogo) {
+                                    // 长按入口：按住计时 5 秒，松手 / 被滑动取消即作罢
+                                    val job = scope.launch {
+                                        delay(5_000)
+                                        latestOnOpenSecret.value()
+                                    }
+                                    tryAwaitRelease()
+                                    job.cancel()
+                                }
+                            },
+                        )
+                    }
                     .scrollEdge(lazyListState, scrollBehavior)
                     .scrollEndHaptic(
                         hapticFeedbackType = HapticFeedbackType.TextHandleMove,

@@ -197,7 +197,7 @@
     <string name="show_open_with_pexiov_text">テキストメニューに「Pexiov で開く」を表示</string>
     <string name="handle_external_pixiv_links">対応リンクを Pexiov で開く</string>
     <string name="default_app_pixiv_links">pixiv リンクの既定アプリ</string>
-    <string name="shiro_likes_too">しろもあなたのことが好きだよ！</string>
+    <string name="shiro_likes_too">白もあなたのことが好きだよ！</string>
     <string name="download_queue">ダウンロードキュー</string>
     <string name="download_queue_summary">進み具合を見て、失敗した画像はもう一度試してにゃ</string>
     <string name="download">ダウンロード</string>
