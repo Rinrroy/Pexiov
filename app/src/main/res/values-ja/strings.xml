@@ -1598,4 +1598,7 @@
     <string name="developer_role_ui_design">UI デザイン</string>
     <string name="developer_role_standards_tests">規約とテスト</string>
     <string name="developer_role_performance">パフォーマンス最適化</string>
+    <string name="feed_kind_order">フォロー中の分類順</string>
+    <string name="feed_kind_order_default">イラスト · 漫画 · 小説</string>
+    <string name="feed_kind_order_novel_first">小説 · イラスト · 漫画</string>
 </resources>

@@ -420,7 +420,13 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
     SettingsSubScaffold(
         title = t(R.string.feed),
         onBack = onBack,
-        recordKey = listOf(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew, columns),
+        recordKey = listOf(
+            AppSettings.feedShowShelf,
+            AppSettings.feedShowUsers,
+            AppSettings.feedShowNew,
+            columns,
+            AppSettings.feedNovelFirst,
+        ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.feed_tabs)) {
             SwitchPreference(
@@ -473,6 +479,29 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            false to t(R.string.feed_kind_order_default),
+                            true to t(R.string.feed_kind_order_novel_first),
+                        ).map { (novelFirst, label) ->
+                            DropdownItem(
+                                text = label,
+                                selected = AppSettings.feedNovelFirst == novelFirst,
+                                onClick = { AppSettings.updateFeedNovelFirst(novelFirst) },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.feed_kind_order),
+                summary = t(
+                    if (AppSettings.feedNovelFirst) R.string.feed_kind_order_novel_first else R.string.feed_kind_order_default,
+                ),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
     }

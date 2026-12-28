@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FeedPage
 import com.nexio.pixiv.data.FollowFeed
@@ -40,8 +41,8 @@ class FeedViewModel(
     /** 0 关注者 / 1 追更列表 / 2 好P友 / 3 最新。 */
     var tab by mutableStateOf(0)
         private set
-    /** 「关注者」里的二级分类：0 插画 / 1 漫画 / 2 小说。 */
-    var followSub by mutableStateOf(0)
+    /** 「关注者」里的二级分类：0 插画 / 1 漫画 / 2 小说。默认按设置里的分类顺序取第一项。 */
+    var followSub by mutableStateOf(defaultFollowSub())
         private set
     /** 「最新」里的二级分类：0 插画 / 1 漫画 / 2 小说。 */
     var newTab by mutableStateOf(0)
@@ -184,7 +185,7 @@ class FeedViewModel(
                     refreshing = false
                     loadingMore = false
                     manualMore = false
-                    followSub = 0
+                    followSub = defaultFollowSub()
                     followNovelsRefreshing = false
                     mypixivRefreshing = false
                     newRefreshing = false
@@ -230,6 +231,9 @@ class FeedViewModel(
             }
         }
     }
+
+    /** 关注者默认二级分类：设置把小说排最前时默认看小说。 */
+    private fun defaultFollowSub(): Int = WorkKind.followingDefault(AppSettings.feedNovelFirst)
 
     /** 切标签：第一次切到某标签才拉它的首屏。 */
     fun selectTab(index: Int) {

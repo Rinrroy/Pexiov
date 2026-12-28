@@ -1598,4 +1598,7 @@
     <string name="developer_role_ui_design">UI 設計</string>
     <string name="developer_role_standards_tests">規範與測試</string>
     <string name="developer_role_performance">效能最佳化</string>
+    <string name="feed_kind_order">追蹤者分類順序</string>
+    <string name="feed_kind_order_default">插畫 · 漫畫 · 小說</string>
+    <string name="feed_kind_order_novel_first">小說 · 插畫 · 漫畫</string>
 </resources>

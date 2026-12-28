@@ -70,6 +70,7 @@ import com.nexio.pixiv.data.WatchSeries
 import com.nexio.pixiv.data.WorkKind
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.components.AuthorIdentity
+import com.nexio.pixiv.ui.components.DefaultKindOrder
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
@@ -149,6 +150,10 @@ internal fun FeedScreen(
         LaunchedEffect(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew) {
             val visible = feedTabs().map { it.first }
             if (viewModel.tab !in visible) viewModel.selectTab(0)
+        }
+        // 关注者分类顺序设置变了：回到新顺序里的第一项（小说优先 → 小说）
+        LaunchedEffect(AppSettings.feedNovelFirst) {
+            viewModel.selectFollowSub(WorkKind.followingDefault(AppSettings.feedNovelFirst))
         }
         val surface = NexioTheme.colorScheme.surface
         // 追更列表 / 好P友 / 最新 全关时只剩「关注者」一栏，主分段不画（关注者的「插画 / 漫画 / 小说」
@@ -446,6 +451,12 @@ private fun FeedGlassTabs(
                 else -> -1
             }
             if (subSelected >= 0) {
+                // 关注者分类顺序跟随设置：默认 插画·漫画·小说，可切成 小说·插画·漫画
+                val kindOrder = if (viewModel.tab == 0) {
+                    WorkKind.followingOrder(AppSettings.feedNovelFirst)
+                } else {
+                    DefaultKindOrder
+                }
                 KindSegmentedControl(
                     selectedIndex = subSelected,
                     onSelect = { index ->
@@ -455,6 +466,7 @@ private fun FeedGlassTabs(
                             else -> viewModel.selectNewTab(index)
                         }
                     },
+                    order = kindOrder,
                 )
             }
         }
