@@ -862,8 +862,6 @@
     <string name="technical_support">技術サポート</string>
     <string name="data_sources">データ元</string>
     <string name="special_thanks">スペシャルサンクス</string>
-    <string name="community_contributions">コミュニティの貢献</string>
-    <string name="onboarding_design_credit">初回ガイドのデザイン参考</string>
     <string name="pull_refresh">引っ張って更新</string>
     <string name="refreshing">更新中…</string>
     <string name="refreshed">更新しました</string>
@@ -1600,6 +1598,7 @@
     <string name="legacy_loading_replies">返信を読み込み中…</string>
     <string name="legacy_loading_more">さらに読み込み中…</string>
     <string name="developers_subtitle">Pexiov を支えてくれたみなさん</string>
-    <string name="developer_role_ui_libraries">NexioUI / SoftGlass 作者</string>
-    <string name="developer_role_testing_feedback">テストとフィードバック</string>
+    <string name="developer_role_ui_design">UI デザイン</string>
+    <string name="developer_role_standards_tests">規約とテスト</string>
+    <string name="developer_role_performance">パフォーマンス最適化</string>
 </resources>

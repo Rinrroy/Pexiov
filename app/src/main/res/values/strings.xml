@@ -868,8 +868,6 @@
     <string name="technical_support">Technical support</string>
     <string name="data_sources">Data sources</string>
     <string name="special_thanks">Special thanks</string>
-    <string name="community_contributions">Community contributions</string>
-    <string name="onboarding_design_credit">First-run onboarding design reference</string>
     <string name="pull_refresh">Pull to refresh</string>
     <string name="refreshing">Refreshing…</string>
     <string name="refreshed">Refreshed</string>
@@ -1618,6 +1616,7 @@
     <string name="legacy_loading_replies">Loading replies…</string>
     <string name="legacy_loading_more">Loading more…</string>
     <string name="developers_subtitle">Everyone who helped make Pexiov better</string>
-    <string name="developer_role_ui_libraries">Author of NexioUI &amp; SoftGlass</string>
-    <string name="developer_role_testing_feedback">Testing and feedback</string>
+    <string name="developer_role_ui_design">UI design</string>
+    <string name="developer_role_standards_tests">Standards and testing</string>
+    <string name="developer_role_performance">Performance optimization</string>
 </resources>
