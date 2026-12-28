@@ -1,17 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="192" android:viewportHeight="192">
-    <!-- 白色 P：直接来自素材 svg，视口 192 缩到 108dp。
-         整体按 0.68 绕视口中心内缩（不重绘）。启动器蒙版只露出中间 72/108，
-         比例上会比关于页显大，所以这里缩得比关于页要的那档更狠，
-         关于页在 AppIcon 里再按 ABOUT_SCALE 放大回来。 -->
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1881"
+    android:viewportHeight="1881">
+    <!-- docs/logo.svg 的 1254 × 1254 画布对应启动器中央 72dp，四边各预留 18dp。 -->
     <group
-        android:pivotX="96"
-        android:pivotY="96"
-        android:scaleX="0.68"
-        android:scaleY="0.68">
+        android:translateX="313.5"
+        android:translateY="313.5">
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M144.58,76.12c-5.75,28.81-42.87,39.56-62.73,43.3-2.44.46-4.25,2.52-4.41,5l-1.88,30.01c-.13,2.12-1.91,3.77-4.04,3.75l-2.67-.03-2.81-.03c-2.19-.03-3.95-1.81-3.95-4l.08-76.24c0-2.22,1.82-4.02,4.04-3.99l10.15.12c2.28.03,4.08,1.96,3.94,4.24l-1.21,19.51c-.23,3.63,3.12,6.48,6.66,5.63,18.11-4.32,40.6-13.46,43.94-30.14.92-4.61-.57-6.91-1.96-8.39-8.4-8.95-36.67-13.14-54.79-12.04-2.11.13-3.95-1.42-4.2-3.52h0s-.02-.16-.02-.16c-.23-2.16,1.29-4.11,3.45-4.39,13.05-1.72,51.7-5.96,66.69,9.99,5.39,5.72,7.36,13.12,5.71,21.38Z" />
+            android:name="page"
+            android:pathData="M304,849 V527 L487.5,521 V790 C487.5,916 391,981 267,1031 C299,982 304,924 304,849 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="416"
+                    android:startY="728"
+                    android:endX="358"
+                    android:endY="1016">
+                    <item android:offset="0" android:color="#43BDBB" />
+                    <item android:offset="0.27" android:color="#79E0D2" />
+                    <item android:offset="0.58" android:color="#ACF9E6" />
+                    <item android:offset="1" android:color="#EDFFF8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="inside"
+            android:pathData="M304,849 V526 L487.5,521 V670 C446,683 407,701 376,721 C333,750 304,794 304,849 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="494"
+                    android:startY="535"
+                    android:endX="370"
+                    android:endY="702">
+                    <item android:offset="0" android:color="#67D1D4" />
+                    <item android:offset="0.54" android:color="#BCEDEB" />
+                    <item android:offset="1" android:color="#F5FDFA" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="curl"
+            android:pathData="M376,721 C440,757 523,780.5 610,780.5 C810,780.5 976.5,653 976.5,486 L976,478 L795,478 L794.5,486 C794.5,549 736,606 629,628 C536,647 447,674 376,721 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="405"
+                    android:startY="748"
+                    android:endX="803"
+                    android:endY="579">
+                    <item android:offset="0" android:color="#47C7CF" />
+                    <item android:offset="0.22" android:color="#97E0E6" />
+                    <item android:offset="0.45" android:color="#D5F3F6" />
+                    <item android:offset="0.72" android:color="#F3FBFD" />
+                    <item android:offset="1" android:color="#FFFFFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="paper"
+            android:pathData="M304,849 V531 C304,338 487,225 675,225 C856,225 976.5,339 976.5,486 L794.5,486 C794.5,433 753,397.5 692,397.5 C627,397.5 552,435 487.5,521 C447,575 405,639 362,731 C326,759 304,800 304,849 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="304"
+                    android:startY="570"
+                    android:endX="440"
+                    android:endY="570">
+                    <item android:offset="0" android:color="#F1FAFF" />
+                    <item android:offset="0.28" android:color="#FAFDFF" />
+                    <item android:offset="1" android:color="#FFFFFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>

@@ -197,7 +197,7 @@ bash tools/check_rules.sh
 
 | 項目 | 作者 |
 | --- | --- |
-| 圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
+| 舊版圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能與資料層參考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整與橫向適配 | [Sennagi](https://github.com/Sennagi) |
 | 社群貢獻 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |

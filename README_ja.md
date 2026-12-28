@@ -197,7 +197,7 @@ bash tools/check_rules.sh
 
 | 項目 | 作者 |
 | --- | --- |
-| アプリアイコン | [Alittlejelly](https://github.com/Alittlejelly) |
+| 旧アプリアイコン | [Alittlejelly](https://github.com/Alittlejelly) |
 | 機能・データ層の参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整・横画面対応 | [Sennagi](https://github.com/Sennagi) |
 | コミュニティ貢献 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |

@@ -199,7 +199,7 @@ bash tools/check_rules.sh          # 规范护栏
 
 | 项目 | 作者 |
 | --- | --- |
-| 图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
+| 旧版图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能与数据层参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 修改与横屏适配 | [Sennagi](https://github.com/Sennagi) |
 | 首次引导设计参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
