@@ -144,6 +144,9 @@ object AppSettings {
     /** 动态页是否显示「追更列表」标签。 */
     var feedShowShelf by mutableStateOf(true)
         private set
+    /** 动态页「关注者」分类顺序：true = 小说排最前，false = 插画 · 漫画 · 小说。 */
+    var feedNovelFirst by mutableStateOf(false)
+        private set
     /** 搜索时的最低收藏数筛选，0 = 不限。 */
     var minBookmarks by mutableStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
@@ -264,6 +267,7 @@ object AppSettings {
         feedShowUsers = prefs.getBoolean(PrefsKeys.FEED_SHOW_USERS, true)
         feedShowNew = prefs.getBoolean(PrefsKeys.FEED_SHOW_NEW, true)
         feedShowShelf = prefs.getBoolean(PrefsKeys.FEED_SHOW_SHELF, true)
+        feedNovelFirst = prefs.getBoolean(PrefsKeys.FEED_NOVEL_FIRST, false)
         minBookmarks = prefs.getInt(PrefsKeys.MIN_BOOKMARKS, 0)
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
@@ -319,6 +323,11 @@ object AppSettings {
     fun updateFeedShowShelf(value: Boolean) {
         feedShowShelf = value
         prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_SHELF, value).apply()
+    }
+
+    fun updateFeedNovelFirst(value: Boolean) {
+        feedNovelFirst = value
+        prefs.edit().putBoolean(PrefsKeys.FEED_NOVEL_FIRST, value).apply()
     }
 
     fun updateGridRowScale(value: Int) {

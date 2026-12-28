@@ -25,24 +25,38 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.WorkKind
 
 private val KindSegmentHeight = 36.dp
 
-/** 喜欢和动态页共用，三类作品等宽排列。 */
+/** 默认分类顺序：插画 · 漫画 · 小说。 */
+internal val DefaultKindOrder = listOf(WorkKind.ILLUSTRATION, WorkKind.MANGA, WorkKind.NOVEL)
+
+/**
+ * 喜欢和动态页共用，三类作品等宽排列。
+ *
+ * @param selectedIndex 当前选中的分类（[WorkKind] 值，不是显示位置）
+ * @param order 显示顺序（[WorkKind] 值列表）；[onSelect] 回调也传分类值
+ */
 @Composable
 internal fun KindSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    order: List<Int> = DefaultKindOrder,
 ) {
-    val options = listOf(t(R.string.illustration), t(R.string.manga), t(R.string.novel))
     val hapticFeedback = LocalHapticFeedback.current
     Row(
         modifier = modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        options.forEachIndexed { index, label ->
-            val selected = selectedIndex == index
+        order.forEach { kind ->
+            val label = when (kind) {
+                WorkKind.MANGA -> t(R.string.manga)
+                WorkKind.NOVEL -> t(R.string.novel)
+                else -> t(R.string.illustration)
+            }
+            val selected = selectedIndex == kind
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -51,7 +65,7 @@ internal fun KindSegmentedControl(
                     .selectable(selected = selected, role = Role.Tab) {
                         if (!selected) {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onSelect(index)
+                            onSelect(kind)
                         }
                     },
                 color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.surfaceVariant,

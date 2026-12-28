@@ -107,6 +107,8 @@ object PrefsKeys {
     const val FEED_SHOW_NEW = "feed_show_new"
     /** 动态页是否显示「追更列表」标签。 */
     const val FEED_SHOW_SHELF = "feed_show_shelf"
+    /** 动态页「关注者」分类顺序：true = 小说 · 插画 · 漫画，false = 插画 · 漫画 · 小说。 */
+    const val FEED_NOVEL_FIRST = "feed_novel_first"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"

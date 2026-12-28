@@ -1616,4 +1616,7 @@
     <string name="developer_role_ui_design">UI design</string>
     <string name="developer_role_standards_tests">Standards and testing</string>
     <string name="developer_role_performance">Performance optimization</string>
+    <string name="feed_kind_order">Following category order</string>
+    <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
+    <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
 </resources>

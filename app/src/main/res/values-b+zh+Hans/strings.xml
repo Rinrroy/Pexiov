@@ -1598,4 +1598,7 @@
     <string name="developer_role_ui_design">UI 设计</string>
     <string name="developer_role_standards_tests">规范与测试</string>
     <string name="developer_role_performance">性能优化</string>
+    <string name="feed_kind_order">关注者分类顺序</string>
+    <string name="feed_kind_order_default">插画 · 漫画 · 小说</string>
+    <string name="feed_kind_order_novel_first">小说 · 插画 · 漫画</string>
 </resources>
