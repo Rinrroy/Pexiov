@@ -1,8 +1,8 @@
 package com.nexio.pixiv.data
 
+import com.nexio.pixiv.R
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.nexio.pixiv.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,8 +23,12 @@ data class WorkComment(
     val stampId: String? = null,
 )
 
-/** 评论一页：`hasNext` 来自接口；回复列表也复用这个结构。 */
-data class CommentsPage(val items: List<WorkComment>, val hasNext: Boolean)
+/** 评论一页：`hasNext` 来自接口；`closed` 表示作者已关闭这篇作品的评论区。 */
+data class CommentsPage(
+    val items: List<WorkComment>,
+    val hasNext: Boolean,
+    val closed: Boolean = false,
+)
 
 /** 表情贴纸一套（系列名 + 贴纸 id 列表）。 */
 internal data class StampSeries(val slug: String, val name: String, val stamps: List<String>)
@@ -85,7 +89,7 @@ internal object CommentsApi {
         val body = text.trim()
         if (body.isEmpty()) throw CommentFailure(I18n.t(R.string.comment_cant_be_empty))
         if (body.codePointCount(0, body.length) > MAX_LENGTH) {
-            throw CommentFailure(I18n.t(R.string.comment_max_length, MAX_LENGTH))
+            throw CommentFailure(I18n.t(R.string.comment_max_length).format(MAX_LENGTH))
         }
         val path = if (novel) "/novel/rpc/post_comment.php" else "/rpc/post_comment.php"
         sendForm(path, workUrl(novel, id)) { uid -> commentFields(novel, id, uid, body, parentId) }
@@ -111,7 +115,7 @@ internal object CommentsApi {
         if (!force && cached != null) return@withContext cached
         val cookie = PixivWeb.cookie() ?: throw CommentFailure(NEED_WEB_LOGIN, needLogin = true)
         val raw = runCatching { PixivWeb.getText(STAMP_URL, PixivWeb.HOME, cookie, accept = "application/json") }
-            .getOrElse { throw CommentFailure(I18n.t(R.string.couldnt_load_stickers_try_again)) }
+            .getOrElse { throw CommentFailure(I18n.t(R.string.local_ui_0113)) }
         val list = parseStampSeries(raw)
         if (list.isEmpty()) throw CommentFailure(I18n.t(R.string.sticker_list_error), needLogin = true)
         stampCache = list
@@ -172,8 +176,12 @@ internal object CommentsApi {
             .header("Accept-Language", I18n.locale.toLanguageTag())
         WatchlistApi.webCookie()?.let { builder.header("Cookie", it) }
         AppHttp.client.newCall(builder.build()).execute().use { response ->
-            check(response.isSuccessful) { "HTTP ${response.code}" }
-            parseComments(response.body?.string().orEmpty())
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                if (isCommentsClosedBody(body)) return@withContext CommentsPage(emptyList(), hasNext = false, closed = true)
+                error("HTTP ${response.code}")
+            }
+            parseComments(body)
         }
     }
 
@@ -181,16 +189,59 @@ internal object CommentsApi {
 
     internal fun parseComments(body: String): CommentsPage {
         val root = JsonParser.parseString(body).asJsonObject
-        if (root.get("error")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) error("comments error")
+        val message = root.get("message")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
         val payload = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?: return CommentsPage(emptyList(), false)
-        val array = payload.get("comments")?.takeIf { it.isJsonArray }?.asJsonArray
-            ?: return CommentsPage(emptyList(), false)
+        val closed = looksLikeCommentsClosedMessage(message) || hasClosedFlag(root, payload)
+        if (root.get("error")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) {
+            if (closed) return CommentsPage(emptyList(), hasNext = false, closed = true)
+            error("comments error")
+        }
+        val array = payload?.get("comments")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: return CommentsPage(emptyList(), hasNext = false, closed = closed)
         val items = array.mapNotNull { element ->
             element.takeIf { it.isJsonObject }?.asJsonObject?.let { comment(it) }
         }
         val hasNext = payload.get("hasNext")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
-        return CommentsPage(items, hasNext)
+        return CommentsPage(items, hasNext, closed = closed && items.isEmpty())
+    }
+
+    /** 评论接口把「评论区已关闭」报成 error / 非 2xx 时，按关闭态而不是加载失败处理。 */
+    internal fun isCommentsClosedBody(body: String): Boolean {
+        val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: return false
+        val message = root.get("message")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        val payload = root.get("body")?.takeIf { it.isJsonObject }?.asJsonObject
+        return looksLikeCommentsClosedMessage(message) || hasClosedFlag(root, payload)
+    }
+
+    private fun looksLikeCommentsClosedMessage(message: String): Boolean {
+        val text = message.trim()
+        if (text.isEmpty()) return false
+        val lower = text.lowercase()
+        val ja = text.contains("コメント") && (
+            text.contains("締め切") || text.contains("受け付け") || text.contains("オフ") ||
+                text.contains("終了") || text.contains("制限") || text.contains("できません") ||
+                text.contains("閉じ")
+            )
+        val zh = text.contains("评论") && (
+            text.contains("关闭") || text.contains("關閉") || text.contains("不接受") ||
+                text.contains("截止") || text.contains("停止") || text.contains("禁用")
+            )
+        val en = lower.contains("comment") && (
+            lower.contains("closed") || lower.contains("disabled") || lower.contains("not accept") ||
+                lower.contains("turned off") || lower.contains("are off") || lower.contains("is off")
+            )
+        return ja || zh || en
+    }
+
+    private fun hasClosedFlag(root: JsonObject, payload: JsonObject?): Boolean {
+        val keys = listOf(
+            "isCommentsClosed", "commentsClosed", "isCommentClosed", "commentClosed",
+            "isCommentsDisabled", "commentsDisabled", "isCommentDisabled", "commentDisabled",
+        )
+        return keys.any { key ->
+            root.get(key)?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true ||
+                payload?.get(key)?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true
+        }
     }
 
     /** 贴纸清单：`body.user_status.stamp_series[] = {slug, name, stamps[]}`。 */
@@ -218,6 +269,7 @@ internal object CommentsApi {
     internal fun commentFailureMessage(code: Int, message: String): Pair<String, Boolean> {
         val msg = message.trim()
         val lower = msg.lowercase()
+        if (looksLikeCommentsClosedMessage(msg)) return I18n.t(R.string.comments_closed) to false
         if (code == 429) return I18n.t(R.string.youre_commenting_too_fast_wait) to false
         if (
             msg.contains("再ログイン") || msg.contains("重新登录") || msg.contains("請重新登入") ||
@@ -228,9 +280,9 @@ internal object CommentsApi {
         if (msg.contains("コメント本文") || msg.contains("入力してください")) return I18n.t(R.string.comment_cant_be_empty) to false
         if (code == 404) return I18n.t(R.string.work_not_found) to false
         if (code == 400 || code == 403) {
-            return (msg.ifBlank { I18n.t(R.string.comment_didnt_post_http_may, code) }) to false
+            return (msg.ifBlank { I18n.t(R.string.comment_didnt_post_http_may).format(code) }) to false
         }
-        return (msg.ifBlank { I18n.t(R.string.comment_action_failed_http, code) }) to false
+        return (msg.ifBlank { I18n.t(R.string.comment_action_failed_http).format(code) }) to false
     }
 
     private fun JsonObject.str(name: String): String =

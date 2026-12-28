@@ -1,5 +1,6 @@
 package com.nexio.pixiv
 
+import com.nexio.pixiv.R
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color

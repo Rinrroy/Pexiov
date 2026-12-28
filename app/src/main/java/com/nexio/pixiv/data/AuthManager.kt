@@ -300,6 +300,7 @@ object AuthManager {
         premiumCheckedUid = 0L
         prefs.edit().clear().apply()
         AppHttp.clearCache()
+        PixivWeb.invalidateAuth()
         isLoggedIn = false
         userName = ""
         userId = 0L
@@ -389,6 +390,7 @@ object AuthManager {
         cachedPlainTokenGeneration = generation
         isLoggedIn = true
         // 登录 / 换令牌完成后通知界面刷新网页登录态（账号页重新检查）
+        if (login != null) PixivWeb.invalidateAuth()
         PixivWeb.loginEpoch++
     }
 

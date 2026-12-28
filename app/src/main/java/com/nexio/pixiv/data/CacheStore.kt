@@ -1,9 +1,6 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.nexio.pixiv.R
@@ -56,10 +53,6 @@ internal object CacheStore {
     private const val UPDATE_DIR = "verified-updates"
     private const val UPDATE_PART = "pexiov-download.part.apk"
 
-    /** 每次清理后自增，设置页的占用摘要据此刷新。 */
-    var revision by mutableIntStateOf(0)
-        private set
-
     fun scan(context: Context): CacheReport {
         val app = context.applicationContext
         return CacheReport(
@@ -90,7 +83,6 @@ internal object CacheStore {
             CacheKind.TagTranslations -> TagAbstractTranslation.clear(app)
             CacheKind.UpdatePackages -> clearPackages(app)
         }
-        revision++
     }
 
     private fun scanImages(app: Context): CacheBucket {

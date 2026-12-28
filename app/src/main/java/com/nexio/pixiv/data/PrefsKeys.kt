@@ -65,6 +65,16 @@ object PrefsKeys {
     const val ANNOUNCEMENT_SEEN = "announcement_seen_ids"
     const val AUTO_UPDATE_CHECK = "auto_update_check"
     const val UPDATE_REMINDER = "update_reminder"
+    /** 最近一次成功检查更新的日期（yyyy-MM-dd），同一天只自动查一次。 */
+    const val UPDATE_LAST_CHECK_DATE = "update_last_check_date"
+    /** 最近一次查到的 Release 缓存（更新页与启动提醒共用同一份）。 */
+    const val UPDATE_LATEST_TAG = "update_latest_tag"
+    const val UPDATE_LATEST_NOTES = "update_latest_notes"
+    const val UPDATE_LATEST_ASSET_URL = "update_latest_asset_url"
+    const val UPDATE_LATEST_ASSET_SIZE = "update_latest_asset_size"
+    const val UPDATE_LATEST_ASSET_SHA = "update_latest_asset_sha"
+    /** 用户点过「忽略本次」的版本 tag；出现更新的版本会重新提醒。 */
+    const val UPDATE_IGNORED_VERSION = "update_ignored_version"
     const val START_TAB = "home_start_tab"
     const val GUIDE_INSTALL = "initial_guide_install"
     const val GUIDE_STATE = "initial_guide_state"
@@ -137,7 +147,7 @@ object PrefsKeys {
     /** 主题模式：system / light / dark。 */
     const val THEME_MODE = "theme_mode"
 
-    /** 作品详情页信息卡默认展开（标签、PID、简介不用再点「展开」）。 */
+    /** 作品详情默认展开说明和标签，点击标题可切换。 */
     const val DETAIL_DEFAULT_EXPANDED = "detail_default_expanded"
 
     /** 作品详情页评论区默认折叠（先收起，点评论标题行的按钮再摊开）。 */

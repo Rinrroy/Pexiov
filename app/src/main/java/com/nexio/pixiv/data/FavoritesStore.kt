@@ -157,8 +157,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         copyWrites.trySend(Unit)
     }
 
-    internal fun removeLocal(owner: Long, id: Long) {
-        if (owner != BookmarkApi.owner || syncing(id)) return
+    internal fun removeLocal(owner: Long, id: Long, allowSyncing: Boolean = false) {
+        if (owner != BookmarkApi.owner || (!allowSyncing && syncing(id))) return
         rememberUnconfirmed(unconfirmed - "$owner/$id")
         revision++
         dropCopy(owner, id)
@@ -179,13 +179,22 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) {
-            notify(R.string.this_work_syncing)
+            // 正在同步时允许立刻反悔：本地状态马上切换，远端等上一个同步结束后再收敛到最新状态。
+            val previous = pending[illust.id]
+            if (contains(illust.id)) {
+                removeLocal(owner, illust.id, allowSyncing = true)
+                Analytics.log("bookmark_remove")
+                if (owner > 0) startRemoveSync(owner, illust.id, previous)
+            } else {
+                saveDevice(listOf(illust) + device)
+                Analytics.log("bookmark_add")
+                if (owner > 0) startEnsureSync(owner, illust.id, quiet = false, previous = previous)
+            }
             return
         }
         if (contains(illust.id)) {
             removeLocal(owner, illust.id)
             Analytics.log("bookmark_remove")
-            if (owner > 0) notify(R.string.remove_local_only)
             return
         }
         saveDevice(listOf(illust) + device)
@@ -212,16 +221,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (illust.id <= 0 || editor != null) return
         val owner = BookmarkApi.owner
         resetAccount(owner)
-        if (syncing(illust.id)) {
-            notify(R.string.this_work_syncing)
-            return
-        }
+        if (syncing(illust.id)) return
         if (!contains(illust.id)) saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
-        if (owner <= 0) {
-            notify(R.string.saved_locally_sign_hold_heart)
-            return
-        }
+        if (owner <= 0) return
         val intent = if (visibility == BookmarkVisibility.PRIVATE) BookmarkIntent.Private else BookmarkIntent.Public
         val retryingPrivate = unconfirmed["$owner/${illust.id}"] == BookmarkIntent.Private
         rememberUnconfirmed(unconfirmed + ("$owner/${illust.id}" to intent))
@@ -236,30 +239,27 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                     BookmarkApi.change(owner, illust.id, saved, target)
                 }
                 if (owner == BookmarkApi.owner) {
-                    rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
+                    if (pending[illust.id] === coroutineContext[Job]) {
+                        rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
+                    }
                     if (visibility == BookmarkVisibility.PRIVATE) {
                         val keepStar = saved?.visibility == BookmarkVisibility.PUBLIC ||
                             (retryingPrivate && saved?.visibility == BookmarkVisibility.PRIVATE)
                         dropCopy(owner, illust.id, keepStar)
                     }
-                    when {
-                        saved == null && visibility == BookmarkVisibility.PUBLIC -> notify(R.string.added_public_bookmarks)
-                        saved == null -> notify(R.string.added_private_bookmarks)
-                        saved.visibility == visibility -> notify(R.string.already_bookmarked)
-                        visibility == BookmarkVisibility.PUBLIC -> notify(R.string.bookmark_changed_public)
-                        else -> notify(R.string.bookmark_changed_private)
-                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                if (owner == BookmarkApi.owner && contains(illust.id)) {
+                if (owner == BookmarkApi.owner && contains(illust.id) &&
+                    pending[illust.id] === coroutineContext[Job]
+                ) {
                     notify(R.string.saved_locally_hold_heart_retry)
                 }
             } finally {
+                if (mayHaveChanged) accountRevision++
                 if (pending[illust.id] === coroutineContext[Job]) {
                     pending.remove(illust.id)
-                    if (mayHaveChanged) accountRevision++
                     revision++
                 }
             }
@@ -274,36 +274,49 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) {
-            notify(R.string.this_work_syncing)
+            val previous = pending[illust.id]
+            removeLocal(owner, illust.id, allowSyncing = true)
+            Analytics.log("bookmark_remove")
+            if (owner > 0) startRemoveSync(owner, illust.id, previous)
             return
         }
         removeLocal(owner, illust.id)
         Analytics.log("bookmark_remove")
         if (owner <= 0) return
-        rememberUnconfirmed(unconfirmed + ("$owner/${illust.id}" to BookmarkIntent.Remove))
+        startRemoveSync(owner, illust.id, previous = null)
+    }
+
+    /** 等前一个同步任务结束后再删除远端收藏；本地星标已先行移除。 */
+    private fun startRemoveSync(owner: Long, id: Long, previous: Job?) {
+        val key = "$owner/$id"
+        rememberUnconfirmed(unconfirmed + (key to BookmarkIntent.Remove))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            previous?.join()
             try {
-                val saved = BookmarkApi.detail(owner, illust.id).saved
-                if (saved != null) BookmarkApi.change(owner, illust.id, saved, null)
+                val saved = BookmarkApi.detail(owner, id).saved
+                if (saved != null) BookmarkApi.change(owner, id, saved, null)
                 if (owner == BookmarkApi.owner) {
-                    rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
-                    dropCopy(owner, illust.id)
-                    notify(R.string.removed_from_bookmarks)
+                    if (pending[id] === coroutineContext[Job]) {
+                        rememberUnconfirmed(unconfirmed - key)
+                    }
+                    dropCopy(owner, id)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                if (owner == BookmarkApi.owner) notify(R.string.remove_local_sync_failed)
+                if (owner == BookmarkApi.owner && pending[id] === coroutineContext[Job]) {
+                    notify(R.string.remove_local_sync_failed)
+                }
             } finally {
-                if (pending[illust.id] === coroutineContext[Job]) {
-                    pending.remove(illust.id)
-                    accountRevision++
+                if (owner == BookmarkApi.owner) accountRevision++
+                if (pending[id] === coroutineContext[Job]) {
+                    pending.remove(id)
                     revision++
                 }
             }
         }
-        pending[illust.id] = job
+        pending[id] = job
         job.start()
     }
 
@@ -341,12 +354,19 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     private fun syncOne(owner: Long, id: Long, quiet: Boolean = false) {
         if (owner <= 0 || syncing(id)) return
-        if (!quiet) rememberUnconfirmed(unconfirmed + ("$owner/$id" to BookmarkIntent.Ensure))
+        startEnsureSync(owner, id, quiet, previous = null)
+    }
+
+    /** 等前一个同步任务结束后确保远端公开收藏存在；本地星标已先行更新。 */
+    private fun startEnsureSync(owner: Long, id: Long, quiet: Boolean, previous: Job?) {
+        val key = "$owner/$id"
+        if (!quiet) rememberUnconfirmed(unconfirmed + (key to BookmarkIntent.Ensure))
         revision++
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            previous?.join()
             var mayHaveChanged = false
             try {
-                val added = syncSlots.withPermit {
+                syncSlots.withPermit {
                     BookmarkLibrary.ensureBookmark(
                         read = { BookmarkApi.detail(owner, id).saved },
                         add = { target ->
@@ -355,20 +375,21 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                         },
                     )
                 }
-                if (owner == BookmarkApi.owner) {
-                    rememberUnconfirmed(unconfirmed - "$owner/$id")
-                    if (!quiet) notify(if (added) R.string.saved_locally_publicly_pixiv else R.string.save_existing_bookmark)
+                if (owner == BookmarkApi.owner && pending[id] === coroutineContext[Job]) {
+                    rememberUnconfirmed(unconfirmed - key)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                if (owner == BookmarkApi.owner && contains(id) && !quiet) {
+                if (owner == BookmarkApi.owner && contains(id) && !quiet &&
+                    pending[id] === coroutineContext[Job]
+                ) {
                     notify(R.string.saved_locally_hold_heart_retry)
                 }
             } finally {
+                if (mayHaveChanged) accountRevision++
                 if (pending[id] === coroutineContext[Job]) {
                     pending.remove(id)
-                    if (mayHaveChanged) accountRevision++
                     revision++
                 }
             }

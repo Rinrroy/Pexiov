@@ -11,7 +11,7 @@ import javax.net.ssl.SSLException
 object ErrorText {
 
     /** 兼容旧文案。 */
-    val HINT: String get() = I18n.t(R.string.cant_connect_check_proxy)
+    val HINT: String get() = I18n.t(R.string.local_ui_0052)
 
     private val httpPattern = Regex("HTTP\\s*(\\d{3})")
     private val pixshaftPattern = Regex("PixShaft\\s*HTTP\\s*(\\d{3})")
@@ -28,36 +28,36 @@ object ErrorText {
         // PixShaft 数据接口（open.pixshaft.com）的错误单独说，不套 pixiv 的提示
         pixshaftCode(message)?.let { code ->
             return when (code) {
-                401 -> I18n.t(R.string.pixshaft_auth_error)
-                403 -> I18n.t(R.string.pixshaft_cloudflare_block)
-                429 -> I18n.t(R.string.pix_shaft_rate_limiting_requests)
-                in 500..599 -> I18n.t(R.string.pixshaft_server_error, code)
-                else -> I18n.t(R.string.pix_shaft_request_failed_http, code)
+                401 -> I18n.t(R.string.local_ui_0003)
+                403 -> I18n.t(R.string.local_ui_0001)
+                429 -> I18n.t(R.string.local_ui_0006)
+                in 500..599 -> I18n.t(R.string.local_ui_0004).format(code)
+                else -> I18n.t(R.string.local_ui_0005).format(code)
             }
         }
 
         httpCode(message)?.let { code ->
             return when {
                 code == 401 || code == 403 ->
-                    I18n.t(R.string.pixiv_blocked, code)
+                    I18n.t(R.string.local_ui_0007).format(code)
                 code == 404 ->
-                    I18n.t(R.string.page_not_found_http_404)
+                    I18n.t(R.string.local_ui_0019)
                 code == 429 ->
-                    I18n.t(R.string.too_many_requests_http_429)
+                    I18n.t(R.string.local_ui_0110)
                 code in 500..599 ->
-                    I18n.t(R.string.pixiv_hiccuped_http_try_again, code)
+                    I18n.t(R.string.local_ui_0008).format(code)
                 else ->
-                    I18n.t(R.string.that_didnt_work_http_proxy, code)
+                    I18n.t(R.string.local_ui_0109).format(code)
             }
         }
 
         return when (error) {
-            is UnknownHostException -> I18n.t(R.string.pixiv_dns_error)
-            is ConnectException -> I18n.t(R.string.cant_connect_proxy_running)
-            is SocketTimeoutException -> I18n.t(R.string.connection_timed_out_try_another)
-            is SSLException -> I18n.t(R.string.proxy_handshake_error)
-            is IOException -> I18n.t(R.string.proxy_connection_error)
-            else -> I18n.t(R.string.something_went_wrong_try_again)
+            is UnknownHostException -> I18n.t(R.string.local_ui_0050)
+            is ConnectException -> I18n.t(R.string.local_ui_0051)
+            is SocketTimeoutException -> I18n.t(R.string.local_ui_0137)
+            is SSLException -> I18n.t(R.string.local_ui_0030)
+            is IOException -> I18n.t(R.string.local_ui_0102)
+            else -> I18n.t(R.string.local_ui_0054)
         }
     }
 

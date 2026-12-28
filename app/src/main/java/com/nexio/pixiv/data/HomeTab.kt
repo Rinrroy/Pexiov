@@ -8,12 +8,14 @@ enum class HomeTab(val id: String, @StringRes val label: Int) {
     RECOMMEND("recommend", R.string.recommendations),
     RANKING("ranking", R.string.ranking),
     FEED("feed", R.string.feed),
-    FAVORITES("favorites", R.string.favorites),
     PROFILE("profile", R.string.profile),
     ;
 
     companion object {
-        fun fromId(value: String?): HomeTab = entries.firstOrNull { it.id == value } ?: RECOMMEND
+        fun fromId(value: String?): HomeTab = when (value) {
+            "favorites" -> PROFILE // 旧版星标启动页现在从「我的」进入。
+            else -> entries.firstOrNull { it.id == value } ?: RECOMMEND
+        }
     }
 }
 

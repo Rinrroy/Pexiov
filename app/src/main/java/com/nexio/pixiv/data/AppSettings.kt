@@ -67,6 +67,60 @@ object AppSettings {
         updateReminder = enabled
     }
 
+    // ── 更新检查时机与提醒时机（照 NexioSchedule 的 update_settings 一套）────────
+
+    /** 最近一次成功检查更新的日期（yyyy-MM-dd）；没查过返回空串。 */
+    fun updateLastCheckDate(): String = prefs.getString(PrefsKeys.UPDATE_LAST_CHECK_DATE, "").orEmpty()
+
+    /** 记录今天已成功检查过一次（网络/解析失败不调用，留给下次前台重试）。 */
+    fun markUpdateChecked() {
+        persistString(PrefsKeys.UPDATE_LAST_CHECK_DATE, java.time.LocalDate.now().toString())
+    }
+
+    /** 用户点过「忽略本次」的版本 tag；空串表示没有忽略。 */
+    fun updateIgnoredVersion(): String = prefs.getString(PrefsKeys.UPDATE_IGNORED_VERSION, "").orEmpty()
+
+    /** 记住该版本不再弹启动提醒（更新页照样能更新它）。 */
+    fun ignoreUpdateVersion(tag: String) {
+        if (tag.isNotBlank()) persistString(PrefsKeys.UPDATE_IGNORED_VERSION, tag)
+    }
+
+    /** 回读缓存的待更新版本；没有则 null。 */
+    internal fun cachedUpdateInfo(): UpdateInfo? {
+        val tag = prefs.getString(PrefsKeys.UPDATE_LATEST_TAG, "").orEmpty()
+        if (tag.isBlank()) return null
+        val url = prefs.getString(PrefsKeys.UPDATE_LATEST_ASSET_URL, "").orEmpty()
+        val asset = if (url.isBlank()) {
+            null
+        } else {
+            UpdateAsset(
+                url = url,
+                size = prefs.getLong(PrefsKeys.UPDATE_LATEST_ASSET_SIZE, 0L),
+                sha256 = prefs.getString(PrefsKeys.UPDATE_LATEST_ASSET_SHA, "").orEmpty().takeIf { it.isNotBlank() },
+            )
+        }
+        return UpdateInfo(tag, prefs.getString(PrefsKeys.UPDATE_LATEST_NOTES, "").orEmpty(), asset)
+    }
+
+    /** 写入一次成功检查的结果：有新版本落缓存，没有则清掉旧缓存。 */
+    internal fun storeUpdateCheckResult(info: UpdateInfo?) {
+        val edit = prefs.edit()
+        if (info == null) {
+            edit.remove(PrefsKeys.UPDATE_LATEST_TAG)
+                .remove(PrefsKeys.UPDATE_LATEST_NOTES)
+                .remove(PrefsKeys.UPDATE_LATEST_ASSET_URL)
+                .remove(PrefsKeys.UPDATE_LATEST_ASSET_SIZE)
+                .remove(PrefsKeys.UPDATE_LATEST_ASSET_SHA)
+        } else {
+            edit.putString(PrefsKeys.UPDATE_LATEST_TAG, info.tag)
+                .putString(PrefsKeys.UPDATE_LATEST_NOTES, info.notes)
+                .putString(PrefsKeys.UPDATE_LATEST_ASSET_URL, info.asset?.url.orEmpty())
+                .putLong(PrefsKeys.UPDATE_LATEST_ASSET_SIZE, info.asset?.size ?: 0L)
+                .putString(PrefsKeys.UPDATE_LATEST_ASSET_SHA, info.asset?.sha256.orEmpty())
+        }
+        edit.apply()
+    }
+
     var masterImage by mutableStateOf(false)
     var haptic by mutableStateOf(true)
     /** 三态过滤：R-18 与 R-18G 是「允许显示」，默认都关；AI 是「显示 AI 作品」，默认开。 */
@@ -121,7 +175,7 @@ object AppSettings {
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
 
-    /** 作品详情页信息卡默认展开：打开后标签、PID 和简介直接摊开。 */
+    /** 作品详情页默认收起说明和标签，轻点标题可展开。 */
     var detailDefaultExpanded by mutableStateOf(false)
         private set
 
