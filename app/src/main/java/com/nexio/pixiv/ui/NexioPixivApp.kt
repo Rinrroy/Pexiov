@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NavTransitionConfig
@@ -124,7 +126,6 @@ import com.nexio.pixiv.ui.screens.FanboxCreatorScreen
 import com.nexio.pixiv.ui.screens.FanboxFollowingScreen
 import com.nexio.pixiv.ui.screens.FanboxHomeScreen
 import com.nexio.pixiv.ui.screens.FanboxPostScreen
-import com.nexio.pixiv.ui.screens.FanboxSearchScreen
 import com.nexio.pixiv.ui.screens.FanboxTagScreen
 import com.nexio.pixiv.ui.screens.FavoritesScreen
 import com.nexio.pixiv.ui.screens.FeatureLogScreen
@@ -188,17 +189,26 @@ internal fun HomeTab.navigationItem(): BottomBarItem {
 private const val HomeDockBoundsKey = "home_dock"
 
 /** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
-private fun previewIllust(id: Long): Illust = Illust(
+private fun previewIllust(
+    id: Long,
+    thumbUrl: String = "",
+    title: String = "",
+    userName: String = "",
+    width: Int = 0,
+    height: Int = 0,
+    previewCoverUrl: String = "",
+): Illust = Illust(
     rank = 0,
     id = id,
-    title = "",
-    userName = "",
+    title = title,
+    userName = userName,
     userId = 0,
     tags = emptyList(),
-    width = 0,
-    height = 0,
+    width = width,
+    height = height,
     viewCount = 0,
-    thumbUrl = "",
+    thumbUrl = thumbUrl,
+    previewCoverUrl = previewCoverUrl,
 )
 
 /** 二级页面栈条目。 */
@@ -448,9 +458,9 @@ sealed interface Page {
         override val key get() = "search"
     }
 
-    /** FANBOX 原生首页（和官网一样：搜索入口、为您推荐的创作者、来自 FANBOX 的最新消息）。 */
-    data object FanboxHome : Page {
-        override val key get() = "fanbox-home"
+    /** 首页和外链搜索共用同一页，null 表示从「我的」正常进入。 */
+    data class FanboxHome(val initialQuery: String? = null) : Page {
+        override val key get() = if (initialQuery == null) "fanbox-home" else "fanbox-home-$initialQuery"
     }
 
     /** FANBOX「我关注的作者」：pixiv 关注里开了 FANBOX 的创作者。 */
@@ -461,11 +471,6 @@ sealed interface Page {
     /** FANBOX 创作者主页（官网同款：资料、方案、推荐标签与分页投稿）。 */
     data class FanboxCreator(val creatorId: String) : Page {
         override val key get() = "fanbox-creator-$creatorId"
-    }
-
-    /** FANBOX 搜索（创作者・标签）。 */
-    data class FanboxSearch(val query: String = "") : Page {
-        override val key get() = "fanbox-search-${query.ifBlank { "empty" }}"
     }
 
     /** FANBOX 标签投稿列表页。 */
@@ -786,7 +791,7 @@ private fun NexioPixivAppContent(
                             true
                         }
                         is com.nexio.pixiv.data.FanboxLink.Search -> {
-                            push(Page.FanboxSearch(link.query))
+                            push(Page.FanboxHome(link.query))
                             true
                         }
                         null -> false
@@ -914,7 +919,7 @@ private fun NexioPixivAppContent(
                         is com.nexio.pixiv.data.FanboxLink.Post -> push(Page.FanboxPost(fanboxLink.postId))
                         is com.nexio.pixiv.data.FanboxLink.Creator -> push(Page.FanboxCreator(fanboxLink.creatorId))
                         is com.nexio.pixiv.data.FanboxLink.Tag -> push(Page.FanboxTag(fanboxLink.tag))
-                        is com.nexio.pixiv.data.FanboxLink.Search -> push(Page.FanboxSearch(fanboxLink.query))
+                        is com.nexio.pixiv.data.FanboxLink.Search -> push(Page.FanboxHome(fanboxLink.query))
                     }
                     return@LaunchedEffect
                 }
@@ -1072,6 +1077,7 @@ private fun NexioPixivAppContent(
                     val dockProgress: () -> Float = { homeDockProgress.coerceIn(0f, 1f) }
                     val dockBlurFactor: () -> Float = { homeDockBlur.coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                    MainPageVisibilityGate(visible = { stack.isEmpty() }) {
                     DetailMorphLayerHost(
                         host = mainMorphHost,
                         isTopLayer = { stack.isEmpty() },
@@ -1273,6 +1279,7 @@ private fun NexioPixivAppContent(
                         }
                     }
                     }
+                    }
                 }
 
                 // 二级页面栈：转场 / 预测性返回都由库接管
@@ -1315,9 +1322,10 @@ private fun NexioPixivAppContent(
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
-                                Page.FanboxHome -> FanboxHomeScreen(
+                                is Page.FanboxHome -> FanboxHomeScreen(
                                     onBack = { pop() },
-                                    onOpenSearch = { push(Page.FanboxSearch()) },
+                                    initialQuery = page.initialQuery,
+                                    onOpenTag = { push(Page.FanboxTag(it)) },
                                     onOpenFollowing = { push(Page.FanboxFollowing) },
                                     onOpenCreator = { push(Page.FanboxCreator(it)) },
                                     onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
@@ -1327,13 +1335,6 @@ private fun NexioPixivAppContent(
                                     onBack = { pop() },
                                     onOpenCreator = { push(Page.FanboxCreator(it)) },
                                     onOpenLogin = { push(Page.Login) },
-                                )
-                                is Page.FanboxSearch -> FanboxSearchScreen(
-                                    onBack = { pop() },
-                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
-                                    onOpenTag = { push(Page.FanboxTag(it)) },
-                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
-                                    initialQuery = page.query,
                                 )
                                 is Page.FanboxCreator -> FanboxCreatorScreen(
                                     creatorId = page.creatorId,
@@ -1493,6 +1494,21 @@ private fun NexioPixivAppContent(
                                     ),
                                     onBack = { pop() },
                                     onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                    onOpenWork = { id, work, width, height ->
+                                        push(
+                                            Page.Detail(
+                                                previewIllust(
+                                                    id = id,
+                                                    thumbUrl = work.imageUrl,
+                                                    title = work.title,
+                                                    userName = work.author,
+                                                    width = width,
+                                                    height = height,
+                                                    previewCoverUrl = work.imageUrl,
+                                                ),
+                                            ),
+                                        )
+                                    },
                                     onOpenTag = { tag ->
                                         com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
                                             com.nexio.pixiv.data.SearchQuery.tagToken(tag)
@@ -1658,5 +1674,19 @@ private fun NexioPixivAppContent(
                 }
             }
         }
+    }
+}
+
+/** 主界面被二级页栈完全盖住时同步不可见状态；用派生状态收窄重组范围，避免切换栈时重组整棵主界面。 */
+@Composable
+private fun MainPageVisibilityGate(
+    visible: () -> Boolean,
+    content: @Composable () -> Unit,
+) {
+    val latest = rememberUpdatedState(visible)
+    val shown = remember { derivedStateOf { latest.value() } }
+    val outer = LocalPageVisible.current
+    CompositionLocalProvider(LocalPageVisible provides (outer && shown.value)) {
+        content()
     }
 }

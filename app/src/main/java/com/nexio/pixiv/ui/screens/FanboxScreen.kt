@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +12,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,33 +29,40 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.haooz.nexioui.searchbar.InputField
+import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxApi
@@ -72,6 +81,7 @@ import com.nexio.pixiv.data.FanboxTagCount
 import com.nexio.pixiv.data.FanboxUrls
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
@@ -79,31 +89,71 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.stateItem
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * FANBOX 首页：搜索入口 + 「关注 / 推荐」两段（默认关注）。
+ * FANBOX 首页：页内搜索 + 「关注 / 推荐」两段（默认关注）。
  * - 关注：pixiv 关注里开了 FANBOX 的作者 + 他们的最新投稿；
  * - 推荐：官方推荐创作者（可查看更多）与来自 FANBOX 的最新消息。
  */
 @Composable
 internal fun FanboxHomeScreen(
     onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenTag: (String) -> Unit,
     onOpenFollowing: () -> Unit,
     onOpenCreator: (String) -> Unit,
     onOpenPost: (String, String) -> Unit,
     onOpenLogin: () -> Unit = {},
+    initialQuery: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val feedState = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableIntStateOf(0) }
+    var input by rememberSaveable { mutableStateOf(initialQuery.orEmpty().trim()) }
+    var submitted by rememberSaveable { mutableStateOf(initialQuery.orEmpty().trim()) }
+    var expanded by rememberSaveable { mutableStateOf(initialQuery?.isBlank() == true) }
+    var submission by remember { mutableIntStateOf(0) }
+    val searching = expanded || submitted.isNotEmpty()
+    val results = remember(submitted, submission) { FanboxResults(submitted) }
+    val searchState = rememberLazyListState()
+    val listState = if (searching) searchState else feedState
+
+    fun closeSearch() {
+        focus.clearFocus()
+        keyboard?.hide()
+        expanded = false
+        input = ""
+        submitted = ""
+    }
+
+    fun submit(word: String) {
+        val query = word.trim()
+        if (query.isEmpty()) return
+        focus.clearFocus()
+        keyboard?.hide()
+        input = query
+        submitted = query
+        submission++
+    }
+
+    LaunchedEffect(results) {
+        if (results.query.isNotEmpty()) searchState.scrollToItem(0)
+    }
+    LaunchedEffect(results, results.request) {
+        if (results.query.isNotEmpty()) results.load()
+    }
+
     val scope = rememberCoroutineScope()
     // 列表内分段的采样层：永不录制的空层 → 实色玻璃观感，不会采到自己（同排行 / 推荐页）。
     val tabsBackdrop = rememberLayerBackdrop()
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val loggedIn = AuthManager.isLoggedIn && AuthManager.userId > 0L
     // 推荐
     var limit by remember { mutableIntStateOf(12) }
@@ -164,29 +214,84 @@ internal fun FanboxHomeScreen(
 
     NexioSubPage(
         title = "FANBOX",
-        onBack = onBack,
+        onBack = { if (searching) closeSearch() else onBack() },
         modifier = modifier,
-        recordKey = listOf(
-            tab, limit, loading, error, creators.size, official.size, endReached, followLoading, followError,
-            followCreators.size, followPosts.size,
-        ),
+        recordKey = if (searching) {
+            listOf(headerHeight, results, results.loading, results.error, results.tags.size, results.creators.size, results.moreError)
+        } else {
+            listOf(
+                headerHeight, tab, limit, loading, error, creators.size, official.size, endReached, followLoading, followError,
+                followCreators.size, followPosts.size,
+            )
+        },
+        headerOverlay = { behavior, backdrop ->
+            val alpha = LocalTopBarMaterial.current?.alpha?.invoke() ?: 0f
+            val visible = LocalPageVisible.current
+            var collapseRequest by remember { mutableIntStateOf(if (searching) 1 else 0) }
+            LaunchedEffect(collapseRequest) {
+                if (collapseRequest == 0) return@LaunchedEffect
+                // 外链可在顶栏首次测量之前进入搜索，等折叠范围就绪后再收起。
+                snapshotFlow { behavior.currentHeightPx }.first { it > 0f }
+                behavior.collapse()
+            }
+            val onExpand: (Boolean) -> Unit = { open ->
+                if (open) {
+                    expanded = true
+                    collapseRequest++
+                } else {
+                    closeSearch()
+                }
+            }
+            SearchBar(
+                modifier = Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                expanded = searching && visible,
+                onExpandedChange = onExpand,
+                actionIcon = PexiovIcons.Close,
+                onActionClick = ::closeSearch,
+                backdrop = backdrop,
+                backdropAlpha = alpha,
+                inputField = {
+                    InputField(
+                        // 带词外链先显示结果；点入编辑时才请求焦点并调起键盘。
+                        query = if (expanded) input else "",
+                        label = submitted.ifEmpty { t(R.string.search_creators_tags) },
+                        onQueryChange = { text ->
+                            input = text
+                            if (text.trim() != submitted) submitted = ""
+                        },
+                        onSearch = ::submit,
+                        expanded = expanded,
+                        onExpandedChange = onExpand,
+                        backdrop = backdrop,
+                        backdropAlpha = alpha,
+                        shadowAlpha = alpha,
+                    )
+                },
+            )
+        },
     ) { behavior, _, _ ->
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp,
+                top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeight.toDp() }),
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 「关注 / 推荐」放回列表首项：随内容一起滚动、滚出屏幕上缘（同排行页日期行）
+            if (searching) {
+                fanboxSearchItems(results, searchState, onOpenCreator, onOpenTag)
+                return@LazyColumn
+            }
+            // 分段随首页列表滚动，退出搜索时恢复原来的位置。
             item(key = "tabs") {
                 GlassMeltGroup(
                     modifier = Modifier.fillMaxWidth(),
@@ -208,14 +313,6 @@ internal fun FanboxHomeScreen(
                     )
                 }
             }
-            item(key = "search") {
-                FanboxEntryCard(
-                    text = "🔍 " + t(R.string.search_creators_tags),
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenSearch,
-                )
-            }
-
             if (tab == 0) {
                 when {
                     !loggedIn -> stateItem(listState) {
@@ -311,174 +408,92 @@ internal fun FanboxHomeScreen(
     }
 }
 
-/** FANBOX 搜索（官网的「搜索创作者・标签」）：上面是标签命中，下面是创作者列表（可翻页）。 */
-@Composable
-internal fun FanboxSearchScreen(
-    onBack: () -> Unit,
-    onOpenCreator: (String) -> Unit,
-    onOpenTag: (String) -> Unit,
-    onOpenPost: (String, String) -> Unit,
-    initialQuery: String = "",
-    modifier: Modifier = Modifier,
-) {
-    val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    val focus = LocalFocusManager.current
-    var input by remember { mutableStateOf(initialQuery) }
-    var query by remember { mutableStateOf("") }
-    var searched by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var tags by remember { mutableStateOf<List<FanboxTagCount>>(emptyList()) }
-    val creators = remember { mutableStateListOf<FanboxCreator>() }
-    var totalCount by remember { mutableIntStateOf(0) }
-    var nextPage by remember { mutableStateOf<Int?>(null) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var loadMoreError by remember { mutableStateOf<String?>(null) }
-    var endReached by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
+/** 每次提交独立保存结果与页码。换词、清空或退出后，旧请求随 LaunchedEffect 取消。 */
+private class FanboxResults(val query: String) {
+    var tags by mutableStateOf<List<FanboxTagCount>>(emptyList())
+    val creators = mutableStateListOf<FanboxCreator>()
+    var totalCount by mutableIntStateOf(0)
+    var loading by mutableStateOf(query.isNotEmpty())
+    var error by mutableStateOf<String?>(null)
+    var moreError by mutableStateOf<String?>(null)
+    var nextPage by mutableStateOf<Int?>(1)
+    var request by mutableIntStateOf(0)
+        private set
 
-    fun doSearch(word: String) {
-        val q = word.trim()
-        if (q.isEmpty()) return
-        job?.cancel()
-        focus.clearFocus()
-        query = q
-        searched = true
+    fun requestPage() {
+        if (loading || nextPage == null) return
         loading = true
         error = null
-        loadMoreError = null
-        tags = emptyList()
-        creators.clear()
-        totalCount = 0
-        nextPage = null
-        endReached = false
-        job = scope.launch {
-            val creatorsDeferred = async { FanboxApi.searchCreators(q, 1) }
-            val tagsDeferred = async { FanboxApi.searchTags(q) }
-            val c = creatorsDeferred.await()
-            tags = tagsDeferred.await().getOrDefault(emptyList())
-            c.fold(
-                onSuccess = { page ->
-                    creators.addAll(page.items)
-                    totalCount = page.count
-                    nextPage = page.nextPage
-                    if (page.nextPage == null || page.items.isEmpty()) endReached = true
-                },
-                onFailure = { error = FanboxErrors.of(it) },
-            )
-            loading = false
-        }
+        moreError = null
+        request++
     }
 
-    fun loadMore() {
-        val page = nextPage ?: return
-        if (loading || loadingMore || endReached) return
-        loadingMore = true
-        loadMoreError = null
-        scope.launch {
-            FanboxApi.searchCreators(query, page).fold(
-                onSuccess = { p ->
-                    val seen = creators.mapTo(HashSet()) { it.creatorId }
-                    creators.addAll(p.items.filter { seen.add(it.creatorId) })
-                    totalCount = p.count
-                    nextPage = p.nextPage
-                    if (p.nextPage == null || p.items.isEmpty()) endReached = true
-                },
-                onFailure = {
-                    loadMoreError = FanboxErrors.of(it)
-                },
-            )
-            loadingMore = false
+    suspend fun load() = coroutineScope {
+        val page = nextPage ?: return@coroutineScope
+        val tagRequest = if (page == 1) async { FanboxApi.searchTags(query) } else null
+        val response = FanboxApi.searchCreators(query, page)
+        val matches = tagRequest?.await()
+        ensureActive()
+        if (matches != null) tags = matches.getOrDefault(emptyList())
+        response.fold(
+            onSuccess = { result ->
+                val seen = creators.mapTo(HashSet()) { it.creatorId }
+                creators.addAll(result.items.filter { seen.add(it.creatorId) })
+                totalCount = result.count
+                nextPage = result.nextPage?.takeIf { it > page && result.items.isNotEmpty() }
+            },
+            onFailure = {
+                if (page == 1) error = FanboxErrors.of(it) else moreError = FanboxErrors.of(it)
+            },
+        )
+        loading = false
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.fanboxSearchItems(
+    results: FanboxResults,
+    state: LazyListState,
+    onOpenCreator: (String) -> Unit,
+    onOpenTag: (String) -> Unit,
+) {
+    if (results.query.isEmpty()) {
+        stateItem(state) { EmptyState(t(R.string.local_ui_0046)) }
+        return
+    }
+    if (results.tags.isNotEmpty()) {
+        item(key = "tags-head") { SmallTitle(text = t(R.string.tags)) }
+        item(key = "tags") {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                results.tags.take(20).forEach { tag ->
+                    FanboxChip(text = "#${tag.value} ${tag.count}", onClick = { onOpenTag(tag.value) })
+                }
+            }
         }
     }
-
-    LaunchedEffect(Unit) {
-        if (initialQuery.isNotBlank()) doSearch(initialQuery)
-    }
-
-    NexioSubPage(
-        title = t(R.string.search_fanbox),
-        onBack = onBack,
-        modifier = modifier,
-        recordKey = listOf(searched, loading, error, tags.size, creators.size, totalCount, endReached, loadMoreError),
-    ) { behavior, _, _ ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEdge(listState, behavior)
-                .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "box") {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextField(
-                            value = input,
-                            onValueChange = { input = it },
-                            label = t(R.string.search_creators_or_tags_e),
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FlatTextButton(
-                            text = t(R.string.search),
-                            onClick = { doSearch(input) },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-                }
+    when {
+        results.creators.isNotEmpty() -> {
+            item(key = "creators-head") { SmallTitle(text = t(R.string.creators) + " · ${results.totalCount}") }
+            items(results.creators, key = { "cr-${it.creatorId}" }) { creator ->
+                FanboxCreatorRow(c = creator, onClick = { onOpenCreator(creator.creatorId) })
             }
-
-            if (!searched) {
-                stateItem(listState) { EmptyState(t(R.string.local_ui_0046)) }
-            }
-            if (loading) {
-                stateItem(listState) { LoadingNote() }
-            }
-            if (error != null && !loading) {
-                stateItem(listState) {
-                    LoadFailure(error.orEmpty()) { doSearch(query) }
-                }
-            }
-            if (!loading && error == null && tags.isNotEmpty()) {
-                item(key = "tags-head") { SmallTitle(text = t(R.string.tags)) }
-                item(key = "tags") {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        tags.take(20).forEach { tag ->
-                            FanboxChip(text = "#${tag.value} ${tag.count}", onClick = { onOpenTag(tag.value) })
-                        }
-                    }
-                }
-            }
-            if (!loading && error == null && creators.isNotEmpty()) {
-                item(key = "creators-head") {
-                    SmallTitle(text = t(R.string.creators) + " · $totalCount")
-                }
-                items(creators, key = { "cr-${it.creatorId}" }) { c ->
-                    FanboxCreatorRow(c = c, onClick = { onOpenCreator(c.creatorId) })
-                }
-                item(key = "creators-tail") {
-                    FanboxListTail(
-                        loadingMore = loadingMore,
-                        endReached = endReached,
-                        endText = t(R.string.local_ui_0031),
-                        error = loadMoreError,
-                        onMore = { loadMore() },
-                    )
-                }
-            }
-            if (searched && !loading && error == null && tags.isEmpty() && creators.isEmpty()) {
-                stateItem(listState) { EmptyState(text = t(R.string.local_ui_0083)) }
+            item(key = "creators-tail") {
+                FanboxListTail(
+                    loadingMore = results.loading,
+                    endReached = results.nextPage == null,
+                    endText = t(R.string.local_ui_0031),
+                    error = results.moreError,
+                    onMore = results::requestPage,
+                )
             }
         }
+        results.loading -> stateItem(state) { LoadingNote() }
+        results.error != null -> stateItem(state) { LoadFailure(results.error.orEmpty(), onRetry = results::requestPage) }
+        results.tags.isEmpty() -> stateItem(state) { EmptyState(text = t(R.string.local_ui_0083)) }
     }
 }
 
@@ -599,7 +614,7 @@ internal fun FanboxCreatorScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading && creator == null) {
@@ -823,7 +838,7 @@ internal fun FanboxTagScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
@@ -959,7 +974,7 @@ internal fun FanboxPostScreen(
             IconButton(
                 onClick = { openFanboxBrowser(context, FanboxUrls.postWebUrl(postId)) },
                 backdrop = backdrop,
-                icon = NexioIcons.Link,
+                icon = PexiovIcons.Links,
                 contentDescription = t(R.string.open_browser),
                 performHapticFeedback = false,
                 backdropAlpha = backdropAlpha,
@@ -974,7 +989,7 @@ internal fun FanboxPostScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {

@@ -111,7 +111,7 @@ internal fun MainPagerContent(
                 onOpenDonate = { onPush(Page.Donate) },
                 onOpenCollections = { onPush(Page.Collections) },
                 onOpenHistory = { onPush(Page.History) },
-                onOpenFanbox = { onPush(Page.FanboxHome) },
+                onOpenFanbox = { onPush(Page.FanboxHome()) },
                 onOpenDetail = { onPush(Page.Detail(it)) },
             )
         }

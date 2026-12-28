@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxPlan
 import com.nexio.pixiv.data.FanboxPost
@@ -321,23 +321,6 @@ internal fun FanboxPlanCard(plan: FanboxPlan, onClick: () -> Unit) {
                 text = t(R.string.join_subscribe) + " →",
                 style = NexioTheme.textStyles.footnote2,
                 color = theme.primary,
-            )
-        }
-    }
-}
-
-/** 首页入口卡：搜索 / 我关注的作者。 */
-@Composable
-internal fun FanboxEntryCard(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val theme = NexioTheme.colorScheme
-    Card(modifier = modifier, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(
-                text = text,
-                style = NexioTheme.textStyles.footnote1,
-                color = theme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
