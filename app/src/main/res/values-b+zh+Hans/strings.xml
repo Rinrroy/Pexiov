@@ -1013,7 +1013,7 @@
     <string name="pixshaft_server_error">PixShaft 那边打喷嚏了喵（HTTP %1$d），等会儿再试</string>
     <string name="pixiv_unknown_response">pixiv 返回了看不懂的内容，操作可能没生效喵</string>
     <string name="pixiv_hiccuped_http_try_again">pixiv 那边打喷嚏了喵（HTTP %1$d），等会儿再试</string>
-    <string name="instant_love">一眼沦陷</string>
+    <string name="instant_love">高收藏率</string>
     <string name="p25">下四分位</string>
     <string name="median">中位数</string>
     <string name="work_not_found">作品不存在或已被删除喵</string>
