@@ -28,20 +28,21 @@ import com.nexio.pixiv.data.I18n.t
 
 private val KindSegmentHeight = 36.dp
 
-/** 喜欢和动态页共用，三类作品等宽排列。 */
+/** 喜欢和动态页共用，三类作品等宽排列；也可传入自定义选项列表复用同样样式。 */
 @Composable
 internal fun KindSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    options: List<String>? = null,
 ) {
-    val options = listOf(t(R.string.illustration), t(R.string.manga), t(R.string.novel))
+    val labels = options ?: listOf(t(R.string.illustration), t(R.string.manga), t(R.string.novel))
     val hapticFeedback = LocalHapticFeedback.current
     Row(
         modifier = modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        options.forEachIndexed { index, label ->
+        labels.forEachIndexed { index, label ->
             val selected = selectedIndex == index
             Surface(
                 modifier = Modifier

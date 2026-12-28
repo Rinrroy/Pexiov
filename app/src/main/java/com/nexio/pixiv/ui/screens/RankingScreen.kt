@@ -64,6 +64,7 @@ import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
@@ -174,7 +175,8 @@ internal fun RankingScreen(
         val modes = MainRankingNormalModes
         val selected = rankingSegmentIndex(viewModel.mode, featured, featuredMenu.expanded)
         val extra = if (featured == null && viewModel.mode.r18 && !featuredMenu.expanded) "R-18" else t(R.string.local_ui_0092)
-        GlassMeltGroup(modifier = Modifier.fillMaxWidth(), config = GlassMeltConfig(enabled = false)) {
+        GlassMeltGroup(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), config = GlassMeltConfig(enabled = false)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.fillMaxWidth()) {
                 // 保留原分段的滑选和弹簧。最后一段单独排版，给文字和矢量箭头同等的居中空间。
                 SegmentedControl(
@@ -220,6 +222,14 @@ internal fun RankingScreen(
                     )
                     Icon(NexioIcons.Basic.ArrowUpDown, null, Modifier.size(10.dp, 14.dp), tint = tint)
                 }
+            }
+            if (featured != null) {
+                KindSegmentedControl(
+                    selectedIndex = viewModel.featuredFilter,
+                    onSelect = viewModel::selectFeatureFilter,
+                    options = featured.options.map { t(it) },
+                )
+            }
             }
         }
     }

@@ -347,7 +347,7 @@ private fun RecommendTabsHeader(
     backdrop: GlassBackdrop,
 ) {
     GlassMeltGroup(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
         config = GlassMeltConfig(enabled = false),
     ) {
         SegmentedControl(

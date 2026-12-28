@@ -29,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
@@ -42,20 +40,22 @@ import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.components.RankingDateSheet
-import com.nexio.pixiv.ui.components.rankingDateLabel
+import com.nexio.pixiv.ui.components.RankingPeriodDialog
+import com.nexio.pixiv.ui.components.latestRankingDay
+import com.nexio.pixiv.ui.components.periodDays
+import com.nexio.pixiv.ui.components.rankingDateOrNull
+import com.nexio.pixiv.ui.components.rankingIssueLabel
 import kotlin.math.roundToInt
 
 internal enum class RankingPanel { DATE, FILTER }
@@ -135,22 +135,26 @@ internal fun RankingViewModel.compactTitle(): String {
     val board = featured
     if (board != null) return "${t(board.label)} · ${t(board.options[featuredFilter])}"
     val prefix = if (mode.r18) "R-18 " else ""
-    return "$prefix${mode.shortLabel()} · ${rankingDateLabel(date)}"
+    val latest = rankingDateOrNull(latestDate) ?: latestRankingDay()
+    return "$prefix${mode.shortLabel()} · ${rankingIssueLabel(mode, date, latest)}"
 }
 
 @Composable
 internal fun RankingTitleAction(viewModel: RankingViewModel, modifier: Modifier, onOpen: (RankingPanel) -> Unit) {
     val filtering = viewModel.featured != null
     val tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+    val latest = rankingDateOrNull(viewModel.latestDate) ?: latestRankingDay()
+    val issue = rankingIssueLabel(viewModel.mode, viewModel.date, latest)
     val label = when {
         filtering -> viewModel.compactTitle()
-        viewModel.mode.r18 -> "${viewModel.mode.shortLabel()} · ${rankingDateLabel(viewModel.date)}"
-        else -> rankingDateLabel(viewModel.date)
+        viewModel.mode.r18 -> "${viewModel.mode.shortLabel()} · $issue"
+        else -> issue
     }
     Row(
-        modifier.heightIn(min = 44.dp).clip(ContinuousCapsule)
+        modifier.continuousClip(10.dp)
+            .heightIn(min = 36.dp)
             .clickable(role = Role.Button) { onOpen(rankingFilterPanel(viewModel.featured)) }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -158,12 +162,11 @@ internal fun RankingTitleAction(viewModel: RankingViewModel, modifier: Modifier,
         NexioText(
             label,
             modifier = Modifier.weight(1f, fill = false),
-            style = NexioTheme.textStyles.footnote1,
+            style = NexioTheme.textStyles.body2,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Icon(NexioIcons.ChevronForward, null, Modifier.size(13.dp).rotate(90f), tint = tint)
     }
 }
 
@@ -174,7 +177,8 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
     LaunchedEffect(adult, board, viewModel.mode) {
         if (!adult && board == null && viewModel.mode.r18) viewModel.selectMode(RankingMode.DAILY)
     }
-    RankingDateSheet(panel == RankingPanel.DATE, viewModel.date, backdrop, viewModel::selectDate, close) {
+    val latest = remember(viewModel.latestDate) { rankingDateOrNull(viewModel.latestDate) ?: latestRankingDay() }
+    val extraFilters: @Composable () -> Unit = {
         if (adult) {
             val modes = RankingMode.entries.filter { it.r18 }
             Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -184,6 +188,28 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
                 }
             }
         }
+    }
+    if (viewModel.mode.periodDays > 0) {
+        RankingPeriodDialog(
+            show = panel == RankingPanel.DATE,
+            mode = viewModel.mode,
+            date = viewModel.date,
+            latest = latest,
+            backdrop = backdrop,
+            onSelectDate = viewModel::selectDate,
+            close = close,
+            extraFilters = extraFilters,
+        )
+    } else {
+        RankingDateSheet(
+            show = panel == RankingPanel.DATE,
+            date = viewModel.date,
+            latest = latest,
+            backdrop = backdrop,
+            onSelectDate = viewModel::selectDate,
+            close = close,
+            extraFilters = extraFilters,
+        )
     }
     if (board != null) {
         BlurBottomSheet(

@@ -51,6 +51,8 @@ data class Illust(
     val titleTranslation: String = "",
     /** 官方简介译文（网页详情 `titleCaptionTranslation.workCaption`，没有为空）。 */
     val captionTranslation: String = "",
+    /** 列表/引文卡片里已经加载过的封面地址（如 pixivision 作品卡），详情页主图就绪前直接复用这张图。 */
+    val previewCoverUrl: String = "",
 ) {
     val isManga: Boolean get() = type == 1
     val isUgoira: Boolean get() = type == 2
@@ -200,3 +202,12 @@ enum class RankingMode(val apiValue: String, @StringRes val label: Int, val r18:
     MALE_R18("male_r18", R.string.male_oriented, r18 = true),
     FEMALE_R18("female_r18", R.string.female_oriented, r18 = true),
 }
+
+/** 一页排行榜数据与 pixiv 返回的期号元数据（日期均为 YYYYMMDD）。 */
+data class RankingPage(
+    val items: List<Illust>,
+    val date: String? = null,
+    val prevDate: String? = null,
+    val nextDate: String? = null,
+    val rangeText: String? = null,
+)

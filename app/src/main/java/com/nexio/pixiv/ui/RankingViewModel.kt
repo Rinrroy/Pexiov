@@ -14,6 +14,7 @@ import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
+import com.nexio.pixiv.data.RankingPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -39,6 +40,10 @@ class RankingViewModel(
 
     /** null = 最新一期；否则 YYYYMMDD。 */
     var date by mutableStateOf<String?>(null)
+        private set
+
+    /** pixiv 接口返回的最新一期日期（YYYYMMDD）；未加载时界面按东京时间中午规则兜底。 */
+    var latestDate by mutableStateOf<String?>(null)
         private set
 
     var items by mutableStateOf<List<Illust>>(emptyList())
@@ -162,11 +167,15 @@ class RankingViewModel(
             isLoading = true
             error = null
             val result = runCatching {
-                if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
+                if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date)
             }
             if (!isActive) return@launch
-            result.onSuccess {
-                items = it
+            result.onSuccess { page ->
+                page.date?.let { fetchedDate ->
+                    // 最新一期请求，或接口明确没有下一期时，同步最新期号。
+                    if (date == null || page.nextDate == null) latestDate = fetchedDate
+                }
+                items = page.items
                 loadedOnce = true
             }.onFailure { error = ErrorText.of(it) }
             isLoading = false

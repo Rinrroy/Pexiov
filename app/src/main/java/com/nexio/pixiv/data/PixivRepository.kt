@@ -68,7 +68,11 @@ class PixivRepository(
             if (language != null) header("Accept-Language", language)
         }
 
-    suspend fun ranking(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
+    suspend fun ranking(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> =
+        rankingPage(mode, page, date).items
+
+    /** 网页排行整页：同时返回作品与 pixiv 的期号元数据，最新一期日期以接口为准。 */
+    suspend fun rankingPage(mode: RankingMode, page: Int = 1, date: String? = null): RankingPage = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(PixivUrls.ranking(mode, page, date))
             .header("User-Agent", UA)
@@ -79,7 +83,7 @@ class PixivRepository(
         client.newCall(request).executeCancellable { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             val body = response.body?.string().orEmpty()
-            PixivParsers.parseRankingWeb(body)
+            PixivParsers.parseRankingWebPage(body)
         }
     }
 

@@ -93,6 +93,7 @@ internal fun MainTopBar(
     ) {
         val editingHost = editBar?.takeIf { it.visible }
         val controls = ranking.takeIf { editingHost == null }
+        val filterControls = controls?.takeIf { it.featured == null }
         val collapsed by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction >= 0.45f } }
         Box(
             modifier = Modifier
@@ -103,10 +104,10 @@ internal fun MainTopBar(
             CollapsibleTopAppBar(
                 title = controls?.compactTitle() ?: title,
                 titleModifier = if (controls != null) Modifier.padding(horizontal = 18.dp) else Modifier,
-                titleTrailing = if (controls != null) {
+                titleTrailing = if (filterControls != null) {
                     { Icon(NexioIcons.ChevronForward, null, Modifier.size(14.dp).rotate(90f), tint = NexioTheme.colorScheme.onSurface) }
                 } else null,
-                onTitleClick = if (controls != null && collapsed) ({ onRankingPanel(rankingFilterPanel(controls.featured)) }) else null,
+                onTitleClick = if (filterControls != null && collapsed) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
                 largeTitle = title,
                 showLargeTitle = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -143,6 +144,7 @@ internal fun MainTopBar(
                             backdrop = contentBackdrop,
                             icon = NexioIcons.Settings,
                             contentDescription = t(R.string.settings),
+                            iconSize = 26.dp,
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
@@ -159,9 +161,9 @@ internal fun MainTopBar(
                     }
                 },
             )
-            if (controls != null && !collapsed) {
+            if (filterControls != null && !collapsed) {
                 RankingTitleAction(
-                    viewModel = controls,
+                    viewModel = filterControls,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .padding(start = 136.dp, end = 20.dp)
                         .graphicsLayer { alpha = (1f - scrollBehavior.state.collapsedFraction * 2.5f).coerceIn(0f, 1f) },

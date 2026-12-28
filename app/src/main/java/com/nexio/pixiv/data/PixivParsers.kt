@@ -13,10 +13,12 @@ internal object PixivParsers {
     private val newlineSpacesRegex = Regex("\\s*\\n\\s*")
 
     /** 网页排行 `ranking.php?format=json` 的 `contents`。 */
-    fun parseRankingWeb(body: String): List<Illust> {
-        val root = parseObject(body) ?: return emptyList()
-        val contents = root.getAsJsonArray("contents") ?: return emptyList()
-        return contents.map { element ->
+    fun parseRankingWeb(body: String): List<Illust> = parseRankingWebPage(body).items
+
+    /** 网页排行整页响应：作品列表 + `date` / `prev_date` / `next_date` / `date_range_text`。 */
+    fun parseRankingWebPage(body: String): RankingPage {
+        val root = parseObject(body) ?: return RankingPage(emptyList())
+        val contents = root.getAsJsonArray("contents")?.map { element ->
             val obj = element.asJsonObject
             Illust(
                 rank = obj.intOrZero("rank"),
@@ -33,7 +35,14 @@ internal object PixivParsers {
                 type = obj.intOrZero("illust_type"),
                 pageCount = obj.flexIntOr("illust_page_count", 1).coerceAtLeast(1),
             )
-        }
+        }.orEmpty()
+        return RankingPage(
+            items = contents,
+            date = root.stringOrNull("date"),
+            prevDate = root.stringOrNull("prev_date"),
+            nextDate = root.stringOrNull("next_date"),
+            rangeText = root.stringOrNull("date_range_text"),
+        )
     }
 
     /** app-api 通用 `illusts` 数组（排行 / 推荐 / 相关 / 收藏 / 搜索）。 */
@@ -507,6 +516,13 @@ internal object PixivParsers {
 
     private fun JsonObject.stringOrEmpty(key: String): String =
         get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+
+    /** 仅接受真正的 JSON 字符串；`next_date: false` 这类布尔值视为没有下一期。 */
+    private fun JsonObject.stringOrNull(key: String): String? =
+        get(key)
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
 
 /**
      * 安全取子对象：Gson 的 `getAsJsonObject` 遇到 JSON null 会抛 ClassCastException，
