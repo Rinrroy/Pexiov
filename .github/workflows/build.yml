@@ -70,10 +70,6 @@ jobs:
         with:
           cache-read-only: false
 
-      - &nexioui
-        name: Publish patched NexioUI to mavenLocal
-        run: bash tools/build-nexioui-patch.sh
-
       - name: Run lint and debug unit tests
         run: |
           tasks=(:app:ktlintCheck :app:testDebugUnitTest)
@@ -103,7 +99,6 @@ jobs:
       - *sdk
       - *sdk-cache
       - *gradle
-      - *nexioui
 
       - name: Assemble debug APK
         if: env.BUILD_TYPE == 'debug'

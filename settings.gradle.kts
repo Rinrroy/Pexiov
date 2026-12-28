@@ -38,8 +38,16 @@ dependencyResolutionManagement {
 rootProject.name = "NexioPixiv"
 include(":app")
 
-includeBuild("renderer") {
+// 本地构建 SoftGlass（发版后改回 maven 依赖）
+includeBuild("../softglass") {
     dependencySubstitution {
         substitute(module("com.github.HaoZai000.SoftGlass:softglass")).using(project(":"))
+    }
+}
+
+// 临时：本地构建 NexioUI（调试完成后删除）
+includeBuild("../nexioui") {
+    dependencySubstitution {
+        substitute(module("com.github.HaoZai000.NexioUI:nexioui")).using(project(":nexioui"))
     }
 }
