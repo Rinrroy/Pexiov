@@ -144,6 +144,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.gson)
     implementation(libs.coil.compose)
+    implementation(libs.compottie)
     implementation(libs.androidx.palette)
     implementation(libs.kotlinx.datetime)
     // miuix 下拉刷新（PullToRefresh 标准动画）；0.9.5 要求 compileSdk >= 37.2，与 NexioUI 并存
