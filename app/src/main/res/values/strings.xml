@@ -1019,7 +1019,7 @@
     <string name="pixshaft_server_error">PixShaft hiccuped (HTTP %1$d). Try again later.</string>
     <string name="pixiv_unknown_response">pixiv returned something unexpected; the action may not have applied.</string>
     <string name="pixiv_hiccuped_http_try_again">pixiv hiccuped (HTTP %1$d). Try again later.</string>
-    <string name="instant_love">Instant love</string>
+    <string name="instant_love">High bookmark rate</string>
     <string name="p25">P25</string>
     <string name="median">Median</string>
     <string name="work_not_found">This work doesn’t exist or was deleted.</string>

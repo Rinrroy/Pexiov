@@ -1013,7 +1013,7 @@
     <string name="pixshaft_server_error">PixShaft 側でエラーが発生しました（HTTP %1$d）。後でもう一度お試しくださいにゃ。</string>
     <string name="pixiv_unknown_response">pixiv から予期しない応答が返りました。操作が反映されていない可能性がありますにゃ。</string>
     <string name="pixiv_hiccuped_http_try_again">pixiv 側でエラーが発生しました（HTTP %1$d）。後でもう一度お試しくださいにゃ。</string>
-    <string name="instant_love">一目惚れ</string>
+    <string name="instant_love">高ブックマーク率</string>
     <string name="p25">第 1 四分位</string>
     <string name="median">中央値</string>
     <string name="work_not_found">作品が存在しないか削除されましたにゃ。</string>
