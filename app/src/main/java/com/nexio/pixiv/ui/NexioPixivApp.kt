@@ -135,7 +135,6 @@ import com.nexio.pixiv.ui.screens.FeedbackRoadmapScreen
 import com.nexio.pixiv.ui.screens.FeedbackScreen
 import com.nexio.pixiv.ui.screens.FollowingScreen
 import com.nexio.pixiv.ui.screens.HistoryScreen
-import com.nexio.pixiv.ui.screens.ImageViewerScreen
 import com.nexio.pixiv.ui.screens.LinkSettingsScreen
 import com.nexio.pixiv.ui.screens.LoginScreen
 import com.nexio.pixiv.ui.screens.MaterialSettingsScreen
@@ -240,27 +239,6 @@ sealed interface Page {
         val recordHistory: Boolean = true,
     ) : Page {
         override val key get() = "detail-${illust.id}"
-    }
-
-    /** 看图 \/ 漫画阅读：一页或多页，[startIndex] 为打开的起始页，[aspectRatio] 供竖读占位。 */
-    data class Viewer(
-        val urls: List<String>,
-        val startIndex: Int = 0,
-        val aspectRatio: Float = 0f,
-        val thumbs: List<String> = emptyList(),
-        val illustId: Long = 0L,
-        /** 保存时用来拼文件名。 */
-        val title: String = "",
-        val userName: String = "",
-        /** 保存分目录用：0 插画、1 漫画、2 动图。 */
-        val illustType: Int = 0,
-        val mangaTag: Boolean = false,
-        /** 打开就直接展开漫画翻译面板（详情页的「翻译」按钮走这里）。 */
-        val startTranslation: Boolean = false,
-        val onPageChange: (Int) -> Unit = {},
-    ) : Page {
-        override val key =
-            "viewer-$illustId-${urls.firstOrNull()?.hashCode()}-${urls.size}-$startIndex-$startTranslation"
     }
 
     /** AI 翻译设置页。 */
@@ -864,27 +842,7 @@ private fun NexioPixivAppContent(
                         onOpenDownloads = { push(Page.Downloads) },
                         favorites = favorites,
                         onBack = detailBack,
-                        onOpenViewer = { art, index, translate, onPageChange ->
-                            push(
-                                Page.Viewer(
-                                    urls = art.pageUrls,
-                                    startIndex = index,
-                                    aspectRatio = if (art.height > 0) {
-                                        art.width.toFloat() / art.height
-                                    } else {
-                                        0f
-                                    },
-                                    thumbs = art.pageThumbnails,
-                                    illustId = art.id,
-                                    title = art.title,
-                                    userName = art.userName,
-                                    illustType = art.type,
-                                    mangaTag = !art.isUgoira && com.nexio.pixiv.data.MangaTags.anyManga(art.tags),
-                                    startTranslation = translate && !art.isUgoira,
-                                    onPageChange = onPageChange,
-                                ),
-                            )
-                        },
+                        onOpenAi = { push(Page.AiSettingsPage) },
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
                         onOpenSearch = { openSearch() },
@@ -1354,12 +1312,7 @@ private fun NexioPixivAppContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    when {
-                                        page is Page.Viewer -> Color.Black
-                                        else -> NexioTheme.colorScheme.surface
-                                    },
-                                ),
+                                .background(NexioTheme.colorScheme.surface),
                         ) {
                             when (page) {
                                 is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
@@ -1410,21 +1363,6 @@ private fun NexioPixivAppContent(
                                     onOpenNovel = { push(Page.Novel(it)) },
                                     onOpenUser = { push(Page.User(it)) },
                                     favorites = favorites,
-                                )
-                                is Page.Viewer -> ImageViewerScreen(
-                                    urls = page.urls,
-                                    startIndex = page.startIndex,
-                                    aspectRatio = page.aspectRatio,
-                                    thumbs = page.thumbs,
-                                    illustId = page.illustId,
-                                    title = page.title,
-                                    userName = page.userName,
-                                    illustType = page.illustType,
-                                    mangaTag = page.mangaTag,
-                                    startTranslation = page.startTranslation,
-                                    onPageChange = page.onPageChange,
-                                    onDismiss = { pop() },
-                                    onOpenAi = { push(Page.AiSettingsPage) },
                                 )
                                 Page.Favorites -> FavoritesScreen(
                                     favorites = favorites,

@@ -94,11 +94,16 @@ internal fun artworkFrameHeight(width: Dp, limit: Dp, ratio: Float): Dp {
 
 /** 只由可见页控制系统栏。阅读器被盖住或出栈时还原手势条和系统手势行为。 */
 @Composable
-internal fun ArtworkSystemBars(lightStatusIcons: Boolean, immersive: Boolean = false) {
+internal fun ArtworkSystemBars(
+    lightStatusIcons: Boolean,
+    immersive: Boolean = false,
+    /** 变化时重新应用一次图标样式（比如看图器退出后恢复详情页自己的状态栏样式）。 */
+    resetKey: Any? = null,
+) {
     val window = LocalActivity.current?.window ?: return
     if (!LocalPageVisible.current) return
     val dark = NexioTheme.isDark
-    DisposableEffect(window, lightStatusIcons, dark) {
+    DisposableEffect(window, lightStatusIcons, dark, resetKey) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !lightStatusIcons
         onDispose { controller.isAppearanceLightStatusBars = !dark }

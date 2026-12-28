@@ -35,6 +35,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -59,7 +60,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -232,7 +236,6 @@ fun DetailScreen(
     isReady: () -> Boolean,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (Illust, Int, Boolean, (Int) -> Unit) -> Unit,
     onOpenSeries: (SeriesRef) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenDetail: (Illust) -> Unit = {},
@@ -244,32 +247,39 @@ fun DetailScreen(
     onOpenComments: () -> Unit = {},
     /** 网页登录态缺失时压登录页。 */
     onOpenLogin: () -> Unit = {},
+    /** 看图器里「切换翻译引擎」跳到 AI 设置。 */
+    onOpenAi: () -> Unit = {},
     modifier: Modifier = Modifier,
     recordHistory: Boolean = true,
 ) {
-    // 二级页在主屏 Scaffold 外，下载弹窗必须挂到这个全屏宿主。
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        popupHost = { NexioPopupHost() },
-    ) {
-        DetailContent(
-            illust = illust,
-            isReady = isReady,
-            favorites = favorites,
-            onBack = onBack,
-            onOpenViewer = onOpenViewer,
-            onOpenSeries = onOpenSeries,
-            onOpenDownloads = onOpenDownloads,
-            onOpenDetail = onOpenDetail,
-            onOpenUser = onOpenUser,
-            onOpenTag = onOpenTag,
-            onOpenSearch = onOpenSearch,
-            onOpenComments = onOpenComments,
-            onOpenLogin = onOpenLogin,
-            recordHistory = recordHistory,
-        )
+    val viewerHost = remember { ViewerOverlayState() }
+    Box(modifier = modifier.fillMaxSize()) {
+        // 二级页在主屏 Scaffold 外，下载弹窗必须挂到这个全屏宿主。
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            popupHost = { NexioPopupHost() },
+        ) {
+            DetailContent(
+                illust = illust,
+                isReady = isReady,
+                favorites = favorites,
+                onBack = onBack,
+                viewerHost = viewerHost,
+                onOpenSeries = onOpenSeries,
+                onOpenDownloads = onOpenDownloads,
+                onOpenDetail = onOpenDetail,
+                onOpenUser = onOpenUser,
+                onOpenTag = onOpenTag,
+                onOpenSearch = onOpenSearch,
+                onOpenComments = onOpenComments,
+                onOpenLogin = onOpenLogin,
+                recordHistory = recordHistory,
+            )
+        }
+        // 看图器压在详情页整页之上（含顶栏 / 底栏 / 弹层）；再压 AI 设置页时自然被上层盖住。
+        ViewerOverlayHost(state = viewerHost, onOpenAi = onOpenAi)
     }
 }
 
@@ -279,7 +289,7 @@ private fun DetailContent(
     isReady: () -> Boolean,
     favorites: FavoritesStore,
     onBack: () -> Unit,
-    onOpenViewer: (Illust, Int, Boolean, (Int) -> Unit) -> Unit,
+    viewerHost: ViewerOverlayState,
     onOpenSeries: (SeriesRef) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
@@ -388,18 +398,40 @@ private fun DetailContent(
             first != null && (first.index != 0 || first.offset.y + first.size.height <= toolbarEdge)
         }
     }
-    ArtworkSystemBars(lightStatusIcons = !pastArtwork || NexioTheme.isDark)
+    DetailSystemBars(lightStatusIcons = !pastArtwork || NexioTheme.isDark, viewerHost = viewerHost)
     val material = rememberTopBarMaterialState(pastArtwork)
     val pagerState = rememberPagerState(pageCount = { detail.pageCount.coerceAtLeast(1) })
-    val openViewer: (Illust, Int, Boolean) -> Unit = { work, index, translate ->
-        onOpenViewer(work, index, translate) { page ->
-            if (page in 0 until pagerState.pageCount && page != pagerState.currentPage) {
-                pagerState.requestScrollToPage(page)
-            }
-        }
-    }
     // 多页作品每页比例可能不同：图片加载成功后按该页真实比例占位，避免被裁或留大白边
     val pageRatios = remember(detail.id) { mutableStateMapOf<Int, Float>() }
+    // 主图绘制位置登记表：点图进看图器时以该页原图实际显示的矩形作为放大起点
+    val artworkOrigins = remember(detail.id) { ViewerOriginResolver() }
+    artworkOrigins.ratioProvider = { page ->
+        pageRatios[page] ?: fallbackArtworkRatio(detail.width, detail.height)
+    }
+    val detailWindow = LocalWindowInfo.current.containerSize
+    artworkOrigins.viewport = Rect(0f, 0f, detailWindow.width.toFloat(), detailWindow.height.toFloat())
+    val openViewer: (Illust, Int, Boolean) -> Unit = { work, index, translate ->
+        viewerHost.open(
+            ViewerRequest(
+                urls = work.pageUrls,
+                startIndex = index,
+                aspectRatio = pageRatios[index] ?: fallbackArtworkRatio(work.width, work.height),
+                thumbs = work.pageThumbnails,
+                illustId = work.id,
+                title = work.title,
+                userName = work.userName,
+                illustType = work.type,
+                mangaTag = !work.isUgoira && MangaTags.anyManga(work.tags),
+                startTranslation = translate && !work.isUgoira,
+                onPageChange = { page ->
+                    if (page in 0 until pagerState.pageCount && page != pagerState.currentPage) {
+                        pagerState.requestScrollToPage(page)
+                    }
+                },
+            ),
+            originResolver = artworkOrigins,
+        )
+    }
     LaunchedEffect(detail.pageCount) {
         if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
@@ -467,6 +499,8 @@ private fun DetailContent(
                         previewCoverUrl = previewCoverUrl,
                         pagerState = pagerState,
                         pageRatios = pageRatios,
+                        originResolver = artworkOrigins,
+                        viewerHost = viewerHost,
                         maxArtworkHeight = maxArtworkHeight,
                         contentReady = contentReady,
                         onArtworkLoaded = { artworkVersion.intValue++ },
@@ -771,6 +805,8 @@ private fun ArtworkHeader(
     previewCoverUrl: String,
     pagerState: PagerState,
     pageRatios: MutableMap<Int, Float>,
+    originResolver: ViewerOriginResolver,
+    viewerHost: ViewerOverlayState,
     maxArtworkHeight: Dp,
     contentReady: State<Boolean>,
     onArtworkLoaded: () -> Unit,
@@ -789,6 +825,8 @@ private fun ArtworkHeader(
                     previewCoverUrl = previewCoverUrl,
                     page = 0,
                     pageRatios = pageRatios,
+                    originResolver = originResolver,
+                    viewerHost = viewerHost,
                     contentReady = contentReady,
                     onArtworkLoaded = onArtworkLoaded,
                     onOpenViewer = onOpenViewer,
@@ -805,6 +843,8 @@ private fun ArtworkHeader(
                     previewCoverUrl = previewCoverUrl,
                     page = page,
                     pageRatios = pageRatios,
+                    originResolver = originResolver,
+                    viewerHost = viewerHost,
                     contentReady = contentReady,
                     onArtworkLoaded = onArtworkLoaded,
                     onOpenViewer = onOpenViewer,
@@ -820,12 +860,17 @@ private fun ArtworkPage(
     previewCoverUrl: String,
     page: Int,
     pageRatios: MutableMap<Int, Float>,
+    originResolver: ViewerOriginResolver,
+    viewerHost: ViewerOverlayState,
     contentReady: State<Boolean>,
     onArtworkLoaded: () -> Unit,
     onOpenViewer: (Illust, Int, Boolean) -> Unit,
 ) {
     val ready = contentReady.value
     val context = LocalContext.current
+    DisposableEffect(originResolver, page) {
+        onDispose { originResolver.removePage(page) }
+    }
     val artworkModifier = Modifier.fillMaxSize().clickable(
         interactionSource = null,
         indication = null,
@@ -845,37 +890,49 @@ private fun ArtworkPage(
     var masterFailed by remember(masterRequest) { mutableStateOf(false) }
     // 主图节点独立于落定状态。清晰图就绪后移除底图，释放画笔与位图引用。
     Box(
-        modifier = artworkModifier,
+        modifier = artworkModifier.onGloballyPositioned { coords ->
+            originResolver.putContainer(page, coords.boundsInRoot())
+        },
         contentAlignment = Alignment.Center,
     ) {
-        if (!masterReady) {
-            ArtworkCover(detail, page, masterModel, masterFailed, previewCoverUrl)
-        }
-        if (detail.isUgoira) {
-            if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
-        } else if (masterRequest != null) {
-            // 原图从详情内容一出现就开始加载（不是等落定才发请求），落定时已经就绪，没有「切原图」这一步
-            AsyncImage(
-                model = masterRequest,
-                contentDescription = detail.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-                onError = {
-                    masterReady = false
-                    masterFailed = true
-                },
-                onSuccess = { state ->
-                    masterReady = true
-                    val drawable = state.result.drawable
-                    val w = drawable.intrinsicWidth
-                    val h = drawable.intrinsicHeight
-                    if (w > 0 && h > 0 && (detail.pageCount <= 1 || page == 0)) {
-                        val loaded = w.toFloat() / h
-                        if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
-                    }
-                    onArtworkLoaded()
-                },
-            )
+        // 看图器打开后原图隐藏（只留黑框占位）：放大 / 收回都由转场层的那一张图完成，
+        // 否则收回时详情原图会提前露出来形成重影；看图器关闭动画结束后再恢复。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (viewerHost.session == null) 1f else 0f },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!masterReady) {
+                ArtworkCover(detail, page, masterModel, masterFailed, previewCoverUrl)
+            }
+            if (detail.isUgoira) {
+                if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
+            } else if (masterRequest != null) {
+                // 原图从详情内容一出现就开始加载（不是等落定才发请求），落定时已经就绪，没有「切原图」这一步
+                AsyncImage(
+                    model = masterRequest,
+                    contentDescription = detail.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                    onError = {
+                        masterReady = false
+                        masterFailed = true
+                    },
+                    onSuccess = { state ->
+                        masterReady = true
+                        val drawable = state.result.drawable
+                        val w = drawable.intrinsicWidth
+                        val h = drawable.intrinsicHeight
+                        if (w > 0 && h > 0) {
+                            // 每页都记下真实比例：首图用于锁画框高度，其余页给「点图进看图器」算原图实际显示矩形
+                            val loaded = w.toFloat() / h
+                            if (loaded != fallbackArtworkRatio(detail.width, detail.height)) pageRatios[page] = loaded
+                        }
+                        onArtworkLoaded()
+                    },
+                )
+            }
         }
     }
 }
@@ -1016,6 +1073,13 @@ private fun ArtworkThumbnail(
             )
         }
     }
+}
+
+/** 详情页自己的系统栏样式；看图器退出后重置一次，避免沿用看图器的沉浸 / 图标颜色。 */
+@Composable
+private fun DetailSystemBars(lightStatusIcons: Boolean, viewerHost: ViewerOverlayState) {
+    val viewerActive = viewerHost.session != null
+    ArtworkSystemBars(lightStatusIcons = lightStatusIcons, resetKey = viewerActive)
 }
 
 private fun fallbackArtworkRatio(width: Int, height: Int): Float =

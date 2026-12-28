@@ -4,14 +4,21 @@ import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,6 +38,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -49,10 +60,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,32 +75,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.memory.MemoryCache
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.motion.OobeQuartOutEasing
+import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.text.NexioText
@@ -104,6 +136,9 @@ import com.nexio.pixiv.data.MangaPlan
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.PexiovIcons
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,6 +163,8 @@ import kotlinx.coroutines.withContext
 fun ImageViewerScreen(
     urls: List<String>,
     onDismiss: () -> Unit,
+    /** 手势滑走退出：走同一套共享元素收回，但曲线用 Spring。 */
+    onSwipeDismiss: () -> Unit = onDismiss,
     modifier: Modifier = Modifier,
     startIndex: Int = 0,
     aspectRatio: Float = 0f,
@@ -146,9 +183,14 @@ fun ImageViewerScreen(
     onPageChange: (Int) -> Unit = {},
     /** 漫画翻译面板里「切换引擎」跳到 AI 设置。 */
     onOpenAi: () -> Unit = {},
+    /** 看图器当前页图片在根坐标里的实际显示矩形；共享元素开合转场按它对齐起止位置。 */
+    geometry: ViewerGeometry? = null,
+    /** 是否由本页控制系统栏（默认按顶底栏显隐切换沉浸）。 */
+    systemBarsActive: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val window = LocalWindowInfo.current
     val pages = urls.ifEmpty { listOf("") }
     val thumbsResolved = if (thumbs.size == pages.size) thumbs else pages
     // 单页不竖读：横向 pager 里 Fit 才是居中的；多页才按用户设置（竖读 / 侧翻）
@@ -158,6 +200,8 @@ fun ImageViewerScreen(
     // 多页作品每页比例可能不同：图片加载后记下真实比例，按页占位，避免高页被裁掉一截
     val pageRatios = remember(illustId, urls) { mutableStateMapOf<Int, Float>() }
     val onPageRatio: (Int, Float) -> Unit = { index, ratio -> pageRatios[index] = ratio }
+    // 侧翻每页的缩放对象提到页级：关闭看图器时要读当前页的实际显示矩形（含捏合/平移后的位置）。
+    val pagerZooms = remember(illustId, urls) { HashMap<Int, PageZoom>() }
     // 竖读里放大某页：弹一层全屏放大视图（列表里的页框只有半屏高，放大后会闷在页框里）。
     // 放大层和列表页共用同一份 PageZoom，捏合手势从列表页无缝接续，和侧翻一样无极缩放。
     var zoomOverlay by remember(illustId, urls) { mutableStateOf<Int?>(null) }
@@ -167,13 +211,17 @@ fun ImageViewerScreen(
         overlayZoom = null
         zoomOverlay = null
     }
-    var chromeVisible by remember(illustId, startTranslation) { mutableStateOf(startTranslation) }
-    ArtworkSystemBars(lightStatusIcons = true, immersive = !chromeVisible)
+    // 进入看图页默认露出状态栏与顶底栏，滑动翻页后再自动隐藏；单击仍可手动切换显隐。
+    var chromeVisible by remember(illustId) { mutableStateOf(true) }
+    if (systemBarsActive) ArtworkSystemBars(lightStatusIcons = true, immersive = !chromeVisible)
     var showThumbs by remember { mutableStateOf(false) }
     var choosePages by remember(illustId, urls) { mutableStateOf(false) }
     var saveState by remember(illustId, urls) { mutableStateOf<String?>(null) }
     var saveNotice by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
+    val dismissSwipe by rememberUpdatedState(onSwipeDismiss)
+    // 跟手退出位移：横向阅读时上下滑，纵向阅读时左右滑。
+    var dismissOffset by remember(illustId, urls) { mutableStateOf(Offset.Zero) }
 
     val pagerState = rememberPagerState(
         initialPage = startIndex.coerceIn(0, pages.lastIndex),
@@ -193,6 +241,20 @@ fun ImageViewerScreen(
                 pagerState.currentPage
             }
         }
+    }
+
+    // 用户开始滑动翻页 / 竖读滚动后自动收起顶底栏（随之隐藏状态栏）；单击画面可再唤出。
+    LaunchedEffect(vertical, listState, pagerState) {
+        snapshotFlow {
+            if (vertical) listState.isScrollInProgress else pagerState.isScrollInProgress
+        }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (scrolling) {
+                    showThumbs = false
+                    chromeVisible = false
+                }
+            }
     }
 
     val reportPage by rememberUpdatedState(onPageChange)
@@ -329,6 +391,75 @@ fun ImageViewerScreen(
     }
     val letters = if (showTranslation && manga) progress.lines else emptyList()
 
+    // 共享元素转场需要知道当前真正显示出来的那张图在哪（Fit 居中 / 竖读当前页 / 放大层）：
+    // 每次重组更新闭包，读的是最新状态；宿主只在开合动画起止时调用一次，不参与重组。
+    SideEffect {
+        val target = geometry ?: return@SideEffect
+        target.currentImageRectProvider = {
+            val size = window.containerSize
+            if (size.width <= 0 || size.height <= 0) {
+                null
+            } else {
+                val screen = Rect(0f, 0f, size.width.toFloat(), size.height.toFloat())
+                val zoomIndex = zoomOverlay
+                val zoomState = overlayZoom
+                val baseRect = when {
+                    zoomIndex != null && zoomState != null -> {
+                        val base = fitImageRect(screen, pageRatios[zoomIndex] ?: pageRatio)
+                        applyPageZoom(base, zoomState, screen.center)
+                    }
+                    vertical -> {
+                        val info = listState.layoutInfo
+                        val item = info.visibleItemsInfo.firstOrNull { it.index == current }
+                        if (item == null) {
+                            null
+                        } else {
+                            Rect(
+                                left = 0f,
+                                top = item.offset.toFloat(),
+                                right = size.width.toFloat(),
+                                bottom = (item.offset + item.size).toFloat(),
+                            )
+                        }
+                    }
+                    else -> {
+                        val base = fitImageRect(screen, pageRatios[current] ?: pageRatio)
+                        val zoom = pagerZooms[current]
+                        if (zoom != null) applyPageZoom(base, zoom, screen.center) else base
+                    }
+                }
+                // 跟手拖动时图片整体平移并轻微缩小，收回起点也要跟着当前手指位置与缩放
+                val fraction = viewerDismissFraction(dismissOffset, vertical, size)
+                val scale = 1f - ViewerDismissShrink * fraction
+                baseRect?.let { rect ->
+                    val cx = screen.center.x + (rect.center.x - screen.center.x) * scale + dismissOffset.x
+                    val cy = screen.center.y + (rect.center.y - screen.center.y) * scale + dismissOffset.y
+                    val halfW = rect.width * scale / 2f
+                    val halfH = rect.height * scale / 2f
+                    Rect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+                }
+            }
+        }
+        target.currentBackdropAlphaProvider = {
+            val size = window.containerSize
+            1f - viewerDismissFraction(dismissOffset, vertical, size)
+        }
+        target.currentBitmapProvider = {
+            val idx = zoomOverlay ?: current
+            pages.getOrNull(idx)?.let { url ->
+                val letter = if (showTranslation && manga) progress.lines.getOrNull(idx) else null
+                peekViewerPageBitmap(url, letter)?.asImageBitmap()
+            }
+        }
+    }
+    DisposableEffect(geometry) {
+        onDispose {
+            geometry?.currentImageRectProvider = null
+            geometry?.currentBitmapProvider = null
+            geometry?.currentBackdropAlphaProvider = null
+        }
+    }
+
     fun savePages(indices: List<Int>) {
         val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices)
         saveNotice?.cancel()
@@ -359,6 +490,8 @@ fun ImageViewerScreen(
 
     // 弹窗的玻璃采样层：只录这一页的纯黑底与图片，弹窗画在采样层外采它。
     val dialogBackdrop = rememberLayerBackdrop()
+    val topBarBackdrop = rememberLayerBackdrop()
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // 自己的 Scaffold 当弹层宿主：根 Scaffold 的宿主在主层里，二级页推开后会被缩放裁切。
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -370,36 +503,98 @@ fun ImageViewerScreen(
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(dialogBackdrop)
-            .background(Color.Black),
+            .onSizeChanged { viewportSize = it },
     ) {
-        if (vertical) {
-            VerticalReader(
-                pages = pages,
-                listState = listState,
-                    isPageActive = { index -> index == current },
-                letters = letters,
-                ratios = pageRatios,
-                pageRatio = pageRatio,
-                onRatio = onPageRatio,
-                onMissed = { index, plan -> missed[index] = plan },
-                onToggleChrome = { chromeVisible = !chromeVisible },
-                onOpenZoom = { index, zoom ->
-                    overlayZoom = zoom
-                    zoomOverlay = index
+        // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放/平移。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = (1f - viewerDismissFraction(dismissOffset, vertical, viewportSize)).coerceIn(0f, 1f)
+                }
+                .background(Color.Black),
+        )
+        // 跟手退出：横向阅读上下滑、纵向阅读左右滑；释放后交给共享元素收回（Spring 曲线）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val fraction = viewerDismissFraction(dismissOffset, vertical, viewportSize)
+                    val scale = 1f - ViewerDismissShrink * fraction
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = dismissOffset.x
+                    translationY = dismissOffset.y
+                }
+                .pointerInput(vertical, pages) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val blockedByZoom = if (vertical) {
+                            zoomOverlay != null
+                        } else {
+                            pagerZooms[current]?.zoomed == true
+                        }
+                        if (blockedByZoom) return@awaitEachGesture
+                        val slop = if (vertical) {
+                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                            }
+                        } else {
+                            awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                            }
+                        } ?: return@awaitEachGesture
+                        var offset = if (vertical) {
+                            Offset(slop.position.x - down.position.x, 0f)
+                        } else {
+                            Offset(0f, slop.position.y - down.position.y)
+                        }
+                        dismissOffset = offset
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == slop.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            offset += if (vertical) Offset(delta.x, 0f) else Offset(0f, delta.y)
+                            dismissOffset = offset
+                            change.consume()
+                        }
+                        dismissSwipe()
+                    }
                 },
-                onDismissZoom = closeZoom,
-            )
-        } else {
-            PagerReader(
-                pages = pages,
-                pagerState = pagerState,
-                letters = letters,
-                ratios = pageRatios,
-                pageRatio = pageRatio,
-                onRatio = onPageRatio,
-                onMissed = { page, count -> missed[page] = count },
-                onToggleChrome = { chromeVisible = !chromeVisible },
-            )
+        ) {
+            if (vertical) {
+                VerticalReader(
+                    pages = pages,
+                    thumbs = thumbsResolved,
+                    listState = listState,
+                    isPageActive = { index -> index == current },
+                    letters = letters,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    onRatio = onPageRatio,
+                    onMissed = { index, plan -> missed[index] = plan },
+                    onToggleChrome = { chromeVisible = !chromeVisible },
+                    onOpenZoom = { index, zoom ->
+                        overlayZoom = zoom
+                        zoomOverlay = index
+                    },
+                    onDismissZoom = closeZoom,
+                )
+            } else {
+                PagerReader(
+                    pages = pages,
+                    thumbs = thumbsResolved,
+                    pagerState = pagerState,
+                    letters = letters,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    pageZooms = pagerZooms,
+                    onRatio = onPageRatio,
+                    onMissed = { page, count -> missed[page] = count },
+                    onToggleChrome = { chromeVisible = !chromeVisible },
+                )
+            }
         }
 
         // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
@@ -409,6 +604,7 @@ fun ImageViewerScreen(
             if (overlayUrl != null && zoom != null) {
                 ZoomOverlay(
                     url = overlayUrl,
+                    thumbUrl = thumbsResolved.getOrNull(pageIndex),
                     description = "${pageIndex + 1} / ${pages.size}",
                     lettering = letters.getOrNull(pageIndex),
                     ratio = pageRatios[pageIndex] ?: pageRatio,
@@ -422,7 +618,7 @@ fun ImageViewerScreen(
             }
         }
 
-        // 顶栏
+        // 顶栏：排版、边距、圆钮直径与图标尺寸与详情页顶栏保持一致（42dp 圆钮 / 16dp 左右边距 / 右侧间距 8dp）
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -433,69 +629,61 @@ fun ImageViewerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RoundIconButton(onClick = { dismiss() }) {
-                    Icon(
-                        imageVector = PexiovIcons.Close,
-                        contentDescription = t(R.string.close),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                ViewerTopBarAction(
+                    icon = PexiovIcons.Close,
+                    description = t(R.string.close),
+                    onClick = { dismiss() },
+                    backdrop = topBarBackdrop,
+                    iconSize = 28.dp,
+                    performHapticFeedback = false,
+                )
                 Box(modifier = Modifier.weight(1f))
-                if (manga) {
-                    RoundIconButton(
-                        onClick = {
-                            showThumbs = false
-                            showTranslation = !showTranslation
-                            if (showTranslation) paused = false
-                        },
-                    ) {
-                        Icon(
-                            imageVector = PexiovIcons.Translate,
-                            contentDescription = t(R.string.manga_translation),
-                            tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                RoundIconButton(
-                    onClick = { savePages(listOf(current)) },
-                    onLongClick = if (pages.size > 1) {
-                        { choosePages = true }
-                    } else {
-                        null
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = PexiovIcons.Downloads,
-                        contentDescription = t(R.string.save),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (pages.size > 1) {
-                    RoundIconButton(
-                        onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
-                    ) {
-                        Icon(
-                            imageVector = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
-                            contentDescription = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                    if (manga) {
+                        ViewerTopBarAction(
+                            icon = PexiovIcons.Translate,
+                            description = t(R.string.manga_translation),
+                            onClick = {
+                                showThumbs = false
+                                showTranslation = !showTranslation
+                                if (showTranslation) paused = false
+                            },
+                            backdrop = topBarBackdrop,
+                            iconTint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
                         )
                     }
-                }
-                if (pages.size > 1) {
-                    RoundIconButton(onClick = { showThumbs = !showThumbs }) {
-                        Icon(
-                            imageVector = PexiovIcons.GridView,
-                            contentDescription = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                    ViewerTopBarAction(
+                        icon = PexiovIcons.Downloads,
+                        description = t(R.string.save),
+                        onClick = { savePages(listOf(current)) },
+                        backdrop = topBarBackdrop,
+                        onLongClick = if (pages.size > 1) {
+                            { choosePages = true }
+                        } else {
+                            null
+                        },
+                    )
+                    if (pages.size > 1) {
+                        ViewerTopBarAction(
+                            icon = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
+                            description = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
+                            onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+                            backdrop = topBarBackdrop,
+                        )
+                    }
+                    if (pages.size > 1) {
+                        ViewerTopBarAction(
+                            icon = PexiovIcons.GridView,
+                            description = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
+                            onClick = { showThumbs = !showThumbs },
+                            backdrop = topBarBackdrop,
                         )
                     }
                 }
@@ -686,6 +874,7 @@ private fun Column2(content: @Composable () -> Unit) {
 @Composable
 private fun VerticalReader(
     pages: List<String>,
+    thumbs: List<String>,
     listState: LazyListState,
     isPageActive: (Int) -> Boolean,
     letters: List<String?>,
@@ -764,6 +953,7 @@ private fun VerticalReader(
                     onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
                     scale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxSize(),
+                    thumbUrl = thumbs.getOrNull(index),
                 )
             }
         }
@@ -798,6 +988,7 @@ internal fun fillWidthAnchor(ratio: Float, viewport: IntSize): Float {
 @Composable
 private fun ZoomOverlay(
     url: String,
+    thumbUrl: String?,
     description: String,
     lettering: String?,
     ratio: Float,
@@ -821,6 +1012,7 @@ private fun ZoomOverlay(
                 lettering = lettering,
                 onMissed = onMissed,
                 onPageSize = onPageSize,
+                thumbUrl = thumbUrl,
                 scale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -839,16 +1031,17 @@ private fun ZoomOverlay(
 @Composable
 private fun PagerReader(
     pages: List<String>,
+    thumbs: List<String>,
     pagerState: PagerState,
     letters: List<String?>,
     ratios: Map<Int, Float>,
     pageRatio: Float,
+    pageZooms: HashMap<Int, PageZoom>,
     onRatio: (Int, Float) -> Unit,
     onMissed: (Int, MangaPlan?) -> Unit,
     onToggleChrome: () -> Unit,
 ) {
     var zoomed by remember { mutableStateOf(false) }
-    val pageZooms = remember { HashMap<Int, PageZoom>() }
 
     // 停稳换页才把非当前页缩放收回；预组合邻页的 PageZoom 对象本身不因翻页重建
     LaunchedEffect(pagerState.settledPage) {
@@ -884,6 +1077,7 @@ private fun PagerReader(
                 isActive = { !pagerState.isScrollInProgress && index == pagerState.settledPage },
                 onMissed = { onMissed(index, it) },
                 onPageSize = { w, h -> if (w > 0 && h > 0) onRatio(index, w.toFloat() / h) },
+                thumbUrl = thumbs.getOrNull(index),
                 scale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -1012,25 +1206,490 @@ private fun ZoomablePage(
     )
 }
 
+/** 看图器顶栏圆钮：与详情页未滚过封面时的顶栏按钮同尺寸（42dp 圆钮 / 24dp 图标 / 34% 黑底）。 */
 @Composable
-private fun RoundIconButton(
+private fun ViewerTopBarAction(
+    icon: ImageVector,
+    description: String,
     onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    iconTint: Color = Color.White,
+    iconSize: Dp = 24.dp,
     onLongClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
+    performHapticFeedback: Boolean = true,
 ) {
-    val interaction = if (onLongClick != null) {
-        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    val scrim = Color.Black.copy(alpha = 0.34f)
+    if (onLongClick == null) {
+        IconButton(
+            onClick = onClick,
+            backdrop = backdrop,
+            icon = icon,
+            contentDescription = description,
+            modifier = Modifier.background(scrim, ContinuousCapsule),
+            iconSize = iconSize,
+            backdropAlpha = 0f,
+            shadowAlpha = 0f,
+            iconTint = iconTint,
+            performHapticFeedback = performHapticFeedback,
+        )
     } else {
-        Modifier.clickable(onClick = onClick)
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(ContinuousCapsule)
+                .background(scrim)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
     }
+}
+
+// ── 相册式开合转场：点击的原图位置 ↔ 看图器实际显示位置 ─────────────────────────
+
+/** 看图器请求参数（不再是页面栈路由，由详情页内的浮层承载）。 */
+data class ViewerRequest(
+    val urls: List<String>,
+    val startIndex: Int = 0,
+    val aspectRatio: Float = 0f,
+    val thumbs: List<String> = emptyList(),
+    val illustId: Long = 0L,
+    val title: String = "",
+    val userName: String = "",
+    val illustType: Int = 0,
+    val mangaTag: Boolean = false,
+    val startTranslation: Boolean = false,
+    val onPageChange: (Int) -> Unit = {},
+)
+
+/** 打开的起始图片矩形（根坐标）。 */
+@Immutable
+data class ViewerOrigin(val rect: Rect, val cornerRadiusPx: Float = 0f)
+
+/**
+ * 详情页主图位置登记表：每页主图容器在布局时记下根坐标矩形，点击进入看图器时按该页宽高比
+ * 算出图片真正绘制出来的位置（ContentScale.Fit 居中），作为共享元素动画的起点。
+ */
+@Stable
+class ViewerOriginResolver {
+    private val containers = HashMap<Int, Rect>()
+    internal var ratioProvider: (Int) -> Float = { 0f }
+    /** 当前屏幕矩形（根坐标）：横滑预组合的邻页在屏外，不能当成可见原图起点。 */
+    internal var viewport: Rect = Rect.Zero
+
+    fun putContainer(page: Int, rect: Rect) {
+        if (rect.width > 1f && rect.height > 1f && rect.left.isFinite() && rect.top.isFinite()) {
+            containers[page] = rect
+        }
+    }
+
+    fun removePage(page: Int) {
+        containers.remove(page)
+    }
+
+    fun resolve(page: Int): ViewerOrigin? {
+        val container = containers[page] ?: return null
+        if (viewport.width > 0f && viewport.height > 0f &&
+            (container.right <= viewport.left || container.left >= viewport.right ||
+                container.bottom <= viewport.top || container.top >= viewport.bottom)
+        ) {
+            return null
+        }
+        val ratio = ratioProvider(page).takeIf { it.isFinite() && it > 0.05f } ?: return null
+        return ViewerOrigin(fitImageRect(container, ratio))
+    }
+}
+
+/** 看图页把自己当前实际显示的图片矩形回传给转场宿主（只在开合动画起止时读取一次）。 */
+@Stable
+class ViewerGeometry {
+    internal var currentImageRectProvider: (() -> Rect?)? = null
+    internal var currentBitmapProvider: (() -> ImageBitmap?)? = null
+    internal var currentBackdropAlphaProvider: (() -> Float)? = null
+
+    fun currentImageRect(): Rect? = currentImageRectProvider?.invoke()
+    fun currentBitmap(): ImageBitmap? = currentBitmapProvider?.invoke()
+    /** 跟手退出拖动期间黑底被逐渐揭开后的不透明度，收回转场从这里接着淡出，避免黑底闪一下。 */
+    fun currentBackdropAlpha(): Float = currentBackdropAlphaProvider?.invoke() ?: 1f
+}
+
+@Stable
+class ViewerSession internal constructor(
+    val id: Long,
+    val request: ViewerRequest,
+    val startIndex: Int,
+    val originResolver: ViewerOriginResolver?,
+    val originAtOpen: ViewerOrigin?,
+) {
+    var currentPage by mutableIntStateOf(startIndex)
+    val geometry = ViewerGeometry()
+}
+
+/** 详情页私有的看图器浮层状态：同一时间只有一个看图会话。 */
+@Stable
+class ViewerOverlayState {
+    var session by mutableStateOf<ViewerSession?>(null)
+        private set
+    private var nextId = 1L
+
+    fun open(request: ViewerRequest, originResolver: ViewerOriginResolver?) {
+        if (session != null) return
+        val count = request.urls.size.coerceAtLeast(1)
+        val start = request.startIndex.coerceIn(0, count - 1)
+        session = ViewerSession(
+            id = nextId++,
+            request = request,
+            startIndex = start,
+            originResolver = originResolver,
+            originAtOpen = originResolver?.resolve(start),
+        )
+    }
+
+    internal fun clear(target: ViewerSession?) {
+        if (session === target) session = null
+    }
+}
+
+private enum class ViewerPhase { Opening, Open, Closing }
+
+private const val ViewerOpenMillis = 380
+private const val ViewerCloseMillis = 300
+private const val ViewerFadeMillis = 180
+private val ViewerOpenEasing = OobeQuartOutSoftStartEasing
+private val ViewerCloseEasing = OobeQuartOutEasing
+
+/**
+ * 看图器浮层：压在详情页之上（仍属于详情页所在页面层，所以再压 AI 设置页时自然被上层盖住）。
+ *
+ * 打开 / 关闭都不是路由转场：动画层只拿当前页图片，从点击的原图矩形连续缩放到看图器里
+ * 实际显示图片的矩形，黑底随进度压暗 / 揭开详情页，落定后换成真正的看图器内容。
+ */
+@Composable
+internal fun ViewerOverlayHost(
+    state: ViewerOverlayState,
+    onOpenAi: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val session = state.session ?: return
+    val scope = rememberCoroutineScope()
+    val pageVisible = LocalPageVisible.current
+    val progress = remember(session.id) { Animatable(0f) }
+    var phase by remember(session.id) { mutableStateOf(ViewerPhase.Opening) }
+    var fadeMode by remember(session.id) { mutableStateOf(false) }
+    var contentVisible by remember(session.id) { mutableStateOf(false) }
+    var transitionVisible by remember(session.id) { mutableStateOf(true) }
+    var transitionFrom by remember(session.id) { mutableStateOf(session.originAtOpen?.rect ?: Rect.Zero) }
+    var transitionTo by remember(session.id) { mutableStateOf<Rect?>(null) }
+    var transitionPage by remember(session.id) { mutableIntStateOf(session.startIndex) }
+    var transitionScrim by remember(session.id) { mutableFloatStateOf(1f) }
+    // 动画协程句柄不放进 state：写入不需要触发重组（避免开合瞬间再重建整棵看图页）
+    val animJobs = remember(session.id) { arrayOfNulls<Job>(2) }
+    val latestSession by rememberUpdatedState(session)
+    val request = session.request
+
+    // 关闭：当前页原图还可见就缩回原图位置；原图已滚出视野则整层淡出。
+    val requestClose: (Boolean) -> Unit = { swipe ->
+        if (phase != ViewerPhase.Closing) {
+            val s = latestSession
+            val origin = s.originResolver?.resolve(s.currentPage) ?: if (s.currentPage == s.startIndex) {
+                s.originAtOpen
+            } else {
+                null
+            }
+            val target = s.geometry.currentImageRect()
+            transitionScrim = s.geometry.currentBackdropAlpha()
+            phase = ViewerPhase.Closing
+            animJobs[0]?.cancel()
+            transitionPage = s.currentPage
+            if (origin != null && target != null) {
+                fadeMode = false
+                contentVisible = false
+                transitionVisible = true
+                transitionFrom = origin.rect
+                transitionTo = target
+                val closeSpec = if (swipe) {
+                    spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
+                } else {
+                    tween(ViewerCloseMillis, easing = ViewerCloseEasing)
+                }
+                animJobs[1] = scope.launch {
+                    try {
+                        progress.animateTo(0f, closeSpec)
+                    } finally {
+                        state.clear(s)
+                    }
+                }
+            } else {
+                fadeMode = true
+                contentVisible = true
+                transitionVisible = false
+                val closeSpec = if (swipe) {
+                    spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
+                } else {
+                    tween(ViewerFadeMillis, easing = ViewerCloseEasing)
+                }
+                animJobs[1] = scope.launch {
+                    try {
+                        progress.animateTo(0f, closeSpec)
+                    } finally {
+                        state.clear(s)
+                    }
+                }
+            }
+        }
+    }
+
+    // 展开：等隐藏的看图页完成首帧布局（拿到它实际显示的图片矩形）后再从原图连续放大过去。
+    LaunchedEffect(session.id) {
+        animJobs[0] = coroutineContext[Job]
+        withFrameNanos { }
+        withFrameNanos { }
+        if (phase != ViewerPhase.Opening) return@LaunchedEffect
+        val target = session.geometry.currentImageRect()
+        val origin = session.originAtOpen
+        if (origin != null && target != null) {
+            transitionFrom = origin.rect
+            transitionTo = target
+            transitionPage = session.startIndex
+            transitionScrim = 1f
+            fadeMode = false
+            transitionVisible = true
+            contentVisible = false
+            progress.snapTo(0f)
+            try {
+                progress.animateTo(1f, tween(ViewerOpenMillis, easing = ViewerOpenEasing))
+            } catch (_: CancellationException) {
+                return@LaunchedEffect
+            }
+            if (phase == ViewerPhase.Opening) {
+                contentVisible = true
+                transitionVisible = false
+                phase = ViewerPhase.Open
+            }
+        } else {
+            fadeMode = true
+            transitionVisible = false
+            contentVisible = true
+            progress.snapTo(0f)
+            try {
+                progress.animateTo(1f, tween(ViewerFadeMillis, easing = ViewerOpenEasing))
+            } catch (_: CancellationException) {
+                return@LaunchedEffect
+            }
+            if (phase == ViewerPhase.Opening) phase = ViewerPhase.Open
+        }
+    }
+
+    // 返回键只在本层可见时接管；被上层页面（如 AI 设置）盖住时让给上层。
+    BackHandler(enabled = pageVisible && phase != ViewerPhase.Closing) {
+        requestClose(false)
+    }
+    DisposableEffect(session.id) {
+        onDispose {
+            animJobs[0]?.cancel()
+            animJobs[1]?.cancel()
+        }
+    }
+
+    val contentAlpha: () -> Float = when {
+        phase == ViewerPhase.Open -> { { 1f } }
+        fadeMode -> { { progress.value } }
+        contentVisible -> { { 1f } }
+        else -> { { 0f } }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            // 根节点占住整屏命中，转场期间下层详情页不会被点穿。
+            .pointerInput(session.id) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent()
+                }
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = contentAlpha() },
+        ) {
+            ImageViewerScreen(
+                urls = request.urls,
+                startIndex = session.startIndex,
+                aspectRatio = request.aspectRatio,
+                thumbs = request.thumbs,
+                illustId = request.illustId,
+                title = request.title,
+                userName = request.userName,
+                illustType = request.illustType,
+                mangaTag = request.mangaTag,
+                startTranslation = request.startTranslation,
+                onPageChange = { page ->
+                    if (session.currentPage != page) session.currentPage = page
+                    request.onPageChange(page)
+                },
+                onDismiss = { requestClose(false) },
+                onSwipeDismiss = { requestClose(true) },
+                onOpenAi = onOpenAi,
+                geometry = session.geometry,
+                systemBarsActive = true,
+            )
+        }
+
+        if (!fadeMode && transitionVisible) {
+            val to = transitionTo ?: transitionFrom
+            val model = request.urls.getOrNull(transitionPage).orEmpty()
+                .ifBlank { request.thumbs.getOrNull(transitionPage).orEmpty() }
+            val thumb = request.thumbs.getOrNull(transitionPage)
+            GalleryTransitionLayer(
+                progress = { progress.value },
+                from = transitionFrom,
+                to = to,
+                model = model,
+                thumb = thumb,
+                bitmapHint = session.geometry.currentBitmap(),
+                scrimMultiplier = transitionScrim,
+            )
+        }
+
+        if (phase != ViewerPhase.Open) {
+            // 转场过程中吞掉所有触摸，避免动画还没落定就点到半透明的看图器。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(session.id, phase) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    .changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+            )
+        }
+    }
+}
+
+/** 动画层：只画当前页图片与黑底，位置 / 大小按 [progress] 在 [from] 与 [to] 之间连续插值。 */
+@Composable
+private fun GalleryTransitionLayer(
+    progress: () -> Float,
+    from: Rect,
+    to: Rect,
+    model: String,
+    thumb: String?,
+    bitmapHint: ImageBitmap?,
+    scrimMultiplier: Float = 1f,
+) {
+    val context = LocalContext.current
+    val bitmap: ImageBitmap? = remember(model, thumb, bitmapHint) {
+        bitmapHint ?: run {
+            val memory = context.imageLoader.memoryCache
+            val cached = memory?.get(MemoryCache.Key(model))?.bitmap
+                ?: thumb?.takeIf { it != model }?.let { memory?.get(MemoryCache.Key(it))?.bitmap }
+                ?: peekViewerPageBitmap(model)
+                ?: thumb?.let { peekViewerPageBitmap(it) }
+            cached?.asImageBitmap()
+        }
+    }
+    val safeTo = if (to.width > 1f && to.height > 1f) to else from
+    val safeFrom = if (from.width > 1f && from.height > 1f) from else safeTo
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(ContinuousCapsule)
-            .background(Color.Black.copy(alpha = 0.42f))
-            .then(interaction),
-        contentAlignment = Alignment.Center,
+            .fillMaxSize()
+            .drawBehind {
+                val p = progress().coerceIn(0f, 1f)
+                val alpha = (p * scrimMultiplier).coerceIn(0f, 1f)
+                if (alpha > 0.001f) {
+                    drawRect(Color.Black.copy(alpha = alpha))
+                }
+            },
     ) {
-        content()
+        if (safeTo.width > 1f && safeTo.height > 1f) {
+            val targetW = safeTo.width.roundToInt().coerceAtLeast(1)
+            val targetH = safeTo.height.roundToInt().coerceAtLeast(1)
+            Box(
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(Constraints.fixed(targetW, targetH))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.place(safeTo.left.roundToInt(), safeTo.top.roundToInt())
+                        }
+                    }
+                    .graphicsLayer {
+                        val p = progress().coerceIn(0f, 1f)
+                        val startScaleX = (safeFrom.width / safeTo.width).coerceIn(0.05f, 20f)
+                        val startScaleY = (safeFrom.height / safeTo.height).coerceIn(0.05f, 20f)
+                        scaleX = startScaleX + (1f - startScaleX) * p
+                        scaleY = startScaleY + (1f - startScaleY) * p
+                        translationX =
+                            (safeFrom.center.x + (safeTo.center.x - safeFrom.center.x) * p) - safeTo.center.x
+                        translationY =
+                            (safeFrom.center.y + (safeTo.center.y - safeFrom.center.y) * p) - safeTo.center.y
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (model.isNotBlank()) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
     }
+}
+
+/** 跟手退出时图片最多缩到 74%，黑底同步淡出到透明。 */
+private const val ViewerDismissShrink = 0.26f
+
+/** 滑动退出进度：横向阅读按上下位移 / 视口高，纵向阅读按左右位移 / 视口宽，夹在 0..1。 */
+private fun viewerDismissFraction(offset: Offset, vertical: Boolean, size: IntSize): Float {
+    if (size.width <= 0 || size.height <= 0) return 0f
+    val axis = if (vertical) offset.x else offset.y
+    val extent = (if (vertical) size.width else size.height).toFloat()
+    return (abs(axis) / extent).coerceIn(0f, 1f)
+}
+
+/** 按 [ContentScale.Fit] 居中算图片在容器里真正占的矩形（容器与宽/高比 → 根坐标矩形）。 */
+internal fun fitImageRect(container: Rect, ratio: Float): Rect {
+    if (container.width <= 0f || container.height <= 0f) return container
+    val safe = ratio.coerceIn(0.05f, 20f)
+    val width: Float
+    val height: Float
+    if (container.width / container.height > safe) {
+        height = container.height
+        width = height * safe
+    } else {
+        width = container.width
+        height = width / safe
+    }
+    val left = container.left + (container.width - width) / 2f
+    val top = container.top + (container.height - height) / 2f
+    return Rect(left, top, left + width, top + height)
+}
+
+/** 把页面缩放（缩放围绕全屏中心，再按 offset 平移）作用到图片实际显示的矩形上。 */
+private fun applyPageZoom(base: Rect, zoom: PageZoom, pivot: Offset): Rect {
+    val scale = zoom.scale
+    val cx = pivot.x + (base.center.x - pivot.x) * scale + zoom.offset.x
+    val cy = pivot.y + (base.center.y - pivot.y) * scale + zoom.offset.y
+    val halfWidth = base.width * scale / 2f
+    val halfHeight = base.height * scale / 2f
+    return Rect(cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight)
 }

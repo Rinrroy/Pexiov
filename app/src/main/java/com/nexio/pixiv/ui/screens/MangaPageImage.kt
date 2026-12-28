@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -25,6 +28,7 @@ import coil.compose.AsyncImage
 import coil.decode.BitmapFactoryDecoder
 import coil.decode.Decoder
 import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -76,6 +80,13 @@ private object PageBitmapCache {
     fun peek(key: PageKey): PageImage? =
         if (key.lettering != null) typeset.get(key) else plain.get(key)
 
+    /** 按页面 URL 找缓存里的任意位图（看图器共享元素转场需要同步拿当前显示的那一帧）。 */
+    fun peekByUrl(url: String): Bitmap? {
+        plain.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
+        typeset.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
+        return null
+    }
+
     suspend fun load(key: PageKey, decode: suspend () -> PageImage?): PageImage? {
         val lock = if (key.lettering != null) {
             letteringLock
@@ -89,6 +100,16 @@ private object PageBitmapCache {
             }
         }
     }
+}
+
+/** 看图器共享元素转场用：同步取当前页已解码的位图（优先当前语言嵌字结果，没有则退回任意缓存 / 异步加载）。 */
+internal fun peekViewerPageBitmap(url: String, lettering: String? = null): Bitmap? {
+    if (url.isBlank()) return null
+    if (lettering != null) {
+        PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.let { return it.bitmap }
+    }
+    PageBitmapCache.peek(PageKey(url, emptyList(), null))?.let { return it.bitmap }
+    return PageBitmapCache.peekByUrl(url)
 }
 
 /** 竖读连续慢滑时主视口页停留超过此窗口即加载原图；快速飞滑掠过的中间页在窗口内失活，不发冗余请求。 */
@@ -125,6 +146,8 @@ internal fun MangaPageImage(
     isActive: () -> Boolean = { true },
     isScrolling: () -> Boolean = { false },
     onPageSize: ((width: Int, height: Int) -> Unit)? = null,
+    /** 540 长边缩略图：原图解码完成前先垫着这张低分辨率图（与详情页原图加载体验一致）。 */
+    thumbUrl: String? = null,
 ) {
     val context = LocalContext.current
     val active by rememberUpdatedState(isActive)
@@ -164,38 +187,72 @@ internal fun MangaPageImage(
             modifier = modifier,
             filterQuality = FilterQuality.Medium,
         )
-    } else if (!singleSource || direct || failed) {
-        // 无法推导独立原图地址时，由单节点负责预览与原尺寸升级，协程内监听激活态避免滚动期每帧触发重组。
-        var directReady by remember(key) { mutableStateOf(!direct) }
-        if (direct && !directReady) {
-            LaunchedEffect(key) {
-                awaitPageReady(active, scrolling)
-                directReady = true
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            // 原图（或嵌字结果）还没好时，先显示已经加载过的低分辨率缩略图，不空白等原图。
+            val placeholderUrl = thumbUrl?.takeIf { it.isNotBlank() && it != url }
+            val placeholder = remember(context, placeholderUrl) {
+                placeholderUrl?.let {
+                    context.imageLoader.memoryCache?.get(MemoryCache.Key(it))?.bitmap
+                        ?.takeIf { bmp -> maxOf(bmp.width, bmp.height) >= 540 }
+                }
             }
-        }
-        val request = remember(context, url, direct, directReady) {
-            ImageRequest.Builder(context)
-                .data(url)
-                .placeholderMemoryCacheKey(url)
-                .apply {
-                    if (direct && directReady) {
-                        size(Size.ORIGINAL).decoderFactory(readerDecoder)
+            if (placeholder != null) {
+                Image(
+                    bitmap = remember(placeholder) { placeholder.asImageBitmap() },
+                    contentDescription = null,
+                    contentScale = scale,
+                    modifier = Modifier.fillMaxSize(),
+                    filterQuality = FilterQuality.Medium,
+                )
+            } else if (placeholderUrl != null) {
+                val thumbRequest = remember(context, placeholderUrl) {
+                    ImageRequest.Builder(context)
+                        .data(placeholderUrl)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = thumbRequest,
+                    contentDescription = null,
+                    contentScale = scale,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (!singleSource || direct || failed) {
+                // 无法推导独立原图地址时，由单节点负责预览与原尺寸升级，协程内监听激活态避免滚动期每帧触发重组。
+                var directReady by remember(key) { mutableStateOf(!direct) }
+                if (direct && !directReady) {
+                    LaunchedEffect(key) {
+                        awaitPageReady(active, scrolling)
+                        directReady = true
                     }
                 }
-                .build()
+                val request = remember(context, url, direct, directReady) {
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        .placeholderMemoryCacheKey(url)
+                        .apply {
+                            if (direct && directReady) {
+                                size(Size.ORIGINAL).decoderFactory(readerDecoder)
+                            }
+                        }
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = description,
+                    contentScale = scale,
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { state ->
+                        val drawable = state.result.drawable
+                        val w = drawable.intrinsicWidth
+                        val h = drawable.intrinsicHeight
+                        if (w > 0 && h > 0) reportSize?.invoke(w, h)
+                    },
+                )
+            }
         }
-        AsyncImage(
-            model = request,
-            contentDescription = description,
-            contentScale = scale,
-            modifier = modifier,
-            onSuccess = { state ->
-                val drawable = state.result.drawable
-                val w = drawable.intrinsicWidth
-                val h = drawable.intrinsicHeight
-                if (w > 0 && h > 0) reportSize?.invoke(w, h)
-            },
-        )
     }
 }
 
