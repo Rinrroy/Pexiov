@@ -123,7 +123,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons)
 
     // NexioUI 组件 + SoftGlass 玻璃引擎（底栏拖动滑块来自这里）
     implementation(libs.nexioui)
@@ -136,6 +135,8 @@ dependencies {
     implementation(libs.kotlinx.datetime)
     // miuix 下拉刷新（PullToRefresh 标准动画）；0.9.5 要求 compileSdk >= 37.2，与 NexioUI 并存
     implementation(libs.miuix.ui)
+    // 关于页玻璃卡片文字/卡片纹理模糊（NexioSchedule 同款 textureBlur）
+    implementation(libs.miuix.blur)
     // 真·会员热度搜索：PixShaft 借号会话库（缺密钥时自动降级回 popular-preview）
     implementation(libs.pixiv.premium.session)
     implementation(platform(libs.firebase.bom))

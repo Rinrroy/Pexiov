@@ -1,0 +1,301 @@
+diff --git a/nexioui/build.gradle.kts b/nexioui/build.gradle.kts
+index 329163b..3bf3674 100644
+--- a/nexioui/build.gradle.kts
++++ b/nexioui/build.gradle.kts
+@@ -1,8 +1,9 @@
+ // NexioUI：可复用的 Compose Multiplatform 控件库。
+ // 所有实现位于 commonMain，Android / JVM / iOS / 鸿蒙共用同一份源码。
+ 
+-group = "com.haooz.nexioui"
+-version = "0.2.3"
++// 本地补丁构建：沿用 JitPack 的 group，版本号加 -pexiov2 后缀
++group = "com.github.HaoZai000.NexioUI"
++version = "0.2.3-pexiov2"
+ 
+ plugins {
+     alias(libs.plugins.kotlin.multiplatform)
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
+index d6470c3..61d2905 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/DropdownEntriesContent.kt
+@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.layout.IntrinsicMeasurable
+ import androidx.compose.ui.layout.IntrinsicMeasureScope
+ import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.layout.LayoutCoordinates
+ import androidx.compose.ui.layout.Measurable
+ import androidx.compose.ui.layout.MeasurePolicy
+ import androidx.compose.ui.layout.MeasureResult
+@@ -170,6 +171,9 @@ internal fun DropdownDivider() {
+ /** 二级展开进度：由弹层提供，一级被点行按它隐藏 */
+ internal val LocalDropdownSubmenuProgress = compositionLocalOf<() -> Float> { { 0f } }
+ 
++/** 一级内容层坐标（弹层布局回调写入）：无拖选状态时二级锚点也要按它换算。 */
++internal val LocalDropdownPanelCoordinates = compositionLocalOf<Array<LayoutCoordinates?>> { emptyArray() }
++
+ /**
+  * 一级菜单内容，按 [DropdownEntry] 分组。
+  *
+@@ -186,6 +190,7 @@ internal fun DropdownEntriesPopupContent(
+     val firstRowInsetPx = with(density) { DropdownRowOuterInset.toPx() }
+     val submenu = LocalDropdownSubmenu.current
+     val dragSelect = LocalDropdownPanelDragSelect.current
++    val panelCoordinates = LocalDropdownPanelCoordinates.current
+     // 与二级面板同一组合来源：面板内容的显隐与一级行隐藏共用这一进度，避免错帧。
+     val submenuProgress = LocalDropdownSubmenuProgress.current
+     // 拖拽结束后二级转为普通展开态，之后点表头/点空白按常规关闭。
+@@ -235,6 +240,8 @@ internal fun DropdownEntriesPopupContent(
+                         .onGloballyPositioned { coordinates ->
+                             rowMetrics[0] = dragSelect?.panelCoordinates
+                                 ?.localPositionOf(coordinates, Offset.Zero)?.y
++                                ?: panelCoordinates.firstOrNull()
++                                    ?.localPositionOf(coordinates, Offset.Zero)?.y
+                                 ?: (coordinates.boundsInRoot().top - (dragSelect?.panelTopInRoot ?: 0f))
+                             rowMetrics[1] = coordinates.size.height.toFloat()
+                         }
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+index f43c6d5..e0fba1a 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/dropdown/ListPopupLayout.kt
+@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.LayoutCoordinates
+ import androidx.compose.ui.layout.SubcomposeLayout
+ import androidx.compose.ui.layout.boundsInRoot
+ import androidx.compose.ui.layout.layout
+@@ -608,6 +609,9 @@ private fun DropdownPopupPanel(
+         null
+     }
+ 
++    // 一级内容层坐标：无拖选状态时二级锚点也要用「行相对一级内容层」的坐标。
++    val panelCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
++
+     // 唯一手势挂在同时包住一级面板与二级面板的祖先节点上：按住过程中层怎么切换都不会断。
+     val panelInteractive = dragSelectState != null
+     // 二级接管时一级形变平滑退出，交还时平滑恢复；位移基准在换层时已重置，不会跳一下。
+@@ -658,6 +662,7 @@ private fun DropdownPopupPanel(
+                     // panelTopInRoot 与行 boundsInRoot 在同一层取，差值才是行在面板内的位置。
+                     .onGloballyPositioned { coordinates ->
+                         val bounds = coordinates.boundsInRoot()
++                        panelCoordinates[0] = coordinates
+                         dragSelectState?.panelTopInRoot = bounds.top
+                         dragSelectState?.panelLeftInRoot = bounds.left
+                         dragSelectState?.panelCoordinates = coordinates
+@@ -673,6 +678,7 @@ private fun DropdownPopupPanel(
+                 if (dragSelectState != null) {
+                     CompositionLocalProvider(
+                         LocalDropdownPanelDragSelect provides dragSelectState,
++                        LocalDropdownPanelCoordinates provides panelCoordinates,
+                         LocalDropdownSubmenu provides submenuState,
+                         LocalDropdownSubmenuProgress provides submenuProgress,
+                     ) {
+@@ -680,6 +686,7 @@ private fun DropdownPopupPanel(
+                     }
+                 } else {
+                     CompositionLocalProvider(
++                        LocalDropdownPanelCoordinates provides panelCoordinates,
+                         LocalDropdownSubmenu provides submenuState,
+                         LocalDropdownSubmenuProgress provides submenuProgress,
+                     ) {
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
+index aa782fa..1c8c491 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
+@@ -2,11 +2,8 @@ package com.haooz.nexioui.motion
+ 
+ import androidx.compose.foundation.Image
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+-import androidx.compose.runtime.snapshotFlow
+-import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.CacheDrawScope
+@@ -16,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.layer.CompositingStrategy
+ import androidx.compose.ui.graphics.FilterQuality
+ import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.graphics.Outline
+@@ -24,7 +22,6 @@ import androidx.compose.ui.graphics.PathHitTester
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.addOutline
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+-import androidx.compose.ui.graphics.rememberGraphicsLayer
+ import androidx.compose.ui.graphics.drawscope.clipPath
+ import androidx.compose.ui.graphics.drawscope.clipRect
+ import androidx.compose.ui.graphics.drawscope.scale
+@@ -33,15 +30,12 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
+ import androidx.compose.ui.graphics.layer.drawLayer
+ import androidx.compose.ui.graphics.painter.Painter
+ import androidx.compose.ui.layout.ContentScale
+-import androidx.compose.ui.platform.LocalDensity
+-import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.unit.Density
+ import androidx.compose.ui.unit.IntOffset
+ import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.LayoutDirection
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.flow.first
+-import kotlin.math.ceil
+ import kotlin.math.sqrt
+ 
+ /**
+@@ -116,40 +110,13 @@ fun Modifier.morphSnapshotBackground(
+     snapshot: TransitionLayerSnapshot?,
+     background: Color,
+     sourceShape: Shape,
+-): Modifier {
+-    val density = LocalDensity.current
+-    val layoutDirection = LocalLayoutDirection.current
+-    val bandLayer = rememberGraphicsLayer()
+-    val bandState = remember(snapshot, sourceShape, density, layoutDirection) {
+-        mutableStateOf<ImageBitmap?>(null)
+-    }
+-    // 底部像素拉伸一次性烘焙成 1px 高的 GPU 位图条，绘制期只用一次 drawImage 纵向放大
+-    LaunchedEffect(snapshot, sourceShape, density, layoutDirection) {
+-        val target = snapshot
+-        val strip = if (target == null) null else try {
+-            if (target.frozen == null) {
+-                while (true) {
+-                    // 等页面与背景缩放/模糊都落定后再烘焙，避开动画末尾帧上的主线程位图取样。
+-                    snapshotFlow {
+-                        morph.state.value.progress >= 1f && morph.backgroundSettled()
+-                    }.first { it }
+-                    withFrameNanos { }
+-                    if (morph.state.value.progress >= 1f && morph.backgroundSettled()) break
+-                }
+-            }
+-            bakeSnapshotEdgeStrip(bandLayer, target, sourceShape, density, layoutDirection)
+-        } catch (t: Throwable) {
+-            if (t is CancellationException) throw t
+-            null
+-        }
+-        bandState.value = strip
+-    }
+-    return drawWithCache {
+-        val drawSource = snapshot?.let { morphSnapshotPainter(it, sourceShape) { bandState.value } }
+-        onDrawBehind {
+-            if (background.alpha > 0f) drawRect(background)
+-            drawSource?.invoke(this, morph.state.value.clipBottom)
+-        }
++): Modifier = drawWithCache {
++    // 底部 1px 拉伸条与裁切源卡均缓存在 Offscreen GraphicsLayer（GPU 纹理），
++    // 不再在进入首帧调 layer.toImageBitmap() 创建 ImageReader 触发同步 RenderThread 停顿。
++    val drawSource = snapshot?.let { morphSnapshotPainter(it, sourceShape) }
++    onDrawBehind {
++        if (background.alpha > 0f) drawRect(background)
++        drawSource?.invoke(this, morph.state.value.clipBottom)
+     }
+ }
+ 
+@@ -157,16 +124,12 @@ fun Modifier.morphSnapshotBackground(
+  * 快照贴图 + 轮廓外按底边取样纵向拉伸，把可见区铺成一块完整的快照层（长高后多出来的
+  * 区域、圆角 / 胶囊上半部轮廓外的缺口都由拉伸带兜住，可见区不透明、不会透出背面）。
+  *
+- * 拉伸带是预先烘焙好的 1px 高 [ImageBitmap]，每帧只做一次 `drawImage` 纵向拉伸；
+- * 烘焙完成前（仅实时快照）退回图层重放兜底。
+- *
++ * 拉伸带与按 [shape] 预裁切的源卡都缓存在离屏 GPU 图层中，每帧只做图层重放；
+  * [shape] 必须与抓取快照时的圆角一致，否则贴图与拉伸带的边界会错开。
+- * [band] 返回烘焙好的 1px 拉伸条；尚未就绪（或烘焙失败）时按需退回图层重放。
+  */
+ internal fun CacheDrawScope.morphSnapshotPainter(
+     snapshot: TransitionLayerSnapshot,
+     shape: Shape,
+-    band: () -> ImageBitmap? = { null },
+ ): (DrawScope.(Float) -> Unit)? {
+     val source = snapshot.sourceBounds
+     if (source.isEmpty || size.isEmpty()) return null
+@@ -174,35 +137,34 @@ internal fun CacheDrawScope.morphSnapshotPainter(
+     val path = Path().apply { addOutline(outline) }
+     val factor = size.width / source.width
+     val width = source.width.toInt().coerceAtLeast(1)
+-    val edge = if (band() == null && snapshot.frozen == null) {
+-        snapshotEdgeRuns(source, outline, width)?.let { runs ->
+-            obtainGraphicsLayer().also { layer ->
+-                layer.record(size = IntSize(width, 1)) { drawSnapshotEdgeRuns(snapshot, runs) }
++    val height = source.height.toInt().coerceAtLeast(1)
++    // 读取 snapshot.frozen 建立缓存依赖，冻结位图异步就绪后自动重录拉伸条与裁切源卡。
++    snapshot.frozen
++    val edge = snapshotEdgeRuns(source, outline, width)?.let { runs ->
++        obtainGraphicsLayer().also { layer ->
++            layer.compositingStrategy = CompositingStrategy.Offscreen
++            layer.record(size = IntSize(width, 1)) { drawSnapshotEdgeRuns(snapshot, runs) }
++        }
++    }
++    // 源卡片按 G2 sourceShape 在原始尺寸一次性离屏裁切：避免随形变缩放每帧重新生成
++    // 缩放后的圆角路径遮罩并重复 Texture upload。
++    val clippedSource = obtainGraphicsLayer().also { layer ->
++        layer.compositingStrategy = CompositingStrategy.Offscreen
++        layer.record(size = IntSize(width, height)) {
++            clipPath(path) {
++                translate(-source.left, -source.top) { drawSnapshot(snapshot) }
+             }
+         }
+-    } else null
++    }
+     return { clipBottom ->
+         val bottom = clipBottom.coerceIn(0f, size.height) / factor
+         if (bottom > 0f) {
+             scale(factor, factor, pivot = Offset.Zero) {
+                 clipRect(right = source.width, bottom = bottom) {
+-                    val strip = band()
+-                    if (strip != null) {
+-                        val height = ceil(bottom).coerceAtLeast(1f).toInt().coerceAtLeast(1)
+-                        drawImage(
+-                            image = strip,
+-                            srcOffset = IntOffset(0, 0),
+-                            srcSize = IntSize(strip.width, 1),
+-                            dstOffset = IntOffset(0, 0),
+-                            dstSize = IntSize(strip.width, height),
+-                            filterQuality = FilterQuality.None,
+-                        )
+-                    } else if (edge != null) {
++                    if (edge != null) {
+                         scale(1f, bottom, pivot = Offset.Zero) { drawLayer(edge) }
+                     }
+-                    clipPath(path) {
+-                        translate(-source.left, -source.top) { drawSnapshot(snapshot) }
+-                    }
++                    drawLayer(clippedSource)
+                 }
+             }
+         }
+@@ -218,30 +180,6 @@ private class SnapshotEdgeRuns(
+     val size: Int get() = starts.size
+ }
+ 
+-/**
+- * 把底部取样环一次性录进 1px 高的图层并拿成位图条。
+- *
+- * 冻结快照（Android 上常为硬件位图）直接用 `drawImage` 进硬件图层，不做整图
+- * `readPixels` 回读；实时快照通过裁切重放源图层取样。结果都是可直接拉伸的 1px 位图。
+- */
+-internal suspend fun bakeSnapshotEdgeStrip(
+-    layer: GraphicsLayer,
+-    snapshot: TransitionLayerSnapshot,
+-    shape: Shape,
+-    density: Density,
+-    layoutDirection: LayoutDirection,
+-): ImageBitmap? {
+-    val source = snapshot.sourceBounds
+-    if (source.isEmpty) return null
+-    val width = source.width.toInt().coerceAtLeast(1)
+-    val outline = shape.createOutline(source.size, layoutDirection, density)
+-    val runs = snapshotEdgeRuns(source, outline, width) ?: return null
+-    layer.record(density, layoutDirection, IntSize(width, 1)) {
+-        drawSnapshotEdgeRuns(snapshot, runs)
+-    }
+-    return runCatching { layer.toImageBitmap() }.getOrNull()
+-}
+-
+ private fun snapshotEdgeRuns(
+     source: Rect,
+     outline: Outline,
