@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +52,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelChapterEntry
@@ -662,7 +662,8 @@ internal fun ReaderBookmarkSheet(
                                         )
                                         NexioText(
                                             text = bookmark.excerpt.ifBlank {
-                                                t(R.string.local_ui_0100) + " " + (bookmark.paragraphIndex + 1) + " " + t(R.string.local_ui_0078)
+                                                t(R.string.local_ui_0100) + " " + (bookmark.paragraphIndex + 1) + " " +
+                                                    t(R.string.local_ui_0078)
                                             },
                                             style = NexioTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceVariant,

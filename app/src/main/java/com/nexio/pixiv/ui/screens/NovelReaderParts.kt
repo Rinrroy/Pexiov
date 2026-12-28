@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -69,6 +68,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.ReaderPageAnimation

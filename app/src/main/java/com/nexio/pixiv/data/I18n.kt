@@ -9,8 +9,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.Locale
 import com.nexio.pixiv.R
+import java.util.Locale
 
 /** Compose、后台任务和通知共用同一份应用语言资源。 */
 object I18n {

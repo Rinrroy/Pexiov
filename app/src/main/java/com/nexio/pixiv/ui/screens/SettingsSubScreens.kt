@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +22,7 @@ import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AccountSettings
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
@@ -196,7 +196,11 @@ internal fun AppearanceSettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = listOf("0" to t(R.string.tight), "1" to t(R.string.standard), "2" to t(R.string.loose)).map { (value, name) ->
+                        items = listOf(
+                            "0" to t(R.string.tight),
+                            "1" to t(R.string.standard),
+                            "2" to t(R.string.loose),
+                        ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
                                 selected = value == rowScale.toString(),
@@ -593,7 +597,9 @@ private fun BlurStyleEntryPage(backdrop: GlassBackdrop) {
             ),
         ),
         title = t(R.string.progressive_blur_style),
-        summary = if (blurDisabled) t(R.string.blur_unavailable) else if (defaultStyle) t(R.string.default_style) else t(R.string.coui_style),
+        summary = if (blurDisabled) t(
+            R.string.blur_unavailable,
+        ) else if (defaultStyle) t(R.string.default_style) else t(R.string.coui_style),
         enabled = !blurDisabled,
         renderInRootScaffold = false,
         liquidGlassBackdrop = backdrop,

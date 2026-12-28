@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +47,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
@@ -266,7 +266,9 @@ internal fun DetailDownloadDialog(
         val message = when {
             DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
             added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+            DownloadQueue.state.value.paused -> "${t(
+                R.string.added_download_queue,
+            )} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
             else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
         }
         onNotice(message)
@@ -296,7 +298,9 @@ internal fun DetailDownloadDialog(
                 val message = when {
                     DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                     added == 0 -> t(R.string.this_ugoira_already_downloads)
-                    DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
+                    DownloadQueue.state.value.paused -> "${t(
+                        R.string.added_download_queue,
+                    )} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
                     else -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)}"
                 }
                 onNotice(message)

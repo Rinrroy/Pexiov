@@ -1,11 +1,11 @@
 package com.nexio.pixiv.data
 
-import com.nexio.pixiv.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext

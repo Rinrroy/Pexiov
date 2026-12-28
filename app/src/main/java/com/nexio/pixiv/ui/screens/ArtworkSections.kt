@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,16 +41,17 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.CommentActions
 import com.nexio.pixiv.ui.components.CommentComposerState
 import com.nexio.pixiv.ui.components.CommentItem
-import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.components.InlineCommentsState
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -152,7 +152,12 @@ internal fun MoreFromArtist(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(NexioIcons.Image, t(R.string.failed_load), Modifier.size(22.dp), tint = NexioTheme.colorScheme.onSurfaceVariant)
+                            Icon(
+                                NexioIcons.Image,
+                                t(R.string.failed_load),
+                                Modifier.size(22.dp),
+                                tint = NexioTheme.colorScheme.onSurfaceVariant,
+                            )
                             NexioText(work.title, style = NexioTheme.textStyles.footnote2, maxLines = 2)
                         }
                     }

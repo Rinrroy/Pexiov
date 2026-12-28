@@ -8,16 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -33,9 +33,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.skipDrawWhen
@@ -103,26 +103,26 @@ fun HorizontalPageSwitch(
 
     val switchCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     BoxWithConstraints(
-        modifier.clipToBounds().onGloballyPositioned { switchCoords[0] = it }
+        modifier.clipToBounds().onGloballyPositioned { switchCoords[0] = it },
     ) {
         val pageWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val pos: () -> Float = { state.visual }
         // 回调每帧取最新：pointerInput 的 key 只有 state / pageWidthPx，不能把 lambda 塞进 key
         val latestVerticalScroll = rememberUpdatedState(onVerticalScroll)
         val dragModifier = if (!swipeEnabled) {
-        Modifier
-    } else {
-        Modifier.horizontalPageDragGesture(
-            state = state,
-            pageWidthPx = pageWidthPx,
-            blockedPointerId = blockedPointerId,
-            nestedBounds = nestedBounds,
-            switchCoords = switchCoords,
-            verticalScrollSink = latestVerticalScroll,
-            onGestureStart = onGestureStart,
-            onGestureEnd = onGestureEnd,
-        )
-    }
+            Modifier
+        } else {
+            Modifier.horizontalPageDragGesture(
+                state = state,
+                pageWidthPx = pageWidthPx,
+                blockedPointerId = blockedPointerId,
+                nestedBounds = nestedBounds,
+                switchCoords = switchCoords,
+                verticalScrollSink = latestVerticalScroll,
+                onGestureStart = onGestureStart,
+                onGestureEnd = onGestureEnd,
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

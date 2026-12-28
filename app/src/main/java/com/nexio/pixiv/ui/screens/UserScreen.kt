@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +28,8 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.Close
+import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -43,6 +42,7 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -53,18 +53,18 @@ import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
-import com.nexio.pixiv.ui.components.EditSelectAllIcon
-import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.RetryNote
-import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet

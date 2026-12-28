@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
@@ -17,8 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -37,16 +38,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.vector.ImageVector
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Share
-import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t

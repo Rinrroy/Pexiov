@@ -2,9 +2,9 @@ package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
@@ -91,76 +91,76 @@ fun PexiovBottomBar(
     // 主界面底栏关闭融球：把整条底栏放进禁用融球的玻璃组，NexioUI BottomBar
     // 内部即便按材质档传了 melt，也不会与页面里的其它玻璃控件融合轮廓。
     GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
-    if (AppMaterialSettings.isLiquidTier()) {
-        BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val pillWidth = maxWidth * pillWidthFraction
-            LiquidGlassBottomBar(
-                selectedTabIndex = { selectedIndex },
-                onTabSelected = onSelect,
-                backdrop = backdrop,
-                tabsCount = items.size,
-                barHeight = height,
-                sliderHeight = height - 8.dp,
-                modifier = Modifier
-                    .width(pillWidth)
-                    .height(height)
-                    .dockBoundsObserver(dockBoundsKey, fraction = 1f),
-            ) {
-                items.forEachIndexed { index, item ->
-                    if (horizontal) {
-                        // 横屏：图标在左、文字在右，省掉上下两行的竖向占位（MGAide 同款摆法）
-                        LiquidGlassBottomTabRow(onClick = { onSelect(index) }) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.contentDescription,
-                                modifier = Modifier.size(iconSize),
-                                tint = iconTint,
-                            )
-                            NexioText(
-                                text = item.label,
-                                fontSize = labelFontSize,
-                                color = iconTint,
-                                maxLines = 1,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            )
-                        }
-                    } else {
-                        LiquidGlassBottomTab(onClick = { onSelect(index) }) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.contentDescription,
-                                modifier = Modifier.size(iconSize),
-                                tint = iconTint,
-                            )
-                            NexioText(text = item.label, fontSize = labelFontSize, color = iconTint, maxLines = 1)
+        if (AppMaterialSettings.isLiquidTier()) {
+            BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val pillWidth = maxWidth * pillWidthFraction
+                LiquidGlassBottomBar(
+                    selectedTabIndex = { selectedIndex },
+                    onTabSelected = onSelect,
+                    backdrop = backdrop,
+                    tabsCount = items.size,
+                    barHeight = height,
+                    sliderHeight = height - 8.dp,
+                    modifier = Modifier
+                        .width(pillWidth)
+                        .height(height)
+                        .dockBoundsObserver(dockBoundsKey, fraction = 1f),
+                ) {
+                    items.forEachIndexed { index, item ->
+                        if (horizontal) {
+                            // 横屏：图标在左、文字在右，省掉上下两行的竖向占位（MGAide 同款摆法）
+                            LiquidGlassBottomTabRow(onClick = { onSelect(index) }) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.contentDescription,
+                                    modifier = Modifier.size(iconSize),
+                                    tint = iconTint,
+                                )
+                                NexioText(
+                                    text = item.label,
+                                    fontSize = labelFontSize,
+                                    color = iconTint,
+                                    maxLines = 1,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                )
+                            }
+                        } else {
+                            LiquidGlassBottomTab(onClick = { onSelect(index) }) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.contentDescription,
+                                    modifier = Modifier.size(iconSize),
+                                    tint = iconTint,
+                                )
+                                NexioText(text = item.label, fontSize = labelFontSize, color = iconTint, maxLines = 1)
+                            }
                         }
                     }
                 }
             }
+        } else {
+            // 库内 BottomBar 的外框铺满整行、胶囊在中间按 pillWidthFraction 居中：
+            // 量外框矩形后按比例算出胶囊矩形再登记。
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .dockBoundsObserver(dockBoundsKey, fraction = pillWidthFraction),
+            ) {
+                BottomBar(
+                    items = items,
+                    selectedIndex = selectedIndex,
+                    onSelect = onSelect,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = height,
+                    tabWidthFraction = pillWidthFraction / items.size,
+                    iconSize = iconSize,
+                    labelFontSize = labelFontSize,
+                    horizontalItems = horizontal,
+                )
+            }
         }
-    } else {
-        // 库内 BottomBar 的外框铺满整行、胶囊在中间按 pillWidthFraction 居中：
-        // 量外框矩形后按比例算出胶囊矩形再登记。
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(height)
-                .dockBoundsObserver(dockBoundsKey, fraction = pillWidthFraction),
-        ) {
-            BottomBar(
-                items = items,
-                selectedIndex = selectedIndex,
-                onSelect = onSelect,
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth(),
-                height = height,
-                tabWidthFraction = pillWidthFraction / items.size,
-                iconSize = iconSize,
-                labelFontSize = labelFontSize,
-                horizontalItems = horizontal,
-            )
-        }
-    }
     }
 }
 

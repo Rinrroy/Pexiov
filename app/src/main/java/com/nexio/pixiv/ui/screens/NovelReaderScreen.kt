@@ -161,9 +161,9 @@ import com.nexio.pixiv.ui.NovelViewModel
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
-import com.nexio.pixiv.ui.components.rememberLoadingNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.rememberLoadingNote
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.util.UUID
 import kotlin.math.PI
@@ -182,7 +182,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.graphics.lerp as lerpColor
 
 /** 顶栏与底栏给正文留出的高度（正文不会钻到玻璃控件下面）。 */
 private val ReaderTopChromeHeight = 54.dp

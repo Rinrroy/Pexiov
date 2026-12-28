@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +43,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -123,7 +123,11 @@ internal fun SeriesScreen(
                     NexioText(text = (data?.ref ?: ref).title.ifBlank { "${t(title)} #${ref.id}" })
                     if (data != null) {
                         val count = if (data.total > 0) "${rows.size} / ${data.total}" else rows.size.toString()
-                        SeriesCaption("${t(R.string.local_ui_0033)} $count  ·  ${t(R.string.unread)} ${rows.count { it.summary.id !in read }}  ·  ${t(R.string.local_ui_0013)}")
+                        SeriesCaption(
+                            "${t(R.string.local_ui_0033)} $count  ·  ${t(R.string.unread)} ${rows.count {
+                                it.summary.id !in read
+                            }}  ·  ${t(R.string.local_ui_0013)}",
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (followed || data != null) {
@@ -200,7 +204,11 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
             }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeriesCaption("${t(R.string.latest_chapter_unread)} ${rows.count { it.unread }} / ${rows.size}  ·  ${t(R.string.local_ui_0071)}")
+                    SeriesCaption(
+                        "${t(R.string.latest_chapter_unread)} ${rows.count {
+                            it.unread
+                        }} / ${rows.size}  ·  ${t(R.string.local_ui_0071)}",
+                    )
                     when {
                         busy -> SeriesCaption(t(R.string.let_me_check_new_chapters))
                         else -> FlatTextButton(

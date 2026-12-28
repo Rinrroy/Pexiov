@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -61,7 +62,9 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.material.NexioGlassStyle
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -72,6 +75,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -196,356 +200,370 @@ fun FavoritesScreen(
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
-        var selected by remember { mutableIntStateOf(0) }
-        var kind by remember(selected) { mutableIntStateOf(0) }
-        val header = remember(selected) { FavoritesHeaderState() }
-        val tag = header.tag
-        val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
-        val version = if (visibility != null) favorites.accountRevision else 0L
-        val scope = rememberCoroutineScope()
-        val grid = rememberLazyStaggeredGridState()
-        val context = LocalContext.current
-        // 多选编辑态（移植 MGAide 编辑底栏）：长按作品进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
-        var editing by remember { mutableStateOf(false) }
-        var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
-        var busy by remember { mutableStateOf(false) }
-        var refreshing by remember { mutableStateOf(false) }
-        fun exitEdit() {
-            editing = false
-            selectedIds = emptySet()
-        }
-        fun back() {
-            when {
-                header.menuOpen -> header.menuOpen = false
-                editing -> if (!busy) exitEdit()
-                else -> onBack()
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            popupHost = { NexioPopupHost() },
+        ) {
+            var selected by remember { mutableIntStateOf(0) }
+            var kind by remember(selected) { mutableIntStateOf(0) }
+            val header = remember(selected) { FavoritesHeaderState() }
+            val tag = header.tag
+            val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
+            val version = if (visibility != null) favorites.accountRevision else 0L
+            val scope = rememberCoroutineScope()
+            val grid = rememberLazyStaggeredGridState()
+            val context = LocalContext.current
+            // 多选编辑态（移植 MGAide 编辑底栏）：长按作品进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
+            var editing by remember { mutableStateOf(false) }
+            var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+            var busy by remember { mutableStateOf(false) }
+            var refreshing by remember { mutableStateOf(false) }
+            fun exitEdit() {
+                editing = false
+                selectedIds = emptySet()
             }
-        }
-        BackHandler(enabled = editing || header.menuOpen, onBack = ::back)
-        val menuAvailable = owner > 0 && visibility != null && kind != WorkKind.NOVEL && !editing
-        LaunchedEffect(menuAvailable) {
-            if (!menuAvailable) {
-                header.menuOpen = false
-                header.pickerOpen = false
-            }
-        }
-        // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
-        // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
-        val pages = remember(selected, tag, version) { BookmarkPages<Illust> { it.id } }
-        // 小说分页状态也留在这层：插画 / 漫画 / 小说来回切不重新拉取，切回时列表还在原处。
-        val novelPages = remember(visibility) { NovelBookmarkPages() }
-        val query = remember(owner, visibility, tag) {
-            if (owner > 0 && visibility != null) BookmarkQuery(owner, visibility, tag) else null
-        }
-        fun load() {
-            if (query == null) return
-            scope.launch {
-                pages.more(owner) { cursor ->
-                    BookmarkApi.works(query, cursor)
+            fun back() {
+                when {
+                    header.menuOpen -> header.menuOpen = false
+                    editing -> if (!busy) exitEdit()
+                    else -> onBack()
                 }
             }
-        }
-        fun loadNovels() {
-            if (owner <= 0 || visibility == null) return
-            scope.launch { novelPages.more(owner, visibility) }
-        }
-        LaunchedEffect(selected, kind, tag, version) {
-            grid.scrollToItem(0)
-        }
-        fun pullRefresh() {
-            if (refreshing) return
-            refreshing = true
-            scope.launch {
-                try {
-                    when {
-                        visibility == null || owner <= 0 -> Unit
-                        kind == WorkKind.NOVEL -> novelPages.refresh(owner, visibility)
-                        query != null -> pages.refresh(owner) { cursor -> BookmarkApi.works(query, cursor) }
+            BackHandler(enabled = editing || header.menuOpen, onBack = ::back)
+            val menuAvailable = owner > 0 && visibility != null && kind != WorkKind.NOVEL && !editing
+            LaunchedEffect(menuAvailable) {
+                if (!menuAvailable) {
+                    header.menuOpen = false
+                    header.pickerOpen = false
+                }
+            }
+            // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
+            // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
+            val pages = remember(selected, tag, version) { BookmarkPages<Illust> { it.id } }
+            // 小说分页状态也留在这层：插画 / 漫画 / 小说来回切不重新拉取，切回时列表还在原处。
+            val novelPages = remember(visibility) { NovelBookmarkPages() }
+            val query = remember(owner, visibility, tag) {
+                if (owner > 0 && visibility != null) BookmarkQuery(owner, visibility, tag) else null
+            }
+            fun load() {
+                if (query == null) return
+                scope.launch {
+                    pages.more(owner) { cursor ->
+                        BookmarkApi.works(query, cursor)
                     }
-                } finally {
-                    refreshing = false
                 }
             }
-        }
-        LaunchedEffect(kind, owner, visibility, novelPages) {
-            if (kind == WorkKind.NOVEL) loadNovels()
-        }
-        // 标签选择：常规标签在右上角 MorphDropdownMenu 里直接选，「更多标签…」才回退到完整标签选择弹层。
-        if (owner > 0 && header.pickerOpen && visibility != null) {
-            BookmarkTagPicker(
-                owner = owner,
-                visibility = visibility,
-                filtering = true,
-                onDismiss = { header.pickerOpen = false },
-            ) {
-                header.tag = it
-                header.pickerOpen = false
+            fun loadNovels() {
+                if (owner <= 0 || visibility == null) return
+                scope.launch { novelPages.more(owner, visibility) }
             }
-        }
-        val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
-        val visible = rememberVisibleWorks(raw, kind)
-        // 云端插画和漫画共用游标。追加一页仍没有新可见项时，交给用户决定是否继续。
-        val manualMore = remember(pages.appendStart, raw, visible) {
-            val start = pages.appendStart
-            start != null && raw.subList(start, raw.size).none { it === visible.lastOrNull() }
-        }
-        val selectedWorks = remember(selectedIds, visible) {
-            val ids = selectedIds
-            if (ids.isEmpty()) emptyList() else visible.filter { it.id in ids }
-        }
-        fun toggle(id: Long) {
-            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-        }
-        // 取消收藏：本地页签只移本机星标（pixiv 收藏不动）；公开 / 私密页签逐条从 pixiv 删除。
-        fun removeSelected() {
-            if (busy || selectedWorks.isEmpty()) return
-            val works = selectedWorks
-            if (visibility == null) {
-                works.forEach { favorites.removeLocal(owner, it.id) }
-                Toast.makeText(context, "${t(R.string.removed_from_bookmarks)} ${works.size}", Toast.LENGTH_SHORT).show()
-                exitEdit()
-                return
+            LaunchedEffect(selected, kind, tag, version) {
+                grid.scrollToItem(0)
             }
-            busy = true
-            scope.launch {
-                val failed = favorites.removeAccountBookmarks(works.map { it.id })
-                busy = false
-                val done = works.size - failed.size
-                val message = if (failed.isEmpty()) {
-                    "${t(R.string.removed_from_bookmarks)} $done"
-                } else {
-                    "${t(R.string.removed_from_bookmarks)} $done · ${t(R.string.failed)} ${failed.size}"
+            fun pullRefresh() {
+                if (refreshing) return
+                refreshing = true
+                scope.launch {
+                    try {
+                        when {
+                            visibility == null || owner <= 0 -> Unit
+                            kind == WorkKind.NOVEL -> novelPages.refresh(owner, visibility)
+                            query != null -> pages.refresh(owner) { cursor -> BookmarkApi.works(query, cursor) }
+                        }
+                    } finally {
+                        refreshing = false
+                    }
+                }
+            }
+            LaunchedEffect(kind, owner, visibility, novelPages) {
+                if (kind == WorkKind.NOVEL) loadNovels()
+            }
+            // 标签选择：常规标签在右上角 MorphDropdownMenu 里直接选，「更多标签…」才回退到完整标签选择弹层。
+            if (owner > 0 && header.pickerOpen && visibility != null) {
+                BookmarkTagPicker(
+                    owner = owner,
+                    visibility = visibility,
+                    filtering = true,
+                    onDismiss = { header.pickerOpen = false },
+                ) {
+                    header.tag = it
+                    header.pickerOpen = false
+                }
+            }
+            val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
+            val visible = rememberVisibleWorks(raw, kind)
+            // 云端插画和漫画共用游标。追加一页仍没有新可见项时，交给用户决定是否继续。
+            val manualMore = remember(pages.appendStart, raw, visible) {
+                val start = pages.appendStart
+                start != null && raw.subList(start, raw.size).none { it === visible.lastOrNull() }
+            }
+            val selectedWorks = remember(selectedIds, visible) {
+                val ids = selectedIds
+                if (ids.isEmpty()) emptyList() else visible.filter { it.id in ids }
+            }
+            fun toggle(id: Long) {
+                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+            }
+            // 取消收藏：本地页签只移本机星标（pixiv 收藏不动）；公开 / 私密页签逐条从 pixiv 删除。
+            fun removeSelected() {
+                if (busy || selectedWorks.isEmpty()) return
+                val works = selectedWorks
+                if (visibility == null) {
+                    works.forEach { favorites.removeLocal(owner, it.id) }
+                    Toast.makeText(context, "${t(R.string.removed_from_bookmarks)} ${works.size}", Toast.LENGTH_SHORT).show()
+                    exitEdit()
+                    return
+                }
+                busy = true
+                scope.launch {
+                    val failed = favorites.removeAccountBookmarks(works.map { it.id })
+                    busy = false
+                    val done = works.size - failed.size
+                    val message = if (failed.isEmpty()) {
+                        "${t(R.string.removed_from_bookmarks)} $done"
+                    } else {
+                        "${t(R.string.removed_from_bookmarks)} $done · ${t(R.string.failed)} ${failed.size}"
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    if (failed.isEmpty()) exitEdit() else selectedIds = failed.toSet()
+                }
+            }
+            // 下载：选中的作品整页入队（动图走 GIF 任务），已入队的页自动去重。
+            fun downloadSelected() {
+                if (busy || selectedWorks.isEmpty()) return
+                var added = 0
+                selectedWorks.forEach { work ->
+                    added += if (work.isUgoira) {
+                        DownloadQueue.enqueueUgoiraGif(work)
+                    } else {
+                        DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
+                    }
+                }
+                val message = when {
+                    DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                    added == 0 -> t(R.string.pages_already_queued)
+                    DownloadQueue.state.value.paused -> "${t(
+                        R.string.added_download_queue,
+                    )} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+                    else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
                 }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                if (failed.isEmpty()) exitEdit() else selectedIds = failed.toSet()
             }
-        }
-        // 下载：选中的作品整页入队（动图走 GIF 任务），已入队的页自动去重。
-        fun downloadSelected() {
-            if (busy || selectedWorks.isEmpty()) return
-            var added = 0
-            selectedWorks.forEach { work ->
-                added += if (work.isUgoira) {
-                    DownloadQueue.enqueueUgoiraGif(work)
-                } else {
-                    DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
-                }
-            }
-            val message = when {
-                DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
-                added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
-                else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
-            }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }
-        val actionsEnabled = selectedWorks.isNotEmpty() && !busy
-        val editActions = remember(actionsEnabled) {
-            listOf(
-                EditBarAction(t(R.string.unlike), PexiovIcons.Heart, actionsEnabled),
-                EditBarAction(t(R.string.download), NexioIcons.Download, actionsEnabled),
-            )
-        }
-        val allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size
-        val toggleAll: () -> Unit = {
-            selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
-                emptySet()
-            } else {
-                visible.mapTo(HashSet()) { it.id }
-            }
-        }
-        val rowsBackdrop = rememberLayerBackdrop()
-        NexioSubPage(
-            title = if (editing) "${t(R.string.selected)} ${selectedWorks.size} ${t(R.string.local_ui_0141)}" else t(R.string.local_ui_0040),
-            onBack = ::back,
-            recordKey = Triple(selected, kind, editing),
-            endAction = { backdrop, backdropAlpha, shadowAlpha ->
-                if (editing) {
-                    TopBarEditIconButton(
-                        icon = EditSelectAllIcon,
-                        contentDescription = t(if (allSelected) "取消全选" else "全选"),
-                        onClick = toggleAll,
-                        backdrop = backdrop,
-                        enabled = !busy,
-                        backdropAlpha = backdropAlpha,
-                        shadowAlpha = shadowAlpha,
-                    )
-                } else if (menuAvailable) {
-                    SideEffect { header.materialAlpha = backdropAlpha }
-                    Box(
-                        modifier = Modifier.size(42.dp).onGloballyPositioned {
-                            val bounds = it.boundsInRoot()
-                            header.slotTopPx = bounds.top
-                            header.slotRightPx = bounds.right
-                        },
-                    )
-                }
-            },
-            bottomOverlay = { _, backdrop ->
-                if (menuAvailable) {
-                    FavoritesTagFilterMenu(header, owner, visibility, backdrop)
-                }
-                PexiovEditBottomBar(
-                    visible = editing,
-                    actions = editActions,
-                    onAction = { index ->
-                        when (index) {
-                            0 -> removeSelected()
-                            1 -> downloadSelected()
-                        }
-                    },
-                    backdrop = backdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+            val actionsEnabled = selectedWorks.isNotEmpty() && !busy
+            val editActions = remember(actionsEnabled) {
+                listOf(
+                    EditBarAction(t(R.string.unlike), PexiovIcons.Heart, actionsEnabled),
+                    EditBarAction(t(R.string.download), NexioIcons.Download, actionsEnabled),
                 )
-            },
-        ) { scrollBehavior, _, _ ->
-            val top = subPageTopPadding(hasSmallTitle = false)
-            PagePullToRefresh(
-                isRefreshing = refreshing,
-                onRefresh = ::pullRefresh,
-                contentPadding = PaddingValues(top = top),
-            ) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(
-                        AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
-                    ),
-                    state = grid,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scrollEdge(grid, scrollBehavior)
-                        .collapsibleTopInset(scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottomBarContentPadding()),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "switch-rows", span = StaggeredGridItemSpan.FullLine) {
-                        FavoritesSwitchRows(
-                            selected = selected,
-                            onSelectVisibility = {
-                                if (!busy && it != selected) {
-                                    exitEdit()
-                                    selected = it
-                                }
+            }
+            val allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size
+            val toggleAll: () -> Unit = {
+                selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
+                    emptySet()
+                } else {
+                    visible.mapTo(HashSet()) { it.id }
+                }
+            }
+            val rowsBackdrop = rememberLayerBackdrop()
+            NexioSubPage(
+                title = if (editing) "${t(
+                    R.string.selected,
+                )} ${selectedWorks.size} ${t(R.string.local_ui_0141)}" else t(R.string.local_ui_0040),
+                onBack = ::back,
+                recordKey = Triple(selected, kind, editing),
+                endAction = { backdrop, backdropAlpha, shadowAlpha ->
+                    if (editing) {
+                        TopBarEditIconButton(
+                            icon = EditSelectAllIcon,
+                            contentDescription = t(if (allSelected) "取消全选" else "全选"),
+                            onClick = toggleAll,
+                            backdrop = backdrop,
+                            enabled = !busy,
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    } else if (menuAvailable) {
+                        SideEffect { header.materialAlpha = backdropAlpha }
+                        Box(
+                            modifier = Modifier.size(42.dp).onGloballyPositioned {
+                                val bounds = it.boundsInRoot()
+                                header.slotTopPx = bounds.top
+                                header.slotRightPx = bounds.right
                             },
-                            kind = kind,
-                            onKindChange = {
-                                if (!busy && it != kind) {
-                                    exitEdit()
-                                    kind = it
-                                }
-                            },
-                            backdrop = rowsBackdrop,
                         )
                     }
-                    if (kind == WorkKind.NOVEL) {
-                        // 小说：本地 = 喜欢的小说；公开 / 私密 = pixiv 小说收藏。
-                        // 和插画共用这一份列表：分段行常驻不重建，切换只是下面的内容淡入淡出。
-                        if (visibility == null) {
-                            val liked = NovelFavorites.items
-                            if (liked.isEmpty()) {
+                },
+                bottomOverlay = { _, backdrop ->
+                    if (menuAvailable) {
+                        FavoritesTagFilterMenu(header, owner, visibility, backdrop)
+                    }
+                    PexiovEditBottomBar(
+                        visible = editing,
+                        actions = editActions,
+                        onAction = { index ->
+                            when (index) {
+                                0 -> removeSelected()
+                                1 -> downloadSelected()
+                            }
+                        },
+                        backdrop = backdrop,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                },
+            ) { scrollBehavior, _, _ ->
+                val top = subPageTopPadding(hasSmallTitle = false)
+                PagePullToRefresh(
+                    isRefreshing = refreshing,
+                    onRefresh = ::pullRefresh,
+                    contentPadding = PaddingValues(top = top),
+                ) {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(
+                            AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
+                        ),
+                        state = grid,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollEdge(grid, scrollBehavior)
+                            .collapsibleTopInset(scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottomBarContentPadding()),
+                        verticalItemSpacing = 10.dp,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "switch-rows", span = StaggeredGridItemSpan.FullLine) {
+                            FavoritesSwitchRows(
+                                selected = selected,
+                                onSelectVisibility = {
+                                    if (!busy && it != selected) {
+                                        exitEdit()
+                                        selected = it
+                                    }
+                                },
+                                kind = kind,
+                                onKindChange = {
+                                    if (!busy && it != kind) {
+                                        exitEdit()
+                                        kind = it
+                                    }
+                                },
+                                backdrop = rowsBackdrop,
+                            )
+                        }
+                        if (kind == WorkKind.NOVEL) {
+                            // 小说：本地 = 喜欢的小说；公开 / 私密 = pixiv 小说收藏。
+                            // 和插画共用这一份列表：分段行常驻不重建，切换只是下面的内容淡入淡出。
+                            if (visibility == null) {
+                                val liked = NovelFavorites.items
+                                if (liked.isEmpty()) {
+                                    stateItem(grid) {
+                                        EmptyState(
+                                            t(R.string.local_ui_0126),
+                                            detail = t(R.string.local_ui_0115),
+                                        )
+                                    }
+                                } else {
+                                    items(liked, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
+                                        NovelCard(
+                                            novel = novel,
+                                            onClick = { onOpenNovel(novel) },
+                                            modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
+                                        )
+                                    }
+                                }
+                            } else if (owner <= 0) {
                                 stateItem(grid) {
-                                    EmptyState(
-                                        t(R.string.local_ui_0126),
-                                        detail = t(R.string.local_ui_0115),
-                                    )
+                                    EmptyState(t(R.string.local_ui_0094)) {
+                                        FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
+                                    }
                                 }
                             } else {
-                                items(liked, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
+                                val novels = novelPages.page?.items.orEmpty()
+                                items(novels, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
                                     NovelCard(
                                         novel = novel,
                                         onClick = { onOpenNovel(novel) },
                                         modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
                                     )
                                 }
+                                bookmarkTail(grid, novels.isEmpty(), "n-tail-${novelPages.page?.next}") {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                                        when {
+                                            novelPages.failed -> if (novels.isEmpty()) {
+                                                LoadFailure(onRetry = ::loadNovels)
+                                            } else {
+                                                RetryNote(onRetry = ::loadNovels)
+                                            }
+                                            novelPages.page == null || novelPages.page?.next != null -> {
+                                                LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
+                                                if (novels.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                            }
+                                            novels.isEmpty() -> EmptyState(
+                                                t(R.string.local_ui_0118),
+                                                detail = t(R.string.local_ui_0115),
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        } else if (owner <= 0) {
+                        } else if (visibility != null && owner <= 0) {
                             stateItem(grid) {
-                                EmptyState(t(R.string.local_ui_0094)) {
+                                EmptyState(t(R.string.local_ui_0098)) {
                                     FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                                 }
                             }
                         } else {
-                            val novels = novelPages.page?.items.orEmpty()
-                            items(novels, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
-                                NovelCard(
-                                    novel = novel,
-                                    onClick = { onOpenNovel(novel) },
+                            items(visible, key = { "i-${it.id}" }) { work ->
+                                IllustTile(
+                                    illust = work,
+                                    gridState = grid,
                                     modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
+                                    favorites = favorites,
+                                    showRank = false,
+                                    selectionMode = editing,
+                                    selected = work.id in selectedIds,
+                                    onLongClick = {
+                                        // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
+                                        if (!editing) {
+                                            editing = true
+                                            selectedIds = setOf(work.id)
+                                        } else {
+                                            toggle(work.id)
+                                        }
+                                    },
+                                    onClick = {
+                                        if (editing) {
+                                            toggle(work.id)
+                                        } else if (owner == BookmarkApi.owner) {
+                                            if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
+                                        }
+                                    },
                                 )
                             }
-                            bookmarkTail(grid, novels.isEmpty(), "n-tail-${novelPages.page?.next}") {
+                            bookmarkTail(grid, visible.isEmpty(), "i-tail-${pages.page?.next}") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                                     when {
-                                        novelPages.failed -> if (novels.isEmpty()) {
-                                            LoadFailure(onRetry = ::loadNovels)
+                                        pages.failed -> if (visible.isEmpty()) {
+                                            LoadFailure(onRetry = ::load)
                                         } else {
-                                            RetryNote(onRetry = ::loadNovels)
+                                            RetryNote(onRetry = ::load)
                                         }
-                                        novelPages.page == null || novelPages.page?.next != null -> {
-                                            LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
-                                            if (novels.isEmpty()) LoadingNote() else LoadingMoreNote()
-                                        }
-                                        novels.isEmpty() -> EmptyState(
-                                            t(R.string.local_ui_0118),
-                                            detail = t(R.string.local_ui_0115),
+                                        pages.loading -> if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                        pages.page?.next != null && manualMore -> FlatTextButton(
+                                            text = t(R.string.load_more),
+                                            onClick = ::load,
                                         )
-                                    }
-                                }
-                            }
-                        }
-                    } else if (visibility != null && owner <= 0) {
-                        stateItem(grid) {
-                            EmptyState(t(R.string.local_ui_0098)) {
-                                FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
-                            }
-                        }
-                    } else {
-                        items(visible, key = { "i-${it.id}" }) { work ->
-                            IllustTile(
-                                illust = work,
-                                gridState = grid,
-                                modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
-                                favorites = favorites,
-                                showRank = false,
-                                selectionMode = editing,
-                                selected = work.id in selectedIds,
-                                onLongClick = {
-                                    // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
-                                    if (!editing) {
-                                        editing = true
-                                        selectedIds = setOf(work.id)
-                                    } else {
-                                        toggle(work.id)
-                                    }
-                                },
-                                onClick = {
-                                    if (editing) {
-                                        toggle(work.id)
-                                    } else if (owner == BookmarkApi.owner) {
-                                        if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
-                                    }
-                                },
-                            )
-                        }
-                        bookmarkTail(grid, visible.isEmpty(), "i-tail-${pages.page?.next}") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                when {
-                                    pages.failed -> if (visible.isEmpty()) {
-                                        LoadFailure(onRetry = ::load)
-                                    } else {
-                                        RetryNote(onRetry = ::load)
-                                    }
-                                    pages.loading -> if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
-                                    pages.page?.next != null && manualMore -> FlatTextButton(text = t(R.string.load_more), onClick = ::load)
-                                    visibility != null && (pages.page == null || pages.page?.next != null) -> {
-                                        LaunchedEffect(pages, pages.page?.next) { load() }
-                                        if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
-                                    }
-                                    visible.isEmpty() -> when {
-                                        raw.any { WorkKind.accepts(kind, it) } -> EmptyState(t(R.string.local_ui_0133))
-                                        tag != null -> EmptyState(t(R.string.local_ui_0081), detail = t(R.string.local_ui_0043))
-                                        else -> EmptyState(t(R.string.local_ui_0117), detail = t(R.string.local_ui_0114))
+                                        visibility != null && (pages.page == null || pages.page?.next != null) -> {
+                                            LaunchedEffect(pages, pages.page?.next) { load() }
+                                            if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                        }
+                                        visible.isEmpty() -> when {
+                                            raw.any { WorkKind.accepts(kind, it) } -> EmptyState(t(R.string.local_ui_0133))
+                                            tag != null -> EmptyState(t(R.string.local_ui_0081), detail = t(R.string.local_ui_0043))
+                                            else -> EmptyState(t(R.string.local_ui_0117), detail = t(R.string.local_ui_0114))
+                                        }
                                     }
                                 }
                             }

@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
@@ -92,6 +91,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -123,8 +123,8 @@ import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
-import kotlin.math.sqrt
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch

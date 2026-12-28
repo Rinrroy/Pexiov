@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 
 private val KindSegmentHeight = 36.dp

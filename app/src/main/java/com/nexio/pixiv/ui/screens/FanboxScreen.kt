@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxApi
@@ -237,7 +237,10 @@ internal fun FanboxHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SmallTitle(text = t(R.string.artists_followed) + " · ${followCreators.size}", modifier = Modifier.weight(1f))
+                                SmallTitle(
+                                    text = t(R.string.artists_followed) + " · ${followCreators.size}",
+                                    modifier = Modifier.weight(1f),
+                                )
                                 FlatTextButton(text = t(R.string.view_all), onClick = onOpenFollowing)
                             }
                         }

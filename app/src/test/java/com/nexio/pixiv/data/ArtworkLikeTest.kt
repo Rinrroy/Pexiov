@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ArtworkLikeTest {
+class ArtworkLikeTest : LocalizedTest() {
     private fun added(response: String) = PixivWeb.artworkLikeAdded(JsonParser.parseString(response).asJsonObject)
 
     @Test

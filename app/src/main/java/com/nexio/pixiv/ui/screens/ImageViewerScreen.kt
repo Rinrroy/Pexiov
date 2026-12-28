@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -19,8 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,8 +51,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,12 +84,13 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
@@ -276,7 +276,11 @@ fun ImageViewerScreen(
                         val persisted = keepOld || cache.save(snapshot, replacePage = only)
                         withContext(Dispatchers.Main.immediate) {
                             if (keepOld) {
-                                android.widget.Toast.makeText(context, t(R.string.translation_retry_failed), android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    t(R.string.translation_retry_failed),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
                             } else {
                                 if (only != null && previous.lines[only] != snapshot.lines[only]) missed.remove(only)
                                 progress = snapshot
@@ -335,7 +339,9 @@ fun ImageViewerScreen(
             indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t(R.string.no_original_image_url_available)
             DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
             added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+            DownloadQueue.state.value.paused -> "${t(
+                R.string.added_download_queue,
+            )} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
             else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
         }
         saveNotice = scope.launch {
@@ -365,276 +371,276 @@ fun ImageViewerScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { NexioPopupHost() },
     ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .layerBackdrop(dialogBackdrop)
-            .background(Color.Black),
-    ) {
-        if (vertical) {
-            VerticalReader(
-                pages = pages,
-                listState = listState,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(dialogBackdrop)
+                .background(Color.Black),
+        ) {
+            if (vertical) {
+                VerticalReader(
+                    pages = pages,
+                    listState = listState,
                     isPageActive = { index -> index == current },
-                letters = letters,
-                ratios = pageRatios,
-                pageRatio = pageRatio,
-                onRatio = onPageRatio,
-                onMissed = { index, plan -> missed[index] = plan },
-                onToggleChrome = { chromeVisible = !chromeVisible },
-                onOpenZoom = { index, zoom ->
-                    overlayZoom = zoom
-                    zoomOverlay = index
-                },
-                onDismissZoom = closeZoom,
-            )
-        } else {
-            PagerReader(
-                pages = pages,
-                pagerState = pagerState,
-                letters = letters,
-                ratios = pageRatios,
-                pageRatio = pageRatio,
-                onRatio = onPageRatio,
-                onMissed = { page, count -> missed[page] = count },
-                onToggleChrome = { chromeVisible = !chromeVisible },
-            )
-        }
-
-        // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
-        zoomOverlay?.let { pageIndex ->
-            val overlayUrl = pages.getOrNull(pageIndex)
-            val zoom = overlayZoom
-            if (overlayUrl != null && zoom != null) {
-                ZoomOverlay(
-                    url = overlayUrl,
-                    description = "${pageIndex + 1} / ${pages.size}",
-                    lettering = letters.getOrNull(pageIndex),
-                    ratio = pageRatios[pageIndex] ?: pageRatio,
-                    zoom = zoom,
-                    onMissed = { missed[pageIndex] = it },
-                    onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
-                    onDismiss = closeZoom,
-                    onTap = { chromeVisible = !chromeVisible },
+                    letters = letters,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    onRatio = onPageRatio,
+                    onMissed = { index, plan -> missed[index] = plan },
+                    onToggleChrome = { chromeVisible = !chromeVisible },
+                    onOpenZoom = { index, zoom ->
+                        overlayZoom = zoom
+                        zoomOverlay = index
+                    },
+                    onDismissZoom = closeZoom,
                 )
-                BackHandler(onBack = closeZoom)
+            } else {
+                PagerReader(
+                    pages = pages,
+                    pagerState = pagerState,
+                    letters = letters,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    onRatio = onPageRatio,
+                    onMissed = { page, count -> missed[page] = count },
+                    onToggleChrome = { chromeVisible = !chromeVisible },
+                )
             }
-        }
 
-        // 顶栏
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
+            zoomOverlay?.let { pageIndex ->
+                val overlayUrl = pages.getOrNull(pageIndex)
+                val zoom = overlayZoom
+                if (overlayUrl != null && zoom != null) {
+                    ZoomOverlay(
+                        url = overlayUrl,
+                        description = "${pageIndex + 1} / ${pages.size}",
+                        lettering = letters.getOrNull(pageIndex),
+                        ratio = pageRatios[pageIndex] ?: pageRatio,
+                        zoom = zoom,
+                        onMissed = { missed[pageIndex] = it },
+                        onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
+                        onDismiss = closeZoom,
+                        onTap = { chromeVisible = !chromeVisible },
+                    )
+                    BackHandler(onBack = closeZoom)
+                }
+            }
+
+            // 顶栏
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                RoundIconButton(onClick = { dismiss() }) {
-                    Icon(
-                        imageVector = PexiovIcons.Close,
-                        contentDescription = t(R.string.close),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Box(modifier = Modifier.weight(1f))
-                if (manga) {
-                    RoundIconButton(
-                        onClick = {
-                            showThumbs = false
-                            showTranslation = !showTranslation
-                            if (showTranslation) paused = false
-                        },
-                    ) {
-                        Icon(
-                            imageVector = PexiovIcons.Translate,
-                            contentDescription = t(R.string.manga_translation),
-                            tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                RoundIconButton(onClick = { saveMenuOpen = true }) {
-                    Icon(
-                        imageVector = PexiovIcons.Downloads,
-                        contentDescription = t(R.string.save),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (pages.size > 1) {
-                    RoundIconButton(
-                        onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
-                    ) {
-                        Icon(
-                            imageVector = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
-                            contentDescription = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                if (pages.size > 1) {
-                    RoundIconButton(onClick = { showThumbs = !showThumbs }) {
-                        Icon(
-                            imageVector = PexiovIcons.GridView,
-                            contentDescription = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // 缩略图条：点哪页跳哪页
-        AnimatedVisibility(
-            visible = chromeVisible && showThumbs && pages.size > 1,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            Column2 {
-                LazyRow(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .navigationBarsPadding()
-                        .padding(vertical = 8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(thumbsResolved) { index, url ->
-                        val selected = index == current
-                        AsyncImage(
-                            model = url,
-                            contentDescription = t(R.string.page_number).format(index + 1),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(60.dp)
-                                .clip(ViewerThumbnailShape)
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(2.dp, Color.White, ViewerThumbnailShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .clickable {
-                                    goTo(index)
-                                    showThumbs = false
-                                },
+                    RoundIconButton(onClick = { dismiss() }) {
+                        Icon(
+                            imageVector = PexiovIcons.Close,
+                            contentDescription = t(R.string.close),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
                         )
+                    }
+                    Box(modifier = Modifier.weight(1f))
+                    if (manga) {
+                        RoundIconButton(
+                            onClick = {
+                                showThumbs = false
+                                showTranslation = !showTranslation
+                                if (showTranslation) paused = false
+                            },
+                        ) {
+                            Icon(
+                                imageVector = PexiovIcons.Translate,
+                                contentDescription = t(R.string.manga_translation),
+                                tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    RoundIconButton(onClick = { saveMenuOpen = true }) {
+                        Icon(
+                            imageVector = PexiovIcons.Downloads,
+                            contentDescription = t(R.string.save),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (pages.size > 1) {
+                        RoundIconButton(
+                            onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+                        ) {
+                            Icon(
+                                imageVector = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
+                                contentDescription = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    if (pages.size > 1) {
+                        RoundIconButton(onClick = { showThumbs = !showThumbs }) {
+                            Icon(
+                                imageVector = PexiovIcons.GridView,
+                                contentDescription = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 译文跟随图片，轻点画面可单独隐藏工具栏。
-        if (manga && showTranslation && chromeVisible && !showThumbs && saveState == null) {
-            MangaToolbar(
-                current = current,
-                progress = progress,
-                ready = cacheReady,
-                available = store != null,
-                translating = translating,
-                saved = saved,
-                plan = missed[current],
-                rendering = current !in missed,
-                onTranslate = { translate(it) },
-                onRepair = { translate(current, missed[current]) },
-                onCancel = {
-                    paused = true
-                    translateJob?.cancel()
-                },
-                onOriginal = { showTranslation = false },
-                onOpenAi = onOpenAi,
+            // 缩略图条：点哪页跳哪页
+            AnimatedVisibility(
+                visible = chromeVisible && showThumbs && pages.size > 1,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-
-        // 底部状态：保存进度优先，其次页码 + 方向
-        val bottomText = saveState ?: run {
-            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(R.string.vertical) else t(R.string.swipe)
-        }
-        if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
-            Text(
-                text = bottomText,
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp)
-                    .clip(ContinuousCapsule)
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-        }
-
-        // 保存菜单：和详情页下载按钮同一套 NexioUI 弹窗，不再用 Material 下拉。
-        OverlayDialog(
-            show = saveMenuOpen,
-            title = t(R.string.download),
-            summary = title.takeIf { it.isNotBlank() }?.take(64),
-            liquidGlassBackdrop = dialogBackdrop,
-            renderInRootScaffold = false,
-            onDismissRequest = { saveMenuOpen = false },
-        ) {
-            val canSave = pages.getOrNull(current)?.isNotBlank() == true
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                FlatTextButton(
-                    text = when {
-                        pages.size <= 1 -> t(R.string.save_original)
-                        else -> "${t(R.string.save_current_page)} · ${current + 1} / ${pages.size}"
+                Column2 {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .navigationBarsPadding()
+                            .padding(vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        itemsIndexed(thumbsResolved) { index, url ->
+                            val selected = index == current
+                            AsyncImage(
+                                model = url,
+                                contentDescription = t(R.string.page_number).format(index + 1),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(60.dp)
+                                    .clip(ViewerThumbnailShape)
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(2.dp, Color.White, ViewerThumbnailShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable {
+                                        goTo(index)
+                                        showThumbs = false
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 译文跟随图片，轻点画面可单独隐藏工具栏。
+            if (manga && showTranslation && chromeVisible && !showThumbs && saveState == null) {
+                MangaToolbar(
+                    current = current,
+                    progress = progress,
+                    ready = cacheReady,
+                    available = store != null,
+                    translating = translating,
+                    saved = saved,
+                    plan = missed[current],
+                    rendering = current !in missed,
+                    onTranslate = { translate(it) },
+                    onRepair = { translate(current, missed[current]) },
+                    onCancel = {
+                        paused = true
+                        translateJob?.cancel()
                     },
-                    onClick = {
-                        saveMenuOpen = false
-                        savePages(listOf(current))
-                    },
-                    enabled = canSave,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onOriginal = { showTranslation = false },
+                    onOpenAi = onOpenAi,
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
-                if (pages.size > 1) {
+            }
+
+            // 底部状态：保存进度优先，其次页码 + 方向
+            val bottomText = saveState ?: run {
+                if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(R.string.vertical) else t(R.string.swipe)
+            }
+            if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
+                Text(
+                    text = bottomText,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp)
+                        .clip(ContinuousCapsule)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+
+            // 保存菜单：和详情页下载按钮同一套 NexioUI 弹窗，不再用 Material 下拉。
+            OverlayDialog(
+                show = saveMenuOpen,
+                title = t(R.string.download),
+                summary = title.takeIf { it.isNotBlank() }?.take(64),
+                liquidGlassBackdrop = dialogBackdrop,
+                renderInRootScaffold = false,
+                onDismissRequest = { saveMenuOpen = false },
+            ) {
+                val canSave = pages.getOrNull(current)?.isNotBlank() == true
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     FlatTextButton(
-                        text = t(R.string.select_pages_download),
+                        text = when {
+                            pages.size <= 1 -> t(R.string.save_original)
+                            else -> "${t(R.string.save_current_page)} · ${current + 1} / ${pages.size}"
+                        },
                         onClick = {
                             saveMenuOpen = false
-                            choosePages = true
+                            savePages(listOf(current))
                         },
-                        enabled = pages.any { it.isNotBlank() },
+                        enabled = canSave,
                         modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
+                    if (pages.size > 1) {
+                        FlatTextButton(
+                            text = t(R.string.select_pages_download),
+                            onClick = {
+                                saveMenuOpen = false
+                                choosePages = true
+                            },
+                            enabled = pages.any { it.isNotBlank() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        FlatTextButton(
+                            text = "${t(R.string.save_all)} · ${pages.size} ${t(R.string.local_ui_0140)}",
+                            onClick = {
+                                saveMenuOpen = false
+                                savePages(pages.indices.toList())
+                            },
+                            enabled = pages.any { it.isNotBlank() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     FlatTextButton(
-                        text = "${t(R.string.save_all)} · ${pages.size} ${t(R.string.local_ui_0140)}",
-                        onClick = {
-                            saveMenuOpen = false
-                            savePages(pages.indices.toList())
-                        },
-                        enabled = pages.any { it.isNotBlank() },
+                        text = t(R.string.cancel),
+                        onClick = { saveMenuOpen = false },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                FlatTextButton(
-                    text = t(R.string.cancel),
-                    onClick = { saveMenuOpen = false },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
-    }
     }
 }
 

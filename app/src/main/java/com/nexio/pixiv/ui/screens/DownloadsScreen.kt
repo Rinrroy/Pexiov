@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadPage
 import com.nexio.pixiv.data.DownloadProgress
 import com.nexio.pixiv.data.DownloadQueue
@@ -83,7 +83,9 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 item(key = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         NexioText(
-                            text = "${t(R.string.saved)} $saved / ${pages.size}    ${t(R.string.pending_download)} $pending    ${t(R.string.failed)} $failed",
+                            text = "${t(
+                                R.string.saved,
+                            )} $saved / ${pages.size}    ${t(R.string.pending_download)} $pending    ${t(R.string.failed)} $failed",
                             style = NexioTheme.textStyles.footnote1,
                         )
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())

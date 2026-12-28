@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -67,6 +66,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -163,30 +163,30 @@ internal fun ArtworkTopBar(
                 label = "artworkTopBarContent",
             ) { solidState ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (solidState) {
-                    Row(
-                        Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Button,
-                                onClickLabel = t(R.string.back_top),
-                                onClick = onReturnToTop,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        NexioText(
-                            text = title,
-                            modifier = Modifier.weight(1f, fill = false),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(PexiovIcons.ToTop, t(R.string.back_top), Modifier.size(18.dp), tint = tint)
+                    if (solidState) {
+                        Row(
+                            Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
+                                .clickable(
+                                    interactionSource = null,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClickLabel = t(R.string.back_top),
+                                    onClick = onReturnToTop,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            NexioText(
+                                text = title,
+                                modifier = Modifier.weight(1f, fill = false),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(PexiovIcons.ToTop, t(R.string.back_top), Modifier.size(18.dp), tint = tint)
+                        }
                     }
-                }
                 }
             }
         }

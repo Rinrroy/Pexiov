@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +62,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
@@ -475,7 +475,11 @@ private fun ProfileGallery(
                 modifier = Modifier.weight(1f),
             )
             if (works.isNotEmpty()) {
-                NexioText(text = t(R.string.view_all), style = NexioTheme.textStyles.footnote1, color = colors.onSurface.copy(alpha = 0.68f))
+                NexioText(
+                    text = t(R.string.view_all),
+                    style = NexioTheme.textStyles.footnote1,
+                    color = colors.onSurface.copy(alpha = 0.68f),
+                )
             }
             Icon(NexioIcons.ChevronForward, null, Modifier.size(14.dp), tint = colors.onSurface.copy(alpha = 0.68f))
         }

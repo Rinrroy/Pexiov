@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +41,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.HistoryEntry
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
@@ -152,7 +152,9 @@ fun HistoryScreen(
                             )
                             entry.progress?.let { position ->
                                 NexioText(
-                                    text = "${t(R.string.local_ui_0044)} · ${position.paragraph + 1} / ${position.count} ${t(R.string.local_ui_0078)}",
+                                    text = "${t(
+                                        R.string.local_ui_0044,
+                                    )} · ${position.paragraph + 1} / ${position.count} ${t(R.string.local_ui_0078)}",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.primary,
                                 )

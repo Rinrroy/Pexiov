@@ -29,6 +29,7 @@ fun rememberScreenCornerRadiiPx(): ScreenCornerRadiiPx {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
                 val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
                 @SuppressLint("WrongConstant")
                 val radius = wm.currentWindowMetrics.windowInsets.getRoundedCorner(0)?.radius?.toFloat() ?: 0f
                 radius

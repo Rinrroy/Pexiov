@@ -3,8 +3,8 @@
 
 package com.nexio.pixiv.ui.components.switches
 
-import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
 
 /** COUI 开关拖拽：双锚点吸附，不持有 checked。 */
 internal class CouiSwitchDrag(

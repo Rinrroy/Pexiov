@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.annotation.SuppressLint
 import android.os.Build
 import android.view.View
@@ -50,6 +49,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t

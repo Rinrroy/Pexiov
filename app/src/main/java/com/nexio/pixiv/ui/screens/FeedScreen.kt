@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +50,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
@@ -722,7 +722,9 @@ private fun SeriesShelfSummary(
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         NexioText(
-            text = "${I18n.t(R.string.latest_chapter_unread)} ${rows.count { it.unread }} / ${rows.size}  ·  ${I18n.t(R.string.local_ui_0071)}",
+            text = "${I18n.t(R.string.latest_chapter_unread)} ${rows.count {
+                it.unread
+            }} / ${rows.size}  ·  ${I18n.t(R.string.local_ui_0071)}",
             style = NexioTheme.textStyles.footnote2,
             color = NexioTheme.colorScheme.onSurfaceVariant,
         )

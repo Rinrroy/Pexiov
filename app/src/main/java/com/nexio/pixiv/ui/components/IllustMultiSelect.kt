@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -50,6 +49,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
@@ -169,7 +169,9 @@ fun rememberIllustEditActionSet(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+                DownloadQueue.state.value.paused -> "${t(
+                    R.string.added_download_queue,
+                )} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
                 else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

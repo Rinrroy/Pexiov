@@ -39,7 +39,13 @@ internal object UpdateInstaller {
 
     internal fun allowed(url: HttpUrl): Boolean = url.isHttps && url.port == 443 &&
         url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
-        url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+        url.host in
+        setOf(
+            "github.com",
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        )
 
     internal fun copyVerified(input: InputStream, output: OutputStream, asset: UpdateAsset, progress: (Long) -> Unit) {
         val digest = MessageDigest.getInstance("SHA-256")

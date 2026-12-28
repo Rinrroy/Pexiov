@@ -280,7 +280,13 @@ sealed interface FanboxLink {
         }
 
         private val nonCreatorSubdomains = setOf(
-            "www", "api", "downloads", "uploads", "static", "assets", "pixiv",
+            "www",
+            "api",
+            "downloads",
+            "uploads",
+            "static",
+            "assets",
+            "pixiv",
         )
     }
 }

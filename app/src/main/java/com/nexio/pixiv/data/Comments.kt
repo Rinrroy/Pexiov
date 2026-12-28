@@ -1,8 +1,8 @@
 package com.nexio.pixiv.data
 
-import com.nexio.pixiv.R
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -235,8 +235,14 @@ internal object CommentsApi {
 
     private fun hasClosedFlag(root: JsonObject, payload: JsonObject?): Boolean {
         val keys = listOf(
-            "isCommentsClosed", "commentsClosed", "isCommentClosed", "commentClosed",
-            "isCommentsDisabled", "commentsDisabled", "isCommentDisabled", "commentDisabled",
+            "isCommentsClosed",
+            "commentsClosed",
+            "isCommentClosed",
+            "commentClosed",
+            "isCommentsDisabled",
+            "commentsDisabled",
+            "isCommentDisabled",
+            "commentDisabled",
         )
         return keys.any { key ->
             root.get(key)?.let { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && it.asBoolean } == true ||

@@ -97,10 +97,10 @@ import com.haooz.softglass.melt.glassTransform
 import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * 多选编辑底栏：直接移植 NexioSchedule「切换课表」页底栏（SwitchScheduleScreen.bottomBar）
@@ -385,7 +385,7 @@ fun PexiovGlassActionBar(
                                     dragSelect.itemCount.coerceAtLeast(1)
                                 ).coerceAtLeast(1f)
                             fun hitAt(x: Float) = dragSelect.hitTest(
-                                ((x - contentLeft) / cellWidth).toInt()
+                                ((x - contentLeft) / cellWidth).toInt(),
                             )
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
@@ -544,12 +544,14 @@ private fun RowScope.EditBarActionItem(
                     }
                     val centerX = size.width / 2f + extraWidth
                     val centerY = size.height / 2f
-                    path.transform(androidx.compose.ui.graphics.Matrix().apply {
-                        translate(-extraWidth, 0f)
-                        translate(centerX, centerY)
-                        scale(pressScale, pressScale, 0f)
-                        translate(-centerX, -centerY)
-                    })
+                    path.transform(
+                        androidx.compose.ui.graphics.Matrix().apply {
+                            translate(-extraWidth, 0f)
+                            translate(centerX, centerY)
+                            scale(pressScale, pressScale, 0f)
+                            translate(-centerX, -centerY)
+                        },
+                    )
                     drawPath(
                         path = path,
                         color = pressTint.copy(alpha = pressTintAlpha * pressAlpha),

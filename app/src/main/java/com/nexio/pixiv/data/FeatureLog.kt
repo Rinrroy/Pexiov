@@ -54,13 +54,16 @@ object FeatureLog {
             Thread(r, "feature-log-flush").apply { isDaemon = true }
         }
     }
+
     @Volatile
     private var lastFlushedSeq = 0
+
     @Volatile
     private var lastFlushAt = 0L
 
     @Volatile
     private var appContext: Context? = null
+
     @Volatile
     private var installed = false
     private var defaultHandler: Thread.UncaughtExceptionHandler? = null
@@ -94,6 +97,7 @@ object FeatureLog {
         private set
 
     private val recoveryLock = Any()
+
     @Volatile
     private var recovered = false
     private val sessionStartedAt = System.currentTimeMillis()

@@ -1,6 +1,5 @@
 package com.nexio.pixiv
 
-import com.nexio.pixiv.R
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 
