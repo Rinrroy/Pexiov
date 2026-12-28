@@ -25,16 +25,29 @@ fun buildSecret(name: String): String =
 fun String.asBuildConfigString(): String =
     "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// 本地 / CI 签名：用环境变量传入，避免把密钥信息写进仓库
-//   PEXIOV_KEYSTORE   keystore 绝对路径
+// 本地 / CI 签名：优先读环境变量（CI），本地默认读根目录 keystore.properties（已 gitignore）：
+//   PEXIOV_KEYSTORE   keystore 路径（环境变量优先，其次 storeFile）
 //   PEXIOV_STOREPASS  store 密码（缺 Key 密码时也用它）
 //   KEY_ALIAS         key 别名，缺省 pexiov（CI 对应 GitHub secrets）
 //   KEY_PASSWORD      key 密码，缺省同 PEXIOV_STOREPASS
-val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
-val sharedPass = System.getenv("PEXIOV_STOREPASS")
-val signingAlias = System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() } ?: "pexiov"
-val signingKeyPass = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: sharedPass
-val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
+// 没配置 storeFile 时回退到 keystore/pexiov-release.jks；只要密钥存在且拿到密码，
+// Debug 与 Release 都默认用这份签名。
+val signingProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun signingValue(envName: String, propName: String): String? =
+    System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: signingProps.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+
+val sharedKeystore = signingValue("PEXIOV_KEYSTORE", "storeFile")
+    ?.let { rootProject.file(it) }
+    ?: rootProject.file("keystore/pexiov-release.jks")
+val sharedPass = signingValue("PEXIOV_STOREPASS", "storePassword")
+val signingAlias = signingValue("KEY_ALIAS", "keyAlias") ?: "pexiov"
+val signingKeyPass = signingValue("KEY_PASSWORD", "keyPassword") ?: sharedPass
+val hasSharedKey = sharedKeystore.isFile && !sharedPass.isNullOrBlank()
 
 android {
     namespace = "com.nexio.pixiv"
