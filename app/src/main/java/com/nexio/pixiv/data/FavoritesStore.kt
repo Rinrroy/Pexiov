@@ -553,6 +553,7 @@ internal object BookmarkLibrary {
         "seriesTitle",
         "titleTranslation",
         "captionTranslation",
+        "previewCoverUrl",
     )
 
     // 旧版 Gson 存档没有新增字段，反射创建对象时也不会使用 Kotlin 的默认参数。

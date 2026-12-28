@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -85,10 +85,12 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
@@ -120,6 +122,7 @@ import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
@@ -311,6 +314,8 @@ private fun DetailContent(
         viewModel.startLoadingExtras()
     }
     val detail = viewModel.detail
+    // 从引文/特辑作品卡进入时，卡片封面已经加载过：详情主图就绪前直接复用，不再等详情接口回来再拉图。
+    val previewCoverUrl = remember(illust.id) { illust.previewCoverUrl }
     var likeLoginPrompt by remember(illust.id) { mutableStateOf<String?>(null) }
     var titleExpanded by remember(illust.id) { mutableStateOf(AppSettings.detailDefaultExpanded) }
 
@@ -375,7 +380,7 @@ private fun DetailContent(
     val maxArtworkHeight = with(LocalDensity.current) {
         window.height.toDp() * if (window.width > window.height) 0.9f else 0.78f
     }
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     val toolbarEdge = with(LocalDensity.current) { (topInset + 46.dp).roundToPx() }
     val pastArtwork by remember(gridState, toolbarEdge) {
         derivedStateOf {
@@ -384,6 +389,7 @@ private fun DetailContent(
         }
     }
     ArtworkSystemBars(lightStatusIcons = !pastArtwork || NexioTheme.isDark)
+    val material = rememberTopBarMaterialState(pastArtwork)
     val pagerState = rememberPagerState(pageCount = { detail.pageCount.coerceAtLeast(1) })
     val openViewer: (Illust, Int, Boolean) -> Unit = { work, index, translate ->
         onOpenViewer(work, index, translate) { page ->
@@ -429,6 +435,20 @@ private fun DetailContent(
         recordKey = listOf(detail, MuteStore.version, titleExpanded, viewModel.liked),
         overlayTopBar = false,
         extraMustRecord = backdropMustRecord,
+        headerBlur = { scrollBehavior, backdrop ->
+            ProgressiveBlurTopBar(
+                backdrop = backdrop,
+                height = documentTopBarBlurHeight(),
+                tintIntensity = 0.12f,
+                sampleTrack = {
+                    scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = material.alpha() },
+            ) {}
+        },
         content = { scrollBehavior, _ ->
             val edge = 16.dp
             LazyVerticalStaggeredGrid(
@@ -444,6 +464,7 @@ private fun DetailContent(
                     ArtworkHeader(
                         modifier = Modifier.bleedArtwork(edge),
                         detail = detail,
+                        previewCoverUrl = previewCoverUrl,
                         pagerState = pagerState,
                         pageRatios = pageRatios,
                         maxArtworkHeight = maxArtworkHeight,
@@ -592,6 +613,8 @@ private fun DetailContent(
             ArtworkTopBar(
                 title = detail.title,
                 pastArtwork = pastArtwork,
+                material = material,
+                backdrop = backdrop,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onReturnToTop = { scope.launch { gridState.animateToTopSmooth(density) } },
@@ -746,6 +769,7 @@ private fun DetailLifecycleEffects(
 private fun ArtworkHeader(
     modifier: Modifier,
     detail: Illust,
+    previewCoverUrl: String,
     pagerState: PagerState,
     pageRatios: MutableMap<Int, Float>,
     maxArtworkHeight: Dp,
@@ -763,6 +787,7 @@ private fun ArtworkHeader(
             Box(modifier = Modifier.fillMaxWidth().height(frameHeight)) {
                 ArtworkPage(
                     detail = detail,
+                    previewCoverUrl = previewCoverUrl,
                     page = 0,
                     pageRatios = pageRatios,
                     contentReady = contentReady,
@@ -778,6 +803,7 @@ private fun ArtworkHeader(
             ) { page ->
                 ArtworkPage(
                     detail = detail,
+                    previewCoverUrl = previewCoverUrl,
                     page = page,
                     pageRatios = pageRatios,
                     contentReady = contentReady,
@@ -792,6 +818,7 @@ private fun ArtworkHeader(
 @Composable
 private fun ArtworkPage(
     detail: Illust,
+    previewCoverUrl: String,
     page: Int,
     pageRatios: MutableMap<Int, Float>,
     contentReady: State<Boolean>,
@@ -823,7 +850,7 @@ private fun ArtworkPage(
         contentAlignment = Alignment.Center,
     ) {
         if (!masterReady) {
-            ArtworkCover(detail, page, masterModel, masterFailed)
+            ArtworkCover(detail, page, masterModel, masterFailed, previewCoverUrl)
         }
         if (detail.isUgoira) {
             if (ready) UgoiraPlayer(illust = detail, modifier = Modifier.fillMaxSize())
@@ -860,11 +887,16 @@ private fun ArtworkCover(
     page: Int,
     masterModel: String,
     masterFailed: Boolean,
+    previewCoverUrl: String = "",
 ) {
-    // 高清封面与主图同址时由主图直接复用列表缓存，加载失败再尝试小图。动图仍要保留封面。
+    // 卡片里已经加载过的封面优先复用；否则按原逻辑在主图与 540 缩略图之间选择。
     val useMaster = page == 0 && AppSettings.masterImage && !masterFailed
-    val url = remember(masterModel, page, useMaster) {
-        if (useMaster) masterModel else detail.pageUrl(page, thumb = true)
+    val url = remember(masterModel, page, useMaster, previewCoverUrl) {
+        when {
+            page == 0 && previewCoverUrl.isNotBlank() -> previewCoverUrl
+            useMaster -> masterModel
+            else -> detail.pageUrl(page, thumb = true)
+        }
     }
     if (url.isBlank() || (!detail.isUgoira && url == masterModel)) return
     // 列表已显示过的预览无需再按详情页宽度加载一遍，直到主图就绪前直接用这张小图。

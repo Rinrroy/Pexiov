@@ -17,6 +17,15 @@ sealed interface ArticleNode {
     data class Image(val url: String) : ArticleNode
 
     data class Link(val text: String, val url: String) : ArticleNode
+
+    /** pixivision 特辑里的作品块：封面图 + 标题 + 作者 + 原作/作者链接。 */
+    data class Work(
+        val imageUrl: String,
+        val title: String,
+        val author: String,
+        val artworkUrl: String? = null,
+        val authorUrl: String? = null,
+    ) : ArticleNode
 }
 
 /** 抓下来的文章：标题 + 按顺序的节点 + 本文标签。 */
@@ -111,12 +120,23 @@ object ArticleHtml {
 
         var index = 0
         for (match in tagRegex.findAll(body)) {
+            if (match.range.first < index) continue
             buffer.append(body, index, match.range.first)
             index = match.range.last + 1
             val raw = match.value
             val tag = raw.removePrefix("<").removePrefix("/").substringBefore(' ').substringBefore('>')
                 .lowercase()
             val closing = raw.startsWith("</")
+
+            // 作品块整体解析成 Work，避免拆成一堆零散的文字/链接/图片节点。
+            val cls = classRegex.find(raw)?.groupValues?.getOrNull(1)
+            if (tag == "div" && !closing && cls != null && cls.contains("_feature-article-body__pixiv_illust")) {
+                flushText(buffer, out)
+                val end = matchingDivEnd(body, index)
+                parseWork(body.substring(match.range.first, end), baseUrl)?.let { out += it }
+                index = end
+                continue
+            }
 
             when {
                 tag == "script" || tag == "style" -> {
@@ -187,6 +207,57 @@ object ArticleHtml {
         }
         flushText(buffer, out)
         return out.distinctAdjacent()
+    }
+
+    private val workDivRegex = Regex("""<(/?)div\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val imgTagRegex = Regex("""<img\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val workTitleRegex = Regex(
+        """<h3[^>]*class="[^"]*am__work__title[^"]*"[^>]*>(.*?)</h3>""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
+    private val workUserRegex = Regex(
+        """<p[^>]*class="[^"]*am__work__user-name[^"]*"[^>]*>(.*?)</p>""",
+        RegexOption.DOT_MATCHES_ALL,
+    )
+
+    /** 从 `<div ...>` 的结束位置开始找与之配对的 `</div>`，返回闭合标签后的下标。 */
+    private fun matchingDivEnd(html: String, afterOpenTag: Int): Int {
+        var depth = 1
+        for (m in workDivRegex.findAll(html, afterOpenTag)) {
+            if (m.groupValues[1] == "/") {
+                depth--
+                if (depth == 0) return m.range.last + 1
+            } else {
+                depth++
+            }
+        }
+        return html.length
+    }
+
+    /** 解析 `_feature-article-body__pixiv_illust` 作品块；没有可用作品图就忽略。 */
+    private fun parseWork(block: String, baseUrl: String): ArticleNode.Work? {
+        val imageTag = imgTagRegex.findAll(block).firstOrNull { m ->
+            val cls = classRegex.find(m.value)?.groupValues?.getOrNull(1).orEmpty()
+            cls.contains("am__work__illust") && !cls.contains("seasonal-effect")
+        } ?: return null
+        val imageUrl = imgSrcRegex.find(imageTag.value)?.groupValues?.getOrNull(1)
+            ?.let { absolute(it, baseUrl) }
+            ?: return null
+        val titleHtml = workTitleRegex.find(block)?.groupValues?.getOrNull(1).orEmpty()
+        val title = cleanText(titleHtml.replace(tagRegex, " "))
+        val artworkUrl = hrefRegex.find(titleHtml)?.groupValues?.getOrNull(1)
+            ?.let { absolute(it, baseUrl) }
+        val userHtml = workUserRegex.find(block)?.groupValues?.getOrNull(1).orEmpty()
+        val author = cleanText(userHtml.replace(tagRegex, " ")).removePrefix("by").trim()
+        val authorUrl = hrefRegex.find(userHtml)?.groupValues?.getOrNull(1)
+            ?.let { absolute(it, baseUrl) }
+        return ArticleNode.Work(
+            imageUrl = imageUrl,
+            title = title,
+            author = author,
+            artworkUrl = artworkUrl,
+            authorUrl = authorUrl,
+        )
     }
 
     private val blockTags = setOf(
