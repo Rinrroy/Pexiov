@@ -648,7 +648,6 @@ private fun DetailContent(
                     },
                     backdrop = backdrop,
                     onNotice = ::showNotice,
-                    onOpenDownloads = onOpenDownloads,
                     onShare = {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"

@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -168,7 +169,6 @@ fun ImageViewerScreen(
     var chromeVisible by remember(illustId, startTranslation) { mutableStateOf(startTranslation) }
     ArtworkSystemBars(lightStatusIcons = true, immersive = !chromeVisible)
     var showThumbs by remember { mutableStateOf(false) }
-    var saveMenuOpen by remember { mutableStateOf(false) }
     var choosePages by remember(illustId, urls) { mutableStateOf(false) }
     var saveState by remember(illustId, urls) { mutableStateOf<String?>(null) }
     var saveNotice by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -467,7 +467,14 @@ fun ImageViewerScreen(
                             )
                         }
                     }
-                    RoundIconButton(onClick = { saveMenuOpen = true }) {
+                    RoundIconButton(
+                        onClick = { savePages(listOf(current)) },
+                        onLongClick = if (pages.size > 1) {
+                            { choosePages = true }
+                        } else {
+                            null
+                        },
+                    ) {
                         Icon(
                             imageVector = PexiovIcons.Downloads,
                             contentDescription = t(R.string.save),
@@ -584,61 +591,6 @@ fun ImageViewerScreen(
                         .background(Color.Black.copy(alpha = 0.42f))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
-            }
-
-            // 保存菜单：和详情页下载按钮同一套 NexioUI 弹窗，不再用 Material 下拉。
-            OverlayDialog(
-                show = saveMenuOpen,
-                title = t(R.string.download),
-                summary = title.takeIf { it.isNotBlank() }?.take(64),
-                liquidGlassBackdrop = dialogBackdrop,
-                renderInRootScaffold = false,
-                onDismissRequest = { saveMenuOpen = false },
-            ) {
-                val canSave = pages.getOrNull(current)?.isNotBlank() == true
-                Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    FlatTextButton(
-                        text = when {
-                            pages.size <= 1 -> t(R.string.save_original)
-                            else -> "${t(R.string.save_current_page)} · ${current + 1} / ${pages.size}"
-                        },
-                        onClick = {
-                            saveMenuOpen = false
-                            savePages(listOf(current))
-                        },
-                        enabled = canSave,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
-                    if (pages.size > 1) {
-                        FlatTextButton(
-                            text = t(R.string.select_pages_download),
-                            onClick = {
-                                saveMenuOpen = false
-                                choosePages = true
-                            },
-                            enabled = pages.any { it.isNotBlank() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        FlatTextButton(
-                            text = "${t(R.string.save_all)} · ${pages.size} ${t(R.string.local_ui_0140)}",
-                            onClick = {
-                                saveMenuOpen = false
-                                savePages(pages.indices.toList())
-                            },
-                            enabled = pages.any { it.isNotBlank() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    FlatTextButton(
-                        text = t(R.string.cancel),
-                        onClick = { saveMenuOpen = false },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
         }
     }
@@ -1067,14 +1019,20 @@ private fun ZoomablePage(
 @Composable
 private fun RoundIconButton(
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val interaction = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     Box(
         modifier = Modifier
             .size(38.dp)
             .clip(ContinuousCapsule)
             .background(Color.Black.copy(alpha = 0.42f))
-            .clickable(onClick = onClick),
+            .then(interaction),
         contentAlignment = Alignment.Center,
     ) {
         content()

@@ -67,6 +67,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -322,13 +323,46 @@ internal fun DetailBottomBar(
     liking: Boolean,
     onLike: () -> Unit,
     onNotice: (String) -> Unit,
-    onOpenDownloads: () -> Unit,
     onShare: () -> Unit,
 ) {
     val dark = NexioTheme.isDark
     val starred = favorites.contains(detail.id)
     val haptics = LocalHapticFeedback.current
-    var showDownload by remember(detail.id) { mutableStateOf(false) }
+    fun enqueueDownload(allPages: Boolean) {
+        if (detail.thumbUrl.isBlank()) {
+            onNotice(t(R.string.no_original_image_url_available))
+            return
+        }
+        if (detail.isUgoira) {
+            val added = DownloadQueue.enqueueUgoiraGif(detail)
+            val message = when {
+                DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                added == 0 -> t(R.string.this_ugoira_already_downloads)
+                DownloadQueue.state.value.paused -> "${t(
+                    R.string.added_download_queue,
+                )} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
+                else -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)}"
+            }
+            onNotice(message)
+            return
+        }
+        val count = detail.pageCount.coerceAtLeast(1)
+        val indices = if (allPages) {
+            (0 until count).toList()
+        } else {
+            listOf(pagerState.currentPage.coerceIn(0, count - 1))
+        }
+        val added = DownloadQueue.enqueue(detail, indices)
+        val message = when {
+            DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+            added == 0 -> t(R.string.pages_already_queued)
+            DownloadQueue.state.value.paused -> "${t(
+                R.string.added_download_queue,
+            )} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+            else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
+        }
+        onNotice(message)
+    }
     val favoriteTint = when {
         !starred -> Color.Unspecified
         dark -> Color(0xFFFF7896)
@@ -359,26 +393,24 @@ internal fun DetailBottomBar(
                 when (index) {
                     0 -> favorites.quickBookmark(detail)
                     1 -> onLike()
-                    2 -> showDownload = true
+                    2 -> enqueueDownload(allPages = false)
                     3 -> onShare()
                 }
             },
             onLongClick = { index ->
-                if (index == 0) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    favorites.edit(detail)
+                when (index) {
+                    0 -> {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        favorites.edit(detail)
+                    }
+                    2 -> {
+                        // 长按下载：整份作品所有页一起入队
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        enqueueDownload(allPages = true)
+                    }
                 }
             },
             backdrop = backdrop,
-        )
-        DetailDownloadDialog(
-            detail = detail,
-            page = { pagerState.currentPage },
-            backdrop = backdrop,
-            show = showDownload,
-            onDismiss = { showDownload = false },
-            onNotice = onNotice,
-            onOpenDownloads = onOpenDownloads,
         )
     }
 }
