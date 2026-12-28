@@ -120,6 +120,14 @@ class DetailMorphHostState internal constructor(
     fun clear() {
         coordinator.sessions.toList().forEach { coordinator.onExitFinished(it) }
     }
+
+    /** 收起本层最上层仍在显示的详情浮层（跑退场动画），回到本层背景页面（例如搜索页）。 */
+    fun closeTop(): Boolean {
+        val session = coordinator.sessions.lastOrNull { !it.exiting } ?: return false
+        val morph = session.morph ?: return false
+        morph.close()
+        return true
+    }
 }
 
 private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, DetailMorphHostState>> { mutableMapOf() }
