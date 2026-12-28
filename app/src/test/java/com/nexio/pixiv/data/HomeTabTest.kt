@@ -28,6 +28,18 @@ class HomeTabTest {
     }
 
     @Test
+    fun upgradingToCurrentGuideVersionRequiresOnboardingAgain() {
+        val current = GuideState.CURRENT_GUIDE_VERSION
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("COMPLETE", 0, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("EXISTING", 0, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch(null, 0, 20, 20, 30, true))
+        assertEquals(GuideState.COMPLETE, GuideState.forLaunch("COMPLETE", current, 20, 20, 30, true))
+        assertEquals(GuideState.EXISTING, GuideState.forLaunch("EXISTING", current, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("PENDING", current, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch(null, current, 0, 20, 20, true))
+    }
+
+    @Test
     fun freshInstallDoesNotInheritRestoredConsentOrSkipAfterSetup() {
         assertEquals(GuideState.PENDING, GuideState.forInstall(null, 0, 20, 20, true))
         assertEquals(GuideState.PENDING, GuideState.forInstall("COMPLETE", 5, 20, 20, true))

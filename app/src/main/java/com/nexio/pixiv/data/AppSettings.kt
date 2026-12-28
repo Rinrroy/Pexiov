@@ -46,7 +46,10 @@ object AppSettings {
     }
 
     internal fun completeGuide() {
-        persistString(PrefsKeys.GUIDE_STATE, GuideState.COMPLETE.name)
+        prefs.edit()
+            .putString(PrefsKeys.GUIDE_STATE, GuideState.COMPLETE.name)
+            .putInt(PrefsKeys.GUIDE_VERSION, GuideState.CURRENT_GUIDE_VERSION)
+            .apply()
         guideState = GuideState.COMPLETE
     }
 
@@ -246,9 +249,22 @@ object AppSettings {
             )
         val info = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0L))
         val install = prefs.getLong(PrefsKeys.GUIDE_INSTALL, 0L)
-        guideState = GuideState.forInstall(previous, install, info.firstInstallTime, info.lastUpdateTime, existing)
-        if (previous != guideState.name || install != info.firstInstallTime) {
-            prefs.edit().putString(PrefsKeys.GUIDE_STATE, guideState.name).putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime).apply()
+        val previousGuideVersion = prefs.getInt(PrefsKeys.GUIDE_VERSION, 0)
+        guideState = GuideState.forLaunch(
+            previous,
+            previousGuideVersion,
+            install,
+            info.firstInstallTime,
+            info.lastUpdateTime,
+            existing,
+        )
+        val guideVersion = maxOf(previousGuideVersion, GuideState.CURRENT_GUIDE_VERSION)
+        if (previous != guideState.name || install != info.firstInstallTime || previousGuideVersion != guideVersion) {
+            prefs.edit()
+                .putString(PrefsKeys.GUIDE_STATE, guideState.name)
+                .putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime)
+                .putInt(PrefsKeys.GUIDE_VERSION, guideVersion)
+                .apply()
         }
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)

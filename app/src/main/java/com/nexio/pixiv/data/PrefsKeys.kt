@@ -78,6 +78,7 @@ object PrefsKeys {
     const val START_TAB = "home_start_tab"
     const val GUIDE_INSTALL = "initial_guide_install"
     const val GUIDE_STATE = "initial_guide_state"
+    const val GUIDE_VERSION = "initial_guide_version"
     const val DIRECT_ECH = "direct_ech"
     const val AI_ENABLED = "ai_translate_enabled"
     const val AI_TARGET = "ai_translate_target"
