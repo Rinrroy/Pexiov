@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,11 +36,11 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkApi
@@ -51,10 +50,19 @@ import com.nexio.pixiv.data.BookmarkIntent
 import com.nexio.pixiv.data.BookmarkSelection
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.bookmarkTags
+import com.nexio.pixiv.ui.components.LoadingNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+internal fun bookmarkText(hans: String, hant: String, en: String, ja: String): String = when (I18n.locale.language) {
+    "en" -> en
+    "ja" -> ja
+    "zh" -> if (I18n.locale.country in listOf("TW", "HK", "MO") || I18n.locale.script == "Hant") hant else hans
+    else -> hans
+}
 
 internal val BookmarkVisibility.label: String
     get() = when (this) {
@@ -62,7 +70,7 @@ internal val BookmarkVisibility.label: String
         BookmarkVisibility.PRIVATE -> t(R.string.bookmark_private)
     }
 
-/** 收藏页 / 收藏编辑里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
+/** 收藏编辑 / 引导页里的分段切换：不用胶囊，改成纯文字标签 + 选中主色下划线（NexioUI 文字按钮 + folmeSpring）。 */
 @Composable
 internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) -> Unit) {
     val colors = NexioTheme.colorScheme
@@ -91,7 +99,7 @@ internal fun BookmarkOptions(options: List<String>, index: Int, onSelect: (Int) 
                     modifier = Modifier
                         .width(indicatorWidth)
                         .height(2.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (selected) colors.primary else Color.Transparent),
                 )
             }
@@ -208,7 +216,7 @@ private fun BookmarkEditor(favorites: FavoritesStore, edit: BookmarkEdit) {
                         }
                     }
                 }
-                else -> CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                else -> LoadingNote()
             }
             FlatTextButton(text = t(R.string.cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.fillMaxWidth())
         }
@@ -230,7 +238,7 @@ private fun BookmarkForm(
     var deleting by remember { mutableStateOf(false) }
     var chooseTag by remember { mutableStateOf(false) }
     if (saving) {
-        BookmarkNote(t(R.string.bookmark_verifying_bookmark))
+        BookmarkNote(t(R.string.bookmark_verifying_bookmark_short))
         return
     }
     if (deleting) {
@@ -300,7 +308,7 @@ private fun BookmarkForm(
                 text = if (active) "$tag  ×" else "+ $tag",
                 style = NexioTheme.textStyles.footnote1,
                 color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                modifier = Modifier.clip(CircleShape).background(if (active) colors.primaryContainer else colors.secondaryContainer)
+                modifier = Modifier.clip(ContinuousCapsule).background(if (active) colors.primaryContainer else colors.secondaryContainer)
                     .clickable { selected = if (active) selected - tag else selected + tag }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )

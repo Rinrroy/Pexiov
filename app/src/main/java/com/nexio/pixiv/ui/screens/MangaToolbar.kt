@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,14 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaPlan
@@ -46,7 +46,7 @@ internal fun MangaToolbar(
         !ready -> t(R.string.loading_translation)
         !available -> t(R.string.translation_cache_error)
         translating -> "${t(R.string.translating)} ${progress.done}/${progress.lines.size}"
-        issue != null -> issue.label
+        issue != null -> t(issue.label)
         line != null && rendering -> t(R.string.loading_translation)
         line != null && plan == null -> t(R.string.could_not_place_text_showing)
         line != null && plan?.incomplete == true -> t(R.string.some_text_left_unchanged)
@@ -57,7 +57,7 @@ internal fun MangaToolbar(
     }
     Column(
         modifier = modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()
-            .background(Color.Black.copy(alpha = .8f), RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = .8f), ContinuousRoundedRectangle(18.dp))
             .padding(start = 12.dp, end = 12.dp, top = 10.dp),
     ) {
         Text("${current + 1}/${progress.lines.size}   ·   $status", color = Color.White, fontSize = 13.sp)
@@ -73,9 +73,9 @@ internal fun MangaToolbar(
                 if (available && AiSettings.isReady()) {
                     if (line != null && plan?.incomplete == true) MangaAction(t(R.string.fill_gaps), onRepair)
                     val button = when {
-                        issue != null -> R.string.retry_this_page
-                        line != null -> R.string.retranslate_page
-                        else -> R.string.translate_this_page
+                        issue != null -> "重试此页"
+                        line != null -> "重译此页"
+                        else -> "翻译此页"
                     }
                     MangaAction(t(button)) { onTranslate(current) }
                     if (!progress.complete && progress.lines.size > 1) MangaAction(t(R.string.translate_all_pages)) { onTranslate(null) }

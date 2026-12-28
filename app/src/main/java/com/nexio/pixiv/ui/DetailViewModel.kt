@@ -1,18 +1,26 @@
 package com.nexio.pixiv.ui
 
+import com.nexio.pixiv.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.data.CommentFailure
+import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivWeb
 import com.nexio.pixiv.data.RecommendBatch
 import com.nexio.pixiv.ui.screens.mergeIllustDetail
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal data class LikeNotice(val message: String, val needLogin: Boolean = false)
 
 /**
  * 作品详情页的数据：详情补齐、相关推荐、作者的其他作品。
@@ -45,6 +53,32 @@ internal class DetailViewModel(
     var otherWorks by mutableStateOf<List<Illust>>(emptyList())
         private set
 
+    var liking by mutableStateOf(false)
+        private set
+    var liked by mutableStateOf(false)
+        private set
+
+    suspend fun likeArtwork(): LikeNotice? {
+        if (liked || liking) return null
+        liking = true
+        return try {
+            val added = PixivWeb.likeArtwork(detail.id)
+            if (added) detail = detail.copy(likeCount = detail.likeCount + 1)
+            liked = true
+            if (added) null else LikeNotice(t(R.string.local_ui_0034))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CommentFailure) {
+            LikeNotice(e.message ?: t(R.string.local_ui_0090), e.needLogin)
+        } catch (e: IOException) {
+            LikeNotice(ErrorText.of(e))
+        } catch (_: Exception) {
+            LikeNotice(t(R.string.local_ui_0090))
+        } finally {
+            liking = false
+        }
+    }
+
     private var extrasStarted = false
     private var settleCommitted = false
     private var pendingDetail: Illust? = null
@@ -62,16 +96,29 @@ internal class DetailViewModel(
 
     private fun commitDetail(merged: Illust) {
         val authorChanged = merged.userId != detail.userId
-        detail = merged
+        detail = if (liked) merged.copy(likeCount = maxOf(detail.likeCount, merged.likeCount)) else merged
         // 列表条目没带画师 id（如外链预览）时，等详情回来再拉其他作品。
         if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
     }
 
+    /** 转场（含形变一镜到底）落定后先提交已拉回的详情补齐。 */
+    fun commitPendingDetail() {
+        settleCommitted = true
+        pendingDetail?.let {
+            pendingDetail = null
+            commitDetail(it)
+        }
+    }
+
+    /** 详情补齐错帧落稳后再启动二屏列表请求（相关推荐 + 作者其他作品）。 */
+    fun startLoadingExtras() {
+        loadExtras()
+    }
+
     /** 转场（含形变一镜到底）落定后再提交详情，并请求二屏数据。 */
     fun onTransitionSettled() {
-        settleCommitted = true
-        pendingDetail?.let { pendingDetail = null; commitDetail(it) }
-        loadExtras()
+        commitPendingDetail()
+        startLoadingExtras()
     }
 
     // 二屏列表等进入动画到终点，快速返回时不发出这两组请求。
@@ -126,6 +173,7 @@ internal class DetailViewModel(
     fun loadMoreRelated() {
         val cursor = relatedNextUrl ?: return
         if (relatedLoadingMore || relatedEndReached) return
+        relatedFailed = false
         relatedLoadingMore = true
         relatedJob = viewModelScope.launch {
             val batch = fetchRelated(initial.id, cursor)
@@ -133,7 +181,7 @@ internal class DetailViewModel(
                 val seen = recommendations.mapTo(HashSet()) { it.id }
                 recommendations = recommendations + batch.items.filter { seen.add(it.id) }
             }
-            // 续页失败先留着同一个游标，滑到底再触发一次就能重试
+            relatedFailed = batch == null
             if (batch != null) {
                 relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
                 relatedEndReached = relatedNextUrl == null

@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.morph
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,10 +38,7 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
@@ -126,9 +122,6 @@ class DetailMorphHostState internal constructor(
     }
 }
 
-/** overlayBackdrop 的录制分辨率比例（采样层不需要满分辨率，玻璃采样时本就模糊）。 */
-private const val OverlayBackdropRecordScale = 0.5f
-
 private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, DetailMorphHostState>> { mutableMapOf() }
 
 /** 取（或创建）某层的形变宿主状态。 */
@@ -137,7 +130,15 @@ fun rememberDetailMorphHost(layerKey: String): DetailMorphHostState {
     val hosts = LocalDetailMorphHosts.current
     val coordinator = rememberParallelMorphCoordinator<DetailMorphPayload>()
     return remember(layerKey, coordinator) {
-        hosts.getOrPut(layerKey) { DetailMorphHostState(layerKey, coordinator) }
+        // 路由层重新压栈时组合会重建，rememberCoroutineScope 创建的协调器也是新的；
+        // 若沿用表里旧宿主，它的 coordinator 绑着已取消的旧 scope，session.started 永远不会置位，
+        // 形变会卡在起点并在 1 秒兜底后退回普通页面栈转场（表现为从搜索页进详情没有连贯动画）。
+        val existing = hosts[layerKey]
+        if (existing != null && existing.coordinator === coordinator) {
+            existing
+        } else {
+            DetailMorphHostState(layerKey, coordinator).also { hosts[layerKey] = it }
+        }
     }
 }
 
@@ -174,21 +175,6 @@ fun DetailMorphLayerHost(
     detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
     /** 形变浮层迟迟没有推进（进度卡在 0）时的兜底：会话被强制收掉，页面改走普通页面栈打开。 */
     onMorphStalled: (Page.Detail) -> Unit = {},
-    /**
-     * 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。
-     *
-     * @param overlayBackdrop 形变动画期间逐帧记录「本层实时内容 + 形变浮层」的采样层：
-     *   画在浮层之上的玻璃件在 [morphActive] 为 true 时改采样它，玻璃材质才不会因主内容采样层停更而退成实色
-     * @param morphActive 本层当前是否有形变会话（进入 / 详情展开 / 退场中）
-     */
-    overlay: @Composable BoxScope.(overlayBackdrop: GlassBackdrop, morphActive: Boolean) -> Unit = { _, _ -> },
-    /** [overlay] 里的玻璃件是否采样 overlayBackdrop；没有玻璃浮层的宿主（页面栈各层）保持 false，形变中不额外录层。 */
-    recordOverlayBackdrop: Boolean = false,
-    /**
-     * 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。
-     * 主界面传入 `{ !morphDockHidden }`：底栏让位完成后不再录，省掉动画后半程的整屏录层。
-     */
-    overlayRecordWhile: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -202,36 +188,6 @@ fun DetailMorphLayerHost(
     val sessions = coordinator.sessions
     // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
-    // 形变浮层之上的玻璃件（主界面底栏）在形变期间采样 overlayBackdrop：
-    // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层（liveLayer），主内容采样层 contentBackdrop
-    // 平时不再刷新，浮层上的玻璃采样它就会退成实色（丢材质）；这里把「实时背景 + 形变浮层」一起录进
-    // overlayBackdrop 供浮层上的玻璃采样。只在形变动画（进入 / 退场）进行中逐帧录，空闲时直接画内容、不多录层。
-    // 半分辨率录制（recordScale = 0.5）：浮层上的玻璃在形变期间本身处于模糊 / 淡出中，采样半分辨率底图观感无差，
-    // 整屏录层的填充量降到 1/4，显著降低动画期间 GPU 负担。
-    val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
-    val morphAnimating: () -> Boolean = remember(coordinator) {
-        {
-            val list = coordinator.sessions
-            var active = false
-            for (i in list.indices) {
-                val session = list[i]
-                if (session.exiting) {
-                    active = true
-                    break
-                }
-                val morph = session.morph
-                if (morph == null || morph.animating.value) {
-                    active = true
-                    break
-                }
-            }
-            active
-        }
-    }
-    val overlayMustRecord: () -> Boolean = remember(morphAnimating, overlayRecordWhile) {
-        { morphAnimating() && overlayRecordWhile() }
-    }
-    val morphActive = coordinator.hasSessions
     // 本层背景（主界面 / 路由页）是否被某个已落定的不透明形变页完全盖住。
     // 被盖住时跳过背景绘制、停掉实时背景录制与页内动效，露出来时自动恢复。
     val backgroundCovered = remember(coordinator) {
@@ -284,21 +240,8 @@ fun DetailMorphLayerHost(
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        if (recordOverlayBackdrop) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(overlayBackdrop, mustRecord = overlayMustRecord),
-            ) {
-                layerBody()
-            }
-        } else {
-            layerBody()
-        }
-        // 宿主级浮层画在所有形变会话之上（主界面底栏让位 / 浮回动画）
-        overlay(overlayBackdrop, morphActive)
-    }
+    // 形变浮层最后绘制，处在最顶层：顶栏、底栏、弹层与侧栏都在背景内容层里，由浮层统一盖住。
+    layerBody()
 }
 
 @Composable

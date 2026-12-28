@@ -1,15 +1,15 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,164 +21,125 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivRepository
 import kotlinx.coroutines.launch
 
-/**
- * 画师关注按钮：一颗圆形加号按钮（已关注时换成对勾）。
- *
- * - 未登录：点一下只提示，不跳转，避免打断阅读；
- * - 已登录：先查一次 follow/detail，点击在「关注 / 已关注」之间切换。
- * 关注接口要 Bearer token，走 app-api（`v1/user/follow/add` 与 `v1/user/follow/delete`）。
- * @param initialFollowing 接口已给的关注状态；非 null 时直接用，不再单独请求 follow/detail。
- */
+/** 列表已提供关注状态时直接使用，避免每个作者再查一次 follow/detail。 */
 @Composable
 fun FollowButton(
     userId: Long,
     modifier: Modifier = Modifier,
     initialFollowing: Boolean? = null,
 ) {
+    if (userId <= 0) return
     val repository = remember { PixivRepository() }
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var following by remember(userId) { mutableStateOf(initialFollowing) }
-    var busy by remember(userId) { mutableStateOf(false) }
-    var hint by remember(userId) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(userId, AuthManager.isLoggedIn, initialFollowing) {
-        following = when {
-            !AuthManager.isLoggedIn -> null
-            initialFollowing != null -> initialFollowing
-            else -> repository.isFollowing(userId)
-        }
+    val context = LocalContext.current
+    val loggedIn = AuthManager.isLoggedIn
+    val owner = AuthManager.userId
+    var following by remember(userId, owner, loggedIn, initialFollowing) {
+        mutableStateOf(if (loggedIn) initialFollowing else false)
+    }
+    var busy by remember(userId, owner) { mutableStateOf(false) }
+    LaunchedEffect(userId, owner, loggedIn, initialFollowing) {
+        if (loggedIn && initialFollowing == null) following = repository.isFollowing(userId) ?: false
     }
 
-    val isFollowed = following == true
-    val primary = NexioTheme.colorScheme.primary
-    val container = when {
-        isFollowed -> primary.copy(alpha = 0.10f)
-        else -> primary
-    }
-    val tint = if (isFollowed) primary else Color.White
-    val label = when {
-        !AuthManager.isLoggedIn -> t(R.string.sign_follow)
-        isFollowed -> t(R.string.following)
-        else -> t(R.string.follow)
-    }
-    Box(
+    val followed = following == true
+    val colors = NexioTheme.colorScheme
+    val background = if (followed) colors.onSurface.copy(alpha = 0.07f) else colors.primary
+    val tint = if (followed) colors.onSurface.copy(alpha = 0.72f) else colors.onPrimary
+    Row(
         modifier = modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(enabled = !busy, role = Role.Button, onClickLabel = label) {
-                if (userId <= 0) return@clickable
-                if (!AuthManager.isLoggedIn) {
-                    hint = t(R.string.sign_settings_first)
-                    android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
+            .widthIn(min = 78.dp)
+            .heightIn(min = 32.dp)
+            .clip(ContinuousCapsule)
+            .background(background)
+            .clickable(
+                enabled = !busy && following != null,
+                role = Role.Button,
+                onClickLabel = if (followed) t(R.string.local_ui_0022) else t(R.string.follow),
+            ) {
+                if (!loggedIn) {
+                    Toast.makeText(context, t(R.string.local_ui_0107), Toast.LENGTH_SHORT).show()
                     return@clickable
                 }
                 busy = true
+                val target = !followed
                 scope.launch {
-                    val target = following != true
-                    val result = repository.setFollowing(userId, target)
-                    if (result.isSuccess) {
+                    if (repository.setFollowing(userId, target).isSuccess) {
                         following = target
                     } else {
-                        hint = t(R.string.action_failed)
-                        android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, t(R.string.action_failed_please_try_again), Toast.LENGTH_SHORT).show()
                     }
                     busy = false
                 }
-            },
-        contentAlignment = Alignment.Center,
+            }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
     ) {
-        when {
-            busy -> CircularProgressIndicator(
+        if (busy || following == null) {
+            CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
                 strokeWidth = 2.dp,
                 size = 16.dp,
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = tint,
+                    backgroundColor = tint.copy(alpha = 0.2f),
+                ),
             )
-            isFollowed -> Icon(
-                imageVector = NexioIcons.Basic.Check,
-                contentDescription = label,
+        } else {
+            Icon(
+                imageVector = if (followed) NexioIcons.Basic.Check else NexioIcons.Add,
+                contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
-            )
-            else -> Icon(
-                imageVector = NexioIcons.Add,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
+        NexioText(
+            text = if (followed) t(R.string.following) else t(R.string.follow),
+            style = NexioTheme.textStyles.footnote1,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+        )
     }
 }
 
-/**
- * 详情页的一行作者信息：头像 + 名字 +「UID / 附加信息」，右侧关注。
- * 点整行进画师主页。
- */
 @Composable
 fun AuthorRow(
     userName: String,
     userId: Long,
     modifier: Modifier = Modifier,
-    meta: String = "",
     onOpenUser: (Long) -> Unit = {},
 ) {
     val repository = remember { PixivRepository() }
     var avatar by remember(userId) { mutableStateOf("") }
-
     LaunchedEffect(userId) {
         if (userId > 0) avatar = repository.userAvatar(userId)
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = userId > 0) { onOpenUser(userId) },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    AuthorIdentity(
+        name = userName,
+        avatarUrl = avatar,
+        subtitle = if (userId > 0) "UID $userId" else t(R.string.unknown_uid),
+        modifier = modifier.quietClick(enabled = userId > 0) { onOpenUser(userId) },
     ) {
-        AsyncImage(
-            model = avatar,
-            contentDescription = userName,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(NexioTheme.colorScheme.surfaceVariant),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            NexioText(
-                text = userName,
-                style = NexioTheme.textStyles.body2,
-                maxLines = 1,
-            )
-            NexioText(
-                text = buildString {
-                    append("UID $userId")
-                    if (meta.isNotEmpty()) append(" · $meta")
-                },
-                style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
         FollowButton(userId = userId)
     }
 }

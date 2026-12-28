@@ -1,6 +1,10 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.widget.Toast
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +19,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,8 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -39,13 +45,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.offset
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.OverlayDialog
@@ -55,7 +70,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
@@ -63,6 +79,7 @@ import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.StampSeries
 import com.nexio.pixiv.data.WorkComment
+import com.nexio.pixiv.ui.PexiovIcons
 import kotlinx.coroutines.launch
 
 /** 详情页内嵌评论区的状态：只拉前几条，更多进评论页看。 */
@@ -77,6 +94,9 @@ class InlineCommentsState {
     var loaded by mutableStateOf(false)
         internal set
     var error by mutableStateOf<String?>(null)
+        internal set
+    /** 作者关闭了这篇作品的评论区。 */
+    var closed by mutableStateOf(false)
         internal set
 
     /** 递增触发重新拉取（发完评论 / 删完评论后调用 [refresh]）。 */
@@ -104,10 +124,12 @@ internal fun rememberInlineComments(
         if (!enabled || state.loaded || state.loading) return@LaunchedEffect
         state.loading = true
         state.error = null
+        state.closed = false
         runCatching { CommentsApi.roots(novel, id, 0, limit) }
             .onSuccess { page ->
                 state.items = page.items
                 state.hasNext = page.hasNext
+                state.closed = page.closed
                 state.loaded = true
             }
             .onFailure { state.error = ErrorText.of(it) }
@@ -134,6 +156,7 @@ internal fun InlineCommentsSection(
     modifier: Modifier = Modifier,
     onReply: ((WorkComment) -> Unit)? = null,
     onDelete: ((WorkComment) -> Unit)? = null,
+    onOpenUser: ((Long) -> Unit)? = null,
     collapsible: Boolean = false,
 ) {
     val scheme = NexioTheme.colorScheme
@@ -146,60 +169,61 @@ internal fun InlineCommentsSection(
     ) {
         SmallTitle(text = t(R.string.comments))
         if (open) {
-            Card(
-                onClick = onAddComment,
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Row(
+            if (state.closed) {
+                NexioText(
+                    text = t(R.string.comments_closed),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    style = NexioTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceVariant,
+                )
+            } else {
+                Card(
+                    onClick = onAddComment,
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Box(
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NexioText(
+                                text = "✎",
+                                style = NexioTheme.textStyles.footnote2,
+                                color = scheme.onPrimaryContainer,
+                            )
+                        }
                         NexioText(
-                            text = "✎",
-                            style = NexioTheme.textStyles.footnote2,
-                            color = scheme.onPrimaryContainer,
+                            text = t(R.string.add_comment),
+                            style = NexioTheme.textStyles.body2,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    NexioText(
-                        text = t(R.string.add_comment),
-                        style = NexioTheme.textStyles.body2,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
-            }
-            when {
-                state.loading && state.items.isEmpty() -> LoadingNote()
-                state.error != null && state.items.isEmpty() -> NexioText(
-                    text = state.error.orEmpty(),
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                state.items.isEmpty() && state.loaded -> NexioText(
-                    text = t(R.string.no_comments_yet),
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                else -> {
-                    state.items.forEach { comment ->
-                        CommentCard {
-                            CommentItem(comment = comment, onOpenUser = null)
-                            CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+                when {
+                    state.loading && state.items.isEmpty() -> LoadingNote(text = t(R.string.loading_comments))
+                    state.error != null && state.items.isEmpty() -> RetryNote(state.error.orEmpty(), state::refresh)
+                    state.items.isEmpty() && state.loaded -> EmptyState(t(R.string.no_comments_yet))
+                    else -> {
+                        state.items.forEach { comment ->
+                            CommentCard(
+                                onClick = onReply?.let { reply -> { reply(comment) } },
+                            ) {
+                                CommentItem(comment = comment, onOpenUser = onOpenUser)
+                                CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+                            }
                         }
                     }
                 }
-            }
-            if (state.items.isNotEmpty() || state.hasNext) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    FlatTextButton(text = t(R.string.view_more), onClick = onOpenAll)
+                if (state.items.isNotEmpty() || state.hasNext) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        FlatTextButton(text = t(R.string.view_more), onClick = onOpenAll)
+                    }
                 }
             }
         } else {
@@ -207,6 +231,7 @@ internal fun InlineCommentsSection(
             val summary = when {
                 state.loading && state.items.isEmpty() -> t(R.string.loading_comments)
                 state.error != null && state.items.isEmpty() -> state.error.orEmpty()
+                state.closed -> t(R.string.comments_closed)
                 state.loaded && state.items.isEmpty() -> t(R.string.no_comments_yet)
                 else -> "${state.items.size}${if (state.hasNext) "+" else ""} ${t(R.string.comment_unit)}"
             }
@@ -229,15 +254,45 @@ internal fun InlineCommentsSection(
     }
 }
 
+/**
+ * 评论整行脱离页面左右 16dp 内边距：点击反馈按整行矩形铺满到屏幕边缘，不被圆角卡片裁切。
+ * 纵向高度仍只占列表原有的槽位，不影响上下排版。
+ */
+internal fun Modifier.commentRowFullBleed(): Modifier = layout { measurable, constraints ->
+    val gutter = 16.dp.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = gutter * 2))
+    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-gutter, 0) }
+}
+
 /** 一条评论的卡片外壳（评论页里也用它包回复与展开）。 */
 @Composable
 internal fun CommentCard(
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = t(R.string.reply),
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .commentRowFullBleed()
+            .fillMaxWidth()
+            .then(clickModifier),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            insideMargin = PaddingValues(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+            }
         }
     }
 }
@@ -253,18 +308,30 @@ internal fun CommentActions(
 ) {
     val mine = comment.userId > 0L && comment.userId == AuthManager.userId
     val showDelete = onDelete != null && mine
-    if (onReply == null && !showDelete) return
+    val showDate = comment.date.isNotBlank()
+    if (!showDate && onReply == null && !showDelete) return
     val scheme = NexioTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = indent),
+        modifier = modifier.fillMaxWidth().padding(start = indent, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (showDate) {
+            NexioText(
+                text = comment.date,
+                style = NexioTheme.textStyles.footnote2,
+                color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                maxLines = 1,
+            )
+        }
         if (onReply != null) {
-            CommentActionText(
+            // 回复只是文案，不再单独作为按钮；点击整条评论的任意空白/正文区域都会触发回复。
+            NexioText(
                 text = t(R.string.reply),
+                style = NexioTheme.textStyles.footnote2,
                 color = scheme.primary,
-                onClick = { onReply(comment) },
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
         }
         if (showDelete) {
@@ -285,16 +352,19 @@ private fun CommentActionText(text: String, color: androidx.compose.ui.graphics.
         color = color,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ContinuousCapsule)
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 4.dp),
     )
 }
 
 /**
- * 一条评论的行：头像 + 名字 + 日期 + 正文（或表情贴纸图）。
+ * 一条评论的行：头像 + 名字 + 正文（或表情贴纸图）。
+ * 时间已移到下方 [CommentActions] 的「回复」左侧。
  *
- * @param onOpenUser 传了就整行可点（进作者主页）；内嵌区块不看主页可传 null。
+ * 点击头像或名字进入作者主页（无反馈）；整行点击回复由外层 [CommentCard] / 评论行容器处理。
+ *
+ * @param onOpenUser 传了后只有头像和名字可点（进作者主页）；正文区域不触发主页。
  */
 @Composable
 internal fun CommentItem(
@@ -305,64 +375,48 @@ internal fun CommentItem(
     small: Boolean = false,
 ) {
     val scheme = NexioTheme.colorScheme
-    val clickable = onOpenUser != null && comment.userId > 0L
+    val openUser = onOpenUser?.takeIf { comment.userId > 0L }
+    val openProfile = openUser?.let { { it(comment.userId) } }
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (clickable) Modifier.clickable { onOpenUser?.invoke(comment.userId) } else Modifier),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            modifier = Modifier.size(avatarSize).clip(CircleShape).background(scheme.primaryContainer),
-            contentAlignment = Alignment.Center,
+            modifier = if (openProfile != null) {
+                Modifier.quietClick { openProfile() }
+            } else {
+                Modifier
+            },
         ) {
-            NexioText(
-                text = comment.userName.take(1),
-                style = NexioTheme.textStyles.footnote2,
-                color = scheme.onPrimaryContainer,
-            )
-            if (comment.avatarUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = comment.avatarUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(avatarSize),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            AuthorAvatar(comment.userName, comment.avatarUrl, avatarSize)
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NexioText(
-                    text = comment.userName,
-                    style = NexioTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (comment.date.isNotBlank()) {
-                    NexioText(
-                        text = comment.date,
-                        style = NexioTheme.textStyles.footnote2,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        maxLines = 1,
-                    )
-                }
-            }
+            NexioText(
+                text = comment.userName,
+                style = NexioTheme.textStyles.footnote1,
+                fontWeight = FontWeight.Medium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (openProfile != null) {
+                    Modifier.quietClick { openProfile() }
+                } else {
+                    Modifier
+                },
+            )
             if (!comment.stampId.isNullOrBlank()) {
                 // 表情贴纸评论：官方 App 画贴纸图（方块大图），没有文字
                 AsyncImage(
                     model = CommentsApi.stampUrl(comment.stampId.orEmpty()),
                     contentDescription = t(R.string.stickers),
                     modifier = Modifier
-                        .size(112.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .size(96.dp)
+                        .continuousClip(10.dp),
                     contentScale = ContentScale.Fit,
                 )
             } else {
-                val prefix = comment.replyToName?.let { t(R.string.reply_prefix, it) } ?: ""
+                val prefix = comment.replyToName?.let { t(R.string.reply_prefix).format(it) } ?: ""
                 if (prefix.isNotEmpty() || comment.text.isNotBlank()) {
                     NexioText(
                         text = prefix + comment.text,
@@ -467,7 +521,7 @@ internal fun CommentDialogs(
         show = state.show,
         replyToName = state.replyTo?.userName,
         text = state.text,
-        onTextChange = { state.text = it.take(CommentsApi.MAX_LENGTH) },
+        onTextChange = { state.text = it },
         sending = state.sending,
         error = state.error,
         needLogin = state.needLogin,
@@ -556,7 +610,7 @@ internal fun CommentDialogs(
                         .onSuccess {
                             state.deleting = false
                             state.pendingDelete = null
-                            Toast.makeText(context, t(R.string.comment_deleted), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "评论已删除喵", Toast.LENGTH_SHORT).show()
                             onDeleted(target)
                         }
                         .onFailure { err ->
@@ -594,8 +648,7 @@ internal fun CommentComposerDialog(
     val reply = replyToName != null
     OverlayDialog(
         show = show,
-        title = if (reply) t(R.string.reply_to, replyToName) else t(R.string.post_comment),
-        summary = if (reply) t(R.string.reply_hint) else t(R.string.comment_max_length, CommentsApi.MAX_LENGTH),
+        title = if (reply) t(R.string.reply_to).format(replyToName) else t(R.string.post_comment),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
         onDismissRequest = { if (!sending) onDismiss() },
@@ -604,54 +657,54 @@ internal fun CommentComposerDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TextField(
+            CommentTextField(
                 value = text,
                 onValueChange = onTextChange,
                 label = if (reply) t(R.string.write_reply) else t(R.string.write_comment),
-                useLabelAsPlaceholder = true,
                 enabled = !sending,
-                singleLine = false,
                 minLines = 3,
-                maxLines = 6,
-                maxLength = CommentsApi.MAX_LENGTH,
+                maxLines = 3,
                 requestFocus = show,
+                insideMargin = DpSize(16.dp, 20.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                NexioText(
-                    text = "${text.length} / ${CommentsApi.MAX_LENGTH}",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                FlatTextButton(
-                    text = t(R.string.sticker),
-                    enabled = !sending,
+                FlatIconButton(
                     onClick = onOpenSticker,
-                )
+                    enabled = !sending,
+                    minWidth = 42.dp,
+                    minHeight = 42.dp,
+                ) {
+                    Icon(
+                        imageVector = PexiovIcons.Sticker,
+                        contentDescription = t(R.string.sticker),
+                        modifier = Modifier.size(24.dp),
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = { onSend(text) },
+                    enabled = !sending && text.isNotBlank() && commentTextWithinLimit(text),
+                    cornerRadius = 21.dp,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                    minWidth = 64.dp,
+                    minHeight = 42.dp,
+                    insideMargin = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                ) {
+                    NexioText(
+                        text = if (sending) t(R.string.sending_progress) else t(R.string.send),
+                        style = NexioTheme.textStyles.body2,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
             CommentErrorNote(error, needLogin, sending, onOpenLogin)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FlatTextButton(
-                    text = t(R.string.cancel),
-                    enabled = !sending,
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                )
-                FlatTextButton(
-                    text = if (sending) t(R.string.sending_progress) else t(R.string.send),
-                    enabled = !sending && text.isNotBlank(),
-                    textColor = scheme.primary,
-                    onClick = { onSend(text) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
     }
 }
@@ -680,11 +733,11 @@ internal fun CommentStickerDialog(
         loadError = null
         runCatching { CommentsApi.stampSeries() }
             .onSuccess { series = it }
-            .onFailure { err -> loadError = (err as? CommentFailure)?.message ?: t(R.string.couldnt_load_stickers_try_again) }
+            .onFailure { err -> loadError = (err as? CommentFailure)?.message ?: t(R.string.local_ui_0113) }
     }
     OverlayDialog(
         show = show,
-        title = if (replyToName != null) t(R.string.reply_sticker, replyToName) else t(R.string.send_sticker),
+        title = if (replyToName != null) t(R.string.reply_sticker).format(replyToName) else t(R.string.send_sticker),
         summary = t(R.string.tap_sticker_send_right_away),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         renderInRootScaffold = false,
@@ -709,7 +762,7 @@ internal fun CommentStickerDialog(
                         color = scheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatTextButton(text = t(R.string.retry), onClick = { reloadToken++ })
+                        RetryButton(onClick = { reloadToken++ })
                         FlatTextButton(text = t(R.string.sign_web), onClick = onOpenLogin)
                     }
                 }
@@ -723,7 +776,7 @@ internal fun CommentStickerDialog(
                             val on = i == index
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(ContinuousCapsule)
                                     .background(if (on) scheme.primary else scheme.primary.copy(alpha = 0.10f))
                                     .clickable(enabled = !sending) { selected = i }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -755,13 +808,13 @@ internal fun CommentStickerDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .continuousClip(12.dp)
                                     .clickable(enabled = !sending) { onPick(stamp) },
                                 contentScale = ContentScale.Fit,
                             )
                         }
                     }
-                    if (sending) LoadingNote()
+                    if (sending) LoadingNote(text = t(R.string.sending_progress))
                 }
             }
             CommentErrorNote(error, needLogin, sending, onOpenLogin)
@@ -812,7 +865,7 @@ internal fun CommentDeleteDialog(
         }
         if (deleting) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                LoadingNote()
+                LoadingNote(text = t(R.string.deleting))
             }
         }
     }
@@ -840,13 +893,83 @@ private fun CommentErrorNote(
     }
 }
 
+/** 评论字数统计是否未超过上限（按码点数，和 CommentsApi 一致）。 */
+internal fun commentTextWithinLimit(text: String): Boolean =
+    text.codePointCount(0, text.length) <= CommentsApi.MAX_LENGTH
+
 /**
- * 评论页底部常驻的输入条：写评论 / 回复 [replyToName] / 点「贴纸」开贴纸弹层。
+ * 评论输入框：字数上限显示在输入框内右下角，超出变红；输入本身不被截断。
  *
- * 键盘弹出时跟着顶上去（`safeDrawing` 底部 inset 把 IME 也算进去）；发送中禁用输入与按钮。
+ * [animateExpanded] 打开时按 [expanded] 在一行高和三行高之间做连续高度过渡（评论页底部悬浮面板用）。
  */
 @Composable
-internal fun CommentInputBar(
+private fun CommentTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    enabled: Boolean,
+    minLines: Int,
+    maxLines: Int,
+    insideMargin: DpSize,
+    modifier: Modifier = Modifier,
+    requestFocus: Boolean = false,
+    animateExpanded: Boolean = false,
+    expanded: Boolean = true,
+) {
+    val scheme = NexioTheme.colorScheme
+    val count = value.codePointCount(0, value.length)
+    val over = count > CommentsApi.MAX_LENGTH
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val textStyle = NexioTheme.textStyles.main
+    val collapsedTextHeight = remember(measurer, density, textStyle) {
+        with(density) { measurer.measure("国Ag", style = textStyle).size.height.toDp() }
+    }
+    val expandedTextHeight = remember(measurer, density, textStyle) {
+        with(density) { measurer.measure("国Ag\n国Ag\n国Ag", style = textStyle).size.height.toDp() }
+    }
+    val fieldHeight by animateDpAsState(
+        targetValue = if (expanded) expandedTextHeight else collapsedTextHeight,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "commentFieldHeight",
+    )
+    val fieldModifier = if (animateExpanded) {
+        Modifier.fillMaxWidth().height(fieldHeight + insideMargin.height * 2 + 2.dp)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(modifier = modifier) {
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            useLabelAsPlaceholder = true,
+            enabled = enabled,
+            singleLine = false,
+            minLines = minLines,
+            maxLines = maxLines,
+            requestFocus = requestFocus,
+            insideMargin = insideMargin,
+            modifier = fieldModifier,
+        )
+        NexioText(
+            text = "$count/${CommentsApi.MAX_LENGTH}",
+            style = NexioTheme.textStyles.footnote2,
+            color = if (over) scheme.error else scheme.onSurfaceVariant.copy(alpha = 0.72f),
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = insideMargin.width - 2.dp, bottom = 4.dp),
+        )
+    }
+}
+
+/**
+ * 评论页底部悬浮输入面板：和 [CommentComposerDialog] 同一套三行输入框、字数统计、贴纸图标与蓝色发送按钮，
+ * 只是常驻悬浮在页面底部。键盘弹出时跟着顶上去（`safeDrawing` 底部 inset 把 IME 也算进去）。
+ */
+@Composable
+internal fun CommentComposerPanel(
     text: String,
     onTextChange: (String) -> Unit,
     replyToName: String?,
@@ -860,77 +983,96 @@ internal fun CommentInputBar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
-    Column(
+    val reply = replyToName != null
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val fieldExpanded = imeVisible || text.isNotEmpty()
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(scheme.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        if (replyToName != null) {
-            Row(
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 28.dp,
+            insideMargin = PaddingValues(14.dp),
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                NexioText(
-                    text = t(R.string.reply_to, replyToName),
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                if (replyToName != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NexioText(
+                            text = t(R.string.reply_to).format(replyToName),
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CommentActionText(
+                            text = t(R.string.cancel_reply),
+                            color = scheme.onSurfaceVariant,
+                            onClick = onCancelReply,
+                        )
+                    }
+                }
+                CommentTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    label = if (reply) t(R.string.write_reply) else t(R.string.write_comment),
+                    enabled = !sending,
+                    minLines = 1,
+                    maxLines = 3,
+                    insideMargin = DpSize(16.dp, 20.dp),
+                    animateExpanded = true,
+                    expanded = fieldExpanded,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                CommentActionText(text = t(R.string.cancel_reply), color = scheme.onSurfaceVariant, onClick = onCancelReply)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FlatIconButton(
+                        onClick = onOpenSticker,
+                        enabled = !sending,
+                        minWidth = 42.dp,
+                        minHeight = 42.dp,
+                    ) {
+                        Icon(
+                            imageVector = PexiovIcons.Sticker,
+                            contentDescription = t(R.string.sticker),
+                            modifier = Modifier.size(24.dp),
+                            tint = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        onClick = onSend,
+                        enabled = !sending && text.isNotBlank() && commentTextWithinLimit(text),
+                        cornerRadius = 21.dp,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        minWidth = 64.dp,
+                        minHeight = 42.dp,
+                        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    ) {
+                        NexioText(
+                            text = if (sending) t(R.string.sending_progress) else t(R.string.send),
+                            style = NexioTheme.textStyles.body2,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+                CommentErrorNote(error, needLogin, sending, onOpenLogin)
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            TextField(
-                value = text,
-                onValueChange = onTextChange,
-                label = if (replyToName != null) t(R.string.write_reply) else t(R.string.write_comment),
-                useLabelAsPlaceholder = true,
-                enabled = !sending,
-                singleLine = false,
-                minLines = 1,
-                maxLines = 4,
-                maxLength = CommentsApi.MAX_LENGTH,
-                insideMargin = DpSize(14.dp, 10.dp),
-                modifier = Modifier.weight(1f),
-            )
-            CompactTextButton(text = t(R.string.sticker), enabled = !sending, onClick = onOpenSticker)
-            CompactTextButton(
-                text = if (sending) t(R.string.sending) else t(R.string.send),
-                enabled = !sending && text.isNotBlank(),
-                color = scheme.primary,
-                onClick = onSend,
-            )
-        }
-        CommentErrorNote(error, needLogin, sending, onOpenLogin)
     }
-}
-
-/** 输入条用的小号文字按钮（比 FlatTextButton 默认尺寸紧凑，仍走 NexioUI 组件）。 */
-@Composable
-private fun CompactTextButton(
-    text: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    color: androidx.compose.ui.graphics.Color? = null,
-) {
-    FlatTextButton(
-        text = text,
-        enabled = enabled,
-        onClick = onClick,
-        minWidth = 0.dp,
-        minHeight = 36.dp,
-        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        textStyle = NexioTheme.textStyles.footnote1,
-        textColor = color ?: NexioTheme.colorScheme.onSurfaceVariant,
-    )
 }
