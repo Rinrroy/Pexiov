@@ -35,7 +35,7 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
                     onCheckedChange = AppSettings::updateUpdateReminder,
                     enabled = autoCheck,
                     title = t(R.string.local_ui_0035),
-                    summary = t(if (autoCheck) "发现新版本时弹出来提醒喵" else "自动检查更新已关闭"),
+                    summary = if (autoCheck) null else t(R.string.auto_update_check_off),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
@@ -52,9 +52,9 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
                 )
             }
             if (NotifySettings.appUpdates && !granted) {
-                Hint(t(R.string.notification_permission_hint))
+                NotificationPermissionLink()
             }
-            Hint(t(R.string.local_ui_0024))
+            if (NotifySettings.appUpdates) Hint(t(R.string.local_ui_0024))
         }
     }
 }

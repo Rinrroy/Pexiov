@@ -36,7 +36,7 @@ internal fun PrivacySettingsScreen(onBack: () -> Unit, onOpenPolicy: () -> Unit)
                 checked = AppSettings.analyticsEnabled,
                 onCheckedChange = AppSettings::updateAnalyticsEnabled,
                 title = t(R.string.local_ui_0015),
-                summary = t(R.string.analytics_summary),
+                bottomAction = { Hint(t(R.string.analytics_summary)) },
                 modifier = Modifier.preferenceClip(RowPosition.Single),
             )
         }

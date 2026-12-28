@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -14,18 +13,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.background.BgEffectBackground
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
@@ -80,8 +75,10 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop as liquidGlassLayerB
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.platform.isRuntimeShaderSupported
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
+import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -94,7 +91,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 
 /** 顶部留白高度（图标/名称/版本号区域下方） */
-private val AboutLogoSpacerHeight = 340.dp
+private val AboutLogoSpacerHeight = 270.dp
 
 /** 关于页玻璃卡片采样（NexioSchedule 同款）：无 runtime shader 时退回实色卡。 */
 @Composable
@@ -240,7 +237,7 @@ internal fun AboutScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            top = innerPadding.calculateTopPadding() + 72.dp,
+                            top = innerPadding.calculateTopPadding() + 36.dp,
                             start = innerPadding.calculateStartPadding(layoutDirection),
                             end = innerPadding.calculateEndPadding(layoutDirection),
                         ),
@@ -333,9 +330,10 @@ internal fun AboutScreen(
                     ),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() +
-                        if (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() > 0.dp) (-8).dp else (-20).dp,
+                        if (innerPadding.calculateTopPadding() > 0.dp) (-8).dp else (-20).dp,
                     start = innerPadding.calculateStartPadding(layoutDirection) + tabletHorizontalPadding,
                     end = innerPadding.calculateEndPadding(layoutDirection) + tabletHorizontalPadding,
+                    bottom = SubPageBottomPadding,
                 ),
             ) {
                 item(key = "logoSpacer") {
@@ -370,38 +368,29 @@ internal fun AboutScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ArrowPreference(
+                            SettingsLink(
                                 title = t(R.string.developer),
-                                summary = "Rinrroy",
+                                position = RowPosition.First,
                                 onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
+                                detail = "Rinrroy",
                             )
-                            ArrowPreference(
+                            SettingsLink(
                                 title = t(R.string.source_repository),
+                                position = RowPosition.Middle,
                                 onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov") },
+                                detail = "GitHub",
                             )
-                            ArrowPreference(
+                            SettingsLink(
                                 title = t(R.string.open_source_license),
-                                endActions = {
-                                    NexioText(
-                                        text = "AGPL-3.0",
-                                        fontSize = 14.5.sp,
-                                        color = NexioTheme.colorScheme.onSurfaceVariantActions,
-                                        textAlign = TextAlign.End,
-                                    )
-                                },
+                                position = RowPosition.Middle,
                                 onClick = { uriHandler.openUri("https://www.gnu.org/licenses/agpl-3.0.html") },
+                                detail = "AGPL-3.0",
                             )
-                            ArrowPreference(
+                            SettingsLink(
                                 title = t(R.string.data_sources),
-                                endActions = {
-                                    NexioText(
-                                        text = "pixiv.net",
-                                        fontSize = 14.5.sp,
-                                        color = NexioTheme.colorScheme.onSurfaceVariantActions,
-                                        textAlign = TextAlign.End,
-                                    )
-                                },
+                                position = RowPosition.Last,
                                 onClick = { uriHandler.openUri("https://www.pixiv.net") },
+                                detail = "pixiv.net",
                             )
                         }
                     }
@@ -409,12 +398,7 @@ internal fun AboutScreen(
 
                 item(key = "thanks") {
                     Column(
-                        modifier = Modifier
-                            .padding(
-                                bottom = WindowInsets.navigationBars.asPaddingValues()
-                                    .calculateBottomPadding(),
-                            )
-                            .fillParentMaxHeight(),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         var expanded by remember { mutableStateOf(true) }
                         val rotation by animateFloatAsState(
@@ -572,8 +556,9 @@ private fun ThanksRow(name: String, author: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .quietClick(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
@@ -581,13 +566,15 @@ private fun ThanksRow(name: String, author: String, onClick: () -> Unit) {
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = NexioTheme.colorScheme.primary,
-            modifier = Modifier.clickable(onClick = onClick),
+            modifier = Modifier.weight(1f),
         )
         NexioText(
             text = author,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            color = NexioTheme.colorScheme.onSurfaceVariantActions,
+            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.7f),
         )
     }
 }

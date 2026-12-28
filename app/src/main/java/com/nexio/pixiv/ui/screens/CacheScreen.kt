@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,13 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,13 +40,9 @@ import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Image
-import com.haooz.nexioui.icon.extended.Notes
-import com.haooz.nexioui.icon.extended.Photos
 import com.haooz.nexioui.icon.extended.Refresh
-import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Update
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
@@ -67,7 +65,9 @@ import com.nexio.pixiv.data.cacheAge
 import com.nexio.pixiv.data.cacheSizeLabel
 import com.nexio.pixiv.data.cacheSizeParts
 import com.nexio.pixiv.ui.CacheViewModel
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.SettingsGroup
 
 /** 清理确认弹窗的目标：全部或某一类。 */
 private sealed interface CacheClearTarget {
@@ -133,35 +133,21 @@ internal fun CacheScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "total") { CacheTotalCard(report) }
-                item(key = "action") {
-                    CacheActionCard(
-                        report = report,
-                        clearing = viewModel.clearing,
-                        onClearAll = { pending = CacheClearTarget.All },
-                    )
+                item(key = "total") {
+                    CacheTotalCard(report, viewModel.clearing) { pending = CacheClearTarget.All }
                 }
                 item(key = "section") {
-                    NexioText(
-                        text = "${t(R.string.categories)} (${CacheKind.entries.size})",
-                        style = NexioTheme.textStyles.body2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-                    )
-                }
-                items(CacheKind.entries, key = { it.name }) { kind ->
-                    CacheKindCard(
-                        kind = kind,
-                        bucket = report?.get(kind),
-                        now = now,
-                        onClick = {
-                            if ((report?.get(kind)?.bytes ?: 0L) > 0L) pending = CacheClearTarget.Kind(kind)
-                        },
-                    )
+                    SettingsGroup(title = t(R.string.categories)) {
+                        CacheKind.entries.forEach { kind ->
+                            CacheKindRow(kind, report?.get(kind), now, viewModel.clearing) {
+                                pending = CacheClearTarget.Kind(kind)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -216,7 +202,7 @@ private fun clearSummary(bytes: Long): String =
 
 /** 顶部总占用：大数字 + 单位，下面一行文件数。 */
 @Composable
-private fun CacheTotalCard(report: CacheReport?) {
+private fun CacheTotalCard(report: CacheReport?, clearing: Boolean, onClearAll: () -> Unit) {
     val parts = report?.let { cacheSizeParts(it.totalBytes) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -229,7 +215,7 @@ private fun CacheTotalCard(report: CacheReport?) {
                 NexioText(
                     text = parts?.first ?: "…",
                     style = NexioTheme.textStyles.title1,
-                    fontSize = 44.sp,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -244,69 +230,37 @@ private fun CacheTotalCard(report: CacheReport?) {
                     )
                 }
             }
-            NexioText(
-                text = when {
-                    report == null -> t(R.string.counting)
-                    report.totalFiles == 0 -> t(R.string.no_cache_yet)
-                    else -> I18n.quantity(R.plurals.files, report.totalFiles)
-                },
-                style = NexioTheme.textStyles.body2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/** 一键清理卡：标题 + 小徽标 + 说明 + 蓝色长按钮。 */
-@Composable
-private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll: () -> Unit) {
-    val enabled = report != null && !report.empty && !clearing
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                NexioText(
-                    text = t(R.string.clear_cache),
-                    style = NexioTheme.textStyles.title4,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .background(NexioTheme.colorScheme.tertiaryContainer, ContinuousCapsule)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+            val enabled = report != null && !report.empty && !clearing
+            if (report != null && !report.empty) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp).height(8.dp).clip(ContinuousCapsule),
                 ) {
-                    NexioText(
-                        text = t(R.string.rebuildable),
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onTertiaryContainer,
-                    )
+                    report.buckets.filter { it.bytes > 0 }.forEach { bucket ->
+                        Box(
+                            Modifier.weight(bucket.bytes.toFloat() / report.totalBytes)
+                                .fillMaxHeight().background(cachePalette(bucket.kind).first),
+                        )
+                    }
                 }
             }
-            NexioText(
-                text = t(R.string.clear_cache_summary),
-                style = NexioTheme.textStyles.body2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
+            Hint(
+                when {
+                    report == null -> t(R.string.counting)
+                    report.empty -> t(R.string.no_cache_yet)
+                    else -> I18n.quantity(R.plurals.files, report.totalFiles) + " · " + t(R.string.cache_regeneration_hint)
+                },
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onClearAll,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 28.dp,
-                minHeight = 54.dp,
+                cornerRadius = 24.dp,
+                minHeight = 46.dp,
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 NexioText(
-                    text = if (clearing) t(R.string.clearing) else t(R.string.clear_now),
+                    text = if (clearing) t(R.string.clearing) else t(R.string.clear_cache),
                     style = NexioTheme.textStyles.button,
                     fontWeight = FontWeight.Medium,
                 )
@@ -317,12 +271,11 @@ private fun CacheActionCard(report: CacheReport?, clearing: Boolean, onClearAll:
 
 /** 分类卡：左侧浅色圆角图标 + 名称与占用说明，右侧占用大小；点击确认清理这一项。 */
 @Composable
-private fun CacheKindCard(kind: CacheKind, bucket: CacheBucket?, now: Long, onClick: () -> Unit) {
+private fun CacheKindRow(kind: CacheKind, bucket: CacheBucket?, now: Long, clearing: Boolean, onClick: () -> Unit) {
     val (accent, lightBg) = cachePalette(kind)
     val dark = NexioTheme.isDark
     val subtitle = when {
-        bucket == null -> t(R.string.counting)
-        bucket.files == 0 -> t(R.string.no_cache_yet)
+        bucket == null || bucket.files == 0 -> null
         kind == CacheKind.TagTranslations -> I18n.quantity(R.plurals.entries, bucket.files)
         else -> {
             val files = I18n.quantity(R.plurals.files, bucket.files)
@@ -330,61 +283,58 @@ private fun CacheKindCard(kind: CacheKind, bucket: CacheBucket?, now: Long, onCl
             if (age == null) files else "$files · ${t(R.string.oldest)} $age"
         }
     }
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.Sink,
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(enabled = !clearing && (bucket?.bytes ?: 0L) > 0L, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .size(36.dp)
+                .continuousClip(12.dp)
+                .background(if (dark) accent.copy(alpha = 0.22f) else lightBg),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .continuousClip(16.dp)
-                    .background(if (dark) accent.copy(alpha = 0.22f) else lightBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = cacheIcon(kind),
-                    contentDescription = null,
-                    tint = if (dark) lerp(accent, Color.White, 0.35f) else accent,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                NexioText(
-                    text = cacheKindLabel(kind),
-                    style = NexioTheme.textStyles.title4,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
+            Icon(
+                imageVector = cacheIcon(kind),
+                contentDescription = null,
+                tint = if (dark) lerp(accent, Color.White, 0.35f) else accent,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            NexioText(
+                text = cacheKindLabel(kind),
+                style = NexioTheme.textStyles.body1,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
                 NexioText(
                     text = subtitle,
                     style = NexioTheme.textStyles.footnote1,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            NexioText(
-                text = bucket?.let { cacheSizeLabel(it.bytes) } ?: "…",
-                style = NexioTheme.textStyles.title4,
-                maxLines = 1,
-            )
         }
+        NexioText(
+            text = bucket?.let { cacheSizeLabel(it.bytes) } ?: "…",
+            style = NexioTheme.textStyles.body1,
+            maxLines = 1,
+        )
     }
 }
 
 private fun cacheIcon(kind: CacheKind): ImageVector = when (kind) {
     CacheKind.Images -> NexioIcons.Image
-    CacheKind.NovelTranslations -> NexioIcons.Notes
-    CacheKind.MangaTranslations -> NexioIcons.Photos
-    CacheKind.TagTranslations -> NexioIcons.Translate
+    CacheKind.NovelTranslations -> PexiovIcons.Series
+    CacheKind.MangaTranslations -> PexiovIcons.Album
+    CacheKind.TagTranslations -> PexiovIcons.Translate
     CacheKind.UpdatePackages -> NexioIcons.Update
 }
 

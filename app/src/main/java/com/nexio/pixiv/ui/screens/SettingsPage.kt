@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -62,7 +63,7 @@ fun SettingsPage(
     NexioSubPage(title = t(R.string.settings), onBack = onBack, modifier = modifier) { behavior, _, _ ->
         PreferenceBody(behavior, bottomPadding = 60.dp) {
             val icons = SettingsIconColors.current
-            SettingsGroup(title = t(R.string.local_ui_0097)) {
+            SettingsGroup(title = t(R.string.settings_interface)) {
                 val tint = icons.purple
                 SettingsLink(
                     t(R.string.appearance),
@@ -92,7 +93,7 @@ fun SettingsPage(
                     SettingsLink(t(R.string.home_screen_widget), PexiovIcons.Widgets, RowPosition.Last, onOpenWidget, iconTint = tint)
                 }
             }
-            SettingsGroup(title = t(R.string.local_ui_0020)) {
+            SettingsGroup(title = t(R.string.settings_content)) {
                 val tint = icons.teal
                 SettingsLink(t(R.string.browsing_content), PexiovIcons.Browse, RowPosition.First, onOpenBrowse, iconTint = tint)
                 SettingsLink(t(R.string.feed), PexiovIcons.FeedSettings, RowPosition.Middle, onOpenDynamic, iconTint = tint)
@@ -102,7 +103,7 @@ fun SettingsPage(
                     RowPosition.Last,
                     onOpenAiTranslate,
                     detail = when {
-                        !AiSettings.enabled -> t(R.string.local_ui_0070)
+                        !AiSettings.enabled -> t(R.string.settings_off)
                         !AiSettings.isReady() -> t(R.string.not_set_up)
                         else -> AiSettings.engineLabel
                     },
@@ -122,7 +123,7 @@ fun SettingsPage(
                 SettingsLink(t(R.string.links_opening), PexiovIcons.Links, RowPosition.Middle, onOpenLinks, iconTint = tint)
                 SettingsLink(t(R.string.notifications), PexiovIcons.Notifications, RowPosition.Last, onOpenNotify, iconTint = tint)
             }
-            SettingsGroup(title = t(R.string.local_ui_0049)) {
+            SettingsGroup(title = t(R.string.settings_data)) {
                 val tint = icons.orange
                 SettingsLink(t(R.string.local_ui_0014), PexiovIcons.Storage, RowPosition.First, onOpenStorage, iconTint = tint)
                 SettingsLink(t(R.string.privacy_analytics), PexiovIcons.Privacy, RowPosition.Middle, onOpenPrivacy, iconTint = tint)
@@ -142,23 +143,26 @@ fun SettingsPage(
 @Composable
 internal fun SettingsLink(
     title: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     position: RowPosition,
     onClick: () -> Unit,
     detail: String? = null,
     highlight: Boolean = false,
-    iconTint: Color,
+    iconTint: Color? = null,
 ) {
     ArrowPreference(
         title = title,
         modifier = Modifier.preferenceClip(position),
-        startAction = {
-            Icon(icon, null, Modifier.padding(end = 10.dp).size(22.dp), tint = iconTint)
-        },
+        startAction = if (icon != null) {
+            {
+                Icon(icon, null, Modifier.padding(end = 10.dp).size(22.dp), tint = iconTint ?: Color.Unspecified)
+            }
+        } else null,
         endActions = {
             if (detail != null) {
                 NexioText(
                     text = detail,
+                    modifier = Modifier.widthIn(max = 112.dp),
                     color = if (highlight) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface.copy(alpha = 0.68f),
                     style = NexioTheme.textStyles.footnote1,
                     maxLines = 1,

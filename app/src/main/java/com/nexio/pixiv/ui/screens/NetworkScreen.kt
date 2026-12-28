@@ -70,20 +70,20 @@ internal fun NetworkScreen(onBack: () -> Unit) {
             if (enabled && bypassed) {
                 Hint(t(R.string.system_vpn_or_proxy_active))
             }
-            Hint(t(R.string.web_sign_goes_through_system))
             SettingsGroup(title = t(R.string.diagnostics)) {
                 ArrowPreference(
                     title = t(if (test == false) R.string.checking else R.string.test_current_network),
                     summary = t(R.string.network_check_summary),
-                    onClick = { if (!busy) test = false },
+                    enabled = !busy,
+                    onClick = { test = false },
                     modifier = Modifier.preferenceClip(if (supported) RowPosition.First else RowPosition.Single),
                 )
                 if (supported) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ArrowPreference(
                         title = t(if (test == true) R.string.checking else R.string.test_over_wi_fi_only),
                         summary = t(R.string.skip_system_vpn_one_wi),
-                        onClick = { if (!busy) test = true },
+                        enabled = !busy,
+                        onClick = { test = true },
                         modifier = Modifier.preferenceClip(RowPosition.Last),
                     )
                 }

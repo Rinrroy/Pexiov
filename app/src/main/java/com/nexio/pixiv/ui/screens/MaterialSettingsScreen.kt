@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.basiccomponent.BasicComponent
@@ -29,6 +30,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.PexiovBottomBar
@@ -49,7 +51,6 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
         title = t(R.string.material),
         onBack = onBack,
         recordKey = listOf(level, softTierAvailable, materialLocked),
-        scrollable = false,
         hasSmallTitle = false,
     ) {
         MaterialPreviewCard()
@@ -104,13 +105,13 @@ internal fun MaterialSettingsScreen(onBack: () -> Unit) {
 }
 
 /**
- * 底栏预览卡：直接抄主页的 [PexiovBottomBar]（滑块能拖、页签能点），背景是一块饱和纯蓝，
+ * 底栏预览卡：直接抄主页的 [PexiovBottomBar]（滑块能拖、页签能点），背景使用色带，
  * 玻璃采的就是这块纯色底，切换材质时长相和主页底栏一致。
  */
 @Composable
 private fun MaterialPreviewCard() {
     val previewBackdrop = rememberLayerBackdrop()
-    val items = remember { HomeTab.entries.map { it.navigationItem() } }
+    val items = HomeTab.entries.map { it.navigationItem() }
     var selected by remember { mutableIntStateOf(0) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -122,17 +123,17 @@ private fun MaterialPreviewCard() {
                 .height(160.dp)
                 .continuousClip(20.dp),
         ) {
-            // 采样层：铺一层饱和的纯蓝色底，底栏的折射 / 柔光在这上面最显眼
+            // 让预览底栏跨过明暗交界，便于比较折射和模糊。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(previewBackdrop),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(PreviewBackdropColor),
-                )
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Brush.linearGradient(listOf(Color(0xFF795DED), Color(0xFF3387FA), Color(0xFF64DCD2))))
+                    drawCircle(Color(0xFF1B459D), size.width * 0.42f, Offset(size.width * 0.16f, size.height * 1.24f))
+                    drawCircle(Color(0xFFFFCE86), size.width * 0.28f, Offset(size.width * 0.90f, size.height * 0.17f))
+                }
             }
             Box(
                 modifier = Modifier
@@ -152,13 +153,10 @@ private fun MaterialPreviewCard() {
     }
 }
 
-/** 预览底栏采样的纯色底：饱和度高的中蓝色，玻璃的折射边和柔光最容易被看出来。 */
-private val PreviewBackdropColor = Color(0xFF3D7BFF)
-
 /** 材质档的说明小字。 */
 private fun materialSummary(level: String): String = when (level) {
-    AppMaterialSettings.BEST -> "最通透：柔光加折射边光"
-    AppMaterialSettings.LIQUID -> "流动液态：折射位移更明显"
-    AppMaterialSettings.BALANCED -> "清透磨砂：只做模糊，不折射"
-    else -> "关闭玻璃：纯实色，最省电"
+    AppMaterialSettings.BEST -> t(R.string.material_best_summary)
+    AppMaterialSettings.LIQUID -> t(R.string.liquid_stronger_refraction_shift)
+    AppMaterialSettings.BALANCED -> t(R.string.frosted_blur_only_no_refraction)
+    else -> t(R.string.no_glass_solid_colors_saves)
 }
