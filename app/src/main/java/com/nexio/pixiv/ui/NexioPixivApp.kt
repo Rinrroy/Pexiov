@@ -1174,15 +1174,15 @@ private fun NexioPixivAppContent(
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
                         transitionSpec = {
-                            // 让位 400ms 完整 dock 过渡；恢复 100ms 快速浮回
-                            tween(durationMillis = if (targetState) 400 else 100, easing = DockMotionEasing)
+                            // 让位 560ms 完整 dock 过渡；恢复 260ms 浮回
+                            tween(durationMillis = if (targetState) 560 else 260, easing = DockMotionEasing)
                         },
                         label = "homeDockProgress",
                     ) { if (it) 1f else 0f }
                     val homeDockBlur by homeDockTransition.animateFloat(
                         transitionSpec = {
                             tween(
-                                durationMillis = if (targetState) 150 else 100,
+                                durationMillis = if (targetState) 240 else 260,
                                 // 让位立即起糊；恢复同步由糊到清，不再延迟等落位
                                 delayMillis = 0,
                                 easing = LinearEasing,
@@ -1192,7 +1192,7 @@ private fun NexioPixivAppContent(
                     ) { if (it) 1f else 0f }
                     // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
                     val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
-                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 400ms dock 过渡，一镜到底走进入 400 / 100ms + 退场跟随缩放，取较大值
+                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 560ms dock 过渡，一镜到底走进入 400 / 100ms + 退场跟随缩放，取较大值
                     val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
                     val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
