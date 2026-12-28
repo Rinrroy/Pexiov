@@ -2,8 +2,8 @@
 
 Pexiov 的 PixShaft 中转服务：开发者凭据只放在 VPS 上，客户端不持有。
 
-- 地址：`https://103.236.70.241:23533/api/pixshaft/`（与反馈接口同一张自签 CA，客户端已信任）
-- 进程：`relay.py`，仅监听 `127.0.0.1:8014`，由 nginx 23533 的 `/api/pixshaft/` 反代
+- 地址：`https://pexiov.top/api/pixshaft/`（与反馈同一域名，Cloudflare 隧道 → 本机 8000 → 127.0.0.1:8014）
+- 进程：`relay.py`，仅监听 `127.0.0.1:8014`，由 `pexiov-site` 的 `/api/pixshaft/` 反代
 - 凭据：`/opt/pexiov-pixshaft/env`（root 600，systemd `EnvironmentFile` 注入，进程用户 `nobody` 读不到文件）
   ```
   PIXSHAFT_CLIENT_ID=...
@@ -38,19 +38,19 @@ Pexiov 的 PixShaft 中转服务：开发者凭据只放在 VPS 上，客户端�
 
 ```sh
 # 1. 上传三个文件到 /opt/pexiov-pixshaft
-scp -P 23529 relay.py pexiov-pixshaft.service setup_nginx.py root@103.236.70.241:/opt/pexiov-pixshaft/
+scp relay.py pexiov-pixshaft.service setup_nginx.py <vps>:/opt/pexiov-pixshaft/
 # 2. 写 env（root 600），systemd 注入
-ssh -p 23529 root@103.236.70.241 'umask 077; printf "PIXSHAFT_CLIENT_ID=...\nPIXSHAFT_CLIENT_SECRET=...\n" > /opt/pexiov-pixshaft/env'
+ssh <vps> 'umask 077; printf "PIXSHAFT_CLIENT_ID=...\nPIXSHAFT_CLIENT_SECRET=...\n" > /opt/pexiov-pixshaft/env'
 # 3. 服务
-ssh -p 23529 root@103.236.70.241 'cp /opt/pexiov-pixshaft/pexiov-pixshaft.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now pexiov-pixshaft'
+ssh <vps> 'cp /opt/pexiov-pixshaft/pexiov-pixshaft.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now pexiov-pixshaft'
 # 4. nginx
-ssh -p 23529 root@103.236.70.241 'python3 /opt/pexiov-pixshaft/setup_nginx.py && nginx -t && systemctl reload nginx'
+ssh <vps> 'python3 /opt/pexiov-pixshaft/setup_nginx.py && nginx -t && systemctl reload nginx'
 ```
 
 ## 客户端用法
 
-- 借号库：`PixShaftBorrowConfig.baseUrl = https://103.236.70.241:23533/api/pixshaft/`，`clientId/clientSecret` 填任意非空占位（真实凭据由中转注入）。
-- 数据接口：`GET https://103.236.70.241:23533/api/pixshaft/v1/rankings/bookmarks?limit=20` 等，无需任何认证头。
+- 借号库：`PixShaftBorrowConfig.baseUrl = https://pexiov.top/api/pixshaft/`，`clientId/clientSecret` 填任意非空占位（真实凭据由中转注入）。
+- 数据接口：`GET https://pexiov.top/api/pixshaft/v1/rankings/bookmarks?limit=20` 等，无需任何认证头。
 
 ## 监控
 

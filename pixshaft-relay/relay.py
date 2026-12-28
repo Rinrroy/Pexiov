@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pexiov → PixShaft 中转服务（VPS 内网 127.0.0.1:8014，nginx 23533 /api/pixshaft/ 反代）。
+"""Pexiov → PixShaft 中转服务（VPS 内网 127.0.0.1:8014，pexiov.top /api/pixshaft/ 反代）。
 
 安全约束：
   * 开发者凭据只从环境变量读取（systemd EnvironmentFile，root 600），不落日志、不回传客户端；
