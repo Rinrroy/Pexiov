@@ -58,6 +58,13 @@ class DetailMergeTest {
     }
 
     @Test
+    fun keepsKnownLikeCountUntilDetailProvidesAnUpdatedCount() {
+        val list = illust().copy(likeCount = 19)
+        assertEquals(19, mergeIllustDetail(list, illust()).likeCount)
+        assertEquals(21, mergeIllustDetail(list, illust().copy(likeCount = 21)).likeCount)
+    }
+
+    @Test
     fun keepsSeriesInfoFromListWhenDetailOmitsIt() {
         val list = illust("https://i.pximg.net/a_p0_master1200.jpg").copy(seriesId = 77L, seriesTitle = "连载", seriesOrder = 3)
         val detail = illust("https://i.pximg.net/a_p0_master1200.jpg")

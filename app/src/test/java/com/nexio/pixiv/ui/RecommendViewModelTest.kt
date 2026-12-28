@@ -43,6 +43,38 @@ class RecommendViewModelTest {
     )
 
     @Test
+    fun retryIsLocalToTheFailedTabAndReusesItsCursor() {
+        var attempts = 0
+        val vm = RecommendViewModel(
+            account = { 1L },
+            illustrations = { cursor ->
+                if (cursor == null) {
+                    page(1)
+                } else {
+                    assertEquals("next-1", cursor)
+                    if (attempts++ == 0) error("offline")
+                    page(2)
+                }
+            },
+            manga = { page(10) },
+            novelPage = { NovelBatch(emptyList(), null) },
+            features = { emptyList() },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        vm.loadMore()
+        assertTrue(vm.moreFailed)
+        assertEquals(listOf(1L), vm.items.map { it.id })
+        vm.selectTab(1)
+        assertFalse(vm.moreFailed)
+        vm.selectTab(0)
+        assertTrue(vm.moreFailed)
+        vm.loadMore()
+        assertFalse(vm.moreFailed)
+        assertEquals(listOf(1L, 2L), vm.items.map { it.id })
+    }
+
+    @Test
     fun failedRefreshPreservesRowsAndNextCursor() {
         var fail = false
         val calls = mutableListOf<String?>()

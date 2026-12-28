@@ -29,6 +29,21 @@ class PixivWebTest : LocalizedTest() {
     }
 
     @Test
+    fun onlyExplicitSignOutRequiresLogin() {
+        val guest = """{"error":false,"body":{"user_status":{"is_logged_in":false}}}"""
+        assertEquals(PixivWeb.WebLoginState.Expired, PixivWeb.parseLoginState(guest, 42L))
+        assertTrue(PixivWeb.webFailureMessage(401, "").second)
+        val unavailable = listOf(
+            "",
+            "<html>busy</html>",
+            """{"error":true,"body":[]}""",
+            """{"error":false,"body":{"user_status":{"is_logged_in":true}}}""",
+            """{"error":false,"body":{"user_status":{"user_id":"bad"}}}""",
+        )
+        unavailable.forEach { assertEquals(PixivWeb.WebLoginState.Unavailable, PixivWeb.parseLoginState(it, 42L)) }
+    }
+
+    @Test
     fun webFailureMessage_maps_common_errors() {
         val login = PixivWeb.webFailureMessage(400, "请重新登录。如果出现的问题仍未解决，请重新启动浏览器。")
         assertTrue(login.second)

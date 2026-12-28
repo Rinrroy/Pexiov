@@ -6,8 +6,9 @@ import org.junit.Test
 class HomeTabTest {
     @Test
     fun allNavigationTargetsRoundTripById() {
-        assertEquals(listOf("recommend", "ranking", "feed", "favorites", "profile"), HomeTab.entries.map { it.id })
+        assertEquals(listOf("recommend", "ranking", "feed", "profile"), HomeTab.entries.map { it.id })
         HomeTab.entries.forEach { assertEquals(it, HomeTab.fromId(it.id)) }
+        assertEquals(HomeTab.PROFILE, HomeTab.fromId("favorites"))
         assertEquals(HomeTab.RECOMMEND, HomeTab.fromId(null))
         assertEquals(HomeTab.RECOMMEND, HomeTab.fromId("removed"))
     }
