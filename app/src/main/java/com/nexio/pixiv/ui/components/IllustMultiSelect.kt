@@ -1,11 +1,13 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,25 +44,24 @@ import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Favorites
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.screens.homePadding
 import kotlin.math.roundToInt
 
 /*
  * 列表多选编辑态（星标 / 排行 / 推荐 / 动态 / 搜索 / 作者主页共用）：
  * - 长按任意作品卡片进入编辑态并选中当前作品；编辑态点按切换选中，不再进详情；
- * - 页顶固定编辑头：取消 / 已选 N 项 / 全选；
+ * - 取消 / 全选按钮放在顶栏左上角和右上角，页面内容与滚动位置完全不变；
  * - 底部浮出玻璃编辑底栏：收藏（本地一次写盘 + 登录后后台同步 pixiv）/ 下载（整页入队）；
  * - 返回键先退出编辑；切换列表数据源（分页 / 模式 / 排序等）时由页面主动 exit()。
  */
@@ -137,7 +143,7 @@ fun rememberIllustEditActionSet(
     val enabled = selectedWorks.isNotEmpty()
     val actions = remember(enabled, favorites) {
         listOf(
-            EditBarAction(t(R.string.bookmark), NexioIcons.Favorites, enabled && favorites != null),
+            EditBarAction(t(R.string.like), PexiovIcons.Heart, enabled && favorites != null),
             EditBarAction(t(R.string.download), NexioIcons.Download, enabled),
         )
     }
@@ -148,9 +154,7 @@ fun rememberIllustEditActionSet(
     val onAction: (Int) -> Unit = remember(context) {
         fun favorite(works: List<Illust>, store: FavoritesStore?) {
             if (store == null) return
-            val added = store.favoriteBatch(works)
-            val message = if (added > 0) "${t(R.string.added_saved)} $added" else t(R.string.already_saved)
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            store.favoriteBatch(works)
             latestOnFavorited()
         }
         fun download(works: List<Illust>) {
@@ -165,8 +169,8 @@ fun rememberIllustEditActionSet(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
-                else -> I18n.quantity(R.plurals.queue_pages, added)
+                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+                else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -192,6 +196,9 @@ fun ReportIllustEditBar(
     editBar: EditBarHost?,
     selection: IllustMultiSelectState,
     actionSet: IllustEditActionSet,
+    allSelected: Boolean = false,
+    onToggleAll: () -> Unit = {},
+    busy: Boolean = false,
 ) {
     // 在组合期读 editing：否则只有 SideEffect 里读，本组件可能被跳过（参数没变时）而漏掉 visible 更新，
     // 退出编辑后原底栏不恢复 / 编辑底栏卡住。读进组合后 editing 一变这里必重组，SideEffect 必重跑。
@@ -201,7 +208,94 @@ fun ReportIllustEditBar(
         editBar?.visible = visible
         editBar?.actions = actionSet.actions
         editBar?.onAction = actionSet.onAction
+        editBar?.allSelected = allSelected
+        editBar?.busy = busy
+        editBar?.onCancel = { selection.exit() }
+        editBar?.onToggleAll = onToggleAll
     }
+}
+
+/**
+ * 多选编辑「全选」清单图标：三条对勾 + 三条横线，线条圆头；按参考图标手绘 24dp 矢量。
+ */
+val EditSelectAllIcon: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    ImageVector.Builder(
+        name = "EditSelectAll",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // 左列三个对勾：行距与留白放宽，避免整体挤在一起
+            moveTo(2.9f, 4.9f)
+            lineTo(4.9f, 7.0f)
+            lineTo(8.4f, 3.2f)
+            moveTo(2.9f, 11.9f)
+            lineTo(4.9f, 14.0f)
+            lineTo(8.4f, 10.2f)
+            moveTo(2.9f, 18.9f)
+            lineTo(4.9f, 21.0f)
+            lineTo(8.4f, 17.2f)
+            // 右列三条横线
+            moveTo(11.5f, 5.0f)
+            lineTo(21.0f, 5.0f)
+            moveTo(11.5f, 12f)
+            lineTo(21.0f, 12f)
+            moveTo(11.5f, 19.0f)
+            lineTo(21.0f, 19.0f)
+        }
+    }.build()
+}
+
+/** 顶栏编辑态图标按钮：取消（Close）/ 全选（[EditSelectAllIcon]），放在顶栏左右标准槽位。 */
+@Composable
+fun TopBarEditIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    backdropAlpha: Float = 1f,
+    shadowAlpha: Float = 1f,
+) {
+    IconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        icon = icon,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        iconSize = 24.dp,
+        backdropAlpha = backdropAlpha,
+        shadowAlpha = shadowAlpha,
+        contentAlpha = if (enabled) 1f else 0.38f,
+        enabled = enabled,
+    )
+}
+
+/** 顶栏编辑态文字按钮：取消 / 全选（靠左 / 靠右放在 CollapsibleTopAppBar 的 startAction / endAction 槽位）。 */
+@Composable
+fun TopBarEditTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    FlatTextButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        minWidth = 0.dp,
+        minHeight = 42.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        modifier = modifier,
+    )
 }
 
 /**
@@ -241,7 +335,7 @@ fun IllustEditHeader(
     ) {
         FlatTextButton(text = t(R.string.cancel), onClick = onCancel, enabled = !busy)
         NexioText(
-            text = I18n.quantity(R.plurals.selected_items, count),
+            text = "${t(R.string.selected)} $count ${t(R.string.local_ui_0141)}",
             style = NexioTheme.textStyles.footnote1,
             color = NexioTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -249,7 +343,7 @@ fun IllustEditHeader(
             modifier = Modifier.weight(1f),
         )
         FlatTextButton(
-            text = t(if (allSelected) R.string.deselect_all else R.string.select_all),
+            text = t(if (allSelected) "取消全选" else "全选"),
             onClick = onToggleAll,
             enabled = !busy,
         )
@@ -335,14 +429,12 @@ fun IllustSelectionCheck(
 }
 
 /**
- * 多选编辑态选中的压暗 + 主色描边（贴着整卡画，未选中不画）。
- * 压暗要按卡片同款连续圆角裁剪，否则遮罩是直角方块、会盖出卡片圆角外。
+ * 多选编辑态选中的主色描边（贴着整卡画，未选中不画）。被选中的卡片不压暗。
  */
 @Composable
 fun BoxScope.IllustSelectedScrim(selected: Boolean, cornerRadius: Dp = CardDefaults.CornerRadius) {
     if (!selected) return
     val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
-    Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = 0.28f)))
     Box(
         Modifier
             .matchParentSize()

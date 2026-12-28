@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,13 +42,14 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.HistoryEntry
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.stateItem
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,7 +84,7 @@ fun HistoryScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = t(R.string.browsing_history),
+            title = com.nexio.pixiv.data.I18n.t(R.string.browsing_history),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = version to MuteStore.version,
@@ -92,7 +94,7 @@ fun HistoryScreen(
                         onClick = { confirmClear = true },
                         backdrop = backdrop,
                         icon = NexioIcons.Delete,
-                        contentDescription = t(R.string.clear_history),
+                        contentDescription = "清空历史",
                         backdropAlpha = backdropAlpha,
                         shadowAlpha = shadowAlpha,
                     )
@@ -115,13 +117,7 @@ fun HistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (entries.isEmpty()) {
-                    item {
-                        NexioText(
-                            text = t(R.string.nothing_here_yet),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    stateItem(listState) { EmptyState(com.nexio.pixiv.data.I18n.t(R.string.local_ui_0129)) }
                 }
                 items(entries, key = { "${it.kind.key}-${it.id}" }) { entry ->
                     Row(
@@ -156,7 +152,7 @@ fun HistoryScreen(
                             )
                             entry.progress?.let { position ->
                                 NexioText(
-                                    text = t(R.string.reading_position, position.paragraph + 1, position.count),
+                                    text = "${t(R.string.local_ui_0044)} · ${position.paragraph + 1} / ${position.count} ${t(R.string.local_ui_0078)}",
                                     style = NexioTheme.textStyles.footnote2,
                                     color = NexioTheme.colorScheme.primary,
                                 )
@@ -168,7 +164,7 @@ fun HistoryScreen(
 
             OverlayDialog(
                 show = confirmClear,
-                title = t(R.string.confirm_clear_history),
+                title = com.nexio.pixiv.data.I18n.t(R.string.confirm_clear_history),
                 summary = t(R.string.clear_history_summary),
                 liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
                 renderInRootScaffold = false,
@@ -181,12 +177,12 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = t(R.string.cancel),
+                        text = com.nexio.pixiv.data.I18n.t(R.string.cancel),
                         onClick = { confirmClear = false },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = t(R.string.clear),
+                        text = com.nexio.pixiv.data.I18n.t(R.string.clear),
                         onClick = {
                             confirmClear = false
                             HistoryStore.clear()

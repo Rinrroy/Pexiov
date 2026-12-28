@@ -1,6 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
-import android.widget.Toast
+import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,16 +44,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,8 +52,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,22 +85,23 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.nexio.pixiv.R
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.DownloadQueue
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaLettering
 import com.nexio.pixiv.data.MangaPlan
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
+import com.nexio.pixiv.ui.PexiovIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -149,6 +141,7 @@ fun ImageViewerScreen(
     mangaTag: Boolean = false,
     /** 打开就直接展开漫画翻译面板（详情页的「翻译」按钮传 true）。 */
     startTranslation: Boolean = false,
+    onPageChange: (Int) -> Unit = {},
     /** 漫画翻译面板里「切换引擎」跳到 AI 设置。 */
     onOpenAi: () -> Unit = {},
 ) {
@@ -172,7 +165,8 @@ fun ImageViewerScreen(
         overlayZoom = null
         zoomOverlay = null
     }
-    var chromeVisible by remember { mutableStateOf(true) }
+    var chromeVisible by remember(illustId, startTranslation) { mutableStateOf(startTranslation) }
+    ArtworkSystemBars(lightStatusIcons = true, immersive = !chromeVisible)
     var showThumbs by remember { mutableStateOf(false) }
     var saveMenuOpen by remember { mutableStateOf(false) }
     var choosePages by remember(illustId, urls) { mutableStateOf(false) }
@@ -198,6 +192,11 @@ fun ImageViewerScreen(
                 pagerState.currentPage
             }
         }
+    }
+
+    val reportPage by rememberUpdatedState(onPageChange)
+    LaunchedEffect(current) {
+        if (current in pages.indices) reportPage(current)
     }
 
     fun goTo(index: Int) {
@@ -248,7 +247,7 @@ fun ImageViewerScreen(
         val cache = store ?: return
         if (translateJob != null || (only == null && progress.complete)) return
         if (!AiSettings.isReady()) {
-            Toast.makeText(context, t(R.string.translation_setup_hint), Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, t(R.string.translation_setup_hint), android.widget.Toast.LENGTH_SHORT).show()
             onOpenAi()
             return
         }
@@ -277,7 +276,7 @@ fun ImageViewerScreen(
                         val persisted = keepOld || cache.save(snapshot, replacePage = only)
                         withContext(Dispatchers.Main.immediate) {
                             if (keepOld) {
-                                Toast.makeText(context, t(R.string.translation_retry_failed), Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, t(R.string.translation_retry_failed), android.widget.Toast.LENGTH_SHORT).show()
                             } else {
                                 if (only != null && previous.lines[only] != snapshot.lines[only]) missed.remove(only)
                                 progress = snapshot
@@ -290,7 +289,7 @@ fun ImageViewerScreen(
                 throw cancel
             } catch (_: Exception) {
                 paused = true
-                Toast.makeText(context, t(R.string.translation_stopped), Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, t(R.string.translation_stopped), android.widget.Toast.LENGTH_SHORT).show()
             } finally {
                 translateJob = null
             }
@@ -336,8 +335,8 @@ fun ImageViewerScreen(
             indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t(R.string.no_original_image_url_available)
             DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
             added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
-            else -> I18n.quantity(R.plurals.queue_pages, added)
+            DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+            else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
         }
         saveNotice = scope.launch {
             delay(2600)
@@ -439,7 +438,7 @@ fun ImageViewerScreen(
             ) {
                 RoundIconButton(onClick = { dismiss() }) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = PexiovIcons.Close,
                         contentDescription = t(R.string.close),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
@@ -455,7 +454,7 @@ fun ImageViewerScreen(
                         },
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Translate,
+                            imageVector = PexiovIcons.Translate,
                             contentDescription = t(R.string.manga_translation),
                             tint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
                             modifier = Modifier.size(20.dp),
@@ -464,7 +463,7 @@ fun ImageViewerScreen(
                 }
                 RoundIconButton(onClick = { saveMenuOpen = true }) {
                     Icon(
-                        imageVector = Icons.Filled.Download,
+                        imageVector = PexiovIcons.Downloads,
                         contentDescription = t(R.string.save),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
@@ -475,7 +474,7 @@ fun ImageViewerScreen(
                         onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
                     ) {
                         Icon(
-                            imageVector = if (vertical) Icons.Filled.SwapHoriz else Icons.Filled.SwapVert,
+                            imageVector = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
                             contentDescription = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
@@ -485,7 +484,7 @@ fun ImageViewerScreen(
                 if (pages.size > 1) {
                     RoundIconButton(onClick = { showThumbs = !showThumbs }) {
                         Icon(
-                            imageVector = Icons.Filled.GridView,
+                            imageVector = PexiovIcons.GridView,
                             contentDescription = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
@@ -497,7 +496,7 @@ fun ImageViewerScreen(
 
         // 缩略图条：点哪页跳哪页
         AnimatedVisibility(
-            visible = showThumbs && pages.size > 1,
+            visible = chromeVisible && showThumbs && pages.size > 1,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -516,15 +515,15 @@ fun ImageViewerScreen(
                         val selected = index == current
                         AsyncImage(
                             model = url,
-                            contentDescription = t(R.string.page_number, index + 1),
+                            contentDescription = t(R.string.page_number).format(index + 1),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(60.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(ViewerThumbnailShape)
                                 .then(
                                     if (selected) {
-                                        Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp))
+                                        Modifier.border(2.dp, Color.White, ViewerThumbnailShape)
                                     } else {
                                         Modifier
                                     },
@@ -575,7 +574,7 @@ fun ImageViewerScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(ContinuousCapsule)
                     .background(Color.Black.copy(alpha = 0.42f))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
@@ -619,7 +618,7 @@ fun ImageViewerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FlatTextButton(
-                        text = I18n.quantity(R.plurals.save_all_pages, pages.size),
+                        text = "${t(R.string.save_all)} · ${pages.size} ${t(R.string.local_ui_0140)}",
                         onClick = {
                             saveMenuOpen = false
                             savePages(pages.indices.toList())
@@ -638,6 +637,8 @@ fun ImageViewerScreen(
     }
     }
 }
+
+private val ViewerThumbnailShape = ContinuousRoundedRectangle(6.dp)
 
 @Composable
 private fun DownloadPagePicker(
@@ -659,7 +660,7 @@ private fun DownloadPagePicker(
                     )
                     val all = selected.size == thumbs.size
                     FlatTextButton(
-                        text = t(if (all) R.string.deselect_all else R.string.select_all),
+                        text = t(if (all) "取消全选" else "全选"),
                         onClick = { selected = if (all) emptySet() else thumbs.indices.toSet() },
                     )
                 }
@@ -672,7 +673,7 @@ private fun DownloadPagePicker(
                 ) {
                     items(thumbs.size) { index ->
                         val checked = index in selected
-                        val outline = RoundedCornerShape(10.dp)
+                        val outline = ContinuousRoundedRectangle(10.dp)
                         val accent = NexioTheme.colorScheme.primary
                         Box(
                             Modifier
@@ -697,7 +698,7 @@ private fun DownloadPagePicker(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(5.dp)
-                                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.72f), ViewerThumbnailShape)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -1065,7 +1066,7 @@ private fun RoundIconButton(
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(Color.Black.copy(alpha = 0.42f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

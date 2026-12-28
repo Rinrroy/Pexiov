@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,29 +32,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
-import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FollowVisibility
@@ -64,8 +58,14 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.components.AuthorIdentity
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -172,11 +172,26 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val failure = list.failedOffset
+                    val next = page.nextOffset
+                    if (authors.isEmpty()) {
+                        stateItem(list.scroll, "state-$next") {
+                            when {
+                                failure != null -> LoadFailure(title = t(R.string.local_ui_0017)) { request(failure) }
+                                next != null -> {
+                                    LaunchedEffect(list, next) { request(next) }
+                                    LoadingNote()
+                                }
+                                list.loading -> LoadingNote()
+                                page.authors.isEmpty() -> EmptyState(t(R.string.local_ui_0124))
+                                else -> EmptyState(t(R.string.all_artists_follow_are_muted))
+                            }
+                        }
+                        return@LazyColumn
+                    }
                     if (failure == 0) item(key = "retry-first") { RetryFollowing { request(0) } }
                     items(authors, key = { it.user.userId }) { author ->
                         FollowingCard(author, onOpenUser, onOpenDetail)
                     }
-                    val next = page.nextOffset
                     item(key = "tail-$next") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                             when {
@@ -186,9 +201,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                                     LaunchedEffect(list, next) { request(next) }
                                     LoadingMoreNote()
                                 }
-                                page.authors.isEmpty() -> Hint(t(R.string.no_authors_followed_here_yet))
-                                authors.isEmpty() -> Hint(t(R.string.all_artists_follow_are_muted))
-                                else -> Hint(t(R.string.youve_reached_end_this_list))
+                                else -> Hint(t(R.string.local_ui_0031))
                             }
                         }
                     }
@@ -200,10 +213,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
 
 @Composable
 private fun RetryFollowing(retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Hint(t(R.string.couldnt_load_list_try_again))
-        FlatTextButton(text = t(R.string.retry), onClick = retry)
-    }
+    RetryNote(onRetry = retry)
 }
 
 @Composable
@@ -221,33 +231,13 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
     Card(
         onClick = { onOpenUser(user.userId) },
         modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.Sink,
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(NexioTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = user.name.take(user.name.offsetByCodePoints(0, 1)),
-                        style = NexioTheme.textStyles.body1,
-                        color = NexioTheme.colorScheme.onPrimaryContainer,
-                    )
-                    if (user.avatarUrl.isNotBlank()) {
-                        AsyncImage(user.avatarUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    NexioText(user.name, style = NexioTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    NexioText(
-                        text = if (author.account.isBlank()) "UID ${user.userId}" else "@${author.account}",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            AuthorIdentity(
+                name = user.name,
+                avatarUrl = user.avatarUrl,
+                subtitle = if (author.account.isBlank()) "UID ${user.userId}" else "@${author.account}",
+            ) {
                 Icon(NexioIcons.ChevronForward, null, Modifier.size(18.dp), tint = NexioTheme.colorScheme.onSurfaceVariant)
             }
             if (works.isNotEmpty()) {

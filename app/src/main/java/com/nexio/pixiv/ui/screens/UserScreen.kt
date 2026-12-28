@@ -1,20 +1,17 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.background
+import com.nexio.pixiv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,19 +20,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Link
+import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -48,7 +43,6 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -56,23 +50,28 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.UserProfile
 import com.nexio.pixiv.ui.UserViewModel
+import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
-import com.nexio.pixiv.ui.components.IllustEditHeader
+import com.nexio.pixiv.ui.components.EditSelectAllIcon
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.TranslatePill
-import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -174,18 +173,6 @@ fun UserScreen(
             // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             val columns = if (rememberIsPhoneLandscape()) 4 else 2
             Column(modifier = Modifier.fillMaxSize()) {
-                if (selection.editing) {
-                    // 编辑态固定编辑头：与资料卡同一顶距口径（状态栏 + 折叠顶栏），替换资料卡 / 分段
-                    Box(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
-                        IllustEditHeader(
-                            count = selectedWorks.size,
-                            allSelected = selection.allSelected(shownWorks),
-                            onCancel = selection::exit,
-                            onToggleAll = { selection.toggleAll(shownWorks) },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
-                }
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(columns),
                     state = gridState,
@@ -198,15 +185,13 @@ fun UserScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        // 编辑态顶部固定编辑头已占位，列表只留 10dp 顶距；底部给编辑底栏让位
-                        top = if (selection.editing) 10.dp else topPadding,
-                        bottom = if (selection.editing) bottomBarContentPadding() else 24.dp,
+                        top = topPadding,
+                        bottom = 24.dp,
                     ),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // 编辑态由顶部固定编辑头接管，资料卡让位，列表直接从作品开始
-                    if (!selection.editing) item(key = "author", span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "author", span = StaggeredGridItemSpan.FullLine) {
                         UserProfileCard(
                             userId = userId,
                             profile = profile,
@@ -216,7 +201,7 @@ fun UserScreen(
                     }
 
                     // 「插画 / 小说」分段：资料卡下面，跟着列表一起滚（同排行页日期行）
-                    if (hasNovels && !selection.editing) {
+                    if (hasNovels) {
                         item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
                             GlassMeltGroup(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -236,56 +221,40 @@ fun UserScreen(
                     }
 
                     // 首批 ID 请求失败时尚无小说分段，重试入口放在资料卡下方。
-                    if (!selection.editing && !novelsLoaded && viewModel.novelsMoreFailed) {
+                    if (!novelsLoaded && viewModel.novelsMoreFailed && (itemCount > 0 || !failed)) {
                         item(key = "novels-retry", span = StaggeredGridItemSpan.FullLine) {
-                            FlatTextButton(
-                                text = t(R.string.novel) + " · " + t(R.string.load_retry_message),
-                                onClick = viewModel::ensureNovelsLoaded,
-                            )
+                            RetryNote(t(R.string.local_ui_0068), viewModel::ensureNovelsLoaded)
                         }
                     }
 
-                    if (anyLoading && itemCount == 0) {
-                        item(key = "loading", span = StaggeredGridItemSpan.FullLine) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { LoadingNote() }
-                        }
-                    }
-
-                    error?.let { message ->
-                        item(key = "error", span = StaggeredGridItemSpan.FullLine) {
-                            NexioText(
-                                text = message,
-                                style = NexioTheme.textStyles.body2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    if (!anyLoading && !failed && itemCount == 0 && error == null) {
-                        item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NexioText(
+                    if (itemCount == 0) {
+                        stateItem(gridState) {
+                            if (anyLoading || anyMore) {
+                                LoadingNote()
+                            } else if (failed || error != null) {
+                                LoadFailure(error, onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::load)
+                            } else {
+                                EmptyState(
                                     text = when {
                                         muted -> t(R.string.this_artist_muted_this_device)
-                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t(R.string.settings_hide_these_works)
-                                        AuthManager.isLoggedIn ->
-                                            t(if (tab == 1) R.string.no_public_novels else R.string.no_public_illustrations)
-                                        else -> t(R.string.sign_load_this_artists_works)
+                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t(R.string.local_ui_0133)
+                                        AuthManager.isLoggedIn -> if (tab == 1) t(R.string.local_ui_0121) else t(R.string.local_ui_0123)
+                                        else -> t(R.string.local_ui_0097)
                                     },
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (!muted && !AuthManager.isLoggedIn) {
-                                    FlatTextButton(
-                                        text = t(R.string.go_to_login),
-                                        onClick = onOpenLogin,
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
+                                ) {
+                                    if (!muted && !AuthManager.isLoggedIn) {
+                                        FlatTextButton(
+                                            text = t(R.string.sign_in),
+                                            onClick = onOpenLogin,
+                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        )
+                                    }
                                 }
                             }
+                        }
+                    } else if (error != null) {
+                        item(key = "error", span = StaggeredGridItemSpan.FullLine) {
+                            RetryNote(error, viewModel::load)
                         }
                     }
 
@@ -318,15 +287,15 @@ fun UserScreen(
                         }
                     }
 
-                    if (itemCount > 0 || failed) {
+                    if (itemCount > 0) {
                         item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
                             UserListTail(
                                 loadingMore = anyMore,
                                 failed = failed,
                                 onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::loadMore,
                                 endReached = allEnd,
-                                endText = if (tab == 1) t(R.string.thats_all_novels) else t(R.string.thats_all_their_works),
-                                moreText = if (tab == 1) t(R.string.more_novels_hint) else t(R.string.more_works_hint),
+                                endText = t(R.string.local_ui_0031),
+                                moreText = t(R.string.local_ui_0011),
                             )
                         }
                     }
@@ -349,37 +318,60 @@ fun UserScreen(
                 CollapsibleTopAppBar(
                     title = profile?.name ?: t(R.string.artist),
                     largeTitle = profile?.name ?: t(R.string.artist),
-                    showLargeTitle = false,
+                    showLargeTitle = true,
+                    // 编辑态左右也是标准 42dp 图标按钮，标题避让与常态一致
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
                     startAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = t(R.string.back),
-                            performHapticFeedback = false,
-                            iconSize = 25.dp,
-                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+                        if (selection.editing) {
+                            TopBarEditIconButton(
+                                icon = NexioIcons.Close,
+                                contentDescription = t(R.string.cancel),
+                                onClick = selection::exit,
+                                backdrop = backdrop,
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        } else {
+                            IconButton(
+                                onClick = onBack,
+                                backdrop = backdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = t(R.string.back),
+                                performHapticFeedback = false,
+                                iconSize = 25.dp,
+                                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        }
                     },
                     endAction = { backdropAlpha, shadowAlpha ->
-                        IconButton(
-                            onClick = {
-                                com.nexio.pixiv.data.ExternalOpen.open(
-                                    context,
-                                    "https://www.pixiv.net/users/$userId",
-                                )
-                            },
-                            backdrop = backdrop,
-                            icon = NexioIcons.Link,
-                            contentDescription = t(R.string.open_browser),
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
+                        if (selection.editing) {
+                            TopBarEditIconButton(
+                                icon = EditSelectAllIcon,
+                                contentDescription = t(if (selection.allSelected(shownWorks)) "取消全选" else "全选"),
+                                onClick = { selection.toggleAll(shownWorks) },
+                                backdrop = backdrop,
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    com.nexio.pixiv.data.ExternalOpen.open(
+                                        context,
+                                        "https://www.pixiv.net/users/$userId",
+                                    )
+                                },
+                                backdrop = backdrop,
+                                icon = NexioIcons.Link,
+                                contentDescription = t(R.string.open_browser),
+                                backdropAlpha = backdropAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        }
                     },
                 )
             }
@@ -407,35 +399,17 @@ private fun UserProfileCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            AuthorIdentity(
+                name = profile?.name ?: t(R.string.artist_with_id).format(userId),
+                avatarUrl = profile?.avatarUrl.orEmpty(),
+                avatarSize = 56.dp,
+                subtitle = buildString {
+                    append("UID $userId")
+                    profile?.let { append(t(R.string.following_count).format(it.following)) }
+                    if (worksCount > 0) append(t(R.string.works_count).format(worksCount))
+                },
+                subtitleLines = 3,
             ) {
-                AsyncImage(
-                    model = profile?.avatarUrl.orEmpty(),
-                    contentDescription = profile?.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(NexioTheme.colorScheme.surfaceVariant),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    NexioText(
-                        text = profile?.name ?: t(R.string.artist_with_id, userId),
-                        style = NexioTheme.textStyles.headline2,
-                        maxLines = 1,
-                    )
-                    NexioText(
-                        text = buildString {
-                            append("UID $userId")
-                            profile?.let { append(t(R.string.following_count, it.following)) }
-                            if (worksCount > 0) append(t(R.string.works_count, worksCount))
-                        },
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 FollowButton(userId = userId)
             }
             MuteActions(null, userId, profile?.name.orEmpty(), emptyList())
@@ -464,7 +438,7 @@ private fun UserListTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
-            failed -> FlatTextButton(text = t(R.string.retry), onClick = onRetry)
+            failed -> RetryNote(onRetry = onRetry)
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote1,

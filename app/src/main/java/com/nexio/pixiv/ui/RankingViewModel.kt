@@ -19,7 +19,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自带一排筛选选项。
+ * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自拥有独立的筛选项。
  * [options] 的顺序就是筛选下标（见 [RankingViewModel.selectFeatureFilter]）。
  */
 internal enum class FeaturedRanking(@StringRes val label: Int, val options: List<Int>) {
@@ -36,9 +36,6 @@ class RankingViewModel(
 
     var mode by mutableStateOf(RankingMode.DAILY)
         private set
-
-    /** 主分段（列表首项）上一次停的普通榜单下标：R-18 / 特色榜期间滑块仍停在它上面。 */
-    internal var lastNormalIndex by mutableIntStateOf(0)
 
     /** null = 最新一期；否则 YYYYMMDD。 */
     var date by mutableStateOf<String?>(null)
@@ -111,20 +108,23 @@ class RankingViewModel(
 
     /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
     fun ensureLoaded() {
-        if (loadedOnce || isLoading || job?.isActive == true) return
+        if (featured != null || loadedOnce || isLoading || job?.isActive == true) return
         refresh()
     }
 
     fun selectMode(mode: RankingMode) {
         if (featured == null && mode == this.mode) return
+        featuredJob?.cancel()
         featured = null
+        items = emptyList()
         this.mode = mode
         pendingScrollReset = true
         refresh()
     }
 
     fun selectDate(date: String?) {
-        if (featured == null && date == this.date) return
+        if (featured != null || date == this.date) return
+        items = emptyList()
         this.date = date
         pendingScrollReset = true
         refresh()
@@ -133,6 +133,8 @@ class RankingViewModel(
     /** 选特色榜；重复点同一个且已有数据时不动。 */
     internal fun selectFeatured(ranking: FeaturedRanking) {
         if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
+        job?.cancel()
+        isLoading = false
         val changed = featured != ranking
         featured = ranking
         if (changed) featuredFilter = 0

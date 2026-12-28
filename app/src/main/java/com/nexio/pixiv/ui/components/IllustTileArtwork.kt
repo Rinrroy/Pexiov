@@ -9,27 +9,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
-import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.theme.NexioTheme
 import kotlin.math.abs
 
-/** 未拿到图片比例前的占位格比例：高 = 宽 × 2。 */
-internal const val TilePlaceholderRatio = 0.5f
-
-/** 占位格（骨架 / 卡片等待首张预览）的脉冲透明度：0.35 ↔ 1 循环。 */
+/** 卡片等待首张预览时的脉冲透明度。 */
 @Composable
 internal fun rememberTilePulse(): State<Float> =
     rememberInfiniteTransition(label = "tilePulse").animateFloat(
@@ -41,26 +31,6 @@ internal fun rememberTilePulse(): State<Float> =
         ),
         label = "tilePulseAlpha",
     )
-
-/** 占位格：NexioUI 卡片底色（surfaceContainer）+ 脉冲特效，数据 / 预览没回来前先占住网格。 */
-@Composable
-internal fun TileSkeleton(modifier: Modifier = Modifier) {
-    val isDark = NexioTheme.colorScheme.surface.luminance() < 0.5f
-    val base = NexioTheme.colorScheme.surfaceContainer
-    val pulse = rememberTilePulse()
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = base,
-            contentColor = NexioTheme.colorScheme.onSurfaceVariant,
-        ),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(TilePlaceholderRatio)) {
-            TilePulseOverlay(isDark = isDark, pulse = pulse, modifier = Modifier.matchParentSize())
-        }
-    }
-}
 
 /** 卡片等待首张预览时的脉冲层：叠在占位底色上，只在绘制期读动画值。 */
 @Composable

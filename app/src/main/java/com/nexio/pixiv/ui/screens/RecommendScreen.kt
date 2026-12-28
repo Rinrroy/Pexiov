@@ -1,12 +1,12 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,10 +27,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
@@ -41,40 +40,39 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.HomeIllustEditHeader
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
-import com.nexio.pixiv.ui.components.LoadingCaption
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
+import com.nexio.pixiv.ui.components.PagePullToRefresh
 import com.nexio.pixiv.ui.components.PixivisionCarousel
 import com.nexio.pixiv.ui.components.ReportIllustEditBar
-import com.nexio.pixiv.ui.components.StateCard
-import com.nexio.pixiv.ui.components.TileSkeleton
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
 /**
  * 首页推荐（照官方 App 主页分三栏）：插画 / 漫画 / 小说，都是按账号口味的推荐。
  * 未登录时提示去登录，不请求接口。
- * 下拉刷新走 miuix PullToRefresh 标准动画；首屏未回来时先铺脉冲占位格（高 = 宽 × 2）。
+ * 首屏状态随列表滚动，已有内容时仅保留顶部下拉反馈。
  *
  * 分段切换（插画 / 漫画 / 小说）是列表首项，随内容一起滚动、滚出屏幕上缘（同排行页日期行）；
  * 切分类回到顶部，列表状态仍由主界面持有。
@@ -124,20 +122,14 @@ fun RecommendScreen(
     }
 
     if (account <= 0L) {
-        Box(
-            modifier = modifier.fillMaxSize().padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column2(
-                title = t(R.string.login_for_personalized),
-                action = t(R.string.go_to_login),
-                onAction = onOpenLogin,
-            )
+        ScrollablePageState(modifier, scrollBehavior, homePadding(scrollBehavior, 16.dp, bottomPadding)) {
+            EmptyState(t(R.string.local_ui_0095)) {
+                FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
+            }
         }
         return
     }
 
-    val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
     val surface = NexioTheme.colorScheme.surface
 
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
@@ -178,6 +170,22 @@ fun RecommendScreen(
         else -> viewModel.novelsRefreshing
     }
 
+    val empty = if (tab == 2) shownNovels.isEmpty() else items.isEmpty()
+    val stateContent: @Composable () -> Unit = {
+        when {
+            loading || (error == null && !loaded) -> LoadingNote()
+            error != null -> LoadFailure(error) {
+                when (tab) {
+                    0 -> viewModel.load()
+                    1 -> viewModel.loadManga()
+                    else -> viewModel.loadNovels()
+                }
+            }
+            tab == 2 -> EmptyState(t(R.string.local_ui_0060))
+            else -> EmptyState(t(R.string.local_ui_0058))
+        }
+    }
+
     // 多选编辑态（与星标 / 排行同一套编辑底栏）：长按插画 / 漫画卡片进入，点按切换选中；小说卡片不参与。
     val selection = key(account) { rememberIllustMultiSelectState() }
     // 切推荐分类（插画 / 漫画 / 小说）时退出编辑，避免选中集混到另一份列表里
@@ -185,7 +193,13 @@ fun RecommendScreen(
     BackHandler(enabled = selection.editing) { selection.exit() }
     val selectedWorks = remember(selection.selectedIds, items) { selection.selectedFrom(items) }
     val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
-    ReportIllustEditBar(editBar, selection, actionSet)
+    ReportIllustEditBar(
+        editBar = editBar,
+        selection = selection,
+        actionSet = actionSet,
+        allSelected = selection.allSelected(items),
+        onToggleAll = { selection.toggleAll(items) },
+    )
 
     // 触底续页：列表和瀑布流各看各的可见范围，都交给 viewModel.loadMore()（内部按当前分类派发）
     LaunchedEffect(listState) {
@@ -206,25 +220,11 @@ fun RecommendScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (selection.editing) {
-            HomeIllustEditHeader(
-                scrollBehavior = scrollBehavior,
-                count = selectedWorks.size,
-                allSelected = selection.allSelected(items),
-                onCancel = selection::exit,
-                onToggleAll = { selection.toggleAll(items) },
-            )
-        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth().background(surface)) {
-            PullToRefresh(
+            PagePullToRefresh(
                 isRefreshing = refreshing,
                 onRefresh = { viewModel.refresh() },
-                modifier = Modifier.fillMaxSize(),
-                pullToRefreshState = rememberPullToRefreshState(),
                 contentPadding = homePadding(scrollBehavior),
-                color = refreshColor,
-                refreshTexts = listOf(t(R.string.pull_refresh), t(R.string.release_refresh), t(R.string.refreshing), t(R.string.refreshed)),
-                refreshTextStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = refreshColor),
             ) {
                 if (columns <= 1) {
                     LazyColumn(
@@ -233,66 +233,40 @@ fun RecommendScreen(
                             .fillMaxSize()
                             .scrollEdge(listState, scrollBehavior)
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = if (selection.editing) {
-                            // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
-                            PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
-                        } else {
-                            homePadding(scrollBehavior, 16.dp, bottomPadding)
-                        },
+                        contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
-                        if (tab <= 1) {
-                            if (error != null && items.isEmpty()) {
-                                item(key = "error") { RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() } }
-                            } else {
-                                if (tab == 0 && viewModel.pixivision.isNotEmpty()) {
-                                    item(key = "pixivision") {
-                                        PixivisionCarousel(
-                                            items = viewModel.pixivision,
-                                            onOpen = onOpenPixivision,
-                                            modifier = Modifier.padding(bottom = 6.dp),
-                                        )
-                                    }
-                                }
-                                if (items.isEmpty()) {
-                                    item(key = "sk-note") { LoadingCaption(modifier = Modifier.fillMaxWidth()) }
-                                    items(count = 4, key = { "sk-$it" }) { TileSkeleton() }
-                                } else {
-                                    items(items, key = { it.id }) { illust ->
-                                        IllustCard(
-                                            illust = illust,
-                                            favorites = favorites,
-                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
-                                            selectionMode = selection.editing,
-                                            selected = illust.id in selection.selectedIds,
-                                            onLongClick = { selection.onLongPress(illust) },
-                                        )
-                                    }
-                                    item(key = "recommend-footer") {
-                                        RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
-                                    }
-                                }
+                        if (tab == 0 && viewModel.pixivision.isNotEmpty() && (!empty || error == null)) {
+                            item(key = "pixivision") {
+                                PixivisionCarousel(
+                                    items = viewModel.pixivision,
+                                    onOpen = onOpenPixivision,
+                                    modifier = Modifier
+                                        // 顶部轮播不受列表 16dp 横向内边距约束：全宽铺满，翻页时卡片滑到屏幕边缘不再被裁
+                                        .fullBleedHorizontal(16.dp)
+                                        .padding(bottom = 6.dp),
+                                )
                             }
-                        } else {
-                            if (error != null && shownNovels.isEmpty()) {
-                                item(key = "error") { RecommendError(error) { viewModel.loadNovels() } }
-                            } else if (shownNovels.isEmpty() && (loading || !loaded)) {
-                                item(key = "novels-loading") {
-                                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                                        LoadingNote()
-                                    }
-                                }
-                            } else if (shownNovels.isEmpty()) {
-                                item(key = "novels-empty") { StateCard(text = t(R.string.no_recommended_novels_yet_check)) }
-                            } else {
-                                items(shownNovels, key = { "n-${it.id}" }) { novel ->
-                                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-                                }
-                                item(key = "novels-footer") {
-                                    RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
-                                }
+                        }
+                        when {
+                            empty -> stateItem(listState, content = stateContent)
+                            tab == 2 -> items(shownNovels, key = { "n-${it.id}" }) { novel ->
+                                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                             }
+                            else -> items(items, key = { it.id }) { illust ->
+                                IllustCard(
+                                    illust = illust,
+                                    favorites = favorites,
+                                    onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                    selectionMode = selection.editing,
+                                    selected = illust.id in selection.selectedIds,
+                                    onLongClick = { selection.onLongPress(illust) },
+                                )
+                            }
+                        }
+                        if (!empty) item(key = "recommend-footer") {
+                            RecommendFooter(loadingMore, viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 } else {
@@ -303,91 +277,65 @@ fun RecommendScreen(
                             .fillMaxSize()
                             .scrollEdge(gridState, scrollBehavior)
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = if (selection.editing) {
-                            // 编辑态页顶固定编辑头已占掉顶栏高度，列表只留 10dp 顶距（同收藏页编辑态）
-                            PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomPadding)
-                        } else {
-                            homePadding(scrollBehavior, 16.dp, bottomPadding)
-                        },
+                        contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
                             RecommendTabsHeader(tab, selectTab, tabsBackdrop)
                         }
-                        if (tab <= 1) {
-                            if (error != null && items.isEmpty()) {
-                                item(key = "error", span = StaggeredGridItemSpan.FullLine) {
-                                    RecommendError(error) { if (tab == 0) viewModel.load() else viewModel.loadManga() }
-                                }
-                            } else {
-                                if (tab == 0 && viewModel.pixivision.isNotEmpty()) {
-                                    item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
-                                        PixivisionCarousel(
-                                            items = viewModel.pixivision,
-                                            onOpen = onOpenPixivision,
-                                            modifier = Modifier.padding(bottom = 6.dp),
-                                        )
-                                    }
-                                }
-                                if (items.isEmpty() && !loaded) {
-                                    item(key = "sk-note", span = StaggeredGridItemSpan.FullLine) {
-                                        LoadingCaption(modifier = Modifier.fillMaxWidth())
-                                    }
-                                    items(count = columns * 4, key = { "sk-$it" }) { TileSkeleton() }
-                                } else if (items.isEmpty()) {
-                                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                                        StateCard(text = t(R.string.recommendations_empty))
-                                    }
-                                } else {
-                                    items(items, key = { it.id }) { illust ->
-                                        IllustTile(
-                                            illust = illust,
-                                            gridState = gridState,
-                                            favorites = favorites,
-                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
-                                            selectionMode = selection.editing,
-                                            selected = illust.id in selection.selectedIds,
-                                            onLongClick = { selection.onLongPress(illust) },
-                                        )
-                                    }
-                                    item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
-                                        RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
-                                    }
-                                }
+                        if (tab == 0 && viewModel.pixivision.isNotEmpty() && (!empty || error == null)) {
+                            item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {
+                                PixivisionCarousel(
+                                    items = viewModel.pixivision,
+                                    onOpen = onOpenPixivision,
+                                    modifier = Modifier
+                                        // 顶部轮播不受列表 16dp 横向内边距约束：全宽铺满，翻页时卡片滑到屏幕边缘不再被裁
+                                        .fullBleedHorizontal(16.dp)
+                                        .padding(bottom = 6.dp),
+                                )
                             }
-                        } else {
-                            if (error != null && shownNovels.isEmpty()) {
-                                item(key = "error", span = StaggeredGridItemSpan.FullLine) {
-                                    RecommendError(error) { viewModel.loadNovels() }
-                                }
-                            } else if (shownNovels.isEmpty() && (loading || !loaded)) {
-                                item(key = "novels-loading", span = StaggeredGridItemSpan.FullLine) {
-                                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                                        LoadingNote()
-                                    }
-                                }
-                            } else if (shownNovels.isEmpty()) {
-                                item(key = "novels-empty", span = StaggeredGridItemSpan.FullLine) {
-                                    StateCard(text = t(R.string.no_recommended_novels_yet_check))
-                                }
-                            } else {
-                                items(
-                                    items = shownNovels,
-                                    key = { "n-${it.id}" },
-                                    span = { StaggeredGridItemSpan.FullLine },
-                                ) { novel ->
-                                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-                                }
-                                item(key = "novels-footer", span = StaggeredGridItemSpan.FullLine) {
-                                    RecommendFooter(loadingMore = loadingMore, loadMore = viewModel::loadMore, endReached = endReached)
-                                }
+                        }
+                        when {
+                            empty -> stateItem(gridState, content = stateContent)
+                            tab == 2 -> items(shownNovels, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
+                                NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
                             }
+                            else -> items(items, key = { it.id }) { illust ->
+                                IllustTile(
+                                    illust = illust,
+                                    gridState = gridState,
+                                    favorites = favorites,
+                                    onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                    selectionMode = selection.editing,
+                                    selected = illust.id in selection.selectedIds,
+                                    onLongClick = { selection.onLongPress(illust) },
+                                )
+                            }
+                        }
+                        if (!empty) item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
+                            RecommendFooter(loadingMore, viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** 在保持父布局占位宽度不变的前提下，把内容横向扩展到父约束外 [inset]（用于列表内边距中的全宽轮播）。 */
+private fun Modifier.fullBleedHorizontal(inset: Dp): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val bleed = inset.roundToPx()
+    val expandedWidth = constraints.maxWidth + bleed * 2
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = expandedWidth, maxWidth = expandedWidth),
+    )
+    layout(constraints.maxWidth, placeable.height) {
+        placeable.place(-bleed, 0)
     }
 }
 
@@ -415,17 +363,11 @@ private fun RecommendTabsHeader(
 }
 
 @Composable
-private fun RecommendError(message: String, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column2(title = message, action = t(R.string.retry), onAction = onRetry)
-    }
-}
-
-@Composable
 private fun RecommendFooter(
     loadingMore: Boolean,
     loadMore: () -> Unit,
     endReached: Boolean,
+    failed: Boolean,
 ) {
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -433,31 +375,13 @@ private fun RecommendFooter(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
+            failed -> RetryNote(onRetry = loadMore)
             endReached -> NexioText(
-                text = t(R.string.no_more_recommendations),
+                text = t(R.string.local_ui_0031),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             else -> FlatTextButton(text = t(R.string.load_more), onClick = loadMore)
         }
-    }
-}
-
-@Composable
-private fun Column2(
-    title: String,
-    action: String,
-    onAction: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        NexioText(
-            text = title,
-            style = NexioTheme.textStyles.body2,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
-        )
-        FlatTextButton(text = action, onClick = onAction)
     }
 }

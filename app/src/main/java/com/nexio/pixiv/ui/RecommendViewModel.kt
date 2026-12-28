@@ -57,6 +57,9 @@ class RecommendViewModel internal constructor(
     var tab by mutableStateOf(0)
         private set
 
+    private val failedPages = androidx.compose.runtime.mutableStateMapOf<Int, Boolean>()
+    internal val moreFailed: Boolean get() = failedPages[tab] == true
+
     // ── 插画 ───────────────────────────────────────────────
     private val illustPages = rankedIllustPages()
     val items: List<Illust> get() = illustPages.items
@@ -190,6 +193,7 @@ class RecommendViewModel internal constructor(
 
     fun load(isRefresh: Boolean = false) {
         if (!ownsAccount()) return
+        failedPages.remove(0)
         featureJob?.cancel()
         job?.cancel()
         moreJob?.cancel()
@@ -215,6 +219,7 @@ class RecommendViewModel internal constructor(
 
     fun loadManga(isRefresh: Boolean = false) {
         if (!ownsAccount()) return
+        failedPages.remove(1)
         mangaJob?.cancel()
         mangaMoreJob?.cancel()
         mangaError = null
@@ -237,6 +242,7 @@ class RecommendViewModel internal constructor(
 
     fun loadNovels(isRefresh: Boolean = false) {
         if (!ownsAccount()) return
+        failedPages.remove(2)
         novelsJob?.cancel()
         novelsMoreJob?.cancel()
         novelsError = null
@@ -271,6 +277,7 @@ class RecommendViewModel internal constructor(
         val cursor = nextUrl
         if (loading || refreshing || loadingMore) return
         if (endReached || cursor.isNullOrBlank()) return
+        failedPages.remove(0)
         loadingMore = true
         moreJob = request({ illustrations(cursor) }) { result ->
             result
@@ -279,6 +286,7 @@ class RecommendViewModel internal constructor(
                     nextUrl = batch.nextUrl
                     if (batch.nextUrl == null) endReached = true
                 }
+                .onFailure { failedPages[0] = true }
             loadingMore = false
         }
     }
@@ -287,6 +295,7 @@ class RecommendViewModel internal constructor(
         val cursor = mangaNextUrl
         if (mangaLoading || mangaRefreshing || mangaLoadingMore) return
         if (mangaEndReached || cursor.isNullOrBlank()) return
+        failedPages.remove(1)
         mangaLoadingMore = true
         mangaMoreJob = request({ manga(cursor) }) { result ->
             result
@@ -295,6 +304,7 @@ class RecommendViewModel internal constructor(
                     mangaNextUrl = batch.nextUrl
                     if (batch.nextUrl == null) mangaEndReached = true
                 }
+                .onFailure { failedPages[1] = true }
             mangaLoadingMore = false
         }
     }
@@ -303,6 +313,7 @@ class RecommendViewModel internal constructor(
         val cursor = novelsNextUrl
         if (novelsLoading || novelsRefreshing || novelsLoadingMore) return
         if (novelsEndReached || cursor.isNullOrBlank()) return
+        failedPages.remove(2)
         novelsLoadingMore = true
         novelsMoreJob = request({ novelPage(cursor) }) { result ->
             result
@@ -311,11 +322,13 @@ class RecommendViewModel internal constructor(
                     novelsNextUrl = batch.nextUrl
                     if (batch.nextUrl == null) novelsEndReached = true
                 }
+                .onFailure { failedPages[2] = true }
             novelsLoadingMore = false
         }
     }
 
     private fun clear() {
+        failedPages.clear()
         featureJob?.cancel()
         job?.cancel()
         moreJob?.cancel()

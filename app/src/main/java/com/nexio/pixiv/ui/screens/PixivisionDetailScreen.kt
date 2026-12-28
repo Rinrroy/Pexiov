@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Share
@@ -44,14 +46,16 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ArticleContent
 import com.nexio.pixiv.data.ArticleHtml
 import com.nexio.pixiv.data.ArticleNode
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaTags
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.stateItem
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -210,24 +214,12 @@ fun PixivisionDetailScreen(
                     }
                 }
             }
-            if (!loading && nodes.isEmpty()) {
-                item(key = "failed") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NexioText(
-                            text = t(R.string.couldnt_load_article_try_again),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                        NexioText(
-                            text = t(R.string.open_in_browser),
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .continuousClip(10.dp)
-                                .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .clickable { com.nexio.pixiv.data.ExternalOpen.open(context, url) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
+            if (nodes.isEmpty()) {
+                stateItem(listState) {
+                    if (loading) LoadingNote() else EmptyState(t(R.string.local_ui_0064)) {
+                        FlatTextButton(text = t(R.string.open_in_browser), onClick = {
+                            com.nexio.pixiv.data.ExternalOpen.open(context, url)
+                        })
                     }
                 }
             }
@@ -336,7 +328,7 @@ fun PixivisionDetailScreen(
                 item(key = "source") {
                     Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         NexioText(
-                            text = t(R.string.source_pixivision),
+                            text = "原文：pixivision",
                             style = NexioTheme.textStyles.footnote2,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.clickable {

@@ -1,13 +1,16 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,13 +32,15 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadPage
 import com.nexio.pixiv.data.DownloadProgress
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.data.downloadLabel
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.RetryButton
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 
 @Composable
 internal fun DownloadsScreen(onBack: () -> Unit) {
@@ -50,11 +55,11 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     val failed = remember(pages) { pages.count { it.failure != null } }
     val pending = pages.size - saved - failed
     NexioSubPage(title = t(R.string.download_queue), onBack = onBack, recordKey = state) { behavior, _, _ ->
+        val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = list,
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
@@ -62,26 +67,23 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp,
+                bottom = 32.dp + navigationBottom,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             error?.let { message ->
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NexioText(text = t(message), modifier = Modifier.weight(1f))
-                        FlatTextButton(text = t(R.string.retry), onClick = DownloadQueue::wake)
-                    }
+                    RetryNote(t(message), DownloadQueue::wake)
                 }
             }
             if (pages.isEmpty() && error == null) {
-                item { DownloadCaption(t(R.string.nothing_queue_yet_save_original)) }
+                stateItem(list) { EmptyState(t(R.string.local_ui_0119), detail = t(R.string.local_ui_0028)) }
             }
             if (pages.isNotEmpty()) {
                 item(key = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         NexioText(
-                            text = t(R.string.queue_summary, saved, pages.size, pending, failed),
+                            text = "${t(R.string.saved)} $saved / ${pages.size}    ${t(R.string.pending_download)} $pending    ${t(R.string.failed)} $failed",
                             style = NexioTheme.textStyles.footnote1,
                         )
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
@@ -91,7 +93,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (pending > 0 || state.paused) {
                                     FlatTextButton(
-                                        text = t(if (state.paused) R.string.resume_downloads else R.string.pause_downloads),
+                                        text = t(if (state.paused) "继续下载" else "暂停下载"),
                                         onClick = { DownloadQueue.setPaused(!state.paused) },
                                         modifier = Modifier.weight(1f),
                                     )
@@ -142,18 +144,18 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
                 overflow = TextOverflow.Ellipsis,
             )
             val label = when {
-                page.saved -> t(R.string.saved) + page.dir.takeIf { it.isNotBlank() }?.let { " · ${downloadLabel(it)}" }.orEmpty()
-                page.failure != null -> "${t(R.string.failed)} · ${downloadLabel(page.failure)}"
+                page.saved -> t(R.string.saved) + page.dir.takeIf { it.isNotBlank() }?.let { " · ${t(it)}" }.orEmpty()
+                page.failure != null -> "${t(R.string.failed)} · ${t(page.failure)}"
                 paused -> t(R.string.paused)
                 progress == null -> t(R.string.queued)
                 progress.bytes == 0L -> t(R.string.connecting)
-                progress.total > 0L -> "${t(R.string.downloading)} ${progress.bytes * 100 / progress.total}%"
-                else -> "${t(R.string.downloading)} ${progress.bytes / 1024} KiB"
+                progress.total > 0L -> "${t(R.string.download_percent)} ${progress.bytes * 100 / progress.total}%"
+                else -> "${t(R.string.download_percent)} ${progress.bytes / 1024} KiB"
             }
             val caption = if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
                 "#${page.id} · ${t(R.string.animated_gif)} · $label"
             } else {
-                "#${page.id} · ${t(R.string.page_number, page.index + 1)} · $label"
+                "#${page.id} · ${t(R.string.local_ui_0100)} ${page.index + 1} ${t(R.string.local_ui_0140)} · $label"
             }
             DownloadCaption(caption)
             if (!paused && progress != null && progress.total > 0) {
@@ -161,7 +163,7 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
             }
         }
         if (page.failure != null) {
-            FlatTextButton(text = t(R.string.retry), onClick = { DownloadQueue.retry(page.key) })
+            RetryButton(onClick = { DownloadQueue.retry(page.key) })
         }
         FlatTextButton(
             text = when {

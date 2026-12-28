@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,46 +17,45 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
 
 /** 卡片缩略图宽度（dp）。 */
-private const val THUMB_WIDTH = 76f
+private const val THUMB_WIDTH = 96f
 
 /** 缩略图圆角（dp）：与 continuousClip 的圆角一致，用于一镜到底的起手形状。 */
 private const val THUMB_CORNER_DP = 14f
 
 /** 缩略图高度上下限：夹住极端长条，卡片高度别失控。 */
-private const val THUMB_MIN_HEIGHT = 84f
-private const val THUMB_MAX_HEIGHT = 132f
+private const val THUMB_MIN_HEIGHT = 104f
+private const val THUMB_MAX_HEIGHT = 144f
 
 /** 宽高缺失时的兜底比例（常见竖图 3:4）。 */
 private const val DEFAULT_RATIO = 0.75f
@@ -64,10 +65,11 @@ private const val DEFAULT_RATIO = 0.75f
 fun IllustCard(
     illust: Illust,
     modifier: Modifier = Modifier,
-    showRank: Boolean = true,
+    showRank: Boolean = false,
+    rankBadge: Boolean = false,
     /** 搜索结果里显示收藏数，方便核对筛选门槛。 */
     showBookmarks: Boolean = false,
-    /** 传了才在缩略图左上角显示收藏按钮（与瀑布流卡片同款）。 */
+    /** 收藏操作放在标题右侧，长按可编辑。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     /** 一镜到底从缩略图（而不是整张卡片）起手：详情页的「相关推荐」用。 */
     morphFromThumb: Boolean = false,
@@ -96,13 +98,15 @@ fun IllustCard(
         onLongPress = onLongClick,
         modifier = modifier.fillMaxWidth().then(cardMorphModifier),
         pressFeedbackType = PressFeedbackType.Sink,
-        showIndication = true,
-        insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        showIndication = false,
+        insideMargin = PaddingValues(0.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
             IllustCardBody(
                 illust = illust,
-                showRank = showRank,
+                showRank = showRank && !rankBadge,
+                selectionMode = selectionMode,
+                rankBadge = rankBadge && !selectionMode,
                 showBookmarks = showBookmarks,
                 // 多选编辑态让位给勾选圈，不渲染收藏钮
                 favorites = if (selectionMode) null else favorites,
@@ -112,15 +116,12 @@ fun IllustCard(
                     Modifier
                 },
             )
-            // 多选编辑态：选中压暗 + 主色描边 + 左上角勾选圈（与瀑布流卡片同款）
+            // 多选编辑态：主色描边 + 左上角勾选圈（与瀑布流卡片同款）；被选中的卡片不压暗
             if (selectionMode) {
-                if (selected) {
-                    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f)))
-                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .size(24.dp)
+                        .padding(16.dp).size(24.dp)
                         .clip(CircleShape)
                         .background(if (selected) accent else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f))
                         .then(
@@ -135,7 +136,7 @@ fun IllustCard(
                     if (selected) {
                         Icon(
                             imageVector = NexioIcons.Basic.Check,
-                            contentDescription = t(R.string.selected),
+                            contentDescription = com.nexio.pixiv.data.I18n.t(R.string.selected),
                             tint = NexioTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp),
                         )
@@ -157,140 +158,91 @@ fun IllustCard(
 private fun IllustCardBody(
     illust: Illust,
     showRank: Boolean,
+    selectionMode: Boolean,
+    rankBadge: Boolean,
     showBookmarks: Boolean,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
     thumbMorphModifier: Modifier = Modifier,
 ) {
-    // 缩略图按作品真实宽高算框，别用固定 76×102 把竖长图切成方块；
-    // 极端长条（比如 1:6 的条漫）夹在上下限里，免得一张卡占满整屏。
-    val ratio = if (illust.width > 0 && illust.height > 0) {
-        illust.width.toFloat() / illust.height.toFloat()
-    } else {
-        DEFAULT_RATIO
-    }
-    val thumbHeight = (THUMB_WIDTH / ratio).coerceIn(THUMB_MIN_HEIGHT, THUMB_MAX_HEIGHT)
+    val ratio = if (illust.width > 0 && illust.height > 0) illust.width.toFloat() / illust.height else DEFAULT_RATIO
+    val height = (THUMB_WIDTH / ratio).coerceIn(THUMB_MIN_HEIGHT, THUMB_MAX_HEIGHT)
+    val scheme = NexioTheme.colorScheme
+    val secondary = scheme.onSurface.copy(alpha = 0.68f)
+    val master = AppSettings.masterImage
+    val art = remember(illust.thumbUrl, master) { WorkArt(if (master) illust.masterUrl else illust.coverUrl) }
     Row(
+        Modifier.fillMaxWidth().coverWash(art, scheme.surfaceContainer).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box {
-            AsyncImage(
-                model = if (AppSettings.masterImage) illust.masterUrl else illust.thumbUrl,
-                contentDescription = illust.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(THUMB_WIDTH.dp)
-                    .height(thumbHeight.dp)
-                    .then(thumbMorphModifier)
-                    .continuousClip(THUMB_CORNER_DP.dp),
-            )
-            // 缩略图左上角收藏：与瀑布流卡片同款，点一下就地加星/取消
-            favorites?.let { store ->
-                // 只在当前卡片自己的收藏状态变化时重组，不跟随其他作品收藏变化。
-                val starred by remember(store, illust.id) {
-                    derivedStateOf { store.contains(illust.id) }
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                        .size(24.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = if (starred) 0.55f else 0.34f))
-                        .bookmarkGesture(store, illust),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.material3.Icon(
-                        imageVector = if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        contentDescription = t(if (starred) R.string.remove_favorite else R.string.add_favorite),
-                        tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (starred) 1f else 0.9f),
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
+        Box(Modifier.width(THUMB_WIDTH.dp).height(height.dp).then(thumbMorphModifier).continuousClip(THUMB_CORNER_DP.dp)) {
+            WorkCover(art, illust.title, Modifier.fillMaxSize(), allowRetry = !selectionMode)
+            if (rankBadge || showRank) RankBadge(illust.rank, Modifier.padding(6.dp), compact = true)
+            illust.pageLabel?.let {
+                NexioText(
+                    it,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), ContinuousCapsule).padding(horizontal = 7.dp, vertical = 2.dp),
+                    color = Color.White,
+                    style = NexioTheme.textStyles.footnote2,
+                )
             }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showRank) {
-                    NexioText(
-                        text = "#${illust.rank}",
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        color = if (illust.rank <= 3) {
-                            NexioTheme.colorScheme.primary
-                        } else {
-                            NexioTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 NexioText(
-                    text = illust.title,
-                    fontSize = 14.sp,
+                    illust.title.ifBlank { "PID ${illust.id}" },
+                    modifier = Modifier.weight(1f),
+                    style = NexioTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (favorites != null) WorkHeart(illust, favorites, Modifier.size(44.dp))
             }
             NexioText(
-                text = illust.userName,
-                fontSize = 11.sp,
+                illust.userName,
+                style = NexioTheme.textStyles.footnote1,
+                color = secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                illust.tags.take(2).forEach { tag ->
+            if (illust.tags.isNotEmpty()) {
+                NexioText(
+                    illust.tags.take(3).joinToString("  ") { "#$it" },
+                    color = lerp(scheme.primary, scheme.onSurface, 0.25f),
+                    style = NexioTheme.textStyles.footnote2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showBookmarks && illust.bookmarkCount > 0) {
+                    Icon(PexiovIcons.HeartFilled, t(R.string.like), Modifier.size(13.dp), tint = secondary)
+                    NexioText(formatCount(illust.bookmarkCount), color = secondary, fontSize = 11.sp, maxLines = 1)
+                }
+                if (illust.viewCount > 0) {
+                    Icon(PexiovIcons.Browse, t(R.string.local_ui_0103), Modifier.size(15.dp), tint = secondary)
+                    NexioText(formatCount(illust.viewCount), color = secondary, fontSize = 11.sp, maxLines = 1)
+                }
+                if (illust.width > 0 && illust.height > 0) {
                     NexioText(
-                        text = "#$tag",
-                        fontSize = 10.sp,
+                        "${illust.width} × ${illust.height}",
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
+                        color = secondary,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            NexioText(
-                // 网页搜索接口没有浏览量/收藏数，为 0 时就不硬凑
-                text = buildString {
-                    if (showBookmarks && illust.bookmarkCount > 0) {
-                        append(t(R.string.bookmark_count_separator, formatCount(illust.bookmarkCount)))
-                    }
-                    if (illust.viewCount > 0) append(t(R.string.view_count_separator, illust.viewCount))
-                    append("${illust.width}×${illust.height}")
-                },
-                fontSize = 10.sp,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
-}
-
-/** 空态 / 错误态。 */
-@Composable
-fun StateCard(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    val body: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            NexioText(
-                text = text,
-                fontSize = 12.sp,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    Card(modifier = modifier.fillMaxWidth()) { body() }
 }
 
 /** 设置分组：小标题 + 卡片。 */

@@ -1,19 +1,23 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -40,7 +44,6 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -52,8 +55,13 @@ import com.nexio.pixiv.data.SeriesPage
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.seriesError
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -107,20 +115,20 @@ internal fun SeriesScreen(
         val read = entry?.read.orEmpty()
         val latest = data?.latest
         val followed = entry?.followed == true
-        val title = if (ref.novel) R.string.novel_series else R.string.manga_series
-        SeriesList(t(title), onBack, listOf(rows.size, loading, problem, entry)) {
+        val title = if (ref.novel) "小说系列" else "漫画系列"
+        SeriesList(t(title), onBack, listOf(rows.size, loading, problem, entry)) { list ->
             if (owner <= 0) return@SeriesList
             item(key = "intro") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NexioText(text = (data?.ref ?: ref).title.ifBlank { "${t(title)} #${ref.id}" })
                     if (data != null) {
                         val count = if (data.total > 0) "${rows.size} / ${data.total}" else rows.size.toString()
-                        SeriesCaption(t(R.string.series_local_progress, count, rows.count { it.summary.id !in read }))
+                        SeriesCaption("${t(R.string.local_ui_0033)} $count  ·  ${t(R.string.unread)} ${rows.count { it.summary.id !in read }}  ·  ${t(R.string.local_ui_0013)}")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (followed || data != null) {
                             FlatTextButton(
-                                text = t(if (followed) R.string.unfollow_series else R.string.follow_series),
+                                text = t(if (followed) "取消追更" else "追更"),
                                 onClick = {
                                     if (followed) SeriesStore.unfollow(owner, ref)
                                     else if (data != null) SeriesStore.follow(owner, data)
@@ -130,7 +138,7 @@ internal fun SeriesScreen(
                         }
                         if (latest != null) {
                             FlatTextButton(
-                                text = t(if (latest.summary.id in read) R.string.reread_latest_chapter else R.string.read_latest_chapter),
+                                text = t(if (latest.summary.id in read) "重读最新篇" else "读最新篇"),
                                 onClick = { open(latest) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -138,23 +146,31 @@ internal fun SeriesScreen(
                     }
                 }
             }
+            if (rows.isEmpty()) {
+                stateItem(list) {
+                    when {
+                        loading -> LoadingNote()
+                        problem != null -> LoadFailure(t(problem.orEmpty()), onRetry = ::more)
+                        data?.next != null -> EmptyState(t(R.string.local_ui_0136)) {
+                            FlatTextButton(text = t(R.string.load_more), onClick = ::more)
+                        }
+                        else -> EmptyState(t(R.string.local_ui_0057), detail = t(R.string.local_ui_0023))
+                    }
+                }
+                return@SeriesList
+            }
             items(rows, key = { it.summary.id }) { chapter ->
                 SeriesChapterRow(chapter, chapter.summary.id in read) { open(chapter) }
             }
             item(key = "footer") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        loading -> SeriesCaption(rememberLoadingNote())
-                        problem != null -> {
-                            SeriesCaption(problem.orEmpty())
-                            FlatTextButton(text = t(R.string.retry), onClick = { more() }, modifier = Modifier.fillMaxWidth())
-                        }
+                        loading -> LoadingMoreNote()
+                        problem != null -> RetryNote(t(problem.orEmpty()), ::more)
                         data?.next != null -> {
-                            if (rows.isEmpty()) SeriesCaption(t(R.string.no_works_show_this_page))
                             FlatTextButton(text = t(R.string.load_more), onClick = { more() }, modifier = Modifier.fillMaxWidth())
                         }
-                        rows.isEmpty() -> SeriesCaption(t(R.string.no_works_show_check_content))
-                        else -> SeriesCaption(t(R.string.thats_last_page_list))
+                        else -> SeriesCaption(t(R.string.local_ui_0031))
                     }
                 }
             }
@@ -176,19 +192,19 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     }
     key(owner, filter) {
         val scope = rememberCoroutineScope()
-        SeriesList(t(R.string.series_shelf), onBack, listOf(rows, busy, issues)) {
+        SeriesList(t(R.string.series_shelf), onBack, listOf(rows, busy, issues)) { list ->
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty()) {
-                item { SeriesCaption(t(R.string.series_shelf_empty)) }
+                stateItem(list) { EmptyState(t(R.string.local_ui_0131), detail = t(R.string.local_ui_0029)) }
                 return@SeriesList
             }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeriesCaption(t(R.string.series_unread_progress, rows.count { it.unread }, rows.size))
+                    SeriesCaption("${t(R.string.latest_chapter_unread)} ${rows.count { it.unread }} / ${rows.size}  ·  ${t(R.string.local_ui_0071)}")
                     when {
                         busy -> SeriesCaption(t(R.string.let_me_check_new_chapters))
                         else -> FlatTextButton(
-                            text = t(if (rows.any { it.key in issues }) R.string.check_again else R.string.check_updates),
+                            text = t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
                             onClick = { scope.launch { SeriesStore.checkUpdates() } },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -200,7 +216,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
+                    val kind = t(if (row.ref.novel) "小说" else "漫画")
                     val status = when {
                         row.latest == null -> t(R.string.latest_chapter_unavailable)
                         row.unread -> t(R.string.latest_chapter_unread)
@@ -211,7 +227,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
                     issues[row.key]?.let { reason ->
                         SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
-                        SeriesCaption(reason)
+                        SeriesCaption(t(reason))
                     }
                 }
             }
@@ -239,7 +255,7 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val size = novel?.charLabel ?: illust?.pageLabel.orEmpty()
-            val label = t(if (read) R.string.read else R.string.unread)
+            val label = t(if (read) "已读" else "未读")
             val meta = listOf(label, chapter.summary.date.take(10), size).filter { it.isNotBlank() }
             SeriesCaption(meta.joinToString("  ·  "), !read)
             SeriesTitle(chapter.summary.title.ifBlank { "#${chapter.summary.id}" })
@@ -273,29 +289,34 @@ private fun SeriesCaption(text: String, highlight: Boolean = false) {
 }
 
 @Composable
-private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: LazyListScope.() -> Unit) {
+private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: LazyListScope.(LazyListState) -> Unit) {
     val context = LocalContext.current.applicationContext
     val diskError by SeriesStore.storageFailed.collectAsState()
     val list = rememberLazyListState()
     val loggedIn = SeriesApi.owner > 0
     NexioSubPage(title = title, onBack = onBack, recordKey = record) { behavior, _, _ ->
+        val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding().scrollEdge(list, behavior)
+            modifier = Modifier.fillMaxSize().scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior).nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = 32.dp + navigationBottom,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!loggedIn) {
-                item { SeriesCaption(t(R.string.sign_pixiv_from_profile_well)) }
+                stateItem(list) { EmptyState(t(R.string.local_ui_0027)) }
             } else {
                 if (diskError) {
                     item {
-                        SeriesCaption(t(R.string.series_storage_error))
-                        FlatTextButton(text = t(R.string.retry), onClick = { SeriesStore.retryStorage(context) })
+                        RetryNote(t(R.string.series_storage_error)) { SeriesStore.retryStorage(context) }
                     }
                 }
-                content()
+                content(list)
             }
         }
     }

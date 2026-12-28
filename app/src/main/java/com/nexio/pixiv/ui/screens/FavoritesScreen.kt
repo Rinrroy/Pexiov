@@ -1,7 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,19 +18,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,33 +40,38 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.icon.extended.Filter
-import com.haooz.nexioui.icon.extended.Refresh
+import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -72,31 +81,55 @@ import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
+import com.nexio.pixiv.data.WorkKind
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EditBarAction
-import com.nexio.pixiv.ui.components.EditBarHost
-import com.nexio.pixiv.ui.components.IllustEditHeader
+import com.nexio.pixiv.ui.components.EditSelectAllIcon
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.KindSegmentedControl
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.NovelCard
+import com.nexio.pixiv.ui.components.PagePullToRefresh
+import com.nexio.pixiv.ui.components.PexiovEditBottomBar
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.stateItem
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val UNTAGGED = "未分類"
 
-/** 星标页 插画 / 小说 切换：内容项淡入 / 淡出时长（分段行常驻不重建，不会整页重刷观感）。 */
+/** 我的喜欢 插画 / 漫画 / 小说 切换：内容项淡入 / 淡出时长（分段行常驻不重建，不会整页重刷观感）。 */
 private val KindSwitchFadeIn = tween<Float>(durationMillis = 220)
 private val KindSwitchFadeOut = tween<Float>(durationMillis = 140)
 
-private val allTags get() = t(R.string.bookmark_all_tags)
-private val untagged get() = t(R.string.bookmark_untagged)
+/** 标签筛选与右上角菜单的锚点，按账号和可见性隔离。 */
+@Stable
+private class FavoritesHeaderState {
+    var tag by mutableStateOf<String?>(null)
+    var menuOpen by mutableStateOf(false)
+    var pickerOpen by mutableStateOf(false)
+    var slotTopPx by mutableFloatStateOf(0f)
+    var slotRightPx by mutableFloatStateOf(0f)
+    var materialAlpha by mutableFloatStateOf(1f)
+}
+
+private val allTags get() = bookmarkText("所有标签", "全部標籤", "All tags", "すべてのタグ")
+private val untagged get() = bookmarkText("未分类", "未分類", "Untagged", "未分類")
+private val tagFilterLabel get() = bookmarkText("标签筛选", "標籤篩選", "Filter by tag", "タグで絞り込み")
+private val moreTagsLabel get() = bookmarkText("更多标签…", "更多標籤…", "More tags…", "その他のタグ…")
 
 /** 首屏和翻页共用状态。失败保留已读页与游标，重试不重复追加。 */
 private class BookmarkPages<T>(private val identity: (T) -> Any) {
@@ -107,6 +140,9 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
     var failed by mutableStateOf(false)
         private set
 
+    var appendStart by mutableStateOf<Int?>(null)
+        private set
+
     suspend fun more(owner: Long, load: suspend (BookmarkCursor?) -> BookmarkPage<T>) {
         if (loading || (page != null && page?.next == null)) return
         loading = true
@@ -114,6 +150,7 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
         try {
             val result = load(page?.next)
             BookmarkApi.checkOwner(owner)
+            appendStart = page?.items?.size
             page = BookmarkPage((page?.items.orEmpty() + result.items).distinctBy(identity), result.next)
         } catch (cancel: CancellationException) {
             throw cancel
@@ -123,40 +160,46 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
             loading = false
         }
     }
+
+    /** 下拉刷新：从首屏重拉并替换列表，失败时保留旧内容。 */
+    suspend fun refresh(owner: Long, load: suspend (BookmarkCursor?) -> BookmarkPage<T>) {
+        if (loading) return
+        loading = true
+        failed = false
+        try {
+            val result = load(null)
+            BookmarkApi.checkOwner(owner)
+            appendStart = null
+            page = result
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            if (page == null) failed = true
+        } finally {
+            loading = false
+        }
+    }
 }
 
 /** 收藏页可见性分段（本地 / 公开 / 私密）：屏幕内与标题栏下方头部共用同一份选项。 */
 internal fun favoritesVisibilityOptions(): List<String> =
-    listOf(t(R.string.bookmark_local)) + BookmarkVisibility.entries.map { it.label }
+    listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
 
 @Composable
 fun FavoritesScreen(
     favorites: FavoritesStore,
-    scrollBehavior: SharedScrollBehavior,
-    selected: Int,
+    onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
     onOpenPrivate: (Illust) -> Unit,
-    modifier: Modifier = Modifier,
-    /** 本地 / 公开 / 私密 页签（列表首项胶囊分段）：状态提到主界面，切走再回来不丢。 */
-    onSelectVisibility: (Int) -> Unit = {},
-    /** 「插画 / 小说」页签（列表首项文字标签）：同样提到主界面。 */
-    kind: Int = 0,
-    onKindChange: (Int) -> Unit = {},
-    onOpenLogin: (() -> Unit)? = null,
-    onOpenNovel: (Novel) -> Unit = {},
-    /** 标签筛选弹层显隐：主界面据此让底栏走回避动画（同编辑底栏 / 日期弹层的让路）。 */
-    onPickerVisibilityChange: (Boolean) -> Unit = {},
-    /**
-     * 编辑底栏宿主：编辑底栏画在主界面底栏槽位（与主页底栏同层、同采样 contentBackdrop），
-     * 本页只上报显隐与动作，不在页内自绘。
-     */
-    editBar: EditBarHost? = null,
+    onOpenLogin: () -> Unit,
+    onOpenNovel: (Novel) -> Unit,
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
-        var tag by remember(selected) { mutableStateOf<String?>(null) }
-        var picker by remember(selected) { mutableStateOf(false) }
-        var refresh by remember { mutableIntStateOf(0) }
+        var selected by remember { mutableIntStateOf(0) }
+        var kind by remember(selected) { mutableIntStateOf(0) }
+        val header = remember(selected) { FavoritesHeaderState() }
+        val tag = header.tag
         val visibility = BookmarkVisibility.entries.getOrNull(selected - 1)
         val version = if (visibility != null) favorites.accountRevision else 0L
         val scope = rememberCoroutineScope()
@@ -166,21 +209,30 @@ fun FavoritesScreen(
         var editing by remember { mutableStateOf(false) }
         var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
         var busy by remember { mutableStateOf(false) }
+        var refreshing by remember { mutableStateOf(false) }
         fun exitEdit() {
             editing = false
             selectedIds = emptySet()
         }
-        DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
-        // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走
-        BackHandler(enabled = editing) { if (!busy) exitEdit() }
-        // 切页签（本地 / 公开 / 私密）时退出编辑，避免选中集混到另一份列表里
-        LaunchedEffect(selected) { if (editing) exitEdit() }
-        // 切可见性页签时回到「插画」分类（与之前页内分段 remember(selected) 的口径一致）
-        LaunchedEffect(selected) { if (kind != 0) onKindChange(0) }
+        fun back() {
+            when {
+                header.menuOpen -> header.menuOpen = false
+                editing -> if (!busy) exitEdit()
+                else -> onBack()
+            }
+        }
+        BackHandler(enabled = editing || header.menuOpen, onBack = ::back)
+        val menuAvailable = owner > 0 && visibility != null && kind != WorkKind.NOVEL && !editing
+        LaunchedEffect(menuAvailable) {
+            if (!menuAvailable) {
+                header.menuOpen = false
+                header.pickerOpen = false
+            }
+        }
         // 只重建数据源与列表内容，不重建整棵列表：分段控件保持同一组合实例，
         // 胶囊滑块的点按/拖动弹簧动画才不会被 key(selected) 打断而跳变。
-        val pages = remember(selected, tag, refresh, version) { BookmarkPages<Illust> { it.id } }
-        // 小说分页状态也留在这层：插画 / 小说来回切不重新拉取，切回时列表还在原处。
+        val pages = remember(selected, tag, version) { BookmarkPages<Illust> { it.id } }
+        // 小说分页状态也留在这层：插画 / 漫画 / 小说来回切不重新拉取，切回时列表还在原处。
         val novelPages = remember(visibility) { NovelBookmarkPages() }
         val query = remember(owner, visibility, tag) {
             if (owner > 0 && visibility != null) BookmarkQuery(owner, visibility, tag) else null
@@ -197,30 +249,46 @@ fun FavoritesScreen(
             if (owner <= 0 || visibility == null) return
             scope.launch { novelPages.more(owner, visibility) }
         }
-        LaunchedEffect(selected, tag, refresh, version) {
+        LaunchedEffect(selected, kind, tag, version) {
             grid.scrollToItem(0)
         }
-        LaunchedEffect(kind, owner, visibility, novelPages) {
-            if (kind == 1) loadNovels()
+        fun pullRefresh() {
+            if (refreshing) return
+            refreshing = true
+            scope.launch {
+                try {
+                    when {
+                        visibility == null || owner <= 0 -> Unit
+                        kind == WorkKind.NOVEL -> novelPages.refresh(owner, visibility)
+                        query != null -> pages.refresh(owner) { cursor -> BookmarkApi.works(query, cursor) }
+                    }
+                } finally {
+                    refreshing = false
+                }
+            }
         }
-        // 标签筛选弹层打开期间让主界面底栏回避（动画同编辑底栏），不再和弹层叠在一起。
-        // 回避 / 恢复跟着弹层的 showing 走：点「取消」或选中标签的那一刻就让底栏开始回来（100ms），
-        // 不用等 OverlayDialog 退场动画（约 260ms，其中后段面板已滑出屏幕看不见）跑完才恢复。
-        DisposableEffect(Unit) { onDispose { onPickerVisibilityChange(false) } }
-        if (owner > 0 && picker && visibility != null) {
+        LaunchedEffect(kind, owner, visibility, novelPages) {
+            if (kind == WorkKind.NOVEL) loadNovels()
+        }
+        // 标签选择：常规标签在右上角 MorphDropdownMenu 里直接选，「更多标签…」才回退到完整标签选择弹层。
+        if (owner > 0 && header.pickerOpen && visibility != null) {
             BookmarkTagPicker(
                 owner = owner,
                 visibility = visibility,
                 filtering = true,
-                onDismiss = { picker = false },
-                onShowingChange = onPickerVisibilityChange,
+                onDismiss = { header.pickerOpen = false },
             ) {
-                tag = it
-                picker = false
+                header.tag = it
+                header.pickerOpen = false
             }
         }
         val raw = if (visibility == null) favorites.items else pages.page?.items.orEmpty()
-        val visible = rememberVisibleWorks(raw)
+        val visible = rememberVisibleWorks(raw, kind)
+        // 云端插画和漫画共用游标。追加一页仍没有新可见项时，交给用户决定是否继续。
+        val manualMore = remember(pages.appendStart, raw, visible) {
+            val start = pages.appendStart
+            start != null && raw.subList(start, raw.size).none { it === visible.lastOrNull() }
+        }
         val selectedWorks = remember(selectedIds, visible) {
             val ids = selectedIds
             if (ids.isEmpty()) emptyList() else visible.filter { it.id in ids }
@@ -266,248 +334,220 @@ fun FavoritesScreen(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
-                else -> I18n.quantity(R.plurals.queue_pages, added)
+                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
+                else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
-        // 上报编辑底栏：显隐 + 纯展示动作；点击分发器每次重组实时覆盖为最新闭包，
-        // 避免动作回调被缓存成进入编辑态那一刻的旧选中集（点按静默失效）。
         val actionsEnabled = selectedWorks.isNotEmpty() && !busy
         val editActions = remember(actionsEnabled) {
             listOf(
-                EditBarAction(t(R.string.unbookmark), NexioIcons.Favorites, actionsEnabled),
+                EditBarAction(t(R.string.unlike), PexiovIcons.Heart, actionsEnabled),
                 EditBarAction(t(R.string.download), NexioIcons.Download, actionsEnabled),
             )
         }
-        SideEffect {
-            editBar?.visible = editing
-            editBar?.actions = editActions
-            editBar?.onAction = { index ->
-                when (index) {
-                    0 -> removeSelected()
-                    1 -> downloadSelected()
-                }
+        val allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size
+        val toggleAll: () -> Unit = {
+            selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
+                emptySet()
+            } else {
+                visible.mapTo(HashSet()) { it.id }
             }
         }
-        // 两行切换（本地/公开/私密胶囊 + 插画/小说文字标签）是列表首项，随内容一起滚动、滚出屏幕上缘
-        // （同排行页日期行）；插画 / 小说共用同一份瀑布流（分段行常驻不重建），
-        // 切换只让内容项淡入淡出（animateItem），不再整页重刷。
-        // 切换行的采样层：永不录制的空层 → 实色玻璃观感，与排行页日期行 / 分段同一套。
         val rowsBackdrop = rememberLayerBackdrop()
-        // 顶距与列表 contentPadding 同源；折叠顶栏高度在布局期读，滚动时不重组整页。
-        val headerPadding = homePadding(scrollBehavior, 16.dp, bottomBarContentPadding())
-        // 非编辑态：列表铺满整页，滚到顶栏后面才有渐进模糊；
-        // 编辑态：页顶固定编辑头占掉顶栏高度，列表只留 10dp 顶距（同推荐页）。
-        val listPadding = if (editing) {
-            PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomBarContentPadding())
-        } else {
-            homePadding(scrollBehavior, 16.dp, bottomBarContentPadding())
-        }
-        val layoutDirection = LocalLayoutDirection.current
-        Column(modifier = modifier.fillMaxSize()) {
-            if (editing) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val left = headerPadding.calculateLeftPadding(layoutDirection).roundToPx()
-                            val top = headerPadding.calculateTopPadding().roundToPx()
-                            val width = constraints.maxWidth
-                            val placeable = measurable.measure(
-                                constraints.copy(
-                                    minWidth = 0,
-                                    maxWidth = (width - left * 2).coerceAtLeast(0),
-                                ),
-                            )
-                            layout(width, placeable.height + top) {
-                                placeable.place(left, top)
-                            }
+        NexioSubPage(
+            title = if (editing) "${t(R.string.selected)} ${selectedWorks.size} ${t(R.string.local_ui_0141)}" else t(R.string.local_ui_0040),
+            onBack = ::back,
+            recordKey = Triple(selected, kind, editing),
+            endAction = { backdrop, backdropAlpha, shadowAlpha ->
+                if (editing) {
+                    TopBarEditIconButton(
+                        icon = EditSelectAllIcon,
+                        contentDescription = t(if (allSelected) "取消全选" else "全选"),
+                        onClick = toggleAll,
+                        backdrop = backdrop,
+                        enabled = !busy,
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                } else if (menuAvailable) {
+                    SideEffect { header.materialAlpha = backdropAlpha }
+                    Box(
+                        modifier = Modifier.size(42.dp).onGloballyPositioned {
+                            val bounds = it.boundsInRoot()
+                            header.slotTopPx = bounds.top
+                            header.slotRightPx = bounds.right
                         },
-                ) {
-                    // 编辑态头部：取消 / 已选计数 / 全选
-                    IllustEditHeader(
-                        count = selectedWorks.size,
-                        allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size,
-                        onCancel = ::exitEdit,
-                        onToggleAll = {
-                            selectedIds = if (visible.isNotEmpty() && selectedWorks.size == visible.size) {
-                                emptySet()
-                            } else {
-                                visible.mapTo(HashSet()) { it.id }
-                            }
-                        },
-                        busy = busy,
                     )
                 }
-            }
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(
-                    AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
-                ),
-                state = grid,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .scrollEdge(grid, scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = listPadding,
-                verticalItemSpacing = 10.dp,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            },
+            bottomOverlay = { _, backdrop ->
+                if (menuAvailable) {
+                    FavoritesTagFilterMenu(header, owner, visibility, backdrop)
+                }
+                PexiovEditBottomBar(
+                    visible = editing,
+                    actions = editActions,
+                    onAction = { index ->
+                        when (index) {
+                            0 -> removeSelected()
+                            1 -> downloadSelected()
+                        }
+                    },
+                    backdrop = backdrop,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            },
+        ) { scrollBehavior, _, _ ->
+            val top = subPageTopPadding(hasSmallTitle = false)
+            PagePullToRefresh(
+                isRefreshing = refreshing,
+                onRefresh = ::pullRefresh,
+                contentPadding = PaddingValues(top = top),
             ) {
-                if (!editing) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(
+                        AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }.coerceIn(1, 5),
+                    ),
+                    state = grid,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(grid, scrollBehavior)
+                        .collapsibleTopInset(scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottomBarContentPadding()),
+                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     item(key = "switch-rows", span = StaggeredGridItemSpan.FullLine) {
                         FavoritesSwitchRows(
                             selected = selected,
-                            onSelectVisibility = onSelectVisibility,
+                            onSelectVisibility = {
+                                if (!busy && it != selected) {
+                                    exitEdit()
+                                    selected = it
+                                }
+                            },
                             kind = kind,
-                            onKindChange = onKindChange,
+                            onKindChange = {
+                                if (!busy && it != kind) {
+                                    exitEdit()
+                                    kind = it
+                                }
+                            },
                             backdrop = rowsBackdrop,
                         )
                     }
-                }
-                if (kind == 1) {
-                    // 小说：本地 = 喜欢的小说；公开 / 私密 = pixiv 小说收藏。
-                    // 和插画共用这一份列表：分段行常驻不重建，切换只是下面的内容淡入淡出。
-                    if (visibility == null) {
-                        val liked = NovelFavorites.items
-                        if (liked.isEmpty()) {
-                            item(key = "n-empty", span = StaggeredGridItemSpan.FullLine) {
-                                BookmarkNote(
-                                    t(R.string.bookmark_no_liked_novels_yet_tap),
-                                )
+                    if (kind == WorkKind.NOVEL) {
+                        // 小说：本地 = 喜欢的小说；公开 / 私密 = pixiv 小说收藏。
+                        // 和插画共用这一份列表：分段行常驻不重建，切换只是下面的内容淡入淡出。
+                        if (visibility == null) {
+                            val liked = NovelFavorites.items
+                            if (liked.isEmpty()) {
+                                stateItem(grid) {
+                                    EmptyState(
+                                        t(R.string.local_ui_0126),
+                                        detail = t(R.string.local_ui_0115),
+                                    )
+                                }
+                            } else {
+                                items(liked, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
+                                    NovelCard(
+                                        novel = novel,
+                                        onClick = { onOpenNovel(novel) },
+                                        modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
+                                    )
+                                }
+                            }
+                        } else if (owner <= 0) {
+                            stateItem(grid) {
+                                EmptyState(t(R.string.local_ui_0094)) {
+                                    FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
+                                }
                             }
                         } else {
-                            items(liked, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
+                            val novels = novelPages.page?.items.orEmpty()
+                            items(novels, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
                                 NovelCard(
                                     novel = novel,
                                     onClick = { onOpenNovel(novel) },
                                     modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
                                 )
                             }
-                        }
-                    } else if (owner <= 0) {
-                        item(key = "n-login", span = StaggeredGridItemSpan.FullLine) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    BookmarkNote(
-                                        t(R.string.login_for_novel_bookmarks),
-                                    )
-                                    if (onOpenLogin != null) FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
+                            bookmarkTail(grid, novels.isEmpty(), "n-tail-${novelPages.page?.next}") {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                                    when {
+                                        novelPages.failed -> if (novels.isEmpty()) {
+                                            LoadFailure(onRetry = ::loadNovels)
+                                        } else {
+                                            RetryNote(onRetry = ::loadNovels)
+                                        }
+                                        novelPages.page == null || novelPages.page?.next != null -> {
+                                            LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
+                                            if (novels.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                        }
+                                        novels.isEmpty() -> EmptyState(
+                                            t(R.string.local_ui_0118),
+                                            detail = t(R.string.local_ui_0115),
+                                        )
+                                    }
                                 }
+                            }
+                        }
+                    } else if (visibility != null && owner <= 0) {
+                        stateItem(grid) {
+                            EmptyState(t(R.string.local_ui_0098)) {
+                                FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                             }
                         }
                     } else {
-                        val novels = novelPages.page?.items.orEmpty()
-                        items(novels, key = { "n-${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { novel ->
-                            NovelCard(
-                                novel = novel,
-                                onClick = { onOpenNovel(novel) },
+                        items(visible, key = { "i-${it.id}" }) { work ->
+                            IllustTile(
+                                illust = work,
+                                gridState = grid,
                                 modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
+                                favorites = favorites,
+                                showRank = false,
+                                selectionMode = editing,
+                                selected = work.id in selectedIds,
+                                onLongClick = {
+                                    // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
+                                    if (!editing) {
+                                        editing = true
+                                        selectedIds = setOf(work.id)
+                                    } else {
+                                        toggle(work.id)
+                                    }
+                                },
+                                onClick = {
+                                    if (editing) {
+                                        toggle(work.id)
+                                    } else if (owner == BookmarkApi.owner) {
+                                        if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
+                                    }
+                                },
                             )
                         }
-                        item(key = "n-tail-${novelPages.page?.next}", span = StaggeredGridItemSpan.FullLine) {
+                        bookmarkTail(grid, visible.isEmpty(), "i-tail-${pages.page?.next}") {
                             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                                 when {
-                                    novelPages.failed -> BookmarkRetry(::loadNovels)
-                                    novelPages.page == null || novelPages.page?.next != null -> {
-                                        LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
-                                        LoadingMoreNote()
+                                    pages.failed -> if (visible.isEmpty()) {
+                                        LoadFailure(onRetry = ::load)
+                                    } else {
+                                        RetryNote(onRetry = ::load)
                                     }
-                                    novels.isEmpty() -> BookmarkNote(
-                                        t(R.string.bookmark_no_novel_bookmarks_yet),
-                                    )
+                                    pages.loading -> if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                    pages.page?.next != null && manualMore -> FlatTextButton(text = t(R.string.load_more), onClick = ::load)
+                                    visibility != null && (pages.page == null || pages.page?.next != null) -> {
+                                        LaunchedEffect(pages, pages.page?.next) { load() }
+                                        if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                    }
+                                    visible.isEmpty() -> when {
+                                        raw.any { WorkKind.accepts(kind, it) } -> EmptyState(t(R.string.local_ui_0133))
+                                        tag != null -> EmptyState(t(R.string.local_ui_0081), detail = t(R.string.local_ui_0043))
+                                        else -> EmptyState(t(R.string.local_ui_0117), detail = t(R.string.local_ui_0114))
+                                    }
                                 }
-                            }
-                        }
-                    }
-                } else if (visibility != null && owner <= 0) {
-                    item(key = "login", span = StaggeredGridItemSpan.FullLine) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                BookmarkNote(
-                                    t(R.string.login_for_bookmark_tags),
-                                )
-                                if (onOpenLogin != null) FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
-                            }
-                        }
-                    }
-                } else {
-                    if (visibility != null && !editing) {
-                        item(key = "filter", span = StaggeredGridItemSpan.FullLine) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Row(
-                                    Modifier.weight(1f, fill = false).clip(CircleShape)
-                                        .clickable(role = Role.Button) { picker = true }
-                                        .heightIn(min = 40.dp).padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(NexioIcons.Filter, null, Modifier.size(18.dp), tint = NexioTheme.colorScheme.primary)
-                                    NexioText(
-                                        text = when (tag) {
-                                            null -> allTags
-                                            UNTAGGED -> untagged
-                                            else -> "#${tag.orEmpty()}"
-                                        },
-                                        style = NexioTheme.textStyles.footnote1,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = NexioTheme.colorScheme.primary,
-                                    )
-                                }
-                                Icon(
-                                    imageVector = NexioIcons.Refresh,
-                                    contentDescription = t(R.string.bookmark_refresh),
-                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(42.dp).clip(CircleShape)
-                                        .clickable(enabled = !pages.loading, role = Role.Button) { refresh++ }.padding(11.dp),
-                                )
-                            }
-                        }
-                    }
-                    items(visible, key = { "i-${it.id}" }) { work ->
-                        IllustTile(
-                            illust = work,
-                            gridState = grid,
-                            modifier = Modifier.animateItem(fadeInSpec = KindSwitchFadeIn, fadeOutSpec = KindSwitchFadeOut),
-                            favorites = favorites,
-                            showRank = false,
-                            selectionMode = editing,
-                            selected = work.id in selectedIds,
-                            onLongClick = {
-                                // 长按进入编辑态并选中当前作品；已在编辑态则切换选中
-                                if (!editing) {
-                                    editing = true
-                                    selectedIds = setOf(work.id)
-                                } else {
-                                    toggle(work.id)
-                                }
-                            },
-                            onClick = {
-                                if (editing) {
-                                    toggle(work.id)
-                                } else if (owner == BookmarkApi.owner) {
-                                    if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
-                                }
-                            },
-                        )
-                    }
-                    item(key = "i-tail-${pages.page?.next}", span = StaggeredGridItemSpan.FullLine) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                pages.failed -> BookmarkRetry(::load)
-                                visibility != null && (pages.page == null || pages.page?.next != null) -> {
-                                    LaunchedEffect(pages, pages.page?.next) { load() }
-                                    LoadingMoreNote()
-                                }
-                                visible.isEmpty() -> BookmarkNote(
-                                    when {
-                                        raw.isNotEmpty() -> t(R.string.bookmark_content_hidden)
-                                        visibility == null -> t(R.string.bookmark_no_local_favorites_yet)
-                                        else -> t(R.string.bookmark_no_matching_bookmarks)
-                                    },
-                                )
                             }
                         }
                     }
@@ -517,14 +557,145 @@ fun FavoritesScreen(
     }
 }
 
-/** 收藏页的「插画 / 小说」切换选项（列表首项第二行，文字标签下划线样式）。 */
-internal fun favoritesKindOptions(): List<String> = listOf(
-    t(R.string.bookmark_illustrations),
-    t(R.string.novels_category),
-)
+/**
+ * 我的喜欢右上角标签筛选菜单：替代页面内的「所有标签 / 未分类 / 当前标签」筛选按钮。
+ * 收起态即顶栏右上角的玻璃圆钮；展开后直接列出常用标签，标签过多时提供「更多标签…」回到完整选择弹层。
+ */
+@Composable
+private fun FavoritesTagFilterMenu(
+    header: FavoritesHeaderState,
+    owner: Long,
+    visibility: BookmarkVisibility,
+    backdrop: GlassBackdrop,
+) {
+    val shadowPaddingPx = with(LocalDensity.current) { MorphDropdownShadowPadding.toPx() }
+    val fraction = remember { Animatable(0f) }
+    val overlayLeftPx = remember { mutableFloatStateOf(0f) }
+    val overlayTopPx = remember { mutableFloatStateOf(0f) }
+    val overlayWidthPx = remember { mutableFloatStateOf(0f) }
+    val query = remember(owner, visibility) { BookmarkQuery(owner, visibility, listTags = true) }
+    val pages = remember(query) { BookmarkPages<BookmarkTag> { it.name } }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(header.menuOpen, query) {
+        if (header.menuOpen && pages.page == null && !pages.loading && !pages.failed) {
+            pages.more(owner) { cursor -> BookmarkApi.tags(query, cursor) }
+        }
+    }
+    val tags = pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    // 菜单项高度约 41dp；按屏高限制直接展示的标签数，避免 MorphDropdownMenu 面板超出屏幕。
+    val tagLimit = (((screenHeightDp - 140) / 46).coerceAtLeast(4) - 3).coerceIn(3, 12)
+    val shownTags = tags.take(tagLimit)
+    val hasMore = pages.page?.next != null || tags.size > tagLimit
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned {
+                overlayLeftPx.floatValue = it.positionInRoot().x
+                overlayTopPx.floatValue = it.positionInRoot().y
+                overlayWidthPx.floatValue = it.size.width.toFloat()
+            },
+    ) {
+        if (header.menuOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { header.menuOpen = false },
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val measured = header.slotTopPx - overlayTopPx.floatValue - shadowPaddingPx
+                    translationY = if (measured > 0f) measured else 0f
+                }
+                .then(
+                    Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val shiftX = (header.slotRightPx - (overlayLeftPx.floatValue + overlayWidthPx.floatValue)).roundToInt() +
+                            MorphDropdownShadowPadding.roundToPx()
+                        layout(placeable.width, placeable.height) {
+                            placeable.place(shiftX, 0)
+                        }
+                    },
+                ),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            MorphDropdownMenu(
+                show = header.menuOpen,
+                backdrop = backdrop,
+                fraction = fraction,
+                onDismiss = { header.menuOpen = false },
+                onExpand = { header.menuOpen = true },
+                triggerIcon = NexioIcons.Filter,
+                triggerContentDescription = tagFilterLabel,
+                materialAlpha = header.materialAlpha,
+                baseStyle = NexioGlassStyle,
+            ) {
+                MorphDropdownMenuItem(
+                    text = allTags,
+                    selected = header.tag == null,
+                    onClick = {
+                        header.tag = null
+                        header.menuOpen = false
+                    },
+                )
+                MorphDropdownMenuItem(
+                    text = untagged,
+                    selected = header.tag == UNTAGGED,
+                    onClick = {
+                        header.tag = UNTAGGED
+                        header.menuOpen = false
+                    },
+                )
+                shownTags.forEach { tag ->
+                    MorphDropdownMenuItem(
+                        text = tag.name,
+                        summary = tag.count.toString(),
+                        selected = header.tag == tag.name,
+                        onClick = {
+                            header.tag = tag.name
+                            header.menuOpen = false
+                        },
+                    )
+                }
+                when {
+                    // 不渲染「加载中…」占位行：菜单每次打开先显示固定项，标签到达后直接补齐，避免闪一下
+                    shownTags.isEmpty() && pages.failed -> MorphDropdownMenuItem(
+                        text = t(R.string.local_ui_0139),
+                        onClick = {
+                            scope.launch { pages.more(owner) { cursor -> BookmarkApi.tags(query, cursor) } }
+                        },
+                    )
+                    hasMore -> MorphDropdownMenuItem(
+                        text = moreTagsLabel,
+                        onClick = {
+                            header.menuOpen = false
+                            header.pickerOpen = true
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 同一个尾项负责首屏和翻页请求，仅在没有可见作品时居中。 */
+private fun LazyStaggeredGridScope.bookmarkTail(
+    grid: LazyStaggeredGridState,
+    empty: Boolean,
+    key: String,
+    content: @Composable () -> Unit,
+) {
+    if (empty) stateItem(grid, key, content) else item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
+}
 
 /**
- * 收藏页列表首项的两行切换：本地 / 公开 / 私密 胶囊分段 + 插画 / 小说 文字标签。
+ * 收藏页列表首项的两行切换：本地 / 公开 / 私密 胶囊分段 + 插画 / 漫画 / 小说 胶囊分段（左对齐）。
  * 跟着列表一起滚，滚到顶栏模糊带下面就和内容一起淡出（同排行页日期行）。
  */
 @Composable
@@ -552,15 +723,11 @@ private fun FavoritesSwitchRows(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        BookmarkOptions(
-            options = favoritesKindOptions(),
-            index = kind,
-            onSelect = onKindChange,
-        )
+        KindSegmentedControl(selectedIndex = kind, onSelect = onKindChange)
     }
 }
 
-/** 星标页的小说收藏分页状态（只保留游标，不重复追加）。 */
+/** 我的喜欢的小说收藏分页状态（只保留游标，不重复追加）。 */
 private class NovelBookmarkPages {
     var page by mutableStateOf<BookmarkPage<Novel>?>(null)
         private set
@@ -585,13 +752,22 @@ private class NovelBookmarkPages {
             loading = false
         }
     }
-}
 
-@Composable
-private fun BookmarkRetry(retry: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BookmarkNote(t(R.string.bookmark_couldnt_load_try_again))
-        FlatTextButton(text = t(R.string.retry), onClick = retry)
+    suspend fun refresh(owner: Long, visibility: BookmarkVisibility) {
+        if (loading) return
+        loading = true
+        failed = false
+        try {
+            val result = BookmarkApi.novelWorks(owner, visibility, null)
+            BookmarkApi.checkOwner(owner)
+            page = result
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            if (page == null) failed = true
+        } finally {
+            loading = false
+        }
     }
 }
 
@@ -631,7 +807,7 @@ internal fun BookmarkTagPicker(
         renderInRootScaffold = false,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            SmallTitle(text = "${visibility.label} · ${t(R.string.bookmark_tag_title)}")
+            SmallTitle(text = "${visibility.label} · ${bookmarkText("收藏标签", "收藏標籤", "Bookmark tags", "ブックマークタグ")}")
             val tagItems = remember(pages.page) {
                 pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
             }
@@ -646,13 +822,14 @@ internal fun BookmarkTagPicker(
                 item {
                     Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
                         when {
-                            pages.failed -> BookmarkRetry(::more)
+                            pages.failed -> RetryNote(t(R.string.failed_load), ::more)
                             pages.page == null || pages.page?.next != null -> {
                                 LaunchedEffect(pages, pages.page?.next) { more() }
-                                LoadingMoreNote()
+                                if (tagItems.isEmpty()) LoadingNote() else LoadingMoreNote()
                             }
-                            pages.page?.items.isNullOrEmpty() -> BookmarkNote(
-                                t(R.string.bookmark_no_bookmark_tags_yet),
+                            pages.page?.items.isNullOrEmpty() -> EmptyState(
+                                t(R.string.local_ui_0128),
+                                detail = t(R.string.local_ui_0101),
                             )
                         }
                     }
