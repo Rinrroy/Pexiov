@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,7 +140,7 @@ private fun NovelMetaBadge(text: String, primary: Boolean) {
 /** 列表卡上的喜欢按钮：点亮后本地立即生效（登录时同步到 pixiv 小说收藏）。 */
 @Composable
 internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
-    val liked = NovelFavorites.contains(novel.id)
+    val liked by remember(novel.id) { derivedStateOf { NovelFavorites.contains(novel.id) } }
     val scheme = NexioTheme.colorScheme
     val context = LocalContext.current
     Box(

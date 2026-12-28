@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.ArrowUpDown
@@ -60,6 +59,7 @@ import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.ui.FeaturedMenuState
 import com.nexio.pixiv.ui.FeaturedRanking
 import com.nexio.pixiv.ui.MainRankingNormalModes
+import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
@@ -98,7 +98,6 @@ internal fun RankingScreen(
     editBar: EditBarHost? = null,
 ) {
     val chromeBackdrop = rememberLayerBackdrop()
-    val pageVisible = LocalPageVisible.current
     // 手机横屏（参考 MGAide）：至少 3 列
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
     val featured = viewModel.featured
@@ -131,8 +130,8 @@ internal fun RankingScreen(
     )
     // 编辑态返回键先退出编辑，不把页面退回桌面 / 切走（ReportIllustEditBar 只上报，返回键由页面接管）
     // 主页页签现在常驻不销毁：切走（含滑向别的页）时也要退出编辑态。
-    LaunchedEffect(pageVisible) { if (!pageVisible && selection.editing) selection.exit() }
-    BackHandler(enabled = selection.editing && pageVisible) { selection.exit() }
+    OnPageVisibility(onHidden = { if (selection.editing) selection.exit() })
+    BackHandler(enabled = selection.editing) { selection.exit() }
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
     val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         when {
@@ -377,6 +376,7 @@ private fun rankingItems(
                         selectionMode = selectionMode,
                         selected = illust.id in selectedIds,
                         onLongClick = { onLongPress(illust) },
+                        scrollState = emit.scrollState,
                     )
                 } else {
                     IllustTile(

@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -53,7 +53,6 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.FeedEntry
 import com.nexio.pixiv.data.FollowFeed
@@ -70,6 +69,7 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.WatchSeries
 import com.nexio.pixiv.data.WorkKind
 import com.nexio.pixiv.ui.FeedViewModel
+import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.DefaultKindOrder
 import com.nexio.pixiv.ui.components.EditBarHost
@@ -147,10 +147,7 @@ internal fun FeedScreen(
     }
     key(owner) {
         // 预热挂载的屏外页不提前发请求：进入视口后才拉首屏。
-        val pageVisible = LocalPageVisible.current
-        LaunchedEffect(viewModel, owner, pageVisible) {
-            if (pageVisible) viewModel.ensureLoaded()
-        }
+        OnPageVisibility(visibleKeys = owner to viewModel) { viewModel.ensureLoaded() }
         // 设置里关掉了当前所在的标签（追更列表 / 好P友 / 最新）：回到「关注者」
         LaunchedEffect(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew) {
             val visible = feedTabs().map { it.first }
@@ -195,9 +192,7 @@ internal fun FeedScreen(
 
         // ── 关注者 ────────────────────────────────────────────
         val page = viewModel.page
-        val entries = remember(page, followSub, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-            ContentFilter.visibleEntries(page?.entries.orEmpty()).filter { WorkKind.accepts(followSub, it.work) }
-        }
+        val entries = rememberVisibleEntries(page?.entries.orEmpty(), followSub)
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
@@ -270,8 +265,8 @@ internal fun FeedScreen(
         // 切主标签或二级分页时退出编辑，避免选中集混到另一份列表里
         LaunchedEffect(tab, followSub, mypixivSub, newSub) { if (selection.editing) selection.exit() }
         // 主页页签现在常驻不销毁：切走（含滑向别的页）时也要退出编辑态。
-        LaunchedEffect(pageVisible) { if (!pageVisible && selection.editing) selection.exit() }
-        BackHandler(enabled = selection.editing && pageVisible) { selection.exit() }
+        OnPageVisibility(visibleKeys = owner, onHidden = { if (selection.editing) selection.exit() })
+        BackHandler(enabled = selection.editing) { selection.exit() }
         val feedWorks = remember(entries) { entries.map { it.work } }
         val selectableWorks = when (tab) {
             0 -> if (followSub != WorkKind.NOVEL) feedWorks else emptyList()
@@ -563,6 +558,7 @@ private fun feedItems(
                         selected = work.id in selection.selectedIds,
                         onToggle = { selection.toggle(work.id) },
                         onLongClick = { selection.onLongPress(work) },
+                        scrollState = emit.scrollState,
                     )
                 } else {
                     IllustTile(
@@ -630,6 +626,7 @@ private fun feedItems(
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },
+                            scrollState = emit.scrollState,
                         )
                     } else {
                         IllustTile(
@@ -671,6 +668,7 @@ private fun feedItems(
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },
+                            scrollState = emit.scrollState,
                         )
                     } else {
                         IllustTile(
@@ -923,6 +921,7 @@ private fun FeedCard(
     selected: Boolean = false,
     onToggle: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    scrollState: ScrollableState? = null,
 ) {
     val work = entry.work
     val morphBounds = rememberMorphSourceBounds()
@@ -952,7 +951,7 @@ private fun FeedCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .hiddenWhileMorphSource(work.id)
-                .morphSourceBounds(morphBounds),
+                .morphSourceBounds(morphBounds, scrollState),
             insideMargin = PaddingValues(0.dp),
         ) {
             Column {

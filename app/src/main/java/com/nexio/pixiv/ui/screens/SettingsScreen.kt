@@ -51,7 +51,6 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
-import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Image
@@ -73,6 +72,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.MyProfile
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.UpdateViewModel
 import com.nexio.pixiv.ui.components.BioText
@@ -117,10 +117,9 @@ internal fun SettingsScreen(
     var profile by remember(userId) { mutableStateOf<MyProfile?>(null) }
     var loadedWorks by remember(userId) { mutableStateOf(emptyList<Illust>()) }
     // 预热挂载的屏外页不提前拉资料；首次真正进入视口后只请求一次，二级页返回不重复请求。
-    val pageVisible = LocalPageVisible.current
     var profileRequested by remember(userId) { mutableStateOf(false) }
-    LaunchedEffect(userId, pageVisible) {
-        if (userId == null || !pageVisible || profileRequested) return@LaunchedEffect
+    OnPageVisibility(visibleKeys = userId) {
+        if (userId == null || profileRequested) return@OnPageVisibility
         profileRequested = true
         val repository = PixivRepository()
         profile = loadProfilePart { repository.myProfile() }?.takeIf { it.userId == userId }

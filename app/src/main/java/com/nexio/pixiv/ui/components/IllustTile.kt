@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,7 +104,10 @@ fun IllustTile(
     val morphBounds = rememberMorphSourceBounds(20f)
     // 内层图片和色带可以独立重绘。等两者完成再预热，避免慢网下把占位帧一直当作转场快照。
     val coverReady = remember(art) { CompletableDeferred<Unit>() }
-    val starredForMorph = if (!selectionMode) favorites?.contains(illust.id) == true else false
+    // 收藏状态按作品 id 派生：其他作品收藏变化时不重组本卡片，只有本卡片收藏态变化才失效。
+    val starredForMorph by remember(favorites, illust.id, selectionMode) {
+        derivedStateOf { if (selectionMode) false else favorites?.contains(illust.id) == true }
+    }
     val isDark = NexioTheme.isDark
     val morphContentKey = remember(
         art.url, placeholderColor, starredForMorph, selectionMode, selected, isDark,

@@ -30,7 +30,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -46,6 +45,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
@@ -97,9 +97,7 @@ fun RecommendScreen(
     // 等待 ViewModel 清完旧账号缓存再挂载列表，避免首帧显示上一个账号的推荐。
     if (account != viewModel.owner) return
     // 预热挂载的屏外页不提前发请求：真正进入视口（含隔壁页滑入途中）才拉首屏。
-    val pageVisible = LocalPageVisible.current
-    LaunchedEffect(account, viewModel.tab, pageVisible) {
-        if (!pageVisible) return@LaunchedEffect
+    OnPageVisibility(visibleKeys = account to viewModel.tab) {
         if (account > 0L) {
             if (viewModel.consumeScrollReset()) {
                 listState.requestScrollToItem(0)
@@ -196,8 +194,8 @@ fun RecommendScreen(
     LaunchedEffect(viewModel.tab) { if (selection.editing) selection.exit() }
     // 主页页签现在常驻不销毁：切走（含滑向别的页）时也要退出编辑态，
     // 否则隐藏页的返回键拦截仍会生效，回来时还残留上次的选中集。
-    LaunchedEffect(pageVisible) { if (!pageVisible && selection.editing) selection.exit() }
-    BackHandler(enabled = selection.editing && pageVisible) { selection.exit() }
+    OnPageVisibility(visibleKeys = account, onHidden = { if (selection.editing) selection.exit() })
+    BackHandler(enabled = selection.editing) { selection.exit() }
     val selectedWorks = remember(selection.selectedIds, items) { selection.selectedFrom(items) }
     val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
     ReportIllustEditBar(
@@ -269,6 +267,7 @@ fun RecommendScreen(
                                     selectionMode = selection.editing,
                                     selected = illust.id in selection.selectedIds,
                                     onLongClick = { selection.onLongPress(illust) },
+                                    scrollState = listState,
                                 )
                             }
                         }

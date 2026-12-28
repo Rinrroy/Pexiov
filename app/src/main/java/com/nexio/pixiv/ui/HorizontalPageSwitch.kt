@@ -414,13 +414,12 @@ private fun Pages(
     // 四页全部常驻后切页零组合开销（屏外页由 PageSlot 跳过绘制与页面时钟）。
     LaunchedEffect(state, pageCount, preloadAllPages) {
         if (!preloadAllPages) return@LaunchedEffect
-        withFrameNanos { }
-        withFrameNanos { }
+        // 先让当前页出图、首屏绘制稳定几帧后再开始预热
+        repeat(6) { withFrameNanos { } }
         for (index in 0..lastPage) {
             if (retained[index] == true) continue
             retained[index] = true
-            withFrameNanos { }
-            withFrameNanos { }
+            repeat(2) { withFrameNanos { } }
         }
     }
     Layout(
@@ -496,6 +495,26 @@ internal fun PageMountGate(threshold: Int, content: @Composable () -> Unit) {
         if (!released) return
     }
     content()
+}
+
+/**
+ * 页面可见性副作用：可见时执行 [onVisible]，转不可见时执行 [onHidden]。
+ *
+ * 可见性读数收在独立重组域里，只重组这个空壳，不带动整页跟着重组。
+ * [visibleKeys] 变化时，可见状态下会重新执行 [onVisible]。
+ */
+@Composable
+internal fun OnPageVisibility(
+    visibleKeys: Any? = null,
+    onHidden: () -> Unit = {},
+    onVisible: suspend () -> Unit = {},
+) {
+    val visible = LocalPageVisible.current
+    val latestVisible = rememberUpdatedState(onVisible)
+    val latestHidden = rememberUpdatedState(onHidden)
+    LaunchedEffect(visible, visibleKeys) {
+        if (visible) latestVisible.value() else latestHidden.value()
+    }
 }
 
 /**

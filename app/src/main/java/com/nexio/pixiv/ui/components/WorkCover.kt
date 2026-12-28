@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -275,9 +276,10 @@ internal fun WorkHeart(
     overImage: Boolean = false,
     dense: Boolean = false,
 ) {
-    val liked = store.contains(work.id)
-    val retry = store.needsRetry(work.id)
-    val syncing = store.syncing(work.id)
+    // 按作品 id 派生，避免任意作品收藏变化都把屏幕上所有爱心一起重组。
+    val liked by remember(store, work.id) { derivedStateOf { store.contains(work.id) } }
+    val retry by remember(store, work.id) { derivedStateOf { store.needsRetry(work.id) } }
+    val syncing by remember(store, work.id) { derivedStateOf { store.syncing(work.id) } }
     val colors = NexioTheme.colorScheme
     val pink = if (NexioTheme.isDark || overImage) Color(0xFFFF7797) else Color(0xFFD33963)
     val tint = when {

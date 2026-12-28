@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
@@ -72,9 +73,11 @@ fun PixivisionCarousel(
     val startPage = remember(count) { Int.MAX_VALUE / 2 - (Int.MAX_VALUE / 2) % count }
     val pagerState = rememberPagerState(initialPage = startPage) { Int.MAX_VALUE }
 
+    // 四页常驻后推荐页离屏仍在组合中：页面不可见时停掉自动轮播，避免后台翻页/加载图片。
+    val pageVisible = LocalPageVisible.current
     // 自动轮播：用户正在拖动时等松手后再重新计时，避免刚划完立刻又被自动翻走
-    LaunchedEffect(pagerState, count) {
-        if (count <= 1) return@LaunchedEffect
+    LaunchedEffect(pagerState, count, pageVisible) {
+        if (count <= 1 || !pageVisible) return@LaunchedEffect
         while (true) {
             delay(AutoPlayIntervalMillis)
             if (pagerState.isScrollInProgress) {

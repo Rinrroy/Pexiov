@@ -76,6 +76,7 @@ import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.GuideState
 import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -171,6 +172,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -987,20 +991,23 @@ private fun NexioPixivAppContent(
                     }
                 }
             }
-            // 顶栏渐进模糊的采样重录指纹：只在「滚动开始/结束」「切页」「二级页进出」
-            // 与侧栏形态变化后自增，强制糊层重建采样（否则停在旧样本，表现为模糊消失）。
-            // 折叠进度在 draw 阶段由库自己跟踪，不要拿它当 key，否则动画每一帧都重组整棵树。
+            // 顶栏渐进模糊的采样重录指纹：滚动/切页停稳、二级页进出与侧栏形态变化后自增，
+            // 强制糊层重建采样（否则停在旧样本，表现为模糊消失）。
+            // 切页动画播放中不补录：期间内容层本来就在逐帧录制，逐次跨页就重建糊层反而是动画中段的卡顿源；
+            // 等落稳后只补一次。折叠进度在 draw 阶段由库自己跟踪，不要拿它当 key。
             val topBarResampleEpoch = remember { mutableIntStateOf(0) }
             // 侧栏伸缩 / 变顶栏胶囊期间强制续录采样层的帧数（每帧减一，绘制期求值）。
             val railForceRecordFrames = remember { intArrayOf(0) }
-            // 读数收进 ResampleOnChange：滚动开始/结束时只重组那个空壳，不再带动整个根布局
-            com.nexio.pixiv.ui.components.ResampleOnChange(
-                topBarResampleEpoch,
-                { tab },
-                { activeBehavior },
-                { pagerState.isAnimating },
-                { stack.size },
-            )
+            // 读数收进独立快照流：停稳时只让 epoch 变化，不再带动整个根布局重组
+            LaunchedEffect(pagerState) {
+                snapshotFlow {
+                    listOf(tab, activeBehavior, stack.size) to pagerState.isAnimating
+                }
+                    .filter { !it.second }
+                    .map { it.first }
+                    .distinctUntilChanged()
+                    .collect { topBarResampleEpoch.intValue++ }
+            }
             LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
                 // 侧栏伸缩形态：前 12 帧补录采样层，等弹簧动画走完再自增指纹让糊层重建
                 railForceRecordFrames[0] = 12
@@ -1085,6 +1092,16 @@ private fun NexioPixivAppContent(
                     val dockProgress: () -> Float = { homeDockProgress.coerceIn(0f, 1f) }
                     val dockBlurFactor: () -> Float = { homeDockBlur.coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                    // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
+                    val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
+                    val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
+                    val stableSelectTab: (Int) -> Unit = remember { { selectTabLatest.value(it) } }
+                    val openSearchLatest = rememberUpdatedState<() -> Unit>({ openSearch() })
+                    val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
+                    val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
+                    val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
+                    val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
+                    val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
                     MainPageVisibilityGate(visible = { stack.isEmpty() }) {
                     DetailMorphLayerHost(
                         host = mainMorphHost,
@@ -1106,7 +1123,7 @@ private fun NexioPixivAppContent(
                                 if (isTablet) {
                                     PexiovNavigationRail(
                                         selectedTab = tab,
-                                        onTabSelected = ::selectTab,
+                                        onTabSelected = stableSelectTab,
                                         backdrop = contentBackdrop,
                                     )
                                 }
@@ -1134,10 +1151,10 @@ private fun NexioPixivAppContent(
                                             if (isPhoneLandscape) {
                                                 // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
                                                 PexiovLandscapeBar(
-                                                    items = HomeTab.entries.map { it.navigationItem() },
+                                                    items = homeNavItems,
                                                     selectedIndex = tab,
-                                                    onSelect = ::selectTab,
-                                                    onSearch = { openSearch() },
+                                                    onSelect = stableSelectTab,
+                                                    onSearch = stableOpenSearch,
                                                     backdrop = contentBackdrop,
                                                     dockProgress = dockProgress,
                                                     dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
@@ -1159,9 +1176,9 @@ private fun NexioPixivAppContent(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     PexiovBottomBar(
-                                                        items = HomeTab.entries.map { it.navigationItem() },
+                                                        items = homeNavItems,
                                                         selectedIndex = tab,
-                                                        onSelect = ::selectTab,
+                                                        onSelect = stableSelectTab,
                                                         backdrop = contentBackdrop,
                                                         dockBoundsKey = HomeDockBoundsKey,
                                                     )
@@ -1191,16 +1208,16 @@ private fun NexioPixivAppContent(
                                     contentBackdrop = contentBackdrop,
                                     resampleEpoch = topBarResampleEpoch.intValue,
                                     sampleTrack = tabletNavExpandSampleTrack,
-                                    onSearch = { openSearch() },
+                                    onSearch = stableOpenSearch,
                                     showActions = activeTab != HomeTab.PROFILE,
-                                    onSettings = if (activeTab == HomeTab.PROFILE) ({ push(Page.Settings) }) else null,
+                                    onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
                                     // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
                                     // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
                                     hideSearchAction = isPhoneLandscape,
                                     editBar = activeEditBar,
                                     ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
                                     rankingPanel = rankingPanel,
-                                    onRankingPanel = { rankingPanel = it },
+                                    onRankingPanel = stableRankingPanel,
                                 )
                             },
                         ) { _ ->
