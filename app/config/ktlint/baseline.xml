@@ -53,10 +53,6 @@
     </file>
     <file name="src/main/java/com/nexio/pixiv/ui/NexioPixivApp.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="1033" column="1" source="standard:indent" />
-        <error line="1034" column="1" source="standard:indent" />
-        <error line="1035" column="1" source="standard:indent" />
-        <error line="1036" column="1" source="standard:indent" />
         <error line="1037" column="1" source="standard:indent" />
         <error line="1038" column="1" source="standard:indent" />
         <error line="1039" column="1" source="standard:indent" />
@@ -419,6 +415,7 @@
         <error line="1396" column="1" source="standard:indent" />
         <error line="1397" column="1" source="standard:indent" />
         <error line="1398" column="1" source="standard:indent" />
+        <error line="1399" column="1" source="standard:indent" />
         <error line="1400" column="1" source="standard:indent" />
         <error line="1401" column="1" source="standard:indent" />
         <error line="1402" column="1" source="standard:indent" />
@@ -436,7 +433,6 @@
         <error line="1414" column="1" source="standard:indent" />
         <error line="1415" column="1" source="standard:indent" />
         <error line="1416" column="1" source="standard:indent" />
-        <error line="1417" column="1" source="standard:indent" />
         <error line="1418" column="1" source="standard:indent" />
         <error line="1419" column="1" source="standard:indent" />
         <error line="1420" column="1" source="standard:indent" />
@@ -638,9 +634,12 @@
         <error line="1616" column="1" source="standard:indent" />
         <error line="1617" column="1" source="standard:indent" />
         <error line="1618" column="1" source="standard:indent" />
+        <error line="1619" column="1" source="standard:indent" />
         <error line="1620" column="1" source="standard:indent" />
+        <error line="1621" column="1" source="standard:indent" />
         <error line="1622" column="1" source="standard:indent" />
         <error line="1623" column="1" source="standard:indent" />
+        <error line="1624" column="1" source="standard:indent" />
         <error line="1625" column="1" source="standard:indent" />
         <error line="1626" column="1" source="standard:indent" />
         <error line="1627" column="1" source="standard:indent" />
@@ -653,12 +652,9 @@
         <error line="1634" column="1" source="standard:indent" />
         <error line="1635" column="1" source="standard:indent" />
         <error line="1636" column="1" source="standard:indent" />
-        <error line="1637" column="1" source="standard:indent" />
         <error line="1638" column="1" source="standard:indent" />
-        <error line="1639" column="1" source="standard:indent" />
         <error line="1640" column="1" source="standard:indent" />
         <error line="1641" column="1" source="standard:indent" />
-        <error line="1642" column="1" source="standard:indent" />
         <error line="1643" column="1" source="standard:indent" />
         <error line="1644" column="1" source="standard:indent" />
         <error line="1645" column="1" source="standard:indent" />
@@ -667,10 +663,12 @@
         <error line="1648" column="1" source="standard:indent" />
         <error line="1649" column="1" source="standard:indent" />
         <error line="1650" column="1" source="standard:indent" />
+        <error line="1651" column="1" source="standard:indent" />
         <error line="1652" column="1" source="standard:indent" />
         <error line="1653" column="1" source="standard:indent" />
         <error line="1654" column="1" source="standard:indent" />
         <error line="1655" column="1" source="standard:indent" />
+        <error line="1656" column="1" source="standard:indent" />
         <error line="1657" column="1" source="standard:indent" />
         <error line="1658" column="1" source="standard:indent" />
         <error line="1659" column="1" source="standard:indent" />
@@ -678,16 +676,15 @@
         <error line="1661" column="1" source="standard:indent" />
         <error line="1662" column="1" source="standard:indent" />
         <error line="1663" column="1" source="standard:indent" />
+        <error line="1664" column="1" source="standard:indent" />
         <error line="1665" column="1" source="standard:indent" />
         <error line="1666" column="1" source="standard:indent" />
         <error line="1667" column="1" source="standard:indent" />
         <error line="1668" column="1" source="standard:indent" />
-        <error line="1669" column="1" source="standard:indent" />
         <error line="1670" column="1" source="standard:indent" />
         <error line="1671" column="1" source="standard:indent" />
         <error line="1672" column="1" source="standard:indent" />
         <error line="1673" column="1" source="standard:indent" />
-        <error line="1674" column="1" source="standard:indent" />
         <error line="1675" column="1" source="standard:indent" />
         <error line="1676" column="1" source="standard:indent" />
         <error line="1677" column="1" source="standard:indent" />
@@ -695,7 +692,6 @@
         <error line="1679" column="1" source="standard:indent" />
         <error line="1680" column="1" source="standard:indent" />
         <error line="1681" column="1" source="standard:indent" />
-        <error line="1682" column="1" source="standard:indent" />
         <error line="1683" column="1" source="standard:indent" />
         <error line="1684" column="1" source="standard:indent" />
         <error line="1685" column="1" source="standard:indent" />
@@ -780,6 +776,24 @@
         <error line="1764" column="1" source="standard:indent" />
         <error line="1765" column="1" source="standard:indent" />
         <error line="1766" column="1" source="standard:indent" />
+        <error line="1767" column="1" source="standard:indent" />
+        <error line="1768" column="1" source="standard:indent" />
+        <error line="1769" column="1" source="standard:indent" />
+        <error line="1770" column="1" source="standard:indent" />
+        <error line="1771" column="1" source="standard:indent" />
+        <error line="1772" column="1" source="standard:indent" />
+        <error line="1773" column="1" source="standard:indent" />
+        <error line="1774" column="1" source="standard:indent" />
+        <error line="1775" column="1" source="standard:indent" />
+        <error line="1776" column="1" source="standard:indent" />
+        <error line="1777" column="1" source="standard:indent" />
+        <error line="1778" column="1" source="standard:indent" />
+        <error line="1779" column="1" source="standard:indent" />
+        <error line="1780" column="1" source="standard:indent" />
+        <error line="1781" column="1" source="standard:indent" />
+        <error line="1782" column="1" source="standard:indent" />
+        <error line="1783" column="1" source="standard:indent" />
+        <error line="1784" column="1" source="standard:indent" />
     </file>
     <file name="src/main/java/com/nexio/pixiv/ui/PageSwitchState.kt">
         <error line="3" column="1" source="standard:import-ordering" />

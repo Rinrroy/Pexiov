@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,6 +20,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toIntSize
 import com.haooz.nexioui.motion.MorphSourceKey
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.freezeSource
@@ -172,6 +175,12 @@ class MorphSourceBounds(
     internal var pinned = false
         private set
 
+    /** 形变期间背景卡走过直绘旁路；若内容未变，退出形变首次补录可保留既有预热位图，免掉 4 次 ImageReader。 */
+    private var bypassedDuringMorph = false
+    private var lastContentKey: Any? = null
+    private var hasContentKey = false
+    private var contentDirtyAfterBypass = false
+
     private var coordinates: LayoutCoordinates? = null
     private var prewarmRect: Rect? = null
 
@@ -199,9 +208,34 @@ class MorphSourceBounds(
         return r.right > 0f && r.left < screenWidth && r.bottom > 0f && r.top < screenHeight
     }
 
+    /** 记录卡片可见业务指纹变化（收藏星标/选中/封面/色带）；变化后不能再复用形变前的预热位图。 */
+    internal fun syncContentKey(key: Any?) {
+        if (!hasContentKey) {
+            hasContentKey = true
+            lastContentKey = key
+            return
+        }
+        if (lastContentKey != key) {
+            lastContentKey = key
+            contentDirtyAfterBypass = true
+        }
+    }
+
+    internal fun markMorphBypass() {
+        bypassedDuringMorph = true
+    }
+
     /** 每次把内容录进 [layer] 后调用：记录内容版本与安静起点。 */
-    internal fun onRecorded() {
+    internal fun onRecorded(recordedSize: IntSize = layer.size) {
         if (pinned) return
+        val canPreserve = bypassedDuringMorph &&
+            !contentDirtyAfterBypass &&
+            snapshot.frozen != null &&
+            frozenVersion == recordVersion &&
+            snapshot.frozen?.let { it.width == recordedSize.width && it.height == recordedSize.height } == true
+        bypassedDuringMorph = false
+        contentDirtyAfterBypass = false
+        if (canPreserve) return
         recordVersion++
         lastRecordNanos = System.nanoTime()
     }
@@ -277,20 +311,25 @@ fun Modifier.morphSourceBounds(
     holder: MorphSourceBounds,
     scrollState: ScrollableState? = null,
     prewarmReady: Deferred<Unit>? = null,
+    contentKey: Any? = null,
 ): Modifier {
     // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
     val morphActive = LocalDetailMorphActive.current
     // 卡片所在页面被完全盖住（或被页面栈藏起来）时 LocalPageVisible 为 false。
     val pageVisible = LocalPageVisible.current
+    SideEffect { holder.syncContentKey(contentKey) }
     // 空闲预热：卡片内容稳定后提前把单卡图层冻结成位图，点击时不用在主线程临时光栅化。
     LaunchedEffect(holder, pageVisible, scrollState, prewarmReady) {
         if (!pageVisible) {
-            // 被盖住的页面不轮询、不占预热位图名额；重新露出后再预热。
-            MorphSnapshotPrewarm.detach(holder)
-            holder.dropPrewarm()
+            // 被同层形变详情页临时盖住时暂停轮询但保留已预热位图，返回瀑布流后不必立刻重跑 4 次 ImageReader 冻结；
+            // 只有真正离开可视层（页面栈压栈覆盖 / 浮层内嵌套卡被盖住）时才释放位图腾内存。
+            if (holder.isInOverlay || !morphActive()) {
+                MorphSnapshotPrewarm.detach(holder)
+                holder.dropPrewarm()
+            }
             return@LaunchedEffect
         }
-        if (prewarmReady != null) {
+        if (prewarmReady != null && !prewarmReady.isCompleted) {
             MorphSnapshotPrewarm.detach(holder)
             holder.dropPrewarm()
             prewarmReady.await()
@@ -320,10 +359,11 @@ fun Modifier.morphSourceBounds(
             // 形变期间背景内容整体录进库的实时背景层，背景卡片再各录一层是重复开销：
             // 直接画；浮层内的嵌套源卡片仍需自己的单卡快照，照常录。
             if (!holder.isInOverlay && morphActive()) {
+                holder.markMorphBypass()
                 drawContent()
             } else {
                 holder.layer.record { this@drawWithContent.drawContent() }
-                holder.onRecorded()
+                holder.onRecorded(size.toIntSize())
                 drawLayer(holder.layer)
             }
         }

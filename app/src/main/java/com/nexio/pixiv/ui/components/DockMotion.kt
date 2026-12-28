@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -75,24 +76,31 @@ fun Modifier.dockFadeBlur(
     scale: () -> Float,
     originY: Float = 1f,
     originX: (nodeWidth: Int) -> Float = { 0.5f },
+    freezeContent: () -> Boolean = { false },
 ): Modifier = this.drawWithCache {
     val halo = DockBlurHalo.toPx().toInt().coerceAtLeast(0)
     val nodeW = size.width.toInt()
     val nodeH = size.height.toInt()
     val layerSize = IntSize(nodeW + halo * 2, nodeH + halo * 2)
     val layer = obtainGraphicsLayer()
+    var frozenRecorded = false
     onDrawWithContent {
         val p = progress()
         val blur = blurPx()
         val sc = scale()
         if (p <= 0.001f && blur <= 0.5f && sc >= 0.999f) {
+            frozenRecorded = false
             drawContent()
         } else {
-            layer.record(density = this@drawWithCache, size = layerSize) {
-                translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
+            val shouldFreeze = freezeContent()
+            if (!shouldFreeze || !frozenRecorded) {
+                layer.record(density = this@drawWithCache, size = layerSize) {
+                    translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
+                }
+                frozenRecorded = shouldFreeze
             }
             layer.alpha = (1f - p).coerceIn(0f, 1f)
-            if (blur > 0.5f) layer.renderEffect = BlurEffect(blur, blur, TileMode.Decal)
+            layer.renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
             // 用 GraphicsLayer 自带的 pivotOffset，不手算 translation（缩放锚点语义才和 graphicsLayer 一致）
             layer.pivotOffset = Offset(
                 halo + nodeW * originX(nodeW).coerceIn(0f, 1f),
@@ -104,3 +112,20 @@ fun Modifier.dockFadeBlur(
         }
     }
 }
+
+/**
+ * 隐藏节点但不销毁组合树与底层图层：
+ * 保持测量约束不变（保留 BoxWithConstraints / GraphicsLayer / 动画状态），隐藏时跳过 place：
+ * 不绘制、不拦截点击（触摸透传到底层详情底栏）、不触发 onGloballyPositioned。
+ */
+internal fun Modifier.hideWithoutDispose(hidden: () -> Boolean): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        if (hidden()) {
+            layout(0, 0) {}
+        } else {
+            layout(placeable.width, placeable.height) {
+                placeable.place(0, 0)
+            }
+        }
+    }

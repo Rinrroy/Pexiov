@@ -67,11 +67,21 @@ internal class DetailViewModel(
         if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
     }
 
-    /** 转场（含形变一镜到底）落定后再提交详情，并请求二屏数据。 */
-    fun onTransitionSettled() {
+    /** 转场（含形变一镜到底）落定后先提交已拉回的详情补齐。 */
+    fun commitPendingDetail() {
         settleCommitted = true
         pendingDetail?.let { pendingDetail = null; commitDetail(it) }
+    }
+
+    /** 详情补齐错帧落稳后再启动二屏列表请求（相关推荐 + 作者其他作品）。 */
+    fun startLoadingExtras() {
         loadExtras()
+    }
+
+    /** 转场（含形变一镜到底）落定后再提交详情，并请求二屏数据。 */
+    fun onTransitionSettled() {
+        commitPendingDetail()
+        startLoadingExtras()
     }
 
     // 二屏列表等进入动画到终点，快速返回时不发出这两组请求。

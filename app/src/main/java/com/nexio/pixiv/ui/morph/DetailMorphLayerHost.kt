@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.morph
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +45,6 @@ import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
 import com.nexio.pixiv.ui.PageViewModelScope
@@ -375,7 +375,7 @@ private fun DetailMorphSessionOverlay(
     // 形变包装每帧新建实例、内部 state 稳定；交给协调器时按 state 判等写入
     SideEffect { session.attachMorph(transition) }
     // 只把「打开动画是否落定」这个布尔值暴露给详情页，进度每帧变化不会唤醒或重组内容。
-    val settled = remember(transition) {
+    val settled = remember(transition.state, transition.animating) {
         derivedStateOf { !transition.animating.value && transition.state.value.progress >= 1f }
     }
     // 看门狗：动画迟迟没有推进（进度停在 0：卡片几何异常 / 自动放行信号没来等）时强制收掉这个会话，
@@ -395,7 +395,9 @@ private fun DetailMorphSessionOverlay(
         morph = transition,
         modifier = Modifier.fillMaxSize().skipDrawWhen(paused = { covered.value }),
         snapshot = payload.snapshot,
-        sourceShape = ContinuousRoundedRectangle(source.cornerRadiusDp.dp),
+        // 形变过渡快照底使用标准硬件圆角（Skia RRect 硬件裁切，避免每帧生成整屏 CPU SW Path Mask），
+        // 卡片与详情页本体仍保持 G2 连续圆角。
+        sourceShape = RoundedCornerShape(source.cornerRadiusDp.dp),
         backgroundColor = NexioTheme.colorScheme.surface,
         dimLightMax = MORPH_BACKGROUND_DIM_LIGHT_CARD,
     ) {

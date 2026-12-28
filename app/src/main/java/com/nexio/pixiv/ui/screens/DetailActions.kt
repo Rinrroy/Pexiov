@@ -135,6 +135,8 @@ internal fun DetailDownloadButton(
     onOpenDownloads: () -> Unit,
 ) {
     var show by remember(detail.id) { mutableStateOf(false) }
+    var everShown by remember(detail.id) { mutableStateOf(false) }
+    if (show) everShown = true
     val count = detail.pageCount.coerceAtLeast(1)
     val canSave = detail.thumbUrl.isNotBlank()
     fun enqueue(indices: List<Int>) {
@@ -154,37 +156,39 @@ internal fun DetailDownloadButton(
         icon = NexioIcons.Download,
         contentDescription = t(R.string.download),
     )
-    OverlayDialog(
-        show = show,
-        title = t(R.string.download),
-        summary = when {
-            !canSave -> t(R.string.no_original_image_url_available)
-            detail.isUgoira -> t(R.string.ugoira_can_be_saved_as)
-            else -> detail.title.takeIf { it.isNotBlank() }?.take(64)
-        },
-        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-        renderInRootScaffold = false,
-        onDismissRequest = { show = false },
-    ) {
-        // 当前页只在下载弹窗内部读取，翻页不会让底部下载按钮一起重组。
-        DownloadDialogContent(
-            detail = detail,
-            count = count,
-            canSave = canSave,
-            currentPage = page,
-            onEnqueue = ::enqueue,
-            onDismiss = { show = false },
-            onOpenDownloads = onOpenDownloads,
-            onGifEnqueue = { added ->
-                val message = when {
-                    DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
-                    added == 0 -> t(R.string.this_ugoira_already_downloads)
-                    DownloadQueue.state.value.paused -> t(R.string.queue_gif) + " · " + t(R.string.paused)
-                    else -> t(R.string.queue_gif)
-                }
-                onNotice(message)
+    if (everShown) {
+        OverlayDialog(
+            show = show,
+            title = t(R.string.download),
+            summary = when {
+                !canSave -> t(R.string.no_original_image_url_available)
+                detail.isUgoira -> t(R.string.ugoira_can_be_saved_as)
+                else -> detail.title.takeIf { it.isNotBlank() }?.take(64)
             },
-        )
+            liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+            renderInRootScaffold = false,
+            onDismissRequest = { show = false },
+        ) {
+            // 当前页只在下载弹窗内部读取，翻页不会让底部下载按钮一起重组。
+            DownloadDialogContent(
+                detail = detail,
+                count = count,
+                canSave = canSave,
+                currentPage = page,
+                onEnqueue = ::enqueue,
+                onDismiss = { show = false },
+                onOpenDownloads = onOpenDownloads,
+                onGifEnqueue = { added ->
+                    val message = when {
+                        DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
+                        added == 0 -> t(R.string.this_ugoira_already_downloads)
+                        DownloadQueue.state.value.paused -> t(R.string.queue_gif) + " · " + t(R.string.paused)
+                        else -> t(R.string.queue_gif)
+                    }
+                    onNotice(message)
+                },
+            )
+        }
     }
 }
 

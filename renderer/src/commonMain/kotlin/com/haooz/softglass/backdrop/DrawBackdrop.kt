@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -59,6 +60,7 @@ import com.haooz.softglass.melt.LocalGlassMeltRegistry
 import com.haooz.softglass.melt.meltCornerRadiusPx
 import com.haooz.softglass.melt.nextGlassMeltToken
 import com.haooz.softglass.platform.isRenderEffectSupported
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -372,13 +374,21 @@ private class DrawBackdropNode(
         if (!coordinates.isAttached) return
         val layoutSize = coordinates.size
         // 相同背景和按钮一起移动时，窗口坐标每帧都变，但采样位置、按钮间距没变。
-        // 只复用同树、相同尺寸且相对坐标不变的采样。退出动画后恢复窗口坐标跟踪。
+        // 平时即记录相对采样层的坐标；转场中同树、同尺寸且相对坐标不变直接返回，
+        // 避免首帧拖拽或每帧缩放都触发玻璃重绘与融球全组刷新。
         val source = (backdrop as? LayerBackdrop)?.layerCoordinates
-        if (currentValueOf(LocalGlassInTransit) && source != null && source.isAttached &&
-            coordinates === layoutCoordinates && layoutSize == lastSize
-        ) {
+        val inTransit = currentValueOf(LocalGlassInTransit)
+        if (source != null && source.isAttached) {
             val delta = runCatching { source.localPositionOf(coordinates) }.getOrNull()
-            if (delta != null && source === lastSource && delta == lastDelta) return
+            val prevDelta = lastDelta
+            val sameDelta = delta != null && prevDelta != null &&
+                abs(delta.x - prevDelta.x) < 0.5f &&
+                abs(delta.y - prevDelta.y) < 0.5f
+            if (inTransit && coordinates === layoutCoordinates && layoutSize == lastSize &&
+                source === lastSource && sameDelta
+            ) {
+                return
+            }
             lastSource = source
             lastDelta = delta
         } else {
@@ -470,9 +480,20 @@ private class DrawBackdropNode(
         meltBinding?.entry?.updateRadius(useRadius)
         val effect = effectScope.renderEffect
         if (effect != null || effectScope.padding != 0f) {
-            obtainGraphicsLayer().renderEffect = effect
+            val layer = obtainGraphicsLayer()
+            // 带 RenderEffect 的玻璃节点启用 Offscreen 缓存：窗口其他区域动效重绘时直接复用
+            // 已算好的模糊+折射纹理，只有 recordLayer 重新采样时才重跑着色器。
+            layer.compositingStrategy = if (effect != null) {
+                CompositingStrategy.Offscreen
+            } else {
+                CompositingStrategy.Auto
+            }
+            layer.renderEffect = effect
         } else {
-            graphicsLayer?.renderEffect = null
+            graphicsLayer?.apply {
+                renderEffect = null
+                compositingStrategy = CompositingStrategy.Auto
+            }
         }
         padding = effectScope.padding
     }

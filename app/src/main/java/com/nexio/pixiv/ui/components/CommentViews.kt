@@ -439,6 +439,12 @@ internal fun CommentDialogs(
     onDeleted: (WorkComment) -> Unit,
     onOpenLogin: () -> Unit,
 ) {
+    // 未触发任何评论弹层前不提前挂载三个 OverlayDialog，避免进详情首帧组合额外弹层节点；
+    // 首次打开后保持挂载以完整保留关闭动画。
+    var everOpened by remember(state) { mutableStateOf(false) }
+    if (state.show || state.showStickers || state.pendingDelete != null) everOpened = true
+    if (!everOpened) return
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 

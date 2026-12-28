@@ -158,12 +158,16 @@ fun IllustTile(
     val morphBounds = rememberMorphSourceBounds(20f)
     // 内层图片和色带可以独立重绘。等两者完成再预热，避免慢网下把占位帧一直当作转场快照。
     val coverReady = remember(url) { CompletableDeferred<Unit>() }
+    val starredForMorph = if (!selectionMode) favorites?.contains(illust.id) == true else false
+    val morphContentKey = remember(url, infoColor, starredForMorph, selectionMode, selected, isDark) {
+        listOf(url, infoColor, starredForMorph, selectionMode, selected, isDark)
+    }
     // 沿用连续圆角遮罩。瀑布流不使用按压缩放，不为每个格子创建按压动画和交互收集器。
     Box(
         modifier = modifier
             .fillMaxWidth()
             .hiddenWhileMorphSource(illust.id)
-            .morphSourceBounds(morphBounds, gridState, coverReady)
+            .morphSourceBounds(morphBounds, gridState, coverReady, contentKey = morphContentKey)
             .semantics { isTraversalGroup = true }
             .continuousSurface(placeholderColor, CardDefaults.CornerRadius),
     ) {

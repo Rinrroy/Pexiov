@@ -51,6 +51,8 @@ fun FollowButton(
     userId: Long,
     modifier: Modifier = Modifier,
     initialFollowing: Boolean? = null,
+    /** 是否立即发网查关注态；详情页等转场落定后再置 true，避免动画中网络回包触发重组。 */
+    loadNetwork: Boolean = true,
 ) {
     val repository = remember { PixivRepository() }
     val scope = rememberCoroutineScope()
@@ -59,7 +61,8 @@ fun FollowButton(
     var busy by remember(userId) { mutableStateOf(false) }
     var hint by remember(userId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(userId, AuthManager.isLoggedIn, initialFollowing) {
+    LaunchedEffect(userId, AuthManager.isLoggedIn, initialFollowing, loadNetwork) {
+        if (!loadNetwork && initialFollowing == null) return@LaunchedEffect
         following = when {
             !AuthManager.isLoggedIn -> null
             initialFollowing != null -> initialFollowing
@@ -138,13 +141,15 @@ fun AuthorRow(
     userId: Long,
     modifier: Modifier = Modifier,
     meta: String = "",
+    /** 详情页等转场落定后再拉头像与关注态，避免动画中途回包刷新离屏缓存层。 */
+    loadNetwork: Boolean = true,
     onOpenUser: (Long) -> Unit = {},
 ) {
     val repository = remember { PixivRepository() }
     var avatar by remember(userId) { mutableStateOf("") }
 
-    LaunchedEffect(userId) {
-        if (userId > 0) avatar = repository.userAvatar(userId)
+    LaunchedEffect(userId, loadNetwork) {
+        if (loadNetwork && userId > 0 && avatar.isEmpty()) avatar = repository.userAvatar(userId)
     }
 
     Row(
@@ -179,6 +184,6 @@ fun AuthorRow(
                 maxLines = 1,
             )
         }
-        FollowButton(userId = userId)
+        FollowButton(userId = userId, loadNetwork = loadNetwork)
     }
 }

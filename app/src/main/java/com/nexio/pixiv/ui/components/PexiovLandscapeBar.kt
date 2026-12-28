@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -76,6 +80,7 @@ fun PexiovLandscapeBar(
     dockProgress: () -> Float = { 0f },
     dockBlurPx: () -> Float = { 0f },
     dockScale: () -> Float = { 1f },
+    dockFreezeContent: () -> Boolean = { false },
     /** 非空时把横屏胶囊与搜索圆钮的占位登记到 BottomDockBounds（一镜到底判断卡片是否压到底栏）。 */
     dockBoundsKey: String? = null,
 ) {
@@ -84,6 +89,8 @@ fun PexiovLandscapeBar(
     DisposableEffect(searchBoundsKey) {
         onDispose { if (searchBoundsKey != null) BottomDockBounds.clear(searchBoundsKey) }
     }
+    val currentDockProgress = rememberUpdatedState(dockProgress)
+    val dockOffscreenState = remember { derivedStateOf { currentDockProgress.value() > 0.001f } }
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = modifier
@@ -101,37 +108,69 @@ fun PexiovLandscapeBar(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f),
+                        .dockFadeBlur(
+                            dockProgress,
+                            dockBlurPx,
+                            dockScale,
+                            originY = 1f,
+                            freezeContent = dockFreezeContent,
+                        ),
                 ) {
-                    PexiovBottomBar(
-                        items = items,
-                        selectedIndex = selectedIndex,
-                        onSelect = onSelect,
-                        backdrop = backdrop,
-                        // 外层已限定宽度，胶囊铺满这段（不再按屏宽 84% 居中）
-                        pillWidthFraction = 1f,
-                        // 横屏页签摆法和竖屏不同：图标在左、文字在右（MGAide 横屏胶囊同款），
-                        // 不是把竖屏的「图标上、文字下」直接搬过来。
-                        horizontal = true,
-                        iconSize = LandscapeTabIconSize,
-                        labelFontSize = LandscapeTabLabelSize,
-                        modifier = Modifier.width(LandscapeTabWidth * items.size),
-                        dockBoundsKey = dockBoundsKey,
-                    )
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            compositingStrategy = if (dockOffscreenState.value) {
+                                CompositingStrategy.Offscreen
+                            } else {
+                                CompositingStrategy.Auto
+                            }
+                        },
+                    ) {
+                        PexiovBottomBar(
+                            items = items,
+                            selectedIndex = selectedIndex,
+                            onSelect = onSelect,
+                            backdrop = backdrop,
+                            // 外层已限定宽度，胶囊铺满这段（不再按屏宽 84% 居中）
+                            pillWidthFraction = 1f,
+                            // 横屏页签摆法和竖屏不同：图标在左、文字在右（MGAide 横屏胶囊同款），
+                            // 不是把竖屏的「图标上、文字下」直接搬过来。
+                            horizontal = true,
+                            iconSize = LandscapeTabIconSize,
+                            labelFontSize = LandscapeTabLabelSize,
+                            modifier = Modifier.width(LandscapeTabWidth * items.size),
+                            dockBoundsKey = dockBoundsKey,
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f)
+                        .dockFadeBlur(
+                            dockProgress,
+                            dockBlurPx,
+                            dockScale,
+                            originY = 1f,
+                            freezeContent = dockFreezeContent,
+                        )
                         .dockBoundsObserver(searchBoundsKey, fraction = 1f),
                 ) {
-                    IconButton(
-                        onClick = onSearch,
-                        backdrop = backdrop,
-                        icon = NexioIcons.Basic.Search,
-                        contentDescription = t(R.string.search),
-                        buttonHeight = BottomBarHeight,
-                    )
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            compositingStrategy = if (dockOffscreenState.value) {
+                                CompositingStrategy.Offscreen
+                            } else {
+                                CompositingStrategy.Auto
+                            }
+                        },
+                    ) {
+                        IconButton(
+                            onClick = onSearch,
+                            backdrop = backdrop,
+                            icon = NexioIcons.Basic.Search,
+                            contentDescription = t(R.string.search),
+                            buttonHeight = BottomBarHeight,
+                        )
+                    }
                 }
             }
         }

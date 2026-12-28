@@ -99,3 +99,299 @@ index f43c6d5..e0fba1a 100644
                          LocalDropdownSubmenu provides submenuState,
                          LocalDropdownSubmenuProgress provides submenuProgress,
                      ) {
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/LiveMirroredMorphBackdrop.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/LiveMirroredMorphBackdrop.kt
+index e19b052..2c9d29e 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/LiveMirroredMorphBackdrop.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/LiveMirroredMorphBackdrop.kt
+@@ -115,13 +115,19 @@ fun LiveMirroredMorphBackdrop(
+                 },
+         ) {
+             // 形变期间给实时内容套一层离屏合成层：内容没变时复用栅格结果，
+-            // 镜像平铺只重放这一张纹理，不再每帧重放主页完整绘制命令；内容变化会正常失效重录。
+-            val cachedLayer = if (recording.value) {
+-                Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+-            } else {
+-                Modifier
+-            }
+-            Box(modifier = Modifier.fillMaxSize().then(cachedLayer)) {
++            // 镜像平铺只重放这一张纹理，不再每帧重放主页完整绘制命令；固定挂载 graphicsLayer，
++            // 只在绘制期切换 compositingStrategy，避免进入/退出形变时在主页根节点拆装 Modifier。
++            Box(
++                modifier = Modifier
++                    .fillMaxSize()
++                    .graphicsLayer {
++                        compositingStrategy = if (recording.value) {
++                            CompositingStrategy.Offscreen
++                        } else {
++                            CompositingStrategy.Auto
++                        }
++                    },
++            ) {
+                 content()
+             }
+         }
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/MorphTransition.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/MorphTransition.kt
+index ba878d2..8c4e558 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/MorphTransition.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/MorphTransition.kt
+@@ -27,12 +27,13 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.RoundRect
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Outline
+-import androidx.compose.ui.graphics.addOutline
+ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.drawscope.clipPath
+@@ -42,7 +43,6 @@ import androidx.compose.ui.unit.Density
+ import androidx.compose.ui.unit.LayoutDirection
+ import com.haooz.nexioui.navigationback.rememberNavigationBack
+ import com.haooz.nexioui.window.ScreenCornerRadiiPx
+-import com.haooz.nexioui.window.toShape
+ import kotlin.math.abs
+ import kotlin.math.exp
+ import kotlin.math.roundToInt
+@@ -549,13 +549,25 @@ internal class MorphClipShape(
+         val gestureCompensate = (1f - s.gesture) / s.scale + s.gesture
+         val frozenCompensate = 1f / s.shapeScale
+         val compensate = frozenCompensate * s.midOpenFade + gestureCompensate * (1f - s.midOpenFade)
+-        val outline = radiusPx.scaled(compensate).toShape(density)
+-            .createOutline(target, layoutDirection, density)
+-        if (targetLeft == 0f) return outline
+-        return Outline.Generic(Path().apply {
+-            addOutline(outline)
+-            translate(Offset(targetLeft, 0f))
+-        })
++        val scaled = radiusPx.scaled(compensate)
++        val maxR = minOf(targetWidth, bottom) * 0.5f
++        val tl = scaled.topLeft.coerceIn(0f, maxR)
++        val tr = scaled.topRight.coerceIn(0f, maxR)
++        val br = scaled.bottomRight.coerceIn(0f, maxR)
++        val bl = scaled.bottomLeft.coerceIn(0f, maxR)
++        // 过渡态外裁剪使用标准硬件圆角（Outline.Rounded），避免每帧在 Skia 上 CPU 软光栅整屏 G2 遮罩并上传纹理。
++        return Outline.Rounded(
++            RoundRect(
++                left = targetLeft,
++                top = 0f,
++                right = targetLeft + targetWidth,
++                bottom = bottom,
++                topLeftCornerRadius = CornerRadius(tl),
++                topRightCornerRadius = CornerRadius(tr),
++                bottomRightCornerRadius = CornerRadius(br),
++                bottomLeftCornerRadius = CornerRadius(bl),
++            ),
++        )
+     }
+ }
+ 
+@@ -1251,26 +1263,39 @@ fun rememberMorphTransition(
+         MorphClipShape(screenCornerRadius, startCornerRadiusPx, animState)
+     }
+ 
+-    val transition = MorphTransition(
+-        state = animState,
+-        clipShape = clipShape,
+-        animating = animatingState,
+-        backgroundScale = participation.backgroundScale,
+-        backgroundBlur = participation.backgroundBlur,
+-        rawBackgroundScale = rawBackgroundScaleState,
+-        layerOrder = participant.orderState,
+-        sourceScale = participation.sourceScale,
+-        exitFadeAlpha = exitFadeAlphaState,
+-        onClose = { playClose(it) },
+-        onReopen = {
+-            exclusions.promoteParticipant(participant)
+-            reopen()
+-        },
+-        canReopenProvider = { closing && !reopening },
+-        // 即使本页已落定，新的上层形变仍需压暗并模糊本页。
+-        aboveBackdropBlurProvider = { exclusions.aboveBlur(participant) },
+-        aboveBackdropDimProvider = { exclusions.aboveDim(participant) },
+-    )
++    val currentPlayClose by rememberUpdatedState(::playClose)
++    val currentReopen by rememberUpdatedState(::reopen)
++    val transition = remember(
++        animState,
++        clipShape,
++        animatingState,
++        participation,
++        rawBackgroundScaleState,
++        exitFadeAlphaState,
++        exclusions,
++        participant,
++    ) {
++        MorphTransition(
++            state = animState,
++            clipShape = clipShape,
++            animating = animatingState,
++            backgroundScale = participation.backgroundScale,
++            backgroundBlur = participation.backgroundBlur,
++            rawBackgroundScale = rawBackgroundScaleState,
++            layerOrder = participant.orderState,
++            sourceScale = participation.sourceScale,
++            exitFadeAlpha = exitFadeAlphaState,
++            onClose = { currentPlayClose(it) },
++            onReopen = {
++                exclusions.promoteParticipant(participant)
++                currentReopen()
++            },
++            canReopenProvider = { closing && !reopening },
++            // 即使本页已落定，新的上层形变仍需压暗并模糊本页。
++            aboveBackdropBlurProvider = { exclusions.aboveBlur(participant) },
++            aboveBackdropDimProvider = { exclusions.aboveDim(participant) },
++        )
++    }
+     // 仅层序最高的参与者处理返回，避免下层或退出中的会话抢占。
+     navigationBackState.handler(
+         enabled = !embedded && exclusions.isTopParticipant(participant),
+@@ -1377,19 +1402,24 @@ internal fun rememberMorphParticipation(
+ }
+ 
+ /** 按当前形变状态裁剪页面内容，需在绘制阶段调用。 */
+-fun Modifier.morphClip(morph: MorphTransition): Modifier = drawWithContent {
+-    when (val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)) {
+-        is Outline.Rectangle -> {
+-            val r = outline.rect
+-            if (r.left <= 0f && r.top <= 0f && r.right >= size.width && r.bottom >= size.height) {
+-                drawContent()
+-            } else {
+-                clipRect(r.left, r.top, r.right, r.bottom) { this@drawWithContent.drawContent() }
++fun Modifier.morphClip(morph: MorphTransition): Modifier = drawWithCache {
++    val clipPathCache = Path()
++    onDrawWithContent {
++        when (val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)) {
++            is Outline.Rectangle -> {
++                val r = outline.rect
++                if (r.left <= 0f && r.top <= 0f && r.right >= size.width && r.bottom >= size.height) {
++                    drawContent()
++                } else {
++                    clipRect(r.left, r.top, r.right, r.bottom) { this@onDrawWithContent.drawContent() }
++                }
+             }
++            is Outline.Rounded -> {
++                clipPathCache.rewind()
++                clipPathCache.addRoundRect(outline.roundRect)
++                clipPath(clipPathCache) { this@onDrawWithContent.drawContent() }
++            }
++            is Outline.Generic -> clipPath(outline.path) { this@onDrawWithContent.drawContent() }
+         }
+-        is Outline.Rounded -> clipPath(Path().apply { addRoundRect(outline.roundRect) }) {
+-            this@drawWithContent.drawContent()
+-        }
+-        is Outline.Generic -> clipPath(outline.path) { this@drawWithContent.drawContent() }
+     }
+ }
+diff --git a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
+index ab1e252..aae97a5 100644
+--- a/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
++++ b/nexioui/src/commonMain/kotlin/com/haooz/nexioui/motion/TransitionLayerSnapshot.kt
+@@ -116,41 +116,13 @@ fun Modifier.morphSnapshotBackground(
+     snapshot: TransitionLayerSnapshot?,
+     background: Color,
+     sourceShape: Shape,
+-): Modifier {
+-    val density = LocalDensity.current
+-    val layoutDirection = LocalLayoutDirection.current
+-    val bandLayer = rememberGraphicsLayer()
+-    val bandState = remember(snapshot, sourceShape, density, layoutDirection) {
+-        mutableStateOf<ImageBitmap?>(null)
+-    }
+-    // 底部像素拉伸改为一次性烘焙成 1px 高的 GPU 位图条，绘制期只用一次 drawImage 纵向放大。
+-    // 不再逐帧输出上百条 drawRect，也不从冻结位图 readPixels（硬件位图回读会额外拷贝整张图）。
+-    //
+-    // 实时快照在展开起步阶段先走图层重放兜底，等形变基本落定（progress 连续两帧 ≥ 0.999）
+-    // 再烘焙，避免起步帧同时叠上首次背景录层与模糊建缓冲；冻结快照直接烘焙 1px 条。
+-    LaunchedEffect(snapshot, sourceShape, density, layoutDirection) {
+-        val target = snapshot
+-        val strip = if (target == null) null else try {
+-            if (target.frozen == null) {
+-                while (true) {
+-                    snapshotFlow { morph.state.value.progress >= 0.999f }.first { it }
+-                    withFrameNanos { }
+-                    if (morph.state.value.progress >= 0.999f) break
+-                }
+-            }
+-            bakeSnapshotEdgeStrip(bandLayer, target, sourceShape, density, layoutDirection)
+-        } catch (t: Throwable) {
+-            if (t is CancellationException) throw t
+-            null
+-        }
+-        bandState.value = strip
+-    }
+-    return drawWithCache {
+-        val drawSource = snapshot?.let { morphSnapshotPainter(it, sourceShape) { bandState.value } }
+-        onDrawBehind {
+-            if (background.alpha > 0f) drawRect(background)
+-            drawSource?.invoke(this, morph.state.value.clipBottom)
+-        }
++): Modifier = drawWithCache {
++    // 底部 1px 拉伸条与裁切源卡均缓存在 Offscreen GraphicsLayer（GPU 纹理），
++    // 不再在进入首帧调 layer.toImageBitmap() 创建 ImageReader 触发同步 RenderThread 停顿。
++    val drawSource = snapshot?.let { morphSnapshotPainter(it, sourceShape) }
++    onDrawBehind {
++        if (background.alpha > 0f) drawRect(background)
++        drawSource?.invoke(this, morph.state.value.clipBottom)
+     }
+ }
+ 
+@@ -175,13 +147,27 @@ internal fun CacheDrawScope.morphSnapshotPainter(
+     val path = Path().apply { addOutline(outline) }
+     val factor = size.width / source.width
+     val width = source.width.toInt().coerceAtLeast(1)
+-    val edge = if (band() == null && snapshot.frozen == null) {
++    val height = source.height.toInt().coerceAtLeast(1)
++    // 读取 snapshot.frozen 建立缓存依赖，冻结位图异步就绪后自动重录离屏拉伸条与裁切源卡。
++    snapshot.frozen
++    val edge = if (band() == null) {
+         snapshotEdgeRuns(source, outline, width)?.let { runs ->
+             obtainGraphicsLayer().also { layer ->
++                layer.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
+                 layer.record(size = IntSize(width, 1)) { drawSnapshotEdgeRuns(snapshot, runs) }
+             }
+         }
+     } else null
++    // 源卡片按 sourceShape 在原始尺寸一次性离屏裁切：避免随形变缩放每帧在 Skia 软光栅
++    // 生成缩放后的圆角路径遮罩并重复 Texture upload。
++    val clippedSource = obtainGraphicsLayer().also { layer ->
++        layer.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
++        layer.record(size = IntSize(width, height)) {
++            clipPath(path) {
++                translate(-source.left, -source.top) { drawSnapshot(snapshot) }
++            }
++        }
++    }
+     return { clipBottom ->
+         val bottom = clipBottom.coerceIn(0f, size.height) / factor
+         if (bottom > 0f) {
+@@ -189,21 +175,19 @@ internal fun CacheDrawScope.morphSnapshotPainter(
+                 clipRect(right = source.width, bottom = bottom) {
+                     val strip = band()
+                     if (strip != null) {
+-                        val height = ceil(bottom).coerceAtLeast(1f).toInt().coerceAtLeast(1)
++                        val stripH = ceil(bottom).coerceAtLeast(1f).toInt().coerceAtLeast(1)
+                         drawImage(
+                             image = strip,
+                             srcOffset = IntOffset(0, 0),
+                             srcSize = IntSize(strip.width, 1),
+                             dstOffset = IntOffset(0, 0),
+-                            dstSize = IntSize(strip.width, height),
++                            dstSize = IntSize(strip.width, stripH),
+                             filterQuality = FilterQuality.None,
+                         )
+                     } else if (edge != null) {
+                         scale(1f, bottom, pivot = Offset.Zero) { drawLayer(edge) }
+                     }
+-                    clipPath(path) {
+-                        translate(-source.left, -source.top) { drawSnapshot(snapshot) }
+-                    }
++                    drawLayer(clippedSource)
+                 }
+             }
+         }

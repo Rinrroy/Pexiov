@@ -40,6 +40,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +83,7 @@ import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.GuideState
 import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -99,6 +102,7 @@ import com.nexio.pixiv.ui.components.PexiovLandscapeBar
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
 import com.nexio.pixiv.ui.components.dockFadeBlur
+import com.nexio.pixiv.ui.components.hideWithoutDispose
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
@@ -1130,9 +1134,9 @@ private fun NexioPixivAppContent(
                             away.coerceIn(0f, 1f)
                         }
                     }
-                    // 进入动画跑完（或全部形变会话都不在退场且进入动画完成）→ 原底栏彻底撤下（连图层都不画）；
-                    // 一旦有会话开始退场立刻回来跟随缩放绘制。
-                    val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
+                    // 进入动画跑完（或全部形变会话都不在退场且进入动画完成）→ 跳过原底栏的放置与绘制，
+                    // 但保留组合树与底层的液态玻璃图层（hideWithoutDispose），返回第一帧不再从零重建。
+                    val morphDockHiddenState = remember(morphCoordinator, morphEnterHide) {
                         derivedStateOf {
                             val sessions = morphCoordinator.sessions
                             sessions.isNotEmpty() &&
@@ -1140,6 +1144,7 @@ private fun NexioPixivAppContent(
                                 morphEnterHide.value >= 0.999f
                         }
                     }
+                    val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
                     // 原底栏 ↔ 编辑底栏 / 筛选弹层 交替联动（MGAide 的 dock 参数）：
                     // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（400ms）；
                     // 退出后恢复改成 100ms 快速浮回（同曲线放大 + 同步由糊到清，主人 2026-12-26 要求）。
@@ -1181,6 +1186,9 @@ private fun NexioPixivAppContent(
                     val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
                     val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                    val dockOffscreenState = remember(morphCoordinator, morphEnterHide) {
+                        derivedStateOf { homeDockProgress > 0.001f || morphDockAway() > 0.001f }
+                    }
                     DetailMorphLayerHost(
                         host = mainMorphHost,
                         isTopLayer = { stack.isEmpty() },
@@ -1191,60 +1199,70 @@ private fun NexioPixivAppContent(
                         // 底栏槽位（原 Scaffold bottomBar）落在形变浮层的 overlay 槽：
                         // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
                         // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
-                        // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
-                        recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
-                        // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
-                        overlayRecordWhile = { !morphDockHidden },
-                        overlay = { overlayBackdrop, morphActive ->
-                            // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
-                            // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
-                            val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
+                        // 不再在形变期间用 0.5x overlayBackdrop 逐帧录整屏（会拖慢 GPU 并把全屏降成半分辨率）：
+                        // 底栏始终沿用主页已录好的 contentBackdrop，完整保留液态/柔光玻璃质感且不触发切层失效。
+                        recordOverlayBackdrop = false,
+                        overlay = { _, morphActive ->
                             // 平板走侧栏，不再渲染底栏；日期弹层打开期间底栏暂避。
                             // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
                             // 收藏页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起；
-                            // 主界面有详情形变会话（一镜到底）时原底栏进入按卡片是否压底栏 400 / 100ms 让位、返回跟随缩放进度恢复。
+                            // 一镜到底隐藏时用 hideWithoutDispose 保持挂载（不销毁重造液态底栏），返回首帧零重建开销。
                             if (!isTablet && !dateSheetOpen) {
                                 val editBarUp = activeEditBar?.visible == true
-                                val originalDockGone = (homeDockAway && (editBarUp || favoritesPickerOpen)) || morphDockHidden
+                                val editOrPickerGone = homeDockAway && (editBarUp || favoritesPickerOpen)
                                 Box(
                                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                     contentAlignment = Alignment.BottomCenter,
                                 ) {
-                                    if (!originalDockGone) {
+                                    if (!editOrPickerGone) {
                                         if (isPhoneLandscape) {
                                             // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
                                             PexiovLandscapeBar(
-                                                items = HomeTab.entries.map { it.navigationItem() },
+                                                items = homeNavItems,
                                                 selectedIndex = tab,
                                                 onSelect = ::selectTab,
                                                 onSearch = { push(Page.Search) },
-                                                backdrop = dockBackdrop,
+                                                backdrop = contentBackdrop,
+                                                modifier = Modifier.hideWithoutDispose { morphDockHiddenState.value },
                                                 dockProgress = dockProgress,
                                                 dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                 dockScale = dockScale,
+                                                dockFreezeContent = { morphActive },
                                                 dockBoundsKey = HomeDockBoundsKey,
                                             )
                                         } else {
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    .hideWithoutDispose { morphDockHiddenState.value }
+                                                    .navigationBarsPadding()
+                                                    .padding(bottom = 8.dp)
                                                     .dockFadeBlur(
                                                         progress = dockProgress,
                                                         blurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                         scale = dockScale,
                                                         originY = 1f,
-                                                    )
-                                                    .navigationBarsPadding()
-                                                    .padding(bottom = 8.dp),
+                                                        freezeContent = { morphActive },
+                                                    ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                PexiovBottomBar(
-                                                    items = HomeTab.entries.map { it.navigationItem() },
-                                                    selectedIndex = tab,
-                                                    onSelect = ::selectTab,
-                                                    backdrop = dockBackdrop,
-                                                    dockBoundsKey = HomeDockBoundsKey,
-                                                )
+                                                Box(
+                                                    modifier = Modifier.graphicsLayer {
+                                                        compositingStrategy = if (dockOffscreenState.value) {
+                                                            CompositingStrategy.Offscreen
+                                                        } else {
+                                                            CompositingStrategy.Auto
+                                                        }
+                                                    },
+                                                ) {
+                                                    PexiovBottomBar(
+                                                        items = homeNavItems,
+                                                        selectedIndex = tab,
+                                                        onSelect = ::selectTab,
+                                                        backdrop = contentBackdrop,
+                                                        dockBoundsKey = HomeDockBoundsKey,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1253,7 +1271,7 @@ private fun NexioPixivAppContent(
                                             visible = activeEditBar.visible,
                                             actions = activeEditBar.actions,
                                             onAction = { index -> activeEditBar.onAction(index) },
-                                            backdrop = dockBackdrop,
+                                            backdrop = contentBackdrop,
                                             modifier = Modifier.align(Alignment.BottomCenter),
                                         )
                                     }

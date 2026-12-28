@@ -55,16 +55,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,8 +73,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -146,7 +139,6 @@ import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -299,12 +291,15 @@ private fun DetailContent(
     // 避免网络结果在动画中途改写整页状态、触发大范围重组与重新布局。
     LaunchedEffect(viewModel) {
         snapshotFlow { readyState.value }.first { it }
-        // 落定那一帧还要把底栏从冻结位图切回实时玻璃、主图原图贴上来：详情补齐提交与二屏网络请求
-        // 推迟两帧错开，避免全挤在同一帧里掉出一帧长帧（画面会顿一下）。
+        // 落定那一帧还要切回实时玻璃与页面交互：详情补齐、评论区与二屏推荐按帧错开，
+        // 避免全挤在同一帧里出现 40ms+ 单帧卡顿。
         withFrameNanos { }
         withFrameNanos { }
-        viewModel.onTransitionSettled()
+        viewModel.commitPendingDetail()
         contentReady.value = true
+        withFrameNanos { }
+        withFrameNanos { }
+        viewModel.startLoadingExtras()
     }
     val detail = viewModel.detail
     var saveNotice by remember(illust.id) { mutableStateOf<String?>(null) }
@@ -509,6 +504,7 @@ private fun DetailContent(
                                 userName = detail.userName,
                                 userId = detail.userId,
                                 meta = if (detail.userId > 0) "" else t(R.string.unknown_uid),
+                                loadNetwork = contentReady.value,
                                 onOpenUser = onOpenUser,
                             )
                             if (infoExpanded) {
@@ -645,15 +641,18 @@ private fun DetailContent(
                 }
 
                 // ── 评论（参考官方布局：作者的其他作品下方、相关推荐上方） ─────────
-                item(key = "comments", span = StaggeredGridItemSpan.FullLine) {
-                    InlineCommentsSection(
-                        state = inlineComments,
-                        onAddComment = { commentComposer.open(null) },
-                        onReply = { target -> commentComposer.open(target) },
-                        onDelete = { target -> commentComposer.askDelete(target) },
-                        onOpenAll = onOpenComments,
-                        collapsible = AppSettings.detailCommentsCollapsed,
-                    )
+                // 位于首屏以下且转场落定前无数据，等落定再挂载，减少点击进入首帧组合与布局耗时。
+                if (contentReady.value) {
+                    item(key = "comments", span = StaggeredGridItemSpan.FullLine) {
+                        InlineCommentsSection(
+                            state = inlineComments,
+                            onAddComment = { commentComposer.open(null) },
+                            onReply = { target -> commentComposer.open(target) },
+                            onDelete = { target -> commentComposer.askDelete(target) },
+                            onOpenAll = onOpenComments,
+                            collapsible = AppSettings.detailCommentsCollapsed,
+                        )
+                    }
                 }
 
                 // ── 相关推荐 ───────────────────────────────────────────────
@@ -850,12 +849,9 @@ private fun DetailContent(
 }
 
 /**
- * 转场（一镜到底 / 页面推入）动画期间把底部操作栏的渲染结果固化成一帧位图：
- * - 未落定且位图未就绪：录进 [GraphicsLayer] 并直接画（录层 → 下一帧栅格化）；
- * - 未落定且位图就绪：只画位图（单次贴图，不再逐帧跑玻璃着色器 / 模糊）；
- * - 落定后：直接画实时内容并释放位图。
- *
- * 位图按栏自身尺寸（整宽 × 栏高）栅格化，等尺寸贴回原位，观感与实时渲染一致。
+ * 转场（一镜到底 / 页面推入）动画期间把底部操作栏缓存进单一离屏 GPU 图层：
+ * 不再在动画第 2 帧调 `toImageBitmap()`（会触发 ImageReader 创建与同步回读、卡 RenderThread 8~10ms）；
+ * 落定后切回 Auto 释放离屏缓存，玻璃恢复实时采样。
  */
 @Composable
 private fun TransitionFrozenBar(
@@ -863,42 +859,9 @@ private fun TransitionFrozenBar(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val ready = contentReady.value
-    val layer = rememberGraphicsLayer()
-    // 以 contentReady 实例为 key：同一详情页复用同一个 State，换作品（新 State）时位图自然失效重录
-    var frozen by remember(contentReady) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(contentReady, ready) {
-        if (ready) {
-            frozen = null
-            return@LaunchedEffect
-        }
-        // 等两帧：第一帧 draw 把操作栏录进 layer，之后再栅格化
-        withFrameNanos { }
-        withFrameNanos { }
-        if (frozen == null) {
-            frozen = runCatching { layer.toImageBitmap() }.getOrNull()
-        }
-    }
-    Box(
-        modifier = modifier.drawWithContent {
-            val bitmap = frozen
-            when {
-                ready -> drawContent()
-                bitmap != null -> drawImage(
-                    image = bitmap,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(bitmap.width, bitmap.height),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                    filterQuality = FilterQuality.Low,
-                )
-                else -> {
-                    layer.record { this@drawWithContent.drawContent() }
-                    drawLayer(layer)
-                }
-            }
-        },
-    ) {
+    // 直接绘制底栏控件，不再在进入第 2 帧调 toImageBitmap() 触发 ImageReader 同步回读，
+    // 也不在缩放动画中额外叠加 1080×243 离屏 FBO（外层缩放时 HWUI 仍会逐帧 flush 离屏层）。
+    Box(modifier = modifier) {
         content()
     }
 }
@@ -954,22 +917,36 @@ private fun ArtworkHeader(
 ) {
     Box {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
-                // 预取相邻页：横滑到下一页时封面与主图已在加载 / 命中缓存，减少白屏等待。
-                beyondViewportPageCount = 1,
-            ) { page ->
+            // 单页作品直接渲染主图，省去嵌套 HorizontalPager 的 SubcomposeLayout 首帧测量开销。
+            if (detail.pageCount <= 1) {
                 ArtworkPage(
                     detail = detail,
-                    page = page,
+                    page = 0,
                     pageRatios = pageRatios,
-                    ratio = pageRatios[page] ?: fallbackArtworkRatio(detail.width, detail.height),
+                    ratio = pageRatios[0] ?: fallbackArtworkRatio(detail.width, detail.height),
                     maxArtworkHeight = maxArtworkHeight,
                     contentReady = contentReady,
                     onArtworkLoaded = onArtworkLoaded,
                     onOpenViewer = onOpenViewer,
                 )
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth(),
+                    // 预取相邻页：横滑到下一页时封面与主图已在加载 / 命中缓存，减少白屏等待。
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    ArtworkPage(
+                        detail = detail,
+                        page = page,
+                        pageRatios = pageRatios,
+                        ratio = pageRatios[page] ?: fallbackArtworkRatio(detail.width, detail.height),
+                        maxArtworkHeight = maxArtworkHeight,
+                        contentReady = contentReady,
+                        onArtworkLoaded = onArtworkLoaded,
+                        onOpenViewer = onOpenViewer,
+                    )
+                }
             }
         }
         if (detail.pageCount > 1) {
