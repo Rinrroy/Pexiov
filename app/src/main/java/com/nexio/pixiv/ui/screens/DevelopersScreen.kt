@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
@@ -44,12 +45,14 @@ internal fun DevelopersScreen(
     SettingsSubScaffold(
         title = t(R.string.developer),
         onBack = onBack,
+        hasSmallTitle = false,
     ) {
         NexioText(
             text = t(R.string.developers_subtitle),
-            style = NexioTheme.textStyles.footnote1,
+            fontSize = 14.sp,
             color = NexioTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.padding(horizontal = 4.dp),
+            // 正文左右 16dp + 这里 12dp = 28dp，与折叠大标题的 TitlePadding 对齐
+            modifier = modifier.padding(horizontal = 12.dp),
         )
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
