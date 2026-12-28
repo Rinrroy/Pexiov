@@ -23,6 +23,10 @@ internal class LazyEmit private constructor(
     constructor(list: LazyListScope, state: LazyListState) : this(listState = state, list = list)
     constructor(grid: LazyStaggeredGridScope, state: LazyStaggeredGridState) : this(gridState = state, grid = grid)
 
+    /** 当前列表滚动状态：卡片形变源在滚动期间直绘、不逐帧录离屏层。 */
+    val scrollState: androidx.compose.foundation.gestures.ScrollableState?
+        get() = listState ?: gridState
+
     fun stateItem(content: @Composable () -> Unit) {
         if (list != null) list.stateItem(checkNotNull(listState), content = content)
         else checkNotNull(grid).stateItem(checkNotNull(gridState), content = content)

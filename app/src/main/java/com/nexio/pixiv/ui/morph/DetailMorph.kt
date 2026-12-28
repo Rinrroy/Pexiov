@@ -6,11 +6,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -158,6 +161,27 @@ class MorphSourceBounds(
     /** 最近一次把内容录进 [layer] 的时间（nanoTime）；0 = 还没录过。 */
     private var lastRecordNanos = 0L
 
+    /** 滚动期间直绘、图层还没跟上当前内容：注册形变源时需等下一帧补录再冻结。 */
+    @Volatile
+    internal var directDirty = false
+        private set
+
+    /**
+     * 页面可见性。由独立的重组作用域写入、只在绘制期读取：
+     * 不放进卡片组合期消费 LocalPageVisible，避免 morph 落定 / 翻页离屏翻转时整屏卡片重组。
+     */
+    private var pageVisible by mutableStateOf(true)
+
+    internal val pageVisibleSnapshot: Boolean get() = pageVisible
+
+    internal fun updatePageVisible(value: Boolean) {
+        pageVisible = value
+    }
+
+    internal fun markDirectDraw() {
+        if (!directDirty) directDirty = true
+    }
+
     /** 内容版本：每次重录 +1；与 [frozenVersion] 不同说明 frozen 位图已过期。 */
     @Volatile
     internal var recordVersion = 0L
@@ -234,6 +258,7 @@ class MorphSourceBounds(
 
     /** 每次把内容录进 [layer] 后调用：记录内容版本与安静起点。 */
     internal fun onRecorded(recordedSize: IntSize = layer.size) {
+        directDirty = false
         if (pinned) return
         val canPreserve = bypassedDuringMorph &&
             !contentDirtyAfterBypass &&
@@ -286,9 +311,14 @@ class MorphSourceBounds(
         pinned = true
         // 预热位图可能已过期（内容在预热之后又变过，比如卡片图片刚加载完/信息栏颜色过渡结束）：
         // 过期就不能拿来当形变源，否则一镜到底会先贴出旧图再跳新图（闪一下）。
-        if (snapshot.frozen == null || frozenVersion != recordVersion) {
+        // 滚动期间直绘没有重录图层：等下一帧节点补录（滚动已停）后再冻结，避免抓到滚动前的旧画面。
+        val dirty = directDirty
+        if (snapshot.frozen == null || frozenVersion != recordVersion || dirty) {
             if (snapshot.frozen != null) snapshot = TransitionLayerSnapshot(layer)
-            scope?.launch { snapshot.freezeSource() }
+            scope?.launch {
+                if (dirty) withFrameNanos { }
+                snapshot.freezeSource()
+            }
         }
         DetailHeroRegistry.put(illustId, current, cornerRadiusDp, layerKey, inOverlay, snapshot)
     }
@@ -309,24 +339,22 @@ fun rememberMorphSourceBounds(cornerRadiusDp: Float = 20f): MorphSourceBounds {
 }
 
 /**
- * 源卡片自身修饰符：保存布局坐标，并把卡片内容录进自己的图层后重放
- * （对齐 NexioSchedule 的 `CampusSource.entryModifier()`：形变取的是单张宿主卡片
- * 快照，不是整页截图；源卡片被排除绘制期间图层保留最后一帧）。
+ * 形变源卡片的组合期副作用（独立重组作用域）：
+ * 订阅页面可见性、同步内容指纹并驱动空闲预热。可见性翻转只重组这一小块，
+ * 不带动整张卡片 / 整页卡片重组。
  */
 @Composable
-fun Modifier.morphSourceBounds(
+private fun MorphSourcePageBinding(
     holder: MorphSourceBounds,
-    scrollState: ScrollableState? = null,
-    prewarmReady: Deferred<Unit>? = null,
-    contentKey: Any? = null,
-): Modifier {
-    // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
+    scrollState: ScrollableState?,
+    prewarmReady: Deferred<Unit>?,
+    contentKey: Any?,
+) {
     val morphActive = LocalDetailMorphActive.current
     // 卡片所在页面被完全盖住（或被页面栈藏起来）时 LocalPageVisible 为 false。
     val pageVisible = LocalPageVisible.current
-    // 在绘制期读取可见性：页面重新露出时强制该卡片重录图层，避免返回后停在隐藏前的旧图层/空白。
-    val pageVisibleState = rememberUpdatedState(pageVisible)
     SideEffect {
+        holder.updatePageVisible(pageVisible)
         holder.syncContentKey(contentKey)
         // 从详情返回、页面重新可见后释放 pinned，让下一次点击仍能校验内容指纹并继续预热。
         if (pageVisible && holder.pinned) holder.unpinAfterMorph()
@@ -348,7 +376,10 @@ fun Modifier.morphSourceBounds(
             prewarmReady.await()
         }
         while (true) {
-            delay(MorphSnapshotPrewarm.PollMillis)
+            // 已经冻好且内容没再变化时降低轮询频率，稳定页面不再每 60ms 唤醒一轮所有卡片。
+            delay(
+                if (holder.needsPrewarm()) MorphSnapshotPrewarm.PollMillis else MorphSnapshotPrewarm.IdlePollMillis,
+            )
             if (holder.pinned) break
             // 瀑布流拖动和惯性滚动期间暂停轮询，停稳后由 tick 按实际最后重绘时间校验静默窗口。
             if (scrollState != null && scrollState.isScrollInProgress) {
@@ -360,6 +391,23 @@ fun Modifier.morphSourceBounds(
             MorphSnapshotPrewarm.tick(holder)
         }
     }
+}
+
+/**
+ * 源卡片自身修饰符：保存布局坐标，并把卡片内容录进自己的图层后重放
+ * （对齐 NexioSchedule 的 `CampusSource.entryModifier()`：形变取的是单张宿主卡片
+ * 快照，不是整页截图；源卡片被排除绘制期间图层保留最后一帧）。
+ */
+@Composable
+fun Modifier.morphSourceBounds(
+    holder: MorphSourceBounds,
+    scrollState: ScrollableState? = null,
+    prewarmReady: Deferred<Unit>? = null,
+    contentKey: Any? = null,
+): Modifier {
+    // 快照状态只在绘制期由这个 lambda 读取，组合期只取引用
+    val morphActive = LocalDetailMorphActive.current
+    MorphSourcePageBinding(holder, scrollState, prewarmReady, contentKey)
     DisposableEffect(holder) {
         onDispose {
             MorphSnapshotPrewarm.detach(holder)
@@ -369,12 +417,16 @@ fun Modifier.morphSourceBounds(
     }
     return onGloballyPositioned { holder.update(it) }
         .drawWithContent {
-            // 订阅可见性，页面被盖住再恢复时让本节点重绘并重录源图层。
-            pageVisibleState.value
+            // 在绘制期订阅可见性：页面重新露出时让本节点重绘并重录源图层。
+            holder.pageVisibleSnapshot
             // 形变期间背景内容整体录进库的实时背景层，背景卡片再各录一层是重复开销：
             // 直接画；浮层内的嵌套源卡片仍需自己的单卡快照，照常录。
             if (!holder.isInOverlay && morphActive()) {
                 holder.markMorphBypass()
+                drawContent()
+            } else if (!holder.pageVisibleSnapshot || scrollState?.isScrollInProgress == true) {
+                // 滚动中直接绘制，不把每张卡每帧录进离屏 GraphicsLayer；停稳后状态读取失效会重绘并补录图层。
+                holder.markDirectDraw()
                 drawContent()
             } else {
                 holder.layer.record { this@drawWithContent.drawContent() }

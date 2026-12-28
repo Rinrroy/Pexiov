@@ -282,7 +282,8 @@ private fun DetailMorphSessionOverlay(
     var freezeTimedOut by remember(session.id) { mutableStateOf(false) }
     LaunchedEffect(session.id) {
         delay(120)
-        freezeTimedOut = true
+        // 快照已冻结就不必再翻状态，避免在展开动画中段无故重组一次浮层。
+        if (payload.snapshot?.frozen == null) freezeTimedOut = true
     }
     // 详情内容在动画起步前就组合出来（此时进度还是 0、contentAlpha=0，画面上还是卡片快照，完全不可见）。
     // 缩放开场用的 OobeQuartOut 前 100ms 就冲到 ~50% 进度，若在这时组合/布局整页详情会直接掉一两帧、

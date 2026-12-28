@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,7 @@ fun IllustCard(
     selected: Boolean = false,
     /** 长按回调（排行页长按进入编辑态）。 */
     onLongClick: (() -> Unit)? = null,
+    scrollState: ScrollableState? = null,
     onClick: () -> Unit = {},
 ) {
     // 一镜到底源：记住自身矩形，点击时登记给详情页形变
@@ -78,7 +80,7 @@ fun IllustCard(
     val cardMorphModifier = if (morphFromThumb) {
         Modifier
     } else {
-        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+        Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds, scrollState)
     }
     Card(
         onClick = {
@@ -102,7 +104,7 @@ fun IllustCard(
                 // 多选编辑态让位给勾选圈，不渲染收藏钮
                 favorites = if (selectionMode) null else favorites,
                 thumbMorphModifier = if (morphFromThumb) {
-                    Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds)
+                    Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds, scrollState)
                 } else {
                     Modifier
                 },

@@ -13,8 +13,11 @@ internal object MorphSnapshotPrewarm {
     /** 内容最后一次重绘后安静多久才值得冻结（图片加载、信息栏颜色过渡结束之后）。 */
     const val QuietNanos = 150_000_000L
 
-    /** 轮询间隔。 */
+    /** 待冻结内容的轮询间隔。 */
     const val PollMillis = 60L
+
+    /** 已经冻好且内容未再变化时的空闲轮询间隔：稳定页面不再高频唤醒每张卡片。 */
+    const val IdlePollMillis = 120L
 
     /** 两次冻结之间至少间隔约 6 帧：滚动刚停下的衔接窗口不连续占主线程光栅化，给下一次轻触/点击让路。 */
     private const val FreezeGapNanos = 96_000_000L
@@ -42,13 +45,21 @@ internal object MorphSnapshotPrewarm {
      * 返回 true 表示这次做了冻结。
      */
     suspend fun tick(holder: MorphSourceBounds): Boolean {
+        if (!holder.needsPrewarm()) {
+            // 内容已冻好且没再变化：只处理池内卡片滚出屏幕时的清理，避免每轮都做根坐标换算。
+            if (holder in pooled && !holder.isOnScreen()) {
+                pooled.remove(holder)
+                holder.dropPrewarm()
+            }
+            return false
+        }
         val now = System.nanoTime()
         if (!holder.isOnScreen()) {
             // 离屏（横页切换的邻页、滚出列表的卡片）：不预热，已预热的释放掉腾位置
             if (pooled.remove(holder)) holder.dropPrewarm()
             return false
         }
-        if (!holder.quietFor(now, QuietNanos) || !holder.needsPrewarm()) return false
+        if (!holder.quietFor(now, QuietNanos)) return false
         if (freezing || now < nextFreezeAt) return false
 
         // 先清退已被点击固定或已滑出屏幕但尚未轮询到的旧卡片，避免占满名额阻塞新可视卡片预热。
