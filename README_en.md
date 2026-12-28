@@ -31,7 +31,7 @@ Pexiov is an unofficial Android client for pixiv, written in Kotlin + Jetpack Co
 
 ### Highlights
 
-- **Liquid glass UI**: glass navigation bar, progressive blur top bar, morph transitions and predictive back, four surface styles and wallpaper colors, with each of the five home tabs keeping its own top bar state.
+- **Liquid glass UI**: glass navigation bar, progressive blur top bar, morph transitions and predictive back, four surface styles and wallpaper colors, with each of the four home tabs keeping its own top bar state.
 - **For you, rankings and search**: personalized recommendations and native pixivision features, daily / weekly / monthly / original rankings plus PixShaft special boards, and search for works, artists and novels with tag combinations, live suggestions, sorting and filters.
 - **Stars and bookmarks**: tap a star to save locally and sync to pixiv, hold to change visibility and tags, and customize what tapping the bookmark button does.
 - **Reading**: pinch to zoom, original-frame Ugoira playback, horizontal page turns or vertical scrolling for manga, 1–5 column waterfall layouts and adjustable spacing.
@@ -103,15 +103,15 @@ Web sign-in uses the system WebView. If the page won’t load, choose **Sign in 
 
 ### Getting started
 
-On first launch, choose a language, review the privacy notice and set your start page, column count, surface style and network preferences. Tap or hold the practice star without changing your bookmarks. Upgrades skip the guide. Revisit it under **Profile → Settings → Appearance → Setup guide**.
+On first launch, choose a language, review the privacy notice and set your start page, column count, surface style and network preferences. Tap or hold the practice star without changing your bookmarks. Upgrades skip the guide. Revisit it under **Profile → Settings → Startup & controls → Setup guide**.
 
-Choose **For you, Ranking, Feed, Saved** or **Profile** under **Profile → Settings → Appearance → Start page**. The change applies on the next launch. Sign in to browse followed artists’ posts in chronological order in **Feed**. **Profile → Following** groups public and private follows and shows previews of each artist’s work.
+Choose **For you, Ranking, Feed** or **Profile** under **Profile → Settings → Startup & controls → Start page**. The change applies on the next launch. Sign in to browse followed artists’ posts in chronological order in **Feed**. **Profile → Following** groups public and private follows and shows previews of each artist’s work.
 
 ### App updates
 
-Pexiov checks for stable releases when you open the app or return from the background. Turn auto-check and reminders on or off in **Profile → Settings → Update settings**. To check manually, use **Profile → About Pexiov → Check for updates**; the update page also includes the changelog for each version.
+Pexiov checks for stable releases when you open the app or return from the background. Manage automatic checks, pop-ups and background notifications in **Profile → App updates → More → Update settings**. To check manually, use **Profile → App updates**; the update page also includes the changelog for each version.
 
-**Profile → Settings → Saving & cache → Cache** lists image cache, novel and manga translations, tag translations and update packages separately, with one-tap clear-all or per-category clearing.
+**Profile → Cache** lists image cache, novel and manga translations, tag translations and update packages separately, with one-tap clear-all or per-category clearing.
 
 Starting with v1.6.85, Pexiov checks the GitHub release page first and falls back to the API if needed. Tap **Download & install** to start the download. After verification, Android asks you to confirm installation. If an older version hits a rate limit, install the APK linked above over your existing app.
 
@@ -126,8 +126,8 @@ Starting with v1.6.85, Pexiov checks the GitHub release page first and falls bac
 | Tap a work’s star | Saves it locally first. If signed in, Pexiov also bookmarks it on pixiv. **New bookmarks are public by default.** Existing visibility and tags stay intact. |
 | Tap a filled star | Removes only the local star. The pixiv bookmark stays in place. |
 | Hold the star | When signed in, choose public or private, edit tags or confirm removal from pixiv. |
-| Open Saved | Switch between Local, Public and Private. Filter account bookmarks by tag or view untagged works. Retry unconfirmed syncs in Local. |
-| Profile → Sync public bookmarks | Refreshes the current account’s local copy of public bookmarks. It never uploads your local collection in bulk. |
+| Profile → My likes | Switch between Local, Public and Private. Filter account bookmarks by tag or view untagged works. Retry unconfirmed syncs in Local. |
+| Profile → Account → Sync public bookmarks | Refreshes the current account’s local copy of public bookmarks. It never uploads your local collection in bulk. |
 
 The bookmark button at the top right of a work supports tap to bookmark and hold to edit, with glass press highlights and drag rebound.
 
@@ -144,7 +144,7 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 - Pinch to zoom. Read manga horizontally or vertically and jump via thumbnails. Tap a Ugoira on its detail page to pause or resume playback. Save it as an animated GIF or download the still cover.
 - Export novels as TXT or resume reading from **Profile → History**. **Clearing history also clears novel reading positions.**
 - Sign in and open **Chapters and tracking** on a manga or novel page. The series list is stored locally per account. **Profile → Followed series** checks for updates on entry and supports manual refresh. Artist notifications are a separate option.
-- **Feed** has an Illustrations / Novels switch for followed accounts; **Followed series** also lists **pixiv cloud tracking**, which reads novel series you track on your pixiv account (requires in-app web sign-in).
+- **Feed** has an Illustrations / Manga / Novels switch for followed accounts; **Followed series** also lists **pixiv cloud tracking**, which reads novel series you track on your pixiv account (requires in-app web sign-in).
 - Illustration and novel detail pages embed the comment section: read comments, expand replies and open the full comment page. After signing in to pixiv in the in-app web view you can post comments, replies and stamp stickers (4 sets, 40 stickers) and delete your own comments.
 - **Profile → FANBOX** or a fanbox.cc link opens native FANBOX pages: recommendation and following feeds, search and tags, creator plans and post lists, post details (paid-only posts prompt you to join) and post translation.
 - Configure two OpenAI-compatible services and Ollama. Import `prompt-inject.md` or dsh-purge `/override` JSON rules. Resume interrupted translations, identify refusals and retry individual paragraphs. Translation sends the source text to the selected service. API keys are encrypted locally.
@@ -153,8 +153,8 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 ### Downloads and preferences
 
 - Save the current page or all pages from a work, or select individual pages in the full-screen viewer. **Profile → Download queue** supports pause, resume and individual or batch retries. Pending work resumes when you reopen the app. Clearing completed entries keeps gallery files intact.
-- Images go to `Pictures/NexioPixiv` and novels to `Download/NexioPixiv`. Optional type folders and artist, title and page-based image names are available. **Settings → Saving & cache → Gallery save order** controls the page order of new image saves: the default **Forward** matches the app’s page order, while **Reverse** puts the last page first. Only saves queued afterwards are affected; existing queue entries and GIFs stay unchanged. The order is visible in galleries that show the newest save first; your gallery’s own sort order still applies.
-- Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors. Each of the five home tabs keeps its own top bar state, so progressive blur stays stable across switches, refreshes and swipes, while the navigation bar stays in sync with horizontal swipes. Direct connections without a proxy (ECH) live under **Settings → Data → Network** and automatically step aside while a system VPN or proxy is running, resuming once it disconnects.
+- Images go to `Pictures/NexioPixiv` and novels to `Download/NexioPixiv`. Optional type folders and artist, title and page-based image names are available. **Settings → Save settings → Gallery save order** controls the page order of new image saves: the default **Forward** matches the app’s page order, while **Reverse** puts the last page first. Only saves queued afterwards are affected; existing queue entries and GIFs stay unchanged. The order is visible in galleries that show the newest save first; your gallery’s own sort order still applies.
+- Open pixiv links and selected text in the app. Switch between Simplified Chinese, Traditional Chinese, English and Japanese. Customize the glass navigation bar, progressive blur, four surface styles and wallpaper colors. Each of the four home tabs keeps its own top bar state, so progressive blur stays stable across switches, refreshes and swipes, while the navigation bar stays in sync with horizontal swipes. Direct connections without a proxy (ECH) live under **Settings → Network** and automatically step aside while a system VPN or proxy is running, resuming once it disconnects.
 
 ## Build
 
