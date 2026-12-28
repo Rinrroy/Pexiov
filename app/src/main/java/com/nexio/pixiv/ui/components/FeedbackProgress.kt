@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackKind
@@ -136,7 +136,7 @@ internal fun FeedbackStageBar(
                     modifier = Modifier
                         .weight(1f)
                         .height(4.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (i < filled) activeColor else trackColor),
                 )
             }

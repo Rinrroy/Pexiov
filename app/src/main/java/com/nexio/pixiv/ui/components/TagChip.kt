@@ -1,7 +1,10 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +16,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -35,16 +37,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.AiSettings
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
 import com.nexio.pixiv.data.TagInfo
+import com.nexio.pixiv.ui.PexiovIcons
 
 /**
  * 标签：白色胶囊文字按钮（NexioUI 次按钮同款），整颗可点，比纯文字好按又不占地方。
@@ -60,14 +68,12 @@ fun TagChip(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = ContinuousCapsule()
     val shown = translation.trim().takeIf { it.isNotEmpty() && it != tag } ?: ""
     val pill = when {
         selected -> NexioTheme.colorScheme.primary.copy(alpha = if (NexioTheme.isDark) 0.24f else 0.14f)
-        // 深色卡片底色是 surfaceContainer，标签要比它亮一档才分得清
-        NexioTheme.isDark -> lerp(NexioTheme.colorScheme.surfaceContainer, Color.White, 0.10f)
-        // 比卡片白底略深一档的淡灰，标签和背景能分清又不抢眼
-        else -> Color(0xFFF0F0F3)
+        NexioTheme.isDark -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Black.copy(alpha = 0.06f)
     }
     Row(
         modifier = modifier
@@ -164,39 +170,6 @@ fun StatPill(
     }
 }
 
-/** 卡片里的白色胶囊按钮：跟 NexioUI 次按钮同一套观感（白底 + 轻投影 + 深色字）。 */
-@Composable
-private fun PillButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(50)
-    val bg = if (NexioTheme.isDark) {
-        lerp(NexioTheme.colorScheme.surfaceContainer, Color.White, 0.10f)
-    } else {
-        Color.White
-    }
-    Row(
-        modifier = modifier
-            .shadow(1.dp, shape, clip = false)
-            .clip(shape)
-            .background(bg)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        NexioText(
-            text = text,
-            style = NexioTheme.textStyles.footnote1,
-            fontWeight = FontWeight.Medium,
-            color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.86f),
-            maxLines = 1,
-        )
-    }
-}
-
 /**
  * 标签信息卡：搜某个标签时压在结果上方，仿 pixiv 标签页：封面淡底、标签名 + 译名、
  * 作品数量与光晕白胶囊「收藏标签 / 分享标签」，下面是词条摘要（自动翻成目标语言：官方译文或谷歌翻译）。
@@ -253,7 +226,8 @@ fun TagInfoCard(
     val surface = NexioTheme.colorScheme.surfaceContainer
     Card(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (info.coverUrl.isNotEmpty()) {
+            val hasCover = info.coverUrl.isNotEmpty()
+            if (hasCover) {
                 AsyncImage(
                     model = info.coverUrl,
                     contentDescription = null,
@@ -279,102 +253,150 @@ fun TagInfoCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (hasCover) Modifier.heightIn(min = 236.dp) else Modifier)
+                    .animateContentSize(tween(240))
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    NexioText(
-                        text = "#${info.tag}",
-                        style = NexioTheme.textStyles.headline2,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (shownTranslation.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         NexioText(
-                            text = shownTranslation,
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.primary,
+                            text = "#${info.tag}",
+                            style = NexioTheme.textStyles.headline2,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    if (info.workCount > 0) {
-                        NexioText(
-                            text = "${t(R.string.works)} ${formatCount(info.workCount)}",
-                            style = NexioTheme.textStyles.footnote2,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    onToggleFavorite?.let { toggle ->
-                        PillButton(text = if (favorite) t(R.string.bookmarked) else t(R.string.bookmark_tags), onClick = toggle)
-                    }
-                    PillButton(text = t(R.string.share_tag), onClick = { shareTag() })
-                }
-                HorizontalDivider()
-                if (abstractText.isNotBlank()) {
-                    NexioText(
-                        text = abstractText,
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurface,
-                        maxLines = if (expanded) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (hasMore || autoNote.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (hasMore) {
-                            ExpandToggle(
-                                expanded = expanded,
-                                onToggle = { expanded = !expanded },
+                        if (shownTranslation.isNotEmpty()) {
+                            NexioText(
+                                text = shownTranslation,
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (autoNote.isNotEmpty()) {
+                        if (info.workCount > 0) {
                             NexioText(
-                                text = autoNote,
+                                text = "${t(R.string.works)} ${formatCount(info.workCount)}",
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = if (hasMore) 8.dp else 0.dp),
                             )
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        onToggleFavorite?.let { toggle ->
+                            TagActionIcon(
+                                icon = if (favorite) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                                contentDescription = if (favorite) t(R.string.bookmarked) else t(R.string.bookmark_tags),
+                                tint = if (favorite) Color(0xFFE5484D) else NexioTheme.colorScheme.onSurfaceVariant,
+                                onClick = toggle,
+                            )
+                        }
+                        TagActionIcon(
+                            icon = NexioIcons.Share,
+                            contentDescription = t(R.string.share_tag),
+                            tint = NexioTheme.colorScheme.onSurfaceVariant,
+                            onClick = { shareTag() },
+                        )
+                    }
                 }
-                if (expanded && info.description.isNotBlank()) {
+                Column(
+                    modifier = Modifier.padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     HorizontalDivider()
-                    NexioText(
-                        text = info.description,
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurface,
-                    )
-                }
-                if (expanded && related.isNotEmpty()) {
-                    HorizontalDivider()
-                    NexioText(
-                        text = t(R.string.related_tags),
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        related.forEach { tag ->
-                            TagChip(tag = tag, onClick = { onPickTag?.invoke(tag) })
+                    if (abstractText.isNotBlank()) {
+                        NexioText(
+                            text = abstractText,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurface,
+                            maxLines = if (expanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (hasMore || autoNote.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (hasMore) {
+                                ExpandToggle(
+                                    expanded = expanded,
+                                    onToggle = { expanded = !expanded },
+                                )
+                            }
+                            if (autoNote.isNotEmpty()) {
+                                NexioText(
+                                    text = autoNote,
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = if (hasMore) 8.dp else 0.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (expanded && info.description.isNotBlank()) {
+                        HorizontalDivider()
+                        NexioText(
+                            text = info.description,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (expanded && related.isNotEmpty()) {
+                        HorizontalDivider()
+                        NexioText(
+                            text = t(R.string.related_tags),
+                            style = NexioTheme.textStyles.footnote2,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            related.forEach { tag ->
+                                TagChip(tag = tag, onClick = { onPickTag?.invoke(tag) })
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TagActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(ContinuousCapsule())
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }

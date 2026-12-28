@@ -1,16 +1,14 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,16 +33,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Pause
 import com.haooz.nexioui.icon.extended.Play
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressindicator.InfiniteProgressIndicator
-import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.UgoiraDecoder
@@ -109,15 +105,9 @@ internal fun UgoiraPlayer(illust: Illust, modifier: Modifier = Modifier) {
 
         Box(modifier.background(NexioTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
             when {
-                failed -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    NexioText(text = I18n.t(R.string.animation_load_failed), color = NexioTheme.colorScheme.onSurfaceVariant)
-                    FlatTextButton(text = I18n.t(R.string.retry), onClick = { attempt++ })
-                }
+                failed -> RetryNote(I18n.t(R.string.local_ui_0021)) { attempt++ }
                 frame != null -> {
-                    val action = I18n.t(if (paused) R.string.play else R.string.pause)
+                    val action = I18n.t(if (paused) "播放" else "暂停")
                     val currentFrame = checkNotNull(frame)
                     val imageBitmap = remember(currentFrame) { currentFrame.asImageBitmap() }
                     Image(
@@ -133,7 +123,7 @@ internal fun UgoiraPlayer(illust: Illust, modifier: Modifier = Modifier) {
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                            .size(36.dp).background(Color.Black.copy(alpha = 0.56f), CircleShape).padding(8.dp),
+                            .size(36.dp).background(Color.Black.copy(alpha = 0.56f), ContinuousCapsule).padding(8.dp),
                     )
                 }
                 visible -> InfiniteProgressIndicator(color = NexioTheme.colorScheme.primary)

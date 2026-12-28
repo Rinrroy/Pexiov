@@ -1,0 +1,304 @@
+package com.nexio.pixiv.ui.components
+
+import com.nexio.pixiv.R
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.transition.CrossfadeTransition
+import coil.transition.Transition
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Refresh
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.ui.PexiovIcons
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val StripWidth = 72
+private const val StripHeight = 32
+
+/** 用积分图在常数时间内求任意半径的均值。上缘保留细节，往下逐行增大模糊半径。 */
+internal fun blurCoverStrip(pixels: IntArray, width: Int, height: Int): IntArray {
+    require(width > 0 && height > 0 && pixels.size == width * height)
+    val stride = width + 1
+    val sums = IntArray(stride * (height + 1))
+    val out = IntArray(pixels.size) { 0xff000000.toInt() }
+    for (shift in 0..16 step 8) {
+        for (y in 0 until height) {
+            var row = 0
+            for (x in 0 until width) {
+                row += (pixels[y * width + x] ushr shift) and 255
+                val pos = (y + 1) * stride + x + 1
+                sums[pos] = row + sums[pos - stride]
+            }
+        }
+        for (y in 0 until height) {
+            val radius = y * 12 / height
+            val top = (y - radius).coerceAtLeast(0)
+            val bottom = (y + radius + 1).coerceAtMost(height)
+            for (x in 0 until width) {
+                val left = (x - radius).coerceAtLeast(0)
+                val right = (x + radius + 1).coerceAtMost(width)
+                val sum = sums[bottom * stride + right] - sums[top * stride + right] -
+                    sums[bottom * stride + left] + sums[top * stride + left]
+                val average = sum / ((right - left) * (bottom - top))
+                val index = y * width + x
+                out[index] = out[index] or (average shl shift)
+            }
+        }
+    }
+    return out
+}
+
+private val strips = android.util.LruCache<String, ImageBitmap>(256)
+private val stripDispatcher = Dispatchers.Default.limitedParallelism(2)
+
+private fun coverStrip(bitmap: Bitmap): ImageBitmap {
+    val sample = Bitmap.createBitmap(StripWidth, StripHeight, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(sample)
+    val src = Rect(0, (bitmap.height - bitmap.width / 2).coerceAtLeast(0), bitmap.width, bitmap.height)
+    canvas.scale(1f, -1f, 0f, StripHeight / 2f)
+    canvas.drawBitmap(bitmap, src, Rect(0, 0, StripWidth, StripHeight), Paint(Paint.FILTER_BITMAP_FLAG))
+    val pixels = IntArray(StripWidth * StripHeight)
+    sample.getPixels(pixels, 0, StripWidth, 0, 0, StripWidth, StripHeight)
+    sample.setPixels(blurCoverStrip(pixels, StripWidth, StripHeight), 0, StripWidth, 0, 0, StripWidth, StripHeight)
+    return sample.asImageBitmap()
+}
+
+internal class WorkArt(val url: String) {
+    var strip by mutableStateOf(strips.get(url))
+        private set
+
+    suspend fun prepare(bitmap: Bitmap) {
+        if (strip != null) return
+        strip = withContext(stripDispatcher) {
+            strips.get(url) ?: coverStrip(bitmap).also { strips.put(url, it) }
+        }
+    }
+}
+
+/** 只重用 Coil 已解码的封面。缓存里每张图仅保存一条 72 × 32 像素的渐进模糊带。 */
+@Composable
+internal fun WorkCover(
+    art: WorkArt,
+    title: String,
+    modifier: Modifier,
+    gridState: LazyStaggeredGridState? = null,
+    scale: ContentScale = ContentScale.Crop,
+    allowRetry: Boolean = true,
+    onReady: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = key(art) { rememberCoroutineScope() }
+    var attempt by remember(art) { mutableIntStateOf(0) }
+    var failed by remember(art, attempt) { mutableStateOf(false) }
+    var loading by remember(art, attempt) { mutableStateOf(true) }
+    val request = remember(context, art, attempt, gridState) {
+        val fade = CrossfadeTransition.Factory()
+        ImageRequest.Builder(context).data(art.url).allowHardware(false)
+            .setParameter("attempt", attempt, memoryCacheKey = null)
+            .transitionFactory { target, result ->
+                if (Snapshot.withoutReadObservation { gridState?.isScrollInProgress == true }) {
+                    Transition.Factory.NONE.create(target, result)
+                } else {
+                    fade.create(target, result)
+                }
+            }
+            .build()
+    }
+    val dark = NexioTheme.isDark
+    Box(modifier.background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.045f)), contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = request,
+            contentDescription = title,
+            contentScale = scale,
+            filterQuality = FilterQuality.Medium,
+            modifier = Modifier.fillMaxSize(),
+            onError = {
+                loading = false
+                failed = true
+                onReady()
+            },
+            onSuccess = { state ->
+                loading = false
+                failed = false
+                val bitmap = (state.result.drawable as? BitmapDrawable)?.bitmap
+                if (bitmap == null || art.strip != null) {
+                    onReady()
+                } else {
+                    scope.launch {
+                        try {
+                            if (gridState != null && gridState.isScrollInProgress) {
+                                snapshotFlow { gridState.isScrollInProgress }.first { !it }
+                            }
+                            art.prepare(bitmap)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // 取样失败仍可打开原图，文字区域使用默认底色。
+                        } finally {
+                            onReady()
+                        }
+                    }
+                }
+            },
+        )
+        if (loading) {
+            var waiting by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(160)
+                waiting = true
+            }
+            if (waiting) TilePulseOverlay(dark, rememberTilePulse(), Modifier.matchParentSize())
+        }
+        if (failed && allowRetry) {
+            Icon(
+                NexioIcons.Refresh,
+                t(R.string.local_ui_0138),
+                Modifier.size(44.dp).clip(ContinuousCapsule).clickable(role = Role.Button) { attempt++ }.padding(12.dp),
+                tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+/** 封面保持原比例，底部纹理向信息区延伸，暗色渐变保证浅色作品上的白字对比度。 */
+internal fun Modifier.coverBand(art: WorkArt) = drawWithCache {
+    val strip = art.strip
+    val overlap = 16.dp.roundToPx()
+    val fade = Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.26f to Color(0x8F13161F),
+        1f to Color(0xCC10121A),
+        startY = -overlap.toFloat(),
+        endY = size.height,
+    )
+    onDrawBehind {
+        if (strip != null) {
+            drawImage(strip, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
+        } else {
+            drawRect(Color(0xFF727B8A))
+        }
+        drawRect(
+            fade,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, -overlap.toFloat()),
+            size = size.copy(height = size.height + overlap),
+        )
+    }
+}
+
+internal fun Modifier.coverWash(art: WorkArt, surface: Color) = drawWithCache {
+    val strip = art.strip
+    val mask = Brush.horizontalGradient(listOf(surface.copy(alpha = 0f), surface), endX = size.width * 0.9f)
+    onDrawBehind {
+        if (strip != null) {
+            drawImage(
+                strip,
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                alpha = 0.13f,
+            )
+            drawRect(mask)
+        }
+    }
+}
+
+@Composable
+internal fun WorkHeart(
+    work: Illust,
+    store: FavoritesStore,
+    modifier: Modifier = Modifier,
+    overImage: Boolean = false,
+    dense: Boolean = false,
+) {
+    val liked = store.contains(work.id)
+    val retry = store.needsRetry(work.id)
+    val syncing = store.syncing(work.id)
+    val colors = NexioTheme.colorScheme
+    val pink = if (NexioTheme.isDark || overImage) Color(0xFFFF7797) else Color(0xFFD33963)
+    val tint = when {
+        liked -> pink
+        overImage -> Color.White
+        else -> colors.onSurface.copy(alpha = 0.8f)
+    }
+    val pulse by animateFloatAsState(if (liked) 1.12f else 1f, label = "workHeart")
+    val label = when {
+        retry -> t("同步未确认，长按爱心可重试")
+        syncing -> t("同步中…")
+        liked -> t(R.string.liked)
+        else -> t(R.string.like)
+    }
+    Box(modifier.clip(ContinuousCapsule).bookmarkGesture(store, work), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(if (dense) 21.dp else 32.dp).background(
+                if (overImage) Color.Black.copy(alpha = 0.43f) else tint.copy(alpha = 0.09f),
+                ContinuousCapsule,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                label,
+                Modifier.size(if (dense) 13.dp else 18.dp).graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                },
+                tint = tint,
+            )
+            if (retry || syncing) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(7.dp)
+                        .background(if (retry) Color(0xFFFFB64A) else colors.primary, CircleShape),
+                )
+            }
+        }
+    }
+}

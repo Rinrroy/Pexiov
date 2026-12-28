@@ -1,11 +1,11 @@
 package com.nexio.pixiv.ui.components
 
+import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.R
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TagAbstractTranslation
@@ -100,7 +100,7 @@ fun TranslatePill(
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ContinuousCapsule)
             .background(scheme.primary.copy(alpha = 0.10f))
             .clickable {
                 when {

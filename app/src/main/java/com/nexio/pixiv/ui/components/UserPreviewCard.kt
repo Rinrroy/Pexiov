@@ -1,33 +1,20 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.PressFeedbackType
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
@@ -61,40 +48,14 @@ fun UserPreviewCard(
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.Sink,
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(NexioTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = name.take(name.offsetByCodePoints(0, 1)).ifEmpty { "?" },
-                        style = NexioTheme.textStyles.body1,
-                        color = NexioTheme.colorScheme.onPrimaryContainer,
-                    )
-                    if (avatarUrl.isNotBlank()) {
-                        AsyncImage(avatarUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    NexioText(name, style = NexioTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    NexioText(
-                        text = if (account.isBlank()) "UID $userId" else "@$account",
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            AuthorIdentity(
+                name = name,
+                avatarUrl = avatarUrl,
+                subtitle = if (account.isBlank()) "UID $userId" else "@$account",
+            ) {
                 FollowButton(userId = userId, initialFollowing = isFollowed)
-                Icon(
-                    NexioIcons.ChevronForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = NexioTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (shown.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

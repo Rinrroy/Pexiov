@@ -1,20 +1,33 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.runtime.Composable
+import com.nexio.pixiv.ui.components.stateItem
 
 /**
  * 列表 / 瀑布流共用的条目发射器：同一份条目代码既能进 LazyColumn 也能进 LazyStaggeredGrid。
  * 跨列条目在瀑布流里用 fullSpan（LazyColumn 只有一列，忽略这个标记）。
  */
-internal class LazyEmit(
+internal class LazyEmit private constructor(
+    private val listState: LazyListState? = null,
+    private val gridState: LazyStaggeredGridState? = null,
     private val list: LazyListScope? = null,
     private val grid: LazyStaggeredGridScope? = null,
 ) {
+    constructor(list: LazyListScope, state: LazyListState) : this(listState = state, list = list)
+    constructor(grid: LazyStaggeredGridScope, state: LazyStaggeredGridState) : this(gridState = state, grid = grid)
+
+    fun stateItem(content: @Composable () -> Unit) {
+        if (list != null) list.stateItem(checkNotNull(listState), content = content)
+        else checkNotNull(grid).stateItem(checkNotNull(gridState), content = content)
+    }
+
     fun item(key: Any, fullSpan: Boolean = false, contentType: Any = key, content: @Composable () -> Unit) {
         val l = list
         if (l != null) {
@@ -43,23 +56,6 @@ internal class LazyEmit(
                 contentType = { contentType },
                 span = if (fullSpan) { _: T -> StaggeredGridItemSpan.FullLine } else null,
             ) { itemContent(it) }
-        }
-    }
-
-    fun count(count: Int, key: (Int) -> Any, fullSpan: Boolean = false, itemContent: @Composable (Int) -> Unit) {
-        val l = list
-        if (l != null) {
-            l.items(count = count, key = key, contentType = { "skeleton" }) { itemContent(it) }
-        } else {
-            val g = grid ?: return
-            g.items(
-                count = count,
-                key = key,
-                contentType = { "skeleton" },
-                span = if (fullSpan) { _: Int -> StaggeredGridItemSpan.FullLine } else null,
-            ) {
-                itemContent(it)
-            }
         }
     }
 }

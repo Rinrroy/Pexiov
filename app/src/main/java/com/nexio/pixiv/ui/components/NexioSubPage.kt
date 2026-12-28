@@ -70,7 +70,7 @@ fun NexioSubPage(
                     CollapsibleTopAppBar(
                         title = title,
                         largeTitle = title,
-                        showLargeTitle = false,
+                        showLargeTitle = true,
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = sb,
                         materialState = material,

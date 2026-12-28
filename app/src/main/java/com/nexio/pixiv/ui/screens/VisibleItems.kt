@@ -8,6 +8,7 @@ import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.WorkKind
 
 /** 仅复用已提交且前缀逐项相同的快照。刷新、重排或过滤条件变化时全量计算。 */
 private class FilterSnapshot<T> {
@@ -33,11 +34,13 @@ private fun <T> FilterSnapshot<T>.filterPage(items: List<T>, filter: (List<T>) -
 }
 
 @Composable
-internal fun rememberVisibleWorks(works: List<Illust>): List<Illust> {
-    val cache = remember(MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<Illust> {
+    val cache = remember(kind, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         FilterSnapshot<Illust>()
     }
-    return cache.filterPage(works, ContentFilter::visible)
+    return cache.filterPage(works) { page ->
+        if (kind == null) ContentFilter.visible(page) else page.filter { WorkKind.accepts(kind, it) && ContentFilter.visible(it) }
+    }
 }
 
 /** 推荐、动态、作者页的小说只按本地屏蔽过滤。作者页按主页 ID 判断，搜索仍走完整的内容过滤。 */
