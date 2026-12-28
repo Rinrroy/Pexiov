@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -17,7 +18,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -40,7 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -84,11 +83,7 @@ import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Promotions
 import com.haooz.nexioui.icon.extended.Lock
-import com.haooz.nexioui.icon.extended.Notes
-import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -417,22 +412,22 @@ private fun PageHeader(step: Step, modifier: Modifier) {
                     null,
                     tint = paper.copy(alpha = 1f),
                     modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
-                        .background(accent, CircleShape).border(2.dp, paper, CircleShape).padding(5.dp),
+                        .background(accent, ContinuousCapsule).continuousBorder(2.dp, paper, ContinuousCapsule).padding(5.dp),
                 )
             }
         } else {
             Icon(
                 when (step) {
-                    Step.Language -> NexioIcons.Translate
+                    Step.Language -> PexiovIcons.Translate
                     Step.Notice -> NexioIcons.Lock
-                    Step.Privacy -> NexioIcons.Notes
-                    Step.Home -> NexioIcons.Promotions
+                    Step.Privacy -> PexiovIcons.Privacy
+                    Step.Home -> PexiovIcons.Startup
                     Step.Gestures -> PexiovIcons.HeartFilled
                     else -> NexioIcons.Tune
                 },
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(60.dp).background(paper, CircleShape).padding(14.dp),
+                modifier = Modifier.size(60.dp).background(paper, ContinuousCapsule).padding(14.dp),
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -534,7 +529,7 @@ private fun Notice(agreed: Boolean, onAgree: (Boolean) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NexioText(title, Modifier.weight(1f), color = accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Icon(NexioIcons.Link, null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(PexiovIcons.Links, null, tint = accent, modifier = Modifier.size(20.dp))
                 }
             }
         }

@@ -82,7 +82,7 @@ internal class UpdateViewModel : ViewModel() {
     val summary: String
         get() = when {
             checking -> t(R.string.checking)
-            downloading -> t(R.string.download_percent)
+            downloading -> t(R.string.downloading)
             apk != null && hasUpdate -> t(R.string.local_ui_0037)
             hasUpdate -> t(R.string.new_version_available).format(info?.version.orEmpty())
             failed -> t(R.string.local_ui_0074)

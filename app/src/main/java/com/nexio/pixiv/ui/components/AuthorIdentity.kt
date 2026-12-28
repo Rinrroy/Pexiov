@@ -1,8 +1,9 @@
 package com.nexio.pixiv.ui.components
 
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +53,9 @@ internal fun AuthorAvatar(name: String, model: Any?, size: Dp) {
     var loaded by remember(model) { mutableStateOf(false) }
     Box(
         modifier = Modifier.size(size)
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(colors.primary.copy(alpha = 0.10f))
-            .border(0.5.dp, colors.onSurface.copy(alpha = 0.09f), CircleShape)
+            .continuousBorder(0.5.dp, colors.onSurface.copy(alpha = 0.09f), ContinuousCapsule)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {

@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -216,7 +215,7 @@ internal fun UpdateScreen(
         status == UpdateStatus.Current -> t(R.string.local_ui_0010).format(lastCheck)
         else -> null
     }
-    val changelogCard = remember(info) { info?.let(::changelogCardContent) }
+    val changelogCard = remember(info, I18n.locale) { info?.let(::changelogCardContent) }
 
     // ── 日志页翻转：与 NexioSchedule 同一套进度（flip 翻转 / grow 展开 / 实时背景缩放模糊）──
     var origin by remember { mutableStateOf<UpdateChangelogOrigin?>(null) }
@@ -749,7 +748,7 @@ private fun UpdateActionButton(
         UpdateActionStage.Checking -> t(R.string.checking)
         UpdateActionStage.ReleasePage -> t(R.string.view_release)
         UpdateActionStage.UpdateAvailable -> t(R.string.update_now)
-        UpdateActionStage.Downloading -> if (fading) t(R.string.update_now) else "${t(R.string.download_percent)} $percent%"
+        UpdateActionStage.Downloading -> if (fading) t(R.string.update_now) else t(R.string.download_percent, percent)
         UpdateActionStage.Install -> t(R.string.install_now)
     }
     val enabled = stage == UpdateActionStage.Check ||
@@ -945,7 +944,7 @@ private fun changelogCardContent(release: UpdateInfo): ChangelogCardContent {
     return ChangelogCardContent(
         version = release.tag,
         date = entry?.date.orEmpty(),
-        items = if (release.asset == null) changes + "找不到匹配的安装包，请查看发布页" else changes,
+        items = if (release.asset == null) changes + t(R.string.no_matching_apk_see_release) else changes,
     )
 }
 
@@ -994,7 +993,7 @@ private fun ChangelogCard(content: ChangelogCardContent) {
                             modifier = Modifier
                                 .padding(top = 7.dp)
                                 .size(3.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(summary.copy(alpha = 0.5f)),
                         )
                         Spacer(modifier = Modifier.width(9.dp))

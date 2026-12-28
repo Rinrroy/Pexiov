@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -141,7 +140,7 @@ internal fun LoadFailure(
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(68.dp).background(accent.copy(alpha = 0.09f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(68.dp).background(accent.copy(alpha = 0.09f), ContinuousCapsule), contentAlignment = Alignment.Center) {
             Icon(PexiovIcons.CloudAlert, null, Modifier.size(36.dp), tint = accent)
         }
         NexioText(

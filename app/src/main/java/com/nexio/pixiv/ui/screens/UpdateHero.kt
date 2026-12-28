@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import androidx.compose.animation.core.Animatable
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -200,7 +199,7 @@ internal fun HeroCardFace(
                             strokeWidth = 0.8.dp.toPx(),
                         )
                     }
-                    .border(
+                    .continuousBorder(
                         width = 0.8.dp,
                         color = onCard.copy(alpha = if (isDark) 0.10f else 0.06f),
                         shape = shape,
@@ -223,9 +222,9 @@ internal fun HeroCardFace(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .border(
-                        width = 1.dp,
-                        color = NexioTheme.colorScheme.primary.copy(alpha = borderAlpha),
+                    .continuousBorder(
+                        width = { 1.dp },
+                        color = { primary.copy(alpha = borderAlpha) },
                         shape = shape,
                     ),
             )
@@ -307,12 +306,12 @@ internal fun HeroCardFront(
                         Box(
                             modifier = Modifier
                                 .size(3.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(onCard.copy(alpha = 0.22f)),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         NexioText(
-                            text = "${changes.size} ${t(R.string.local_ui_0142)}",
+                            text = I18n.quantity(R.plurals.changes, changes.size),
                             fontSize = 12.sp,
                             color = onCard.copy(alpha = 0.42f),
                             maxLines = 1,
@@ -401,7 +400,7 @@ internal fun HeroMonogram() {
         modifier = Modifier
             .size(38.dp)
             .clip(shape)
-            .border(width = 0.8.dp, color = outline, shape = shape),
+            .continuousBorder(width = 0.8.dp, color = outline, shape = shape),
     ) {
         AppIcon(size = 38.dp, modifier = Modifier.fillMaxSize())
     }
@@ -528,14 +527,14 @@ internal fun StatusDot(
                         scaleY = scale
                         alpha = (1f - pulse) * 0.42f
                     }
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(tint),
             )
         }
         Box(
             modifier = Modifier
                 .size(5.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(tint),
         )
     }

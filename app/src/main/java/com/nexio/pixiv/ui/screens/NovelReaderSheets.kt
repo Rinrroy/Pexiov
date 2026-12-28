@@ -1,7 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +42,6 @@ import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Reset
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.slider.Slider
@@ -62,6 +61,7 @@ import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.ReaderStyle
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -125,7 +125,7 @@ private fun SheetCloseAction(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         backdrop = sheetBackdrop(),
-        icon = NexioIcons.Close,
+        icon = PexiovIcons.Close,
         contentDescription = t(R.string.close),
         modifier = Modifier.padding(start = 12.dp),
         iconSize = 22.dp,
@@ -185,7 +185,7 @@ internal fun ReaderSettingsSheet(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .border(
+                                .continuousBorder(
                                     width = if (selected) 2.dp else 1.dp,
                                     color = if (selected) {
                                         NexioTheme.colorScheme.primary
@@ -662,7 +662,7 @@ internal fun ReaderBookmarkSheet(
                                         )
                                         NexioText(
                                             text = bookmark.excerpt.ifBlank {
-                                                t(R.string.local_ui_0100) + " " + (bookmark.paragraphIndex + 1) + " " + t(R.string.local_ui_0078)
+                                                t(R.string.paragraph_number, bookmark.paragraphIndex + 1)
                                             },
                                             style = NexioTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceVariant,
@@ -677,7 +677,7 @@ internal fun ReaderBookmarkSheet(
                                             .padding(8.dp),
                                     ) {
                                         Icon(
-                                            imageVector = NexioIcons.Close,
+                                            imageVector = PexiovIcons.Close,
                                             contentDescription = t(R.string.delete_reader_bookmark),
                                             tint = scheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),

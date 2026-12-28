@@ -50,6 +50,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
@@ -266,8 +267,8 @@ internal fun DetailDownloadDialog(
         val message = when {
             DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
             added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
-            else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
+            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+            else -> I18n.quantity(R.plurals.queue_pages, added)
         }
         onNotice(message)
     }
@@ -346,7 +347,7 @@ private fun DownloadDialogContent(
         )
         if (count > 1) {
             FlatTextButton(
-                text = "${t(R.string.save_all)} · $count ${t(R.string.local_ui_0140)}",
+                text = I18n.quantity(R.plurals.save_all_pages, count),
                 onClick = { onEnqueue((0 until count).toList()) },
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth(),

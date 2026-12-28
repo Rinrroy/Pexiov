@@ -48,10 +48,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Download
-import com.haooz.nexioui.icon.extended.Link
 import com.haooz.nexioui.icon.extended.More
-import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
@@ -173,7 +170,7 @@ fun NovelScreen(
             hint = if (result.isSuccess) {
                 t(R.string.saved_download_nexio_pixiv)
             } else {
-                t(R.string.save_error) + "：" + result.exceptionOrNull()?.message.orEmpty()
+                t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
             }
             toast(hint ?: "")
         }
@@ -356,7 +353,7 @@ fun NovelScreen(
                                     )
                                     shown.seriesOrder?.let { order ->
                                         NexioText(
-                                            text = t(R.string.local_ui_0100) + " $order " + t(R.string.local_ui_0106),
+                                            text = t(R.string.episode_number, order),
                                             style = NexioTheme.textStyles.footnote1,
                                             color = NexioTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -435,19 +432,19 @@ fun NovelScreen(
                     IconButton(
                         onClick = { saveTxt() },
                         backdrop = backdrop,
-                        icon = NexioIcons.Download,
+                        icon = PexiovIcons.Downloads,
                         contentDescription = t(R.string.export),
                     )
                     IconButton(
                         onClick = { openBrowser() },
                         backdrop = backdrop,
-                        icon = NexioIcons.Link,
+                        icon = PexiovIcons.Links,
                         contentDescription = t(R.string.open_browser),
                     )
                     IconButton(
                         onClick = { share() },
                         backdrop = backdrop,
-                        icon = NexioIcons.Share,
+                        icon = PexiovIcons.Share,
                         contentDescription = t(R.string.share),
                     )
                     Box(modifier = Modifier.weight(1f)) {
@@ -510,7 +507,7 @@ fun NovelScreen(
                                         },
                                         backdrop = backdrop,
                                         icon = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
-                                        contentDescription = if (liked) t(R.string.liked) else t(R.string.like),
+                                        contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
                                         iconTint = if (liked) NexioTheme.colorScheme.primary else Color.Unspecified,
                                         performHapticFeedback = false,
                                         iconSize = 22.dp,

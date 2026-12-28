@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -188,7 +187,7 @@ internal fun InlineCommentsSection(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
-                            modifier = Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer),
+                            modifier = Modifier.size(32.dp).clip(ContinuousCapsule).background(scheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(

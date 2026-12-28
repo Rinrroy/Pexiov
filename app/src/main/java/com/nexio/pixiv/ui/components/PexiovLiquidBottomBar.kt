@@ -30,14 +30,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -71,6 +67,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.G2CapsuleField
 import com.haooz.softglass.shape.G2CapsuleGeometry
 import com.haooz.softglass.shape.G2SdfCommon
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.abs
 import kotlin.math.sign
@@ -355,11 +352,13 @@ fun LiquidGlassBottomBar(
                     drawRect(Color.Black.copy(alpha = 0.03f * progress))
                 },
             )
-            .sliderBorder(
-                width = 1.2.dp,
-                color = if (isLightTheme) Color.White else Color.Gray,
-                progress = { dampedDragAnimation.pressProgress },
-                shape = ContinuousCapsule(),
+            .continuousBorder(
+                width = { 1.2.dp },
+                color = {
+                    val ink = if (isLightTheme) Color.White else Color.Gray
+                    ink.copy(alpha = 0.5f * dampedDragAnimation.pressProgress.coerceIn(0f, 1f))
+                },
+                shape = ContinuousCapsule,
             )
             .height(sliderHeight)
             .fillMaxWidth(1f / tabsCount)
@@ -430,22 +429,6 @@ fun RowScope.LiquidGlassBottomTabRow(
     )
 }
 
-private fun Modifier.sliderBorder(
-    width: Dp,
-    color: Color,
-    progress: () -> Float,
-    shape: Shape,
-): Modifier = drawWithContent {
-    drawContent()
-    val alpha = 0.5f * progress()
-    if (alpha <= 0.001f) return@drawWithContent
-    val path = when (val outline = shape.createOutline(size, layoutDirection, this)) {
-        is Outline.Generic -> outline.path
-        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-        is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
-    }
-    drawPath(path, color = color, alpha = alpha, style = Stroke(width.toPx()))
-}
 
 private val CAPTURE_GLASS_INSET_X = 2.5.dp
 private val CAPTURE_GLASS_INSET_Y = 2.5.dp

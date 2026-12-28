@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -276,14 +276,14 @@ private fun ProfileHeader(
         modifier = Modifier.fillMaxWidth().preferenceClip(RowPosition.First)
             .clickable(
                 role = Role.Button,
-                onClickLabel = if (userId == null) null else t(if (expanded) "收起" else "展开"),
+                onClickLabel = if (userId == null) null else t(if (expanded) R.string.collapse else R.string.show),
                 onClick = onClick,
             )
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(modifier = Modifier.size(if (compact) 44.dp else 56.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(if (compact) 44.dp else 56.dp).clip(ContinuousCapsule), contentAlignment = Alignment.Center) {
             Icon(PexiovIcons.Profile, null, Modifier.fillMaxSize(), tint = colors.primary)
             if (userId != null && avatar.isNotEmpty()) {
                 AsyncImage(

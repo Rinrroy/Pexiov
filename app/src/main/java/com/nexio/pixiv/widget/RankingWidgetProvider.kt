@@ -13,8 +13,9 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import com.haooz.softglass.shape.addContinuousRoundRect
 import android.graphics.Shader
 import android.net.Uri
 import android.widget.RemoteViews
@@ -483,10 +484,7 @@ internal object RankingWidget {
             },
         )
         paint.shader = shader
-        val radii = floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
-        val path = Path().apply {
-            addRoundRect(RectF(0f, 0f, outW.toFloat(), outH.toFloat()), radii, Path.Direction.CW)
-        }
+        val path = Path().addContinuousRoundRect(outW.toFloat(), outH.toFloat(), radius).asAndroidPath()
         canvas.drawPath(path, paint)
         return output
     }
@@ -510,9 +508,7 @@ internal object RankingWidget {
         val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
         val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val path = Path().apply {
-            addRoundRect(RectF(0f, 0f, outW.toFloat(), outH.toFloat()), radius, radius, Path.Direction.CW)
-        }
+        val path = Path().addContinuousRoundRect(outW.toFloat(), outH.toFloat(), radius).asAndroidPath()
         canvas.save()
         canvas.clipPath(path)
         canvas.drawColor(cardColor)

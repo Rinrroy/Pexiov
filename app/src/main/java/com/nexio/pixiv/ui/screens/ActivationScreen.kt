@@ -28,14 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -56,6 +57,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.NoneFill
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -234,21 +236,16 @@ internal fun ActivationScreen(
                 val rect = lerp(start, end, t)
                 val radius = start.height / 2f * (1f - t) + 20.dp.toPx() * t
                 val alpha = motion.page.value.segment(0, 120) * (1f - t.segmentFraction(0.9f, 1f))
-                drawRoundRect(
-                    androidx.compose.ui.graphics.lerp(tint, firstRowColor, t),
-                    rect.topLeft,
-                    rect.size,
-                    CornerRadius(radius),
-                    alpha = alpha,
-                )
-                drawRoundRect(
-                    Color.White,
-                    rect.topLeft,
-                    rect.size,
-                    CornerRadius(radius),
-                    style = Stroke(1.dp.toPx()),
-                    alpha = 0.65f * alpha * (1f - t),
-                )
+                val outline = ContinuousRoundedRectangle(radius.toDp()).createOutline(rect.size, layoutDirection, this)
+                translate(rect.left, rect.top) {
+                    drawOutline(outline, androidx.compose.ui.graphics.lerp(tint, firstRowColor, t), alpha = alpha)
+                    drawOutline(
+                        outline,
+                        Color.White,
+                        style = Stroke(1.dp.toPx()),
+                        alpha = 0.65f * alpha * (1f - t),
+                    )
+                }
             }
         }
     }

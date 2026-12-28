@@ -41,8 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -301,7 +299,7 @@ fun TagInfoCard(
                             )
                         }
                         TagActionIcon(
-                            icon = NexioIcons.Share,
+                            icon = PexiovIcons.Share,
                             contentDescription = t(R.string.share_tag),
                             tint = NexioTheme.colorScheme.onSurfaceVariant,
                             onClick = { shareTag() },

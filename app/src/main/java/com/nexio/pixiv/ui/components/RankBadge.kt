@@ -1,7 +1,6 @@
 package com.nexio.pixiv.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -15,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
 
 private val medals = listOf(
     Brush.linearGradient(listOf(Color(0xFFFFE39A), Color(0xFFFFF3CE), Color(0xFFF6B844))),
@@ -30,7 +30,7 @@ internal fun RankBadge(rank: Int, modifier: Modifier = Modifier, compact: Boolea
     val face = if (medal == null) {
         Modifier.background(Color(0xA0323238), shape)
     } else {
-        Modifier.background(medal, shape).border(1.dp, Color.White.copy(alpha = 0.54f), shape)
+        Modifier.background(medal, shape).continuousBorder(1.dp, Color.White.copy(alpha = 0.54f), shape)
     }
     Box(
         modifier.then(face).defaultMinSize(if (compact) 21.dp else 32.dp, if (compact) 21.dp else 28.dp)

@@ -52,11 +52,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,10 +97,10 @@ import com.haooz.softglass.melt.glassTransform
 import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * 多选编辑底栏：直接移植 NexioSchedule「切换课表」页底栏（SwitchScheduleScreen.bottomBar）
@@ -535,13 +535,7 @@ private fun RowScope.EditBarActionItem(
                         layoutDirection,
                         this,
                     )
-                    val path = Path().apply {
-                        when (outline) {
-                            is Outline.Generic -> addPath(outline.path)
-                            is Outline.Rounded -> addRoundRect(outline.roundRect)
-                            is Outline.Rectangle -> addRect(outline.rect)
-                        }
-                    }
+                    val path = Path().apply { addOutline(outline) }
                     val centerX = size.width / 2f + extraWidth
                     val centerY = size.height / 2f
                     path.transform(androidx.compose.ui.graphics.Matrix().apply {

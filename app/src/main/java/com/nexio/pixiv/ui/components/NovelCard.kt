@@ -157,7 +157,7 @@ internal fun NovelLikeButton(novel: Novel, modifier: Modifier = Modifier) {
     ) {
         Icon(
             imageVector = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
-            contentDescription = if (liked) t(R.string.liked) else t(R.string.like),
+            contentDescription = if (liked) t(R.string.unlike) else t(R.string.like),
             tint = if (liked) Color(0xFFED527B) else scheme.onSurface.copy(alpha = 0.8f),
             modifier = Modifier.size(20.dp),
         )

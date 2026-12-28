@@ -1,12 +1,12 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -59,8 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.slider.SliderColors
 import com.haooz.nexioui.text.NexioText
@@ -72,6 +70,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.ReaderPageAnimation
+import com.nexio.pixiv.ui.PexiovIcons
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -221,7 +220,7 @@ internal fun NovelImageViewerOverlay(
             IconButton(
                 onClick = { close() },
                 backdrop = backdrop,
-                icon = NexioIcons.Basic.Close,
+                icon = PexiovIcons.Close,
                 contentDescription = t(R.string.close),
                 performHapticFeedback = false,
                 iconSize = 22.dp,
@@ -455,7 +454,7 @@ internal fun SeriesEndCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(surface)
-                    .border(0.8.dp, borderColor, cardShape)
+                    .continuousBorder(0.8.dp, borderColor, cardShape)
                     .clickable { onOpenEpisode(episode) },
             ) {
                 Row(
@@ -469,7 +468,7 @@ internal fun SeriesEndCard(
                             .height(94.dp)
                             .clip(coverShape)
                             .background(palette.ink.copy(alpha = 0.06f))
-                            .border(0.6.dp, borderColor, coverShape),
+                            .continuousBorder(0.6.dp, borderColor, coverShape),
                     ) {
                         if (coverUrl.isNotBlank()) {
                             AsyncImage(
@@ -504,7 +503,7 @@ internal fun SeriesEndCard(
                             }
                             next.order?.let { order ->
                                 NexioText(
-                                    text = t(R.string.local_ui_0100) + " $order " + t(R.string.local_ui_0106),
+                                    text = t(R.string.episode_number, order),
                                     fontSize = 11.sp,
                                     color = palette.subtle,
                                     maxLines = 1,
@@ -559,7 +558,7 @@ internal fun SeriesEndCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(surface)
-                    .border(0.8.dp, borderColor, cardShape)
+                    .continuousBorder(0.8.dp, borderColor, cardShape)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -8,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculatePan
@@ -96,6 +96,7 @@ import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.DownloadQueue
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MangaLettering
 import com.nexio.pixiv.data.MangaPlan
@@ -335,8 +336,8 @@ fun ImageViewerScreen(
             indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t(R.string.no_original_image_url_available)
             DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
             added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
-            else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
+            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+            else -> I18n.quantity(R.plurals.queue_pages, added)
         }
         saveNotice = scope.launch {
             delay(2600)
@@ -523,7 +524,7 @@ fun ImageViewerScreen(
                                 .clip(ViewerThumbnailShape)
                                 .then(
                                     if (selected) {
-                                        Modifier.border(2.dp, Color.White, ViewerThumbnailShape)
+                                        Modifier.continuousBorder(2.dp, Color.White, ViewerThumbnailShape)
                                     } else {
                                         Modifier
                                     },
@@ -618,7 +619,7 @@ fun ImageViewerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FlatTextButton(
-                        text = "${t(R.string.save_all)} · ${pages.size} ${t(R.string.local_ui_0140)}",
+                        text = I18n.quantity(R.plurals.save_all_pages, pages.size),
                         onClick = {
                             saveMenuOpen = false
                             savePages(pages.indices.toList())
@@ -680,7 +681,7 @@ private fun DownloadPagePicker(
                                 .aspectRatio(0.8f)
                                 .clip(outline)
                                 .background(NexioTheme.colorScheme.surfaceVariant)
-                                .then(if (checked) Modifier.border(3.dp, accent, outline) else Modifier)
+                                .then(if (checked) Modifier.continuousBorder(3.dp, accent, outline) else Modifier)
                                 .toggleable(checked, role = Role.Checkbox) {
                                     selected = if (it) selected + index else selected - index
                                 },

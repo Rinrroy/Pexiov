@@ -31,11 +31,10 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.Hide
-import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -67,7 +66,7 @@ internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(if (active) NexioIcons.Show else NexioIcons.Hide, null, Modifier.size(18.dp), tint = tint)
+        Icon(PexiovIcons.Mutes, null, Modifier.size(18.dp), tint = tint)
         NexioText(
             when {
                 active -> t(R.string.manage_mutes)
