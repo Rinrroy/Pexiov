@@ -958,9 +958,10 @@ private fun ArtworkCover(
     // 列表已显示过的预览无需再按详情页宽度加载一遍，直到主图就绪前直接用这张小图。
     val context = LocalContext.current
     val cover = remember(context, url) {
-        context.imageLoader.memoryCache?.get(MemoryCache.Key(url))?.bitmap?.let {
-            BitmapPainter(it.asImageBitmap())
-        }
+        context.imageLoader.memoryCache?.get(MemoryCache.Key(url))?.bitmap
+            // 只复用达到 540 缩略图级别的位图；更小的图（如色带取样）交给 AsyncImage 按正常尺寸重新解码。
+            ?.takeIf { maxOf(it.width, it.height) >= 540 }
+            ?.let { BitmapPainter(it.asImageBitmap()) }
     }
     if (cover != null) {
         Image(
@@ -1057,8 +1058,7 @@ private fun ArtworkThumbnail(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(thumbSize)
-                .clip(frame)
-                .graphicsLayer { alpha = if (selected) 1f else 0.75f },
+                .clip(frame),
         )
         if (selected) {
             // 描边沿图片外侧绘制，不占图片尺寸也不压暗/缩小图片

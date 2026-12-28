@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -41,7 +42,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.imageLoader
 import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.theme.NexioTheme
@@ -117,8 +120,23 @@ internal class WorkArt(val url: String) {
     var strip by mutableStateOf(strips.get(url))
         private set
 
-    suspend fun prepare(bitmap: Bitmap) {
-        if (strip != null) return
+    /**
+     * 色带取样：单独拉一张 160px 宽的软件位图，只让这张小图走 CPU 解码，
+     * 展示用封面继续用硬件位图，不再为了取像素把全量封面都关掉硬件加速。
+     */
+    suspend fun prepare(context: Context) {
+        if (strip != null || url.isBlank()) return
+        val bitmap = withContext(Dispatchers.IO) {
+            val request = ImageRequest.Builder(context)
+                .data(url)
+                // 色带取样只有 160px，不能写进展示封面的内存缓存键（Coil 默认键只按 URL，不含尺寸），
+                // 否则详情页占位直接取到这张 160px 小图，比列表缩略图还糊。
+                .memoryCacheKey("cover-strip:$url")
+                .size(StripWidth)
+                .allowHardware(false)
+                .build()
+            ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+        } ?: return
         strip = withContext(stripDispatcher) {
             strips.get(url) ?: coverStrip(bitmap).also { strips.put(url, it) }
         }
@@ -143,7 +161,7 @@ internal fun WorkCover(
     var failed by remember(art, attempt) { mutableStateOf(false) }
     var loading by remember(art, attempt) { mutableStateOf(true) }
     val request = remember(context, art, attempt, gridState) {
-        ImageRequest.Builder(context).data(art.url).allowHardware(false)
+        ImageRequest.Builder(context).data(art.url)
             .setParameter("attempt", attempt, memoryCacheKey = null)
             .build()
     }
@@ -175,7 +193,7 @@ internal fun WorkCover(
                             if (gridState != null && gridState.isScrollInProgress) {
                                 snapshotFlow { gridState.isScrollInProgress }.first { !it }
                             }
-                            art.prepare(bitmap)
+                            art.prepare(context)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
