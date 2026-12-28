@@ -1617,4 +1617,7 @@
     <string name="legacy_searching">Searching…</string>
     <string name="legacy_loading_replies">Loading replies…</string>
     <string name="legacy_loading_more">Loading more…</string>
+    <string name="developers_subtitle">Everyone who helped make Pexiov better</string>
+    <string name="developer_role_ui_libraries">Author of NexioUI &amp; SoftGlass</string>
+    <string name="developer_role_testing_feedback">Testing and feedback</string>
 </resources>

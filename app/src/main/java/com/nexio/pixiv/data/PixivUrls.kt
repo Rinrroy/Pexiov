@@ -13,10 +13,14 @@ internal object PixivUrls {
 
     private fun encode(query: String): String = URLEncoder.encode(query, "UTF-8")
 
-    /** 网页排行：date 为 YYYYMMDD，可翻历史。 */
+    /**
+     * 网页排行：date 为 YYYYMMDD，可翻历史。
+     * 原创榜（mode=original）只接受 content=all，带 content=illust 会 404。
+     */
     fun ranking(mode: RankingMode, page: Int, date: String?): String {
         val datePart = if (date != null) "&date=$date" else ""
-        return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=illust&p=$page$datePart&format=json"
+        val content = if (mode == RankingMode.ORIGINAL) "all" else "illust"
+        return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=$content&p=$page$datePart&format=json"
     }
 
     /** R18 排行对应的 app-api 合法档位：day_r18 / week_r18 / day_male_r18 / day_female_r18。 */

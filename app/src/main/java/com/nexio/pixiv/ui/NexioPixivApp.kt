@@ -117,6 +117,7 @@ import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.CommentsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
+import com.nexio.pixiv.ui.screens.DevelopersScreen
 import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
@@ -392,6 +393,11 @@ sealed interface Page {
 
     data object About : Page {
         override val key get() = "about"
+    }
+
+    /** 开发者页：为 Pexiov 出过力的成员列表。 */
+    data object Developers : Page {
+        override val key get() = "developers"
     }
 
     /** 更新页：版本卡 + 更新日志 + 检查更新。 */
@@ -1225,7 +1231,8 @@ private fun NexioPixivAppContent(
                                             ) {
                                                 CompositionLocalProvider(
                                                     // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
-                                                    com.nexio.pixiv.ui.components.LocalHasBottomBar provides (!isTablet || isPhoneLandscape),
+                                                    com.nexio.pixiv.ui.components.LocalHasBottomBar provides
+                                                        (!isTablet || isPhoneLandscape),
                                                 ) {
                                                     MainPagerContent(
                                                         pageState = pagerState,
@@ -1616,8 +1623,10 @@ private fun NexioPixivAppContent(
                                         Page.Shiro -> ShiroScreen(onBack = { pop() })
                                         Page.About -> AboutScreen(
                                             onBack = { pop() },
+                                            onOpenDevelopers = { push(Page.Developers) },
                                             onOpenSecret = { push(Page.Shiro) },
                                         )
+                                        Page.Developers -> DevelopersScreen(onBack = { pop() })
                                         Page.Donate -> DonateScreen(onBack = { pop() })
                                         Page.FeedbackHub -> FeedbackHubScreen(
                                             onBack = { pop() },

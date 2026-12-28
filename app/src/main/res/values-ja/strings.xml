@@ -1599,4 +1599,7 @@
     <string name="legacy_searching">検索中…</string>
     <string name="legacy_loading_replies">返信を読み込み中…</string>
     <string name="legacy_loading_more">さらに読み込み中…</string>
+    <string name="developers_subtitle">Pexiov を支えてくれたみなさん</string>
+    <string name="developer_role_ui_libraries">NexioUI / SoftGlass 作者</string>
+    <string name="developer_role_testing_feedback">テストとフィードバック</string>
 </resources>
