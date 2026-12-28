@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -190,6 +189,10 @@ internal fun HomeTab.navigationItem(): BottomBarItem {
 
 /** 主界面底栏在 [com.nexio.pixiv.ui.morph.BottomDockBounds] 里的登记 key（一镜到底检测卡片是否压到底栏）。 */
 private const val HomeDockBoundsKey = "home_dock"
+
+/** 一镜到底进入时底栏让位时长：卡片压在底栏位置上 → 400ms 完整 dock 过渡；其余位置 → 100ms 快速淡出。 */
+private const val DockOverlapHideMillis = 400
+private const val DockQuickHideMillis = 100
 
 /** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
 private fun previewIllust(
@@ -1054,9 +1057,108 @@ private fun NexioPixivAppContent(
                     val rankingEditBar = rememberEditBarHost()
                     val recommendEditBar = rememberEditBarHost()
                     val feedEditBar = rememberEditBarHost()
-                    // 原底栏 ↔ 编辑底栏 交替联动：时长与课程表切换课表底栏的进出场对齐
-                    // （编辑底栏进场 320ms / 退场 200ms）：
-                    // 让位时原底栏向底边中心缩小到 0.72 + 模糊 + 淡出（320ms）；退出后 200ms 恢复。
+                    val morphCoordinator = mainMorphHost.coordinator
+                    // 一镜到底（插画缩放到详情）的底栏让位：
+                    // - 进入：被点开的卡片与底栏重叠（卡片压在底栏位置上、放大时会从底栏后面穿过）→
+                    //   底栏按 400ms 完整 dock 过渡（缩小 + 模糊 + 淡出）；其余位置点开的卡片不压底栏 →
+                    //   底栏只做 100ms 快速淡出；
+                    // - 返回：直接跟随形变自身的缩放进度（session.morph.state.value.progress：1 = 全屏详情，0 = 卡片归位），
+                    //   卡片缩回时底栏同一速度浮回来（含预测性返回手势拖动）。
+                    val morphDockEnter by remember(morphCoordinator) {
+                        derivedStateOf {
+                            morphCoordinator.sessions.lastOrNull { !it.exiting }
+                                ?.let { it.id to it.payload.dockOverlap }
+                        }
+                    }
+                    val morphEnterHide = remember(morphCoordinator) { Animatable(0f) }
+                    val morphEnterBlur = remember(morphCoordinator) { Animatable(0f) }
+                    LaunchedEffect(morphDockEnter) {
+                        val entering = morphDockEnter
+                        if (entering == null) {
+                            // 所有会话都在退场（或已清空）：进入动画归零，让退场进度接管
+                            morphEnterHide.snapTo(0f)
+                            morphEnterBlur.snapTo(0f)
+                            return@LaunchedEffect
+                        }
+                        val overlap = entering.second
+                        coroutineScope {
+                            launch {
+                                morphEnterHide.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = if (overlap) DockOverlapHideMillis else DockQuickHideMillis,
+                                        easing = DockMotionEasing,
+                                    ),
+                                )
+                            }
+                            launch {
+                                morphEnterBlur.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = if (overlap) 150 else DockQuickHideMillis,
+                                        easing = LinearEasing,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    // 一镜到底底栏让位进度 / 模糊：
+                    // 有未退场的会话 → 用进入动画（400ms / 100ms）；全部在退场 → 跟随退场形变的缩放进度（1 → 0）。
+                    val morphDockAway: () -> Float = remember(morphCoordinator, morphEnterHide) {
+                        {
+                            val sessions = morphCoordinator.sessions
+                            var away = 0f
+                            var hasEntering = false
+                            for (i in sessions.indices) {
+                                val session = sessions[i]
+                                if (session.exiting) {
+                                    val progress = session.morph?.state?.value?.progress ?: 0f
+                                    if (progress > away) away = progress
+                                } else {
+                                    hasEntering = true
+                                }
+                            }
+                            if (hasEntering) {
+                                // 读取 Animatable 只在绘制期（dockFadeBlur 的 lambda 内），不会重组
+                                val enter = morphEnterHide.value
+                                if (enter > away) away = enter
+                            }
+                            away.coerceIn(0f, 1f)
+                        }
+                    }
+                    val morphDockBlur: () -> Float = remember(morphCoordinator, morphEnterBlur) {
+                        {
+                            val sessions = morphCoordinator.sessions
+                            var away = 0f
+                            var hasEntering = false
+                            for (i in sessions.indices) {
+                                val session = sessions[i]
+                                if (session.exiting) {
+                                    val progress = session.morph?.state?.value?.progress ?: 0f
+                                    if (progress > away) away = progress
+                                } else {
+                                    hasEntering = true
+                                }
+                            }
+                            if (hasEntering) {
+                                val blur = morphEnterBlur.value
+                                if (blur > away) away = blur
+                            }
+                            away.coerceIn(0f, 1f)
+                        }
+                    }
+                    // 进入动画跑完（且全部形变会话都不在退场）→ 原底栏彻底撤下（连图层都不画）；
+                    // 一旦有会话开始退场立刻回来跟随缩放绘制。
+                    val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
+                        derivedStateOf {
+                            val sessions = morphCoordinator.sessions
+                            sessions.isNotEmpty() &&
+                                sessions.none { it.exiting } &&
+                                morphEnterHide.value >= 0.999f
+                        }
+                    }
+                    // 原底栏 ↔ 编辑底栏 交替联动（MGAide 的 dock 参数）：
+                    // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（400ms）；退出后 100ms 快速浮回。
                     val activeEditBar: EditBarHost? = when (activeTab) {
                         HomeTab.RECOMMEND -> recommendEditBar
                         HomeTab.RANKING -> rankingEditBar
@@ -1072,16 +1174,16 @@ private fun NexioPixivAppContent(
                     val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                     val homeDockProgress by homeDockTransition.animateFloat(
                         transitionSpec = {
-                            // 与编辑底栏（抄课程表切换课表底栏）同步：让位 320ms；恢复放缓到 300ms
-                            tween(durationMillis = if (targetState) 320 else 300, easing = DockMotionEasing)
+                            // 让位 400ms 完整 dock 过渡；恢复 100ms 快速浮回
+                            tween(durationMillis = if (targetState) 400 else 100, easing = DockMotionEasing)
                         },
                         label = "homeDockProgress",
                     ) { if (it) 1f else 0f }
                     val homeDockBlur by homeDockTransition.animateFloat(
                         transitionSpec = {
                             tween(
-                                durationMillis = if (targetState) 300 else 250,
-                                // 让位立即起糊；退出恢复由糊到清，比整条恢复稍微快一点
+                                durationMillis = if (targetState) 150 else 100,
+                                // 让位立即起糊；恢复同步由糊到清，不再延迟等落位
                                 delayMillis = 0,
                                 easing = LinearEasing,
                             )
@@ -1090,9 +1192,9 @@ private fun NexioPixivAppContent(
                     ) { if (it) 1f else 0f }
                     // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
                     val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
-                    // 底栏让位进度 / 缩放 / 模糊：只用于编辑底栏切换；morph 时底栏不再单独缩小 / 模糊。
-                    val dockProgress: () -> Float = { homeDockProgress.coerceIn(0f, 1f) }
-                    val dockBlurFactor: () -> Float = { homeDockBlur.coerceIn(0f, 1f) }
+                    // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 400ms dock 过渡，一镜到底走进入 400 / 100ms + 退场跟随缩放，取较大值
+                    val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
+                    val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
                     val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
                     // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
                     val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
@@ -1112,6 +1214,79 @@ private fun NexioPixivAppContent(
                         screenCornerRadius = morphScreenCorner,
                         detailContent = detailPageContent,
                         onMorphStalled = openStalledDetail,
+                        // 只把底栏槽位（原 Scaffold bottomBar）放进形变浮层的 overlay 槽：
+                        // 一镜到底进入时底栏让位（与卡片重叠 400ms 完整 dock 过渡 / 其余 100ms 快速淡出）、
+                        // 返回时跟随形变缩放进度浮回，都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
+                        // 顶栏等其它层级仍留在 Scaffold 原槽位，不跟着提上来。
+                        // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
+                        recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
+                        // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
+                        overlayRecordWhile = { !morphDockHidden },
+                        overlay = { overlayBackdrop, morphActive ->
+                            // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
+                            // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
+                            val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
+                            // 平板走侧栏，不再渲染底栏。
+                            // 主页底栏与编辑底栏同处这个槽位：编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，
+                            // 编辑底栏同时升起；主界面有详情形变会话（一镜到底）时原底栏按卡片是否压底栏
+                            // 400 / 100ms 让位、返回跟随缩放进度恢复。
+                            if (!isTablet) {
+                                val editBarUp = activeEditBar?.visible == true
+                                val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
+                                Box(
+                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    if (!originalDockGone) {
+                                        if (isPhoneLandscape) {
+                                            // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
+                                            PexiovLandscapeBar(
+                                                items = homeNavItems,
+                                                selectedIndex = tab,
+                                                onSelect = stableSelectTab,
+                                                onSearch = stableOpenSearch,
+                                                backdrop = dockBackdrop,
+                                                dockProgress = dockProgress,
+                                                dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                dockScale = dockScale,
+                                                dockBoundsKey = HomeDockBoundsKey,
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .dockFadeBlur(
+                                                        progress = dockProgress,
+                                                        blurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                        scale = dockScale,
+                                                        originY = 1f,
+                                                    )
+                                                    // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
+                                                    .padding(bottom = bottomFloatingPadding()),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                PexiovBottomBar(
+                                                    items = homeNavItems,
+                                                    selectedIndex = tab,
+                                                    onSelect = stableSelectTab,
+                                                    backdrop = dockBackdrop,
+                                                    dockBoundsKey = HomeDockBoundsKey,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (activeEditBar != null) {
+                                        PexiovEditBottomBar(
+                                            visible = activeEditBar.visible,
+                                            actions = activeEditBar.actions,
+                                            onAction = { index -> activeEditBar.onAction(index) },
+                                            backdrop = dockBackdrop,
+                                            modifier = Modifier.align(Alignment.BottomCenter),
+                                        )
+                                    }
+                                }
+                            }
+                        },
                     ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Scaffold(
@@ -1134,70 +1309,6 @@ private fun NexioPixivAppContent(
                                 }
                                 // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
                                 com.haooz.nexioui.overlaydialog.NexioPopupHost()
-                            },
-                            bottomBar = {
-                                // 平板走侧栏，不再渲染底栏。
-                                // 底栏回到 Scaffold 原来的 bottomBar 层级（在形变浮层之下、弹层宿主之下）：
-                                // 形变卡片画在底栏之上；OverlayDialog / 底部弹层也由 popupHost 自然盖住底栏，不再额外避让。
-                                // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
-                                // 收藏 / 排行 / 动态页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起。
-                                // morph 时不单独做底栏缩小 / 模糊 / 隐藏：底栏留在原位，由上方形变浮层统一覆盖。
-                                if (!isTablet) {
-                                    val editBarUp = activeEditBar?.visible == true
-                                    val originalDockGone = homeDockAway && editBarUp
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentAlignment = Alignment.BottomCenter,
-                                    ) {
-                                        if (!originalDockGone) {
-                                            if (isPhoneLandscape) {
-                                                // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
-                                                PexiovLandscapeBar(
-                                                    items = homeNavItems,
-                                                    selectedIndex = tab,
-                                                    onSelect = stableSelectTab,
-                                                    onSearch = stableOpenSearch,
-                                                    backdrop = contentBackdrop,
-                                                    dockProgress = dockProgress,
-                                                    dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                    dockScale = dockScale,
-                                                    dockBoundsKey = HomeDockBoundsKey,
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .dockFadeBlur(
-                                                            progress = dockProgress,
-                                                            blurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                            scale = dockScale,
-                                                            originY = 1f,
-                                                        )
-                                                        // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
-                                                        .padding(bottom = bottomFloatingPadding()),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    PexiovBottomBar(
-                                                        items = homeNavItems,
-                                                        selectedIndex = tab,
-                                                        onSelect = stableSelectTab,
-                                                        backdrop = contentBackdrop,
-                                                        dockBoundsKey = HomeDockBoundsKey,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (activeEditBar != null) {
-                                            PexiovEditBottomBar(
-                                                visible = activeEditBar.visible,
-                                                actions = activeEditBar.actions,
-                                                onAction = { index -> activeEditBar.onAction(index) },
-                                                backdrop = contentBackdrop,
-                                                modifier = Modifier.align(Alignment.BottomCenter),
-                                            )
-                                        }
-                                    }
-                                }
                             },
                             topBar = {
                                 // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
