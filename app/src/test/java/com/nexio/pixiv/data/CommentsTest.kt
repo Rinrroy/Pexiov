@@ -76,7 +76,9 @@ class CommentsTest : LocalizedTest() {
         val zh = CommentsApi.parseComments("{\"error\":true,\"message\":\"评论区已关闭\",\"body\":[]}")
         assertTrue(zh.closed)
 
-        val flag = CommentsApi.parseComments("{\"error\":false,\"message\":\"\",\"body\":{\"comments\":[],\"hasNext\":false,\"commentsClosed\":true}}")
+        val flag = CommentsApi.parseComments(
+            "{\"error\":false,\"message\":\"\",\"body\":{\"comments\":[],\"hasNext\":false,\"commentsClosed\":true}}",
+        )
         assertTrue(flag.closed)
         assertTrue(flag.items.isEmpty())
 
@@ -201,15 +203,21 @@ class CommentsTest : LocalizedTest() {
         )
         assertEquals(
             listOf(
-                "type" to "comment", "novel_id" to "299", "author_user_id" to "7",
-                "comment" to "hi", "parent_id" to "42",
+                "type" to "comment",
+                "novel_id" to "299",
+                "author_user_id" to "7",
+                "comment" to "hi",
+                "parent_id" to "42",
             ),
             CommentsApi.commentFields(novel = true, id = 299L, uid = 7L, text = "hi", parentId = 42L),
         )
         assertEquals(
             listOf(
-                "type" to "stamp", "illust_id" to "151", "author_user_id" to "7",
-                "stamp_id" to "203", "parent_id" to "42",
+                "type" to "stamp",
+                "illust_id" to "151",
+                "author_user_id" to "7",
+                "stamp_id" to "203",
+                "parent_id" to "42",
             ),
             CommentsApi.stampFields(novel = false, id = 151L, uid = 7L, stampId = "203", parentId = 42L),
         )

@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
@@ -51,6 +51,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FavoritesStore
@@ -70,6 +71,7 @@ import com.nexio.pixiv.data.WatchSeries
 import com.nexio.pixiv.data.WorkKind
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.components.AuthorIdentity
+import com.nexio.pixiv.ui.components.DefaultKindOrder
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
@@ -144,11 +146,19 @@ internal fun FeedScreen(
         return
     }
     key(owner) {
-        LaunchedEffect(viewModel, owner) { viewModel.ensureLoaded() }
+        // 预热挂载的屏外页不提前发请求：进入视口后才拉首屏。
+        val pageVisible = LocalPageVisible.current
+        LaunchedEffect(viewModel, owner, pageVisible) {
+            if (pageVisible) viewModel.ensureLoaded()
+        }
         // 设置里关掉了当前所在的标签（追更列表 / 好P友 / 最新）：回到「关注者」
         LaunchedEffect(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew) {
             val visible = feedTabs().map { it.first }
             if (viewModel.tab !in visible) viewModel.selectTab(0)
+        }
+        // 关注者分类顺序设置变了：回到新顺序里的第一项（小说优先 → 小说）
+        LaunchedEffect(AppSettings.feedNovelFirst) {
+            viewModel.selectFollowSub(WorkKind.followingDefault(AppSettings.feedNovelFirst))
         }
         val surface = NexioTheme.colorScheme.surface
         // 追更列表 / 好P友 / 最新 全关时只剩「关注者」一栏，主分段不画（关注者的「插画 / 漫画 / 小说」
@@ -259,7 +269,9 @@ internal fun FeedScreen(
         val selection = rememberIllustMultiSelectState()
         // 切主标签或二级分页时退出编辑，避免选中集混到另一份列表里
         LaunchedEffect(tab, followSub, mypixivSub, newSub) { if (selection.editing) selection.exit() }
-        BackHandler(enabled = selection.editing) { selection.exit() }
+        // 主页页签现在常驻不销毁：切走（含滑向别的页）时也要退出编辑态。
+        LaunchedEffect(pageVisible) { if (!pageVisible && selection.editing) selection.exit() }
+        BackHandler(enabled = selection.editing && pageVisible) { selection.exit() }
         val feedWorks = remember(entries) { entries.map { it.work } }
         val selectableWorks = when (tab) {
             0 -> if (followSub != WorkKind.NOVEL) feedWorks else emptyList()
@@ -446,6 +458,12 @@ private fun FeedGlassTabs(
                 else -> -1
             }
             if (subSelected >= 0) {
+                // 关注者分类顺序跟随设置：默认 插画·漫画·小说，可切成 小说·插画·漫画
+                val kindOrder = if (viewModel.tab == 0) {
+                    WorkKind.followingOrder(AppSettings.feedNovelFirst)
+                } else {
+                    DefaultKindOrder
+                }
                 KindSegmentedControl(
                     selectedIndex = subSelected,
                     onSelect = { index ->
@@ -455,6 +473,7 @@ private fun FeedGlassTabs(
                             else -> viewModel.selectNewTab(index)
                         }
                     },
+                    order = kindOrder,
                 )
             }
         }
@@ -722,7 +741,9 @@ private fun SeriesShelfSummary(
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         NexioText(
-            text = "${I18n.t(R.string.latest_chapter_unread)} ${rows.count { it.unread }} / ${rows.size}  ·  ${I18n.t(R.string.local_ui_0071)}",
+            text = "${I18n.t(R.string.latest_chapter_unread)} ${rows.count {
+                it.unread
+            }} / ${rows.size}  ·  ${I18n.t(R.string.local_ui_0071)}",
             style = NexioTheme.textStyles.footnote2,
             color = NexioTheme.colorScheme.onSurfaceVariant,
         )

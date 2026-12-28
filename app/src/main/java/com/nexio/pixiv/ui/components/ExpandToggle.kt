@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -16,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 
 /**

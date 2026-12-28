@@ -138,7 +138,7 @@ internal object PremiumBorrowManager {
             appChannel = variant
             baseUrl = PixShaftRelay.borrowBaseUrl
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
-            // 直连 pixshaft.com 用系统 CA；退回中转时走同一张自签 CA（network_security_config 已信任）
+            // 直连 pixshaft.com 或经 pexiov.top 中转都用系统 CA
             httpTransport = OkHttpBorrowTransport { AppHttp.base }
             pixivHttpTransport = OkHttpBorrowTransport { AppHttp.client }
             authFailureClassifier = PixivOAuthFailureMatcher.classifier(

@@ -868,8 +868,6 @@
     <string name="technical_support">Technical support</string>
     <string name="data_sources">Data sources</string>
     <string name="special_thanks">Special thanks</string>
-    <string name="community_contributions">Community contributions</string>
-    <string name="onboarding_design_credit">First-run onboarding design reference</string>
     <string name="pull_refresh">Pull to refresh</string>
     <string name="refreshing">Refreshing…</string>
     <string name="refreshed">Refreshed</string>
@@ -1021,7 +1019,7 @@
     <string name="pixshaft_server_error">PixShaft hiccuped (HTTP %1$d). Try again later.</string>
     <string name="pixiv_unknown_response">pixiv returned something unexpected; the action may not have applied.</string>
     <string name="pixiv_hiccuped_http_try_again">pixiv hiccuped (HTTP %1$d). Try again later.</string>
-    <string name="instant_love">Instant love</string>
+    <string name="instant_love">High bookmark rate</string>
     <string name="p25">P25</string>
     <string name="median">Median</string>
     <string name="work_not_found">This work doesn’t exist or was deleted.</string>
@@ -1133,7 +1131,6 @@
     <string name="solid">Solid</string>
     <string name="compatible_service_1">Compatible service 1</string>
     <string name="compatible_service_2">Compatible service 2</string>
-    <string name="local_ollama_server">Local Ollama server</string>
     <string name="cannot_read_file">Cannot read the file</string>
     <string name="prompt_draft_imported">Draft imported. Review it before enabling and saving.</string>
     <string name="invalid_rule_format">Invalid rule format</string>
@@ -1154,7 +1151,6 @@
     <string name="active">Active · %1$s · %2$s</string>
     <string name="connection_settings">Connection settings</string>
     <string name="invalid_url">Enter a valid service URL</string>
-    <string name="api_key_optional">API key (optional)</string>
     <string name="api_key">API key</string>
     <string name="api_key_hint">sk-...</string>
     <string name="tests_model_requests_use_these">Tests and model requests use these fields. Save to switch services.</string>
@@ -1186,8 +1182,7 @@
     <string name="reading_file">Reading…</string>
     <string name="import_file">Import file</string>
     <string name="insert_example">Insert example</string>
-    <string name="supports_open_ai_compatible_apis">Supports OpenAI-compatible APIs.</string>
-    <string name="start_ollama_then_tap_fetch">Start Ollama, then tap Fetch models to choose an installed model.</string>
+    <string name="supports_open_ai_compatible_apis">"Supports OpenAI-compatible APIs. End the base URL with /v1. "</string>
     <string name="models_use_current_draft_choose">Models use the current draft. Choose or enter a model ID and tap Save.</string>
     <string name="hide_field">Hide %1$s</string>
     <string name="show_field">Show %1$s</string>
@@ -1643,4 +1638,11 @@
     <string name="notification_access">Allow notifications</string>
     <string name="translation_options">Translation options</string>
     <string name="series_unread_total">Unread series · %1$d of %2$d</string>
+    <string name="developers_subtitle">Everyone who helped make Pexiov better</string>
+    <string name="developer_role_ui_design">UI design</string>
+    <string name="developer_role_standards_tests">Standards and testing</string>
+    <string name="developer_role_performance">Performance optimization</string>
+    <string name="feed_kind_order">Following category order</string>
+    <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
+    <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
 </resources>

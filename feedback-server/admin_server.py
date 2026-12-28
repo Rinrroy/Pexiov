@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pexiov 反馈管理后台（网页版）：只监听 127.0.0.1:8012，由 nginx 在 23541 端口用 TLS 反代出去。
+"""Pexiov 反馈管理后台（网页版）：只监听 127.0.0.1:8012，由 pexiov.top 的 /admin/ 反代出去。
 
 鉴权：请求头 `X-Admin-Token`（或 ?token=），令牌存在同目录 admin_token 文件里。
 接口与 server.py 共用同一个 SQLite 库 feedback.db。
@@ -228,7 +228,7 @@ pre.body { white-space: pre-wrap; margin: 6px 0; font-family: inherit; }
 <body>
 <section id="login" class="login-card hidden">
   <div class="title">输入管理令牌</div>
-  <div class="muted" style="margin-bottom:8px">令牌保存在 VPS 的 /opt/pexiov-feedback/admin_token。</div>
+  <div class="muted" style="margin-bottom:8px">经 pexiov.top 的 Cloudflare 验证进入时不用输令牌；旧端口直连才需 admin_token。</div>
   <div class="row"><input id="tokenInput" type="password" placeholder="admin token" autocomplete="off"><button onclick="login()">进入</button></div>
   <div id="loginErr" class="muted" style="color:var(--danger);margin-top:6px"></div>
 </section>
@@ -440,7 +440,7 @@ function el(tag, attrs, ...kids) {
 
 async function api(path, opts) {
   opts = opts || {};
-  const headers = Object.assign({ 'X-Admin-Token': token }, opts.body ? { 'Content-Type': 'application/json' } : {});
+  const headers = Object.assign(token ? { 'X-Admin-Token': token } : {}, opts.body ? { 'Content-Type': 'application/json' } : {});
   const res = await fetch(API_BASE + path.replace(/^\//, ''), { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
   if (res.status === 401) { showLogin('令牌不对或已失效'); throw new Error('unauthorized'); }
   const data = await res.json().catch(() => ({}));
@@ -468,13 +468,13 @@ function applyTheme() {
 function toggleTheme() {
   localStorage.setItem('pexiov_admin_theme', effectiveDark() ? 'light' : 'dark');
   applyTheme();
-  if (tab === 'analytics' && token) loadAnalytics();
+  if (tab === 'analytics') loadAnalytics();
 }
 if (window.matchMedia) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if ((localStorage.getItem('pexiov_admin_theme') || 'auto') === 'auto') {
       applyTheme();
-      if (tab === 'analytics' && token) loadAnalytics();
+      if (tab === 'analytics') loadAnalytics();
     }
   });
 }
@@ -539,7 +539,6 @@ function switchTab(t) {
 }
 
 function reload() {
-  if (!token) { showLogin(''); return; }
   if (tab === 'feedback') loadFeedback();
   else if (tab === 'analytics') loadAnalytics();
   else if (tab === 'pixshaft') loadPixshaft();
@@ -819,7 +818,7 @@ async function loadFeedback() {
             onclick: async () => {
               try {
                 const res = await fetch(API_BASE + '/api/feedback/attachment?id=' + encodeURIComponent(r.id) + '&index=' + idx, {
-                  headers: { 'X-Admin-Token': token }, cache: 'no-store'
+                  headers: token ? { 'X-Admin-Token': token } : {}, cache: 'no-store'
                 });
                 if (res.status === 401) { showLogin('令牌不对或已失效'); return; }
                 if (!res.ok) throw new Error('下载失败');
@@ -1018,13 +1017,12 @@ async function addAnnouncement() {
 }
 
 fillSelects();
-if (token) {
-  api('/api/ping').then(() => {
-    document.getElementById('app').classList.remove('hidden');
-    document.getElementById('bottomnav').classList.remove('hidden');
-    reload();
-  }).catch(() => {});
-} else { showLogin(''); }
+// 先探一下：经 Cloudflare Access 进来时后端直接放行，不用再输令牌；直连旧端口才回退到令牌登录。
+api('/api/ping').then(() => {
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('bottomnav').classList.remove('hidden');
+  reload();
+}).catch(() => { if (!token) showLogin(''); });
 </script>
 </body>
 </html>
@@ -1070,7 +1068,17 @@ class Handler(BaseHTTPRequestHandler):
                 return value.split(",")[0].strip()
         return self.client_address[0]
 
+    def access_verified(self) -> bool:
+        """经 Cloudflare Access 进来的请求：边缘已验证身份并注入这两个头。"""
+        email = (self.headers.get("Cf-Access-Authenticated-User-Email") or "").strip()
+        assertion = (self.headers.get("Cf-Access-Jwt-Assertion") or "").strip()
+        return bool(email) and bool(assertion)
+
     def authorized(self) -> bool:
+        # pexiov.top/admin/ 前面有 Cloudflare Access 挡着，不再叠一层令牌；
+        # 直连旧端口（23541）时 nginx 会剥掉上面两个头，仍按 X-Admin-Token 校验。
+        if self.access_verified():
+            return True
         expected = read_token()
         if not expected:
             return False

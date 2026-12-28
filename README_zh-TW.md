@@ -133,7 +133,7 @@ Pexiov 是非官方 Android pixiv 用戶端，以 Kotlin + Jetpack Compose 編�
 
 ### 瀏覽、搜尋與封鎖
 
-- 登入後可查看個人化推薦。排行支援日、週、月及原創榜，可用日曆選日期。清單保留原圖比例，可選 1–5 欄和不同行距。排行頁的「特色榜」收錄 PixShaft 的一眼淪陷、無廢片繪師、壁紙、單圖、多圖五張榜，各帶篩選（小眾佳作、達標率、手機 / 桌面等），上滑續頁。
+- 登入後可查看個人化推薦。排行支援日、週、月及原創榜，可用日曆選日期。清單保留原圖比例，可選 1–5 欄和不同行距。排行頁的「特色榜」收錄 PixShaft 的高收藏率、無廢片繪師、壁紙、單圖、多圖五張榜，各帶篩選（小眾佳作、達標率、手機 / 桌面等），上滑續頁。
 - 搜尋作品、繪師、小說或輸入作品 PID。作品搜尋預設以關鍵詞查找；要搜標籤就在詞前加 `#`，可同時寫多個標籤（如 `#猫 #女の子`）。插畫搜尋支援排序、日期與人氣篩選，小說搜尋同樣支援熱門、日期遞減、日期遞增與時間範圍。輸入標籤時，已登入可使用線上聯想，未登入或連線失敗時顯示本機候選。搜尋會記住上次的排序與時間範圍；單欄、瀑布流結果和小說搜尋接近底部時會自動載入更多，失敗時可點擊重試。依人氣排序時，登入後會在第一頁重新整理會員狀態：會員可跟隨回應游標載入全部人氣結果；非會員會向 pixshaft.com 借用共享工作階段繼續翻頁，借用失敗時退回熱門預覽前 30 筆。切到「使用者」分類搜尋時，還會依題材標籤列出 PixShaft 的題材代表繪師（每人最多三件代表作），點進繪師主頁。
 - 長按熱門標籤即可收藏，輕點「我的標籤」中的項目可組合搜尋。長按搜尋紀錄可單筆刪除。
 - 在作品詳情或繪師頁面封鎖作品、標籤或繪師，從「我的 → 封鎖管理」解除。本機所有帳號共用規則。另有 R-18、R-18G 和 AI 內容篩選，成人排行需登入並手動開啟；R-18 / R-18G 開關會同步到 pixiv 帳號的網頁瀏覽設定（需應用內網頁登入）。
@@ -147,7 +147,7 @@ Pexiov 是非官方 Android pixiv 用戶端，以 Kotlin + Jetpack Compose 編�
 - 「關注者」有「插畫 / 漫畫 / 小說」二級切換；追更清單還包含「pixiv 雲端追更」，讀取 pixiv 帳號裡追更的小說系列（需應用內網頁登入）。
 - 插畫 / 小說詳情頁內嵌留言區，可看留言、展開回覆、進入完整留言頁；在應用內網頁登入過 pixiv 後還能寫留言、回覆、發表情貼圖（4 套 40 個）並刪除自己的留言。
 - 「我的 → FANBOX」或開啟 fanbox.cc 連結會進入原生 FANBOX 頁面：推薦與關注流、搜尋與標籤、創作者方案與投稿列表、投稿詳情（會員限定內容會提示加入會員）以及投稿正文翻譯。
-- 翻譯支援兩組 OpenAI 相容服務與 Ollama，可匯入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 規則。支援接續翻譯、辨識拒譯與單段重試。原文會傳送至所選服務，API 金鑰在本機加密儲存。
+- 翻譯支援兩組 OpenAI 相容服務，可匯入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 規則。支援接續翻譯、辨識拒譯與單段重試。原文會傳送至所選服務，API 金鑰在本機加密儲存。
 - 辨識為漫畫的作品可在全螢幕閱讀頁逐頁以 AI 翻譯對白，並把譯文原位嵌回氣泡：支援橫排、直排、連體與異形氣泡，深色氣泡上的反白字會依對比度處理；可切換原文與譯文、重譯目前頁、翻譯全部頁，漏字可補譯，進度依頁快取。特輯正文不做翻譯，翻譯對象是漫畫頁內的對白。
 
 ### 下載與其他設定
@@ -200,8 +200,6 @@ bash tools/check_rules.sh
 | 舊版圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能與資料層參考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整與橫向適配 | [Sennagi](https://github.com/Sennagi) |
-| 社群貢獻 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
-| 首次引導設計參考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |

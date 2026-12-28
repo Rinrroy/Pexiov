@@ -1,8 +1,9 @@
 # Pexiov 应用内反馈 + 匿名使用统计后端
 
 `server.py` 是只用 Python 标准库写的反馈 / 开发进度 / 匿名使用统计接口，部署在 VPS 上，
-app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`，
-`Analytics.kt` 直连 `https://103.236.70.241:23533/api/analytics/events`。
+app 端 `FeedbackClient.kt` 走 `https://pexiov.top/api/feedback`，
+`Analytics.kt` 走 `https://pexiov.top/api/analytics/events`（Cloudflare 隧道 → 本机 8000 的 `pexiov-site` → 127.0.0.1:8011）。
+VPS 同时保留旧版使用的 IP 端口（23533/23541）与新版 `pexiov.top` 入口，两者都转发到本机 8011/8014/8012。
 
 ## 接口
 
@@ -38,12 +39,12 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 - 反馈附件存 `/opt/pexiov-feedback/attachments/<反馈编号>/<序号>_<安全文件名>`（可用 `PEXIOV_FEEDBACK_ATTACH_DIR` 改），
   元数据写在 `feedback.attachments` 列；`/api/feedback/mine` 返回公开元数据 `attachments:[{name,mime,kind,size}]`。
   管理后台列表可直接下载附件（`GET /api/feedback/attachment?id=PX-XXXXXXXX&index=0`，需令牌），`admin.py show` 打印附件路径。
-- `bash setup_tls.sh` 只生成自签 CA（`tls/ca.crt`）与服务器证书（SAN 写死 IP `103.236.70.241`），不改 nginx。已有证书的站点升级无需重签。首次部署时将 `ca.crt` 拷进 app 的 `app/src/main/res/raw/pexiov_feedback_ca.crt`。
-- 备份现有站点后执行 `python3 setup_vps.py --tls`，更新 `pexiov-feedback-site`（23533 ssl），配置反馈、统计、公告和捐赠反代；保留已有中转路由。首次部署需将站点软链接到 `/etc/nginx/sites-enabled/`。另有域名站点 `pexiov-site` 时再运行不带参数的 `python3 setup_vps.py`。
-- 确认 nginx 的 `http` 块在 `sites-enabled` 之前包含 `conf.d/*.conf`。反馈反代须覆盖 `X-Real-IP` 为 `$remote_addr`，每 IP 每秒 2 次（突发 10 次）、并发 3 个，每个监听地址并发 12 个。若脚本提示存在自定义路由，按 `setup_vps.py` 的 `ZONES`、`LIMITS` 和 `PROXY` 手动合并，勿覆盖其他路由。
+- 新版客户端走 `pexiov.top`（系统 CA，无需自签）。旧版（≤1.6.137）直连 `https://103.236.70.241:23533` 的自签证书，因此 `pexiov-feedback-site`（23533 ssl）与 `pexiov-feedback-admin`（23541 ssl）**继续保留**，两条入口同时服务；限流 zone 统一由 `conf.d/pexiov-limits.conf` 定义。等旧版用户基本升级后再考虑下线。
+- API 路由统一挂在 `pexiov-site`（只监听 `127.0.0.1:8000`，由 Cloudflare 隧道接入）：`/api/feedback`、`/api/analytics`、`/api/announcements`、`/api/donations` → `127.0.0.1:8011`，`/api/pixshaft/` → `127.0.0.1:8014`，`/admin/` → `127.0.0.1:8012`。限流按 `CF-Connecting-IP` 取客户端真实 IP。
+- 确认 nginx 的 `http` 块在 `sites-enabled` 之前包含 `conf.d/*.conf`。反馈反代须覆盖 `X-Real-IP` 为 `$pexiov_client_ip`（取自 `CF-Connecting-IP`），每 IP 每秒 2 次（突发 10 次）、并发 3 个，每个监听地址并发 12 个。若脚本提示存在自定义路由，按 `setup_vps.py` 的 `ZONES`、`LIMITS` 和 `PROXY` 手动合并，勿覆盖其他路由。
 - 更新服务代码后重启 `pexiov-feedback` 和 `pexiov-feedback-admin`，执行 `nginx -t && systemctl reload nginx`，核对反馈和统计的 `/ping` 及公告、捐赠接口。
 
-> 之所以直连 VPS 的 NAT 端口而不是走 `pexiov.cc.cd`：域名走 Cloudflare，国内网络会被间歇重置。
+> 现在统一走 `pexiov.top` 的 Cloudflare 隧道，VPS 公网只暴露 SSH。
 
 ## 网页管理后台
 
@@ -51,8 +52,9 @@ app 端 `FeedbackClient.kt` 直连 `https://103.236.70.241:23533/api/feedback`�
 - **推荐地址：`https://pexiov.top/admin/`** —— 走 pexiov.top 的 Cloudflare 隧道 → nginx `pexiov-site`
   的 `location /admin/` 反代到 8012，证书由 Cloudflare 签发，浏览器不再提示不安全。
   （nginx 里 `location = /admin` 配了 `absolute_redirect off`，只回相对 301 `/admin/`，否则会带上内部端口 8000。）
-- 备用地址：`https://103.236.70.241:23541/`（nginx 站点 `pexiov-feedback-admin`，自签证书，会有不安全警告）。
-- 令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`（请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
+- 管理后台推荐 `https://pexiov.top/admin/`；旧版兼容的 `https://103.236.70.241:23541/`（自签）暂时保留。
+- 经 `pexiov.top/admin/`（Cloudflare Access 已验证身份、边缘注入 `Cf-Access-Authenticated-User-Email` / `Cf-Access-Jwt-Assertion`）时后端直接放行，**不再需要令牌**，页面打开即用。
+- 令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`（请求头 `X-Admin-Token`），仅旧端口 23541 直连时还需要；n站该端口会剥掉 `Cf-Access-*` 头防伪造。
   登录失败节流按 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` 取真实来访 IP（经反代时 `client_address` 全是 127.0.0.1）。
 - 页面特性：浅色 / 深色跟随系统并可在顶栏手动切换（`localStorage.pexiov_admin_theme`）；桌面左侧栏、手机底部
   三标签导航（概览 / 反馈 / 开发进度）；接口用相对路径，能挂在子路径下。

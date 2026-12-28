@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
@@ -65,6 +64,7 @@ import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
@@ -294,7 +294,11 @@ fun NovelScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NovelStat(value = shown.bookmarkCount.toString(), label = t(R.string.bookmark), modifier = Modifier.weight(1f))
+                                NovelStat(
+                                    value = shown.bookmarkCount.toString(),
+                                    label = t(R.string.bookmark),
+                                    modifier = Modifier.weight(1f),
+                                )
                                 NovelStat(value = shown.viewCount.toString(), label = t(R.string.browse), modifier = Modifier.weight(1f))
                             }
                         }

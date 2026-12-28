@@ -29,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +118,7 @@ import com.nexio.pixiv.ui.screens.CollectionDetailScreen
 import com.nexio.pixiv.ui.screens.CollectionsScreen
 import com.nexio.pixiv.ui.screens.CommentsScreen
 import com.nexio.pixiv.ui.screens.DetailScreen
+import com.nexio.pixiv.ui.screens.DevelopersScreen
 import com.nexio.pixiv.ui.screens.DonateScreen
 import com.nexio.pixiv.ui.screens.DownloadsScreen
 import com.nexio.pixiv.ui.screens.DynamicSettingsScreen
@@ -404,6 +404,11 @@ sealed interface Page {
         override val key get() = "about"
     }
 
+    /** 开发者页：为 Pexiov 出过力的成员列表。 */
+    data object Developers : Page {
+        override val key get() = "developers"
+    }
+
     /** 更新页：版本卡 + 更新日志 + 检查更新。 */
     data object Update : Page {
         override val key get() = "update"
@@ -658,8 +663,16 @@ private fun NexioPixivAppContent(
             val activeTab = HomeTab.entries[tab.coerceIn(0, HomeTab.entries.lastIndex)]
             // 排行页是相邻预挂页，ViewModel 在主页创建时就已存在；改成真正切到排行页时再拉首屏，
             // 避免冷启动停在推荐页时同时发推荐 + 排行两路请求、解析与占内存。
+            // 菜单 / 排行面板状态保持同一实例（切页只重置状态），避免每次 tab 变化都让排行页重组。
+            val featuredMenu = remember { FeaturedMenuState() }
+            var rankingPanel by remember { mutableStateOf<RankingPanel?>(null) }
             LaunchedEffect(activeTab) {
-                if (activeTab == HomeTab.RANKING) rankingViewModel.ensureLoaded()
+                if (activeTab == HomeTab.RANKING) {
+                    rankingViewModel.ensureLoaded()
+                } else {
+                    featuredMenu.expanded = false
+                    rankingPanel = null
+                }
             }
             val activeBehavior = homeBehaviors.getValue(activeTab)
             val activeListState = when (activeTab) {
@@ -668,8 +681,6 @@ private fun NexioPixivAppContent(
                 HomeTab.FEED -> feedViewModel.scroll
                 else -> null
             }
-            val featuredMenu = remember(activeTab) { FeaturedMenuState() }
-            var rankingPanel by remember(activeTab) { mutableStateOf<RankingPanel?>(null) }
             var requestedTab by remember { mutableStateOf<Int?>(null) }
             var tabJob by remember { mutableStateOf<Job?>(null) }
             // 手指滑动时跟随 currentPage，底栏和标题读同一份 tab；点按后才主动滚到目标页。
@@ -822,6 +833,26 @@ private fun NexioPixivAppContent(
                 direction = NavStackDirection.Push
             }
 
+            /**
+             * 打开搜索页：带 [query] 时先记下待搜索词（页面会立刻执行）。
+             * 搜索页已在页面栈里（例如从搜索结果点进详情后，详情是叠在搜索层上的形变浮层）
+             * 就不再重复压栈（重复 routeKey 会被 `push` 的栈顶去重挡掉，看起来就是「点了没反应」），
+             * 而是退回到那一层并收掉它上面的详情浮层，由搜索页自己接住新的待搜索词。
+             */
+            fun openSearch(query: String? = null) {
+                if (query != null) {
+                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = query
+                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
+                }
+                val existing = stack.indexOfFirst { it.key == Page.Search.key }
+                if (existing < 0) {
+                    push(Page.Search)
+                    return
+                }
+                while (stack.size > existing + 1) pop()
+                morphHosts[Page.Search.key]?.closeTop()
+            }
+
             // 详情页内容：常规栈内页与一镜到底形变外壳共用同一份（返回由调用方决定）
             val detailPageContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit = { detailPage, detailBack, ready ->
                 CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
@@ -856,18 +887,13 @@ private fun NexioPixivAppContent(
                         },
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
-                        onOpenSearch = { push(Page.Search) },
+                        onOpenSearch = { openSearch() },
                         onOpenComments = {
                             push(Page.Comments(id = detailPage.illust.id, novel = false, title = detailPage.illust.title))
                         },
                         onOpenLogin = { push(Page.Login) },
                         // 点击详情页标签后直接打开对应的搜索结果
-                        onOpenTag = { tag ->
-                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                            push(Page.Search)
-                        },
+                        onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
                     )
                 }
             }
@@ -983,11 +1009,7 @@ private fun NexioPixivAppContent(
                         }
                     }
 
-                    is com.nexio.pixiv.data.PixivLink.Tag -> {
-                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = com.nexio.pixiv.data.SearchQuery.tagToken(link.name)
-                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                        push(Page.Search)
-                    }
+                    is com.nexio.pixiv.data.PixivLink.Tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(link.name))
 
                     com.nexio.pixiv.data.PixivLink.Unknown -> Unit
                 }
@@ -1027,6 +1049,34 @@ private fun NexioPixivAppContent(
                 delay(360)
                 topBarResampleEpoch.intValue++
             }
+
+            // 交给主页分页的回调保持稳定实例（内部转调最新值）：
+            // tab 变化触发根重组时，MainPagerContent 参数不变可整体跳过，四个页面不会被带着重组。
+            val pagerPushLatest = rememberUpdatedState(newValue = { page: Page -> push(page) })
+            val pagerOnPush: (Page) -> Unit = remember { { page -> pagerPushLatest.value(page) } }
+            val pagerDragStartLatest = rememberUpdatedState(newValue = { interruptTabSwitchForDrag() })
+            val pagerOnDragStart: () -> Unit = remember { { pagerDragStartLatest.value() } }
+            val pagerDragEndLatest = rememberUpdatedState(newValue = { page: Int ->
+                if (page in HomeTab.entries.indices) tab = page
+            })
+            val pagerOnDragEnd: (Int) -> Unit = remember { { page -> pagerDragEndLatest.value(page) } }
+            val pagerOnLogout: () -> Unit = remember { { AuthManager.logout() } }
+            val pagerSyncLatest = rememberUpdatedState<() -> Unit>(newValue = {
+                scope.launch {
+                    if (syncing) return@launch
+                    syncing = true
+                    try {
+                        val message = favorites.syncPublic().fold(
+                            onSuccess = { "${t(R.string.public_bookmarks_synced)} · $it" },
+                            onFailure = { t(R.string.sync_kept_bookmarks) },
+                        )
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    } finally {
+                        syncing = false
+                    }
+                }
+            })
+            val pagerOnSyncFavorites: () -> Unit = remember { { pagerSyncLatest.value() } }
 
             Box(Modifier.fillMaxSize()) {
                 ProvideDetailMorphHosts(morphHosts) {
@@ -1129,7 +1179,7 @@ private fun NexioPixivAppContent(
                                                     items = HomeTab.entries.map { it.navigationItem() },
                                                     selectedIndex = tab,
                                                     onSelect = ::selectTab,
-                                                    onSearch = { push(Page.Search) },
+                                                    onSearch = { openSearch() },
                                                     backdrop = contentBackdrop,
                                                     dockProgress = dockProgress,
                                                     dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
@@ -1173,27 +1223,27 @@ private fun NexioPixivAppContent(
                                 }
                             },
                             topBar = {
-                                key(activeBehavior) {
-                                    MainTopBar(
-                                        title = title,
-                                        isTablet = isTablet,
-                                        scrollBehavior = activeBehavior,
-                                        topBarMaterial = topBarMaterial,
-                                        contentBackdrop = contentBackdrop,
-                                        resampleEpoch = topBarResampleEpoch.intValue,
-                                        sampleTrack = tabletNavExpandSampleTrack,
-                                        onSearch = { push(Page.Search) },
-                                        showActions = activeTab != HomeTab.PROFILE,
-                                        onSettings = if (activeTab == HomeTab.PROFILE) ({ push(Page.Settings) }) else null,
-                                        // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
-                                        // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
-                                        hideSearchAction = isPhoneLandscape,
-                                        editBar = activeEditBar,
-                                        ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
-                                        rankingPanel = rankingPanel,
-                                        onRankingPanel = { rankingPanel = it },
-                                    )
-                                }
+                                // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
+                                // 否则每次滑过页面中线都要销毁重建整条顶栏。
+                                MainTopBar(
+                                    title = title,
+                                    isTablet = isTablet,
+                                    scrollBehavior = activeBehavior,
+                                    topBarMaterial = topBarMaterial,
+                                    contentBackdrop = contentBackdrop,
+                                    resampleEpoch = topBarResampleEpoch.intValue,
+                                    sampleTrack = tabletNavExpandSampleTrack,
+                                    onSearch = { openSearch() },
+                                    showActions = activeTab != HomeTab.PROFILE,
+                                    onSettings = if (activeTab == HomeTab.PROFILE) ({ push(Page.Settings) }) else null,
+                                    // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
+                                    // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
+                                    hideSearchAction = isPhoneLandscape,
+                                    editBar = activeEditBar,
+                                    ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
+                                    rankingPanel = rankingPanel,
+                                    onRankingPanel = { rankingPanel = it },
+                                )
                             },
                         ) { _ ->
                             // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
@@ -1211,10 +1261,17 @@ private fun NexioPixivAppContent(
                             )
                             // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
                             // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
+                            // 无材质档不挂采样层（同 NexioSchedule）：玻璃件已退实色，省掉整屏录制开销。
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .layerBackdrop(contentBackdrop, mustRecord = navMustRecord),
+                                    .then(
+                                        if (AppMaterialSettings.isNoneTier()) {
+                                            Modifier
+                                        } else {
+                                            Modifier.layerBackdrop(contentBackdrop, mustRecord = navMustRecord)
+                                        },
+                                    ),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1245,32 +1302,16 @@ private fun NexioPixivAppContent(
                                                 rankingViewModel = rankingViewModel,
                                                 favorites = favorites,
                                                 contentBackdrop = contentBackdrop,
-                                                onPush = { push(it) },
+                                                onPush = pagerOnPush,
                                                 featuredMenu = featuredMenu,
-                                                onUserDragStart = ::interruptTabSwitchForDrag,
-                                                onUserDragEnd = { page ->
-                                                    if (page in HomeTab.entries.indices) tab = page
-                                                },
+                                                onUserDragStart = pagerOnDragStart,
+                                                onUserDragEnd = pagerOnDragEnd,
                                                 rankingEditBar = rankingEditBar,
                                                 recommendEditBar = recommendEditBar,
                                                 feedEditBar = feedEditBar,
-                                                onLogout = { AuthManager.logout() },
+                                                onLogout = pagerOnLogout,
                                                 syncing = syncing,
-                                                onSyncFavorites = {
-                                                    scope.launch {
-                                                        if (syncing) return@launch
-                                                        syncing = true
-                                                        try {
-                                                            val message = favorites.syncPublic().fold(
-                                                                onSuccess = { "${t(R.string.public_bookmarks_synced)} · $it" },
-                                                                onFailure = { t(R.string.sync_kept_bookmarks) },
-                                                            )
-                                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                                        } finally {
-                                                            syncing = false
-                                                        }
-                                                    }
-                                                },
+                                                onSyncFavorites = pagerOnSyncFavorites,
                                             )
                                         }
                                     }
@@ -1438,12 +1479,7 @@ private fun NexioPixivAppContent(
                                         onOpenSeries = { push(Page.Series(it)) },
                                         onBack = { pop() },
                                         onOpenUser = { push(Page.User(it)) },
-                                        onOpenTag = { tag ->
-                                            com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                                com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                            com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                            push(Page.Search)
-                                        },
+                                        onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
                                         onStartReading = { push(Page.NovelReader(page.novel)) },
                                         onOpenComments = {
                                             push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
@@ -1509,12 +1545,7 @@ private fun NexioPixivAppContent(
                                             ),
                                         )
                                     },
-                                    onOpenTag = { tag ->
-                                        com.nexio.pixiv.ui.screens.SearchSession.pendingQuery =
-                                            com.nexio.pixiv.data.SearchQuery.tagToken(tag)
-                                        com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                                        push(Page.Search)
-                                    },
+                                    onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
                                     onOpenLink = { link ->
                                         when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
                                             is com.nexio.pixiv.data.PixivLink.Artwork ->
@@ -1630,8 +1661,10 @@ private fun NexioPixivAppContent(
                                 Page.Shiro -> ShiroScreen(onBack = { pop() })
                                 Page.About -> AboutScreen(
                                     onBack = { pop() },
+                                    onOpenDevelopers = { push(Page.Developers) },
                                     onOpenSecret = { push(Page.Shiro) },
                                 )
+                                Page.Developers -> DevelopersScreen(onBack = { pop() })
                                 Page.Donate -> DonateScreen(onBack = { pop() })
                                 Page.FeedbackHub -> FeedbackHubScreen(
                                     onBack = { pop() },

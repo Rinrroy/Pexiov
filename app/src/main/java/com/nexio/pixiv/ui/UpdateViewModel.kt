@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui
 
-import com.nexio.pixiv.R
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.InvalidUpdate

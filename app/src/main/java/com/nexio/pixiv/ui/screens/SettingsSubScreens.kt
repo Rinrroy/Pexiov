@@ -185,7 +185,11 @@ internal fun AppearanceSettingsScreen(
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = listOf("0" to t(R.string.tight), "1" to t(R.string.standard), "2" to t(R.string.loose)).map { (value, name) ->
+                        items = listOf(
+                            "0" to t(R.string.tight),
+                            "1" to t(R.string.standard),
+                            "2" to t(R.string.loose),
+                        ).map { (value, name) ->
                             DropdownItem(
                                 text = name,
                                 selected = value == rowScale.toString(),
@@ -397,7 +401,13 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
     SettingsSubScaffold(
         title = t(R.string.feed),
         onBack = onBack,
-        recordKey = listOf(AppSettings.feedShowShelf, AppSettings.feedShowUsers, AppSettings.feedShowNew, columns),
+        recordKey = listOf(
+            AppSettings.feedShowShelf,
+            AppSettings.feedShowUsers,
+            AppSettings.feedShowNew,
+            columns,
+            AppSettings.feedNovelFirst,
+        ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.feed_tabs)) {
             SwitchPreference(
@@ -443,7 +453,27 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
                 title = t(R.string.feed_columns),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            false to t(R.string.feed_kind_order_default),
+                            true to t(R.string.feed_kind_order_novel_first),
+                        ).map { (novelFirst, label) ->
+                            DropdownItem(
+                                text = label,
+                                selected = AppSettings.feedNovelFirst == novelFirst,
+                                onClick = { AppSettings.updateFeedNovelFirst(novelFirst) },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.feed_kind_order),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
     }

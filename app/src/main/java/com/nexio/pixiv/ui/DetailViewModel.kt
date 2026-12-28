@@ -1,11 +1,11 @@
 package com.nexio.pixiv.ui
 
-import com.nexio.pixiv.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.I18n.t

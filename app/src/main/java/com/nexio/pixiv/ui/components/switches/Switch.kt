@@ -63,10 +63,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.internal.drawBlurredPathShadow
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.Continuity
-import kotlinx.coroutines.CoroutineScope
+import com.haooz.softglass.shape.ContinuousCapsule
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * COUI 开关：44×24 轨道、18dp thumb，跟手拖拽 + 甩动吸附 + thumb 拉伸形变。

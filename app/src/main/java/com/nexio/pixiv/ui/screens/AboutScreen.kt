@@ -111,6 +111,7 @@ private fun rememberAboutBlurBackdrop(): LayerBackdrop? {
 @Composable
 internal fun AboutScreen(
     onBack: () -> Unit,
+    onOpenDevelopers: () -> Unit = {},
     onOpenSecret: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -371,7 +372,7 @@ internal fun AboutScreen(
                             SettingsLink(
                                 title = t(R.string.developer),
                                 position = RowPosition.First,
-                                onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
+                                onClick = onOpenDevelopers,
                                 detail = "Rinrroy",
                             )
                             SettingsLink(
@@ -474,14 +475,6 @@ internal fun AboutScreen(
                                             uriHandler.openUri("https://github.com/silorny/Hikari-Pixiv")
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.ui_landscape_adaptation), "Sennagi") {
-                                            uriHandler.openUri("https://github.com/Sennagi")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.onboarding_design_credit), "NexioSchedule") {
-                                            uriHandler.openUri("https://github.com/HaoZai000/NexioSchedule")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow("NexioUI", "HaoZai000") {
                                             uriHandler.openUri("https://github.com/HaoZai000/NexioUI")
                                         }
@@ -500,26 +493,6 @@ internal fun AboutScreen(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         ThanksRow("Coil", "Coil-kt") {
                                             uriHandler.openUri("https://github.com/coil-kt/coil")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.technical_support), "SoxiaLiSA") {
-                                            uriHandler.openUri("https://github.com/SoxiaLiSA")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow(t(R.string.community_contributions), "suiren0219 · tanxue0118 · SystemTemp") {
-                                            uriHandler.openUri("https://github.com/Rinrroy/Pexiov/graphs/contributors")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow("Gson", "Google") {
-                                            uriHandler.openUri("https://github.com/google/gson")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow("kotlinx-datetime", "JetBrains") {
-                                            uriHandler.openUri("https://github.com/Kotlin/kotlinx-datetime")
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        ThanksRow("AndroidX / Jetpack Compose", "Google") {
-                                            uriHandler.openUri("https://developer.android.com/jetpack/androidx")
                                         }
                                     }
                                 }

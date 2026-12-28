@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,9 +47,9 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.DownloadQueue
-import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
@@ -244,129 +243,6 @@ private fun ChapterNavButton(
         if (!iconLeading) {
             Spacer(Modifier.width(4.dp))
             Icon(icon, null, Modifier.size(15.dp), tint = content)
-        }
-    }
-}
-
-/** 只在 DetailPageBackdrop.overlay 中使用。对话框由详情页自己的全屏宿主呈现。 */
-@Composable
-internal fun DetailDownloadDialog(
-    detail: Illust,
-    page: () -> Int,
-    backdrop: GlassBackdrop,
-    show: Boolean,
-    onDismiss: () -> Unit,
-    onNotice: (String) -> Unit,
-    onOpenDownloads: () -> Unit,
-) {
-    val count = detail.pageCount.coerceAtLeast(1)
-    val canSave = detail.thumbUrl.isNotBlank()
-    fun enqueue(indices: List<Int>) {
-        onDismiss()
-        val added = DownloadQueue.enqueue(detail, indices)
-        val message = when {
-            DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
-            added == 0 -> t(R.string.pages_already_queued)
-            DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
-            else -> I18n.quantity(R.plurals.queue_pages, added)
-        }
-        onNotice(message)
-    }
-    OverlayDialog(
-        show = show,
-        title = t(R.string.download),
-        summary = when {
-            !canSave -> t(R.string.no_original_image_url_available)
-            detail.isUgoira -> t(R.string.ugoira_can_be_saved_as)
-            else -> detail.title.takeIf { it.isNotBlank() }?.take(64)
-        },
-        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-        renderInRootScaffold = false,
-        onDismissRequest = onDismiss,
-    ) {
-        // 当前页只在下载弹窗内部读取，翻页不会让底部下载按钮一起重组。
-        DownloadDialogContent(
-            detail = detail,
-            count = count,
-            canSave = canSave,
-            currentPage = page,
-            onEnqueue = ::enqueue,
-            onDismiss = onDismiss,
-            onOpenDownloads = onOpenDownloads,
-            onGifEnqueue = { added ->
-                val message = when {
-                    DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
-                    added == 0 -> t(R.string.this_ugoira_already_downloads)
-                    DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
-                    else -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)}"
-                }
-                onNotice(message)
-            },
-        )
-    }
-}
-
-@Composable
-private fun DownloadDialogContent(
-    detail: Illust,
-    count: Int,
-    canSave: Boolean,
-    currentPage: () -> Int,
-    onEnqueue: (List<Int>) -> Unit,
-    onDismiss: () -> Unit,
-    onOpenDownloads: () -> Unit,
-    onGifEnqueue: (Int) -> Unit,
-) {
-    val current = currentPage().coerceIn(0, count - 1)
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (detail.isUgoira) {
-            FlatTextButton(
-                text = t(R.string.save_animated_gif),
-                onClick = {
-                    onDismiss()
-                    onGifEnqueue(DownloadQueue.enqueueUgoiraGif(detail))
-                },
-                enabled = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
-        }
-        FlatTextButton(
-            text = when {
-                detail.isUgoira -> t(R.string.save_cover)
-                count == 1 -> t(R.string.save_original)
-                else -> "${t(R.string.save_current_page)} · ${current + 1} / $count"
-            },
-            onClick = { onEnqueue(listOf(current)) },
-            enabled = canSave,
-            modifier = Modifier.fillMaxWidth(),
-            colors = if (detail.isUgoira) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
-        )
-        if (count > 1) {
-            FlatTextButton(
-                text = I18n.quantity(R.plurals.save_all_pages, count),
-                onClick = { onEnqueue((0 until count).toList()) },
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlatTextButton(
-                text = t(R.string.cancel),
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-            )
-            FlatTextButton(
-                text = t(R.string.download_queue),
-                onClick = {
-                    onDismiss()
-                    onOpenDownloads()
-                },
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

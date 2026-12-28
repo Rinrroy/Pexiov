@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.foundation.Image
@@ -41,6 +40,7 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressindicator.InfiniteProgressIndicator
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.UgoiraDecoder

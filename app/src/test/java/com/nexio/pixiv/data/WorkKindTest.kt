@@ -14,4 +14,12 @@ class WorkKindTest {
         assertEquals(listOf(manga), works.filter { WorkKind.accepts(WorkKind.MANGA, it) })
         assertEquals(emptyList<Illust>(), works.filter { WorkKind.accepts(WorkKind.NOVEL, it) })
     }
+
+    @Test
+    fun followingOrderPutsNovelFirstOnlyWhenEnabled() {
+        assertEquals(listOf(WorkKind.ILLUSTRATION, WorkKind.MANGA, WorkKind.NOVEL), WorkKind.followingOrder(false))
+        assertEquals(WorkKind.ILLUSTRATION, WorkKind.followingDefault(false))
+        assertEquals(listOf(WorkKind.NOVEL, WorkKind.ILLUSTRATION, WorkKind.MANGA), WorkKind.followingOrder(true))
+        assertEquals(WorkKind.NOVEL, WorkKind.followingDefault(true))
+    }
 }

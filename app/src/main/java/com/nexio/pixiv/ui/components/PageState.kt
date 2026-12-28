@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +41,7 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 

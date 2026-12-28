@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
 /**
- * PixShaft 返回的一条作品（一眼沦陷榜、壁纸榜、单图 / 多图榜共用）。
+ * PixShaft 返回的一条作品（高收藏率榜、壁纸榜、单图 / 多图榜共用）。
  *
  * 字段全部可空：Gson 走反射赋值，缺字段时不会走 Kotlin 默认值。
  */
@@ -143,7 +143,7 @@ internal object PixShaftApi {
     const val MAX_TAGS = 12
     const val MAX_TAG_LENGTH = 64
 
-    /** 一眼沦陷榜地址；[scope] 为 all（全部）或 gem（小众佳作）。 */
+    /** 高收藏率榜地址；[scope] 为 all（全部）或 gem（小众佳作）。 */
     fun conversionUrl(scope: String = "all", cursor: String? = null, limit: Int = PAGE_SIZE): String =
         url(
             "v1/rankings/conversion-works",

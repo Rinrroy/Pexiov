@@ -48,6 +48,7 @@ internal fun MainPagerContent(
         state = pageState,
         pageCount = HomeTab.entries.size,
         modifier = Modifier.fillMaxSize(),
+        preloadAllPages = true,
         onGestureStart = onUserDragStart,
         onGestureEnd = onUserDragEnd,
     ) { current ->

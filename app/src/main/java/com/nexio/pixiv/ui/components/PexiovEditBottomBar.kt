@@ -385,7 +385,7 @@ fun PexiovGlassActionBar(
                                     dragSelect.itemCount.coerceAtLeast(1)
                                 ).coerceAtLeast(1f)
                             fun hitAt(x: Float) = dragSelect.hitTest(
-                                ((x - contentLeft) / cellWidth).toInt()
+                                ((x - contentLeft) / cellWidth).toInt(),
                             )
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
@@ -538,12 +538,14 @@ private fun RowScope.EditBarActionItem(
                     val path = Path().apply { addOutline(outline) }
                     val centerX = size.width / 2f + extraWidth
                     val centerY = size.height / 2f
-                    path.transform(androidx.compose.ui.graphics.Matrix().apply {
-                        translate(-extraWidth, 0f)
-                        translate(centerX, centerY)
-                        scale(pressScale, pressScale, 0f)
-                        translate(-centerX, -centerY)
-                    })
+                    path.transform(
+                        androidx.compose.ui.graphics.Matrix().apply {
+                            translate(-extraWidth, 0f)
+                            translate(centerX, centerY)
+                            scale(pressScale, pressScale, 0f)
+                            translate(-centerX, -centerY)
+                        },
+                    )
                     drawPath(
                         path = path,
                         color = pressTint.copy(alpha = pressTintAlpha * pressAlpha),

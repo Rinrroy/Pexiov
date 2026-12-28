@@ -19,6 +19,11 @@ class PixivUrlsTest {
             "https://www.pixiv.net/ranking.php?mode=weekly&content=illust&p=3&date=20261215&format=json",
             PixivUrls.ranking(RankingMode.WEEKLY, 3, "20261215"),
         )
+        // 原创榜只认 content=all，带 illust 会 404
+        assertEquals(
+            "https://www.pixiv.net/ranking.php?mode=original&content=all&p=1&format=json",
+            PixivUrls.ranking(RankingMode.ORIGINAL, 1, null),
+        )
     }
 
     @Test

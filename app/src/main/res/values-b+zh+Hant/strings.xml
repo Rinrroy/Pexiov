@@ -862,8 +862,6 @@
     <string name="technical_support">技術支持</string>
     <string name="data_sources">資料來源</string>
     <string name="special_thanks">特別致謝</string>
-    <string name="community_contributions">社區貢獻</string>
-    <string name="onboarding_design_credit">首次引導設計參考</string>
     <string name="pull_refresh">下拉重新整理</string>
     <string name="refreshing">重新整理中…</string>
     <string name="refreshed">重新整理完成</string>
@@ -1015,7 +1013,7 @@
     <string name="pixshaft_server_error">PixShaft 那邊打噴嚏了喵（HTTP %1$d），等會兒再試</string>
     <string name="pixiv_unknown_response">pixiv 返回了看不懂的內容，操作可能沒生效喵</string>
     <string name="pixiv_hiccuped_http_try_again">pixiv 那邊打噴嚏了喵（HTTP %1$d），等會兒再試</string>
-    <string name="instant_love">一眼淪陷</string>
+    <string name="instant_love">高收藏率</string>
     <string name="p25">下四分位</string>
     <string name="median">中位數</string>
     <string name="work_not_found">作品不存在或已被刪除喵</string>
@@ -1127,7 +1125,6 @@
     <string name="solid">無材質</string>
     <string name="compatible_service_1">相容服務 1</string>
     <string name="compatible_service_2">相容服務 2</string>
-    <string name="local_ollama_server">Ollama 本地服務</string>
     <string name="cannot_read_file">無法讀取檔案</string>
     <string name="prompt_draft_imported">已匯入草稿，確認後再啟用並儲存喵</string>
     <string name="invalid_rule_format">規則格式不正確</string>
@@ -1148,7 +1145,6 @@
     <string name="active">使用中 %1$s · %2$s</string>
     <string name="connection_settings">連線配置</string>
     <string name="invalid_url">請填寫有效的服務地址</string>
-    <string name="api_key_optional">API Key（可選）</string>
     <string name="api_key">API key</string>
     <string name="api_key_hint">sk-...</string>
     <string name="tests_model_requests_use_these">測試與獲取模型使用當前輸入，儲存後才切換服務。</string>
@@ -1180,8 +1176,7 @@
     <string name="reading_file">讀取中…</string>
     <string name="import_file">匯入檔案</string>
     <string name="insert_example">填入示例</string>
-    <string name="supports_open_ai_compatible_apis">支援 OpenAI 相容介面。</string>
-    <string name="start_ollama_then_tap_fetch">先啟動 Ollama 服務，再點獲取模型選擇已安裝的模型喵</string>
+    <string name="supports_open_ai_compatible_apis">支援 OpenAI 相容介面，Base URL 填到 /v1 即可。</string>
     <string name="models_use_current_draft_choose">獲取模型使用當前服務的草稿，選擇或填寫模型 ID 後點儲存生效。</string>
     <string name="hide_field">隱藏 %1$s</string>
     <string name="show_field">顯示 %1$s</string>
@@ -1625,4 +1620,11 @@
     <string name="notification_access">開啟系統通知</string>
     <string name="translation_options">翻譯選項</string>
     <string name="series_unread_total">未讀系列 · %1$d / %2$d</string>
+    <string name="developers_subtitle">感謝每一位為 Pexiov 付出過的成員</string>
+    <string name="developer_role_ui_design">UI 設計</string>
+    <string name="developer_role_standards_tests">規範與測試</string>
+    <string name="developer_role_performance">效能最佳化</string>
+    <string name="feed_kind_order">追蹤者分類順序</string>
+    <string name="feed_kind_order_default">插畫 · 漫畫 · 小說</string>
+    <string name="feed_kind_order_novel_first">小說 · 插畫 · 漫畫</string>
 </resources>

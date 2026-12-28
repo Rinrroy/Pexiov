@@ -18,7 +18,14 @@ class ReleasePageTest {
         val valid = "${ReleasePage.BASE}/tag/v1.6.84"
         assertEquals("v1.6.84", ReleasePage.tag(valid))
         assertEquals("v1.6.84", ReleasePage.tag("/Rinrroy/Pexiov/releases/tag/v1.6.84"))
-        for (invalid in listOf(null, "$valid-rc1", "$valid?next=a", "$valid/extra", valid.replace("Rinrroy", "other"), valid.replace("https:", "http:"))) {
+        for (invalid in listOf(
+            null,
+            "$valid-rc1",
+            "$valid?next=a",
+            "$valid/extra",
+            valid.replace("Rinrroy", "other"),
+            valid.replace("https:", "http:"),
+        )) {
             assertNull(ReleasePage.tag(invalid))
         }
     }
@@ -44,7 +51,13 @@ class ReleasePageTest {
 
     @Test
     fun rejectWrongFileMissingDigestInvalidSizeAndAmbiguity() {
-        for (invalid in listOf(page.replace(digest, "bad"), page.replace("1.6.84", "1.6.83"), page.replace("4,117,019", "0"), page.replace("4,117,019", "9876543210"), page.replace("</div>", page))) {
+        for (invalid in listOf(
+            page.replace(digest, "bad"),
+            page.replace("1.6.84", "1.6.83"),
+            page.replace("4,117,019", "0"),
+            page.replace("4,117,019", "9876543210"),
+            page.replace("</div>", page),
+        )) {
             assertNull(ReleasePage.parse("v1.6.84", invalid).asset)
         }
     }

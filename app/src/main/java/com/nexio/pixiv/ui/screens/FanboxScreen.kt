@@ -334,7 +334,10 @@ internal fun FanboxHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SmallTitle(text = t(R.string.artists_followed) + " · ${followCreators.size}", modifier = Modifier.weight(1f))
+                                SmallTitle(
+                                    text = t(R.string.artists_followed) + " · ${followCreators.size}",
+                                    modifier = Modifier.weight(1f),
+                                )
                                 FlatTextButton(text = t(R.string.view_all), onClick = onOpenFollowing)
                             }
                         }

@@ -336,13 +336,13 @@ fun SearchScreen(
     /** 把标签拼进当前搜索词：标签写成 #标签，多个标签空格分隔即同时满足。 */
     fun searchWithTag(tag: String) = controller.searchWithTag(tag)
 
-    // 从排行页点热门标签进来：自动按这个标签搜（热度已在跳转前切好）
-    LaunchedEffect(Unit) {
-        SearchSession.pendingQuery?.let { pending ->
-            SearchSession.pendingQuery = null
-            SearchSession.query = pending
-            doSearch(pending)
-        }
+    // 从其它页面带搜索词过来（排行页热门标签、详情/小说的标签、复用的搜索页）：到词就立刻搜。
+    // 搜索页已在页面栈里复用时会再次收到新的待搜索词，所以监听值变化而不是只跑一次启动。
+    LaunchedEffect(SearchSession.pendingQuery) {
+        val pending = SearchSession.pendingQuery ?: return@LaunchedEffect
+        SearchSession.pendingQuery = null
+        SearchSession.query = pending
+        doSearch(pending)
     }
 
     // 搜完就把光标收掉，文字保留；搜索栏收起，右侧取消键跟着缩回

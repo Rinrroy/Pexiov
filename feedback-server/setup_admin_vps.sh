@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 VPS 上配置反馈管理后台：systemd 服务 + nginx TLS 反代（23541）。
+# 历史脚本：在 VPS 上配置反馈管理后台 systemd 服务 + 旧 23541 TLS 反代（现已停用，管理后台经 pexiov.top/admin/ 访问）。
 set -euo pipefail
 
 TOKEN_FILE=/opt/pexiov-feedback/admin_token

@@ -133,7 +133,7 @@ Pexiov 是一款非官方 Android pixiv 客户端，使用 Kotlin + Jetpack Comp
 
 ### 浏览、搜索与屏蔽
 
-- 登录后查看个性化推荐，按日、周、月或原创查看排行，用日历切换日期。列表支持 1–5 列和多档行距，保留作品比例。排行页的「特色榜」收录 PixShaft 的一眼沦陷、无废片画师、壁纸、单图、多图五张榜，各带筛选（小众佳作、达标率、手机 / 桌面等），上滑续页。
+- 登录后查看个性化推荐，按日、周、月或原创查看排行，用日历切换日期。列表支持 1–5 列和多档行距，保留作品比例。排行页的「特色榜」收录 PixShaft 的高收藏率、无废片画师、壁纸、单图、多图五张榜，各带筛选（小众佳作、达标率、手机 / 桌面等），上滑续页。
 - 搜索作品、画师和小说，或输入作品 PID。作品搜索默认按关键词查找；要搜标签就在词前加 `#`，可同时写多个标签（如 `#猫 #女の子`）。插画搜索支持排序、日期和热度筛选，小说搜索同样支持热门、日期递减、日期递增和时间范围。输入标签时，登录用户可看到在线联想，未登录或请求失败时使用本地候选。搜索会记住上次的排序与时间范围；单列、瀑布流结果和小说搜索接近底部会自动加载更多，失败时可点重试。按热度排序时，登录后会在第 1 页刷新会员状态：会员可跟随响应游标继续加载全部热度结果；非会员会向 pixshaft.com 借用共享会话继续翻页，借用失败时退回热门预览前 30 条。切到「用户」分类搜索时，还会按题材标签列出 PixShaft 的题材代表画师（每人最多三件代表作），点进画师主页。
 - 长按热门标签加入「我的标签」，轻点已存标签可组合搜索。长按搜索历史只删除该条。
 - 在作品详情或画师主页屏蔽作品、标签或画师，在「我的 → 屏蔽管理」解除。屏蔽规则由本机账号共用。另有 R-18、R-18G 和 AI 内容开关，成人排行需登录并手动开启；R-18 / R-18G 开关会同步到 pixiv 账号的网页浏览设置（需应用内网页登录）。
@@ -147,7 +147,7 @@ Pexiov 是一款非官方 Android pixiv 客户端，使用 Kotlin + Jetpack Comp
 - 「我的喜欢」和动态的「关注者」「好P友」「最新」可切换插画、漫画和小说；追更列表还包含「pixiv 云端追更」，读取 pixiv 账号里追更的小说系列（需应用内网页登录）。
 - 插画 / 小说详情页内嵌评论区，可看评论、展开回复、进入完整评论页；在应用内网页登录过 pixiv 后还能写评论、回复、发表情贴纸（4 套 40 个）并删除自己的评论。
 - 「我的 → FANBOX」或打开 fanbox.cc 链接会进入原生 FANBOX 页面：推荐与关注流、搜索与标签、创作者方案与投稿列表、投稿详情（会员限定内容会提示加入会员）以及投稿正文翻译。
-- 翻译支持两组 OpenAI 兼容服务配置和 Ollama，可导入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 规则。支持断点续译、识别拒译和单段重试。翻译时原文会发送给所选服务，API 密钥在本机加密保存。
+- 翻译支持两组 OpenAI 兼容服务配置，可导入 `prompt-inject.md` 或 dsh-purge 的 `/override` JSON 规则。支持断点续译、识别拒译和单段重试。翻译时原文会发送给所选服务，API 密钥在本机加密保存。
 - 识别为漫画的作品可在全屏阅读页逐页 AI 翻译对白，并把译文原位嵌回气泡：支持横排、竖排、连体与异形气泡，深色气泡上的反白字会按对比度处理；可切换原文与译文、重译当前页、翻译全部页，漏字可补译，进度按页缓存。特辑正文不做翻译，翻译对象是漫画页内对白。
 
 ### 下载与其他设置
@@ -202,11 +202,9 @@ bash tools/check_rules.sh          # 规范护栏
 | 旧版图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能与数据层参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 修改与横屏适配 | [Sennagi](https://github.com/Sennagi) |
-| 首次引导设计参考 | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | 技术支持 | [SoxiaLiSA](https://github.com/SoxiaLiSA) |
-| 社区贡献 | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / [Google](https://github.com/google/gson) |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
 | kotlinx-datetime | [JetBrains](https://github.com/Kotlin/kotlinx-datetime) |

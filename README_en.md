@@ -147,7 +147,7 @@ The bookmark button at the top right of a work supports tap to bookmark and hold
 - **Feed** has an Illustrations / Manga / Novels switch for followed accounts; **Followed series** also lists **pixiv cloud tracking**, which reads novel series you track on your pixiv account (requires in-app web sign-in).
 - Illustration and novel detail pages embed the comment section: read comments, expand replies and open the full comment page. After signing in to pixiv in the in-app web view you can post comments, replies and stamp stickers (4 sets, 40 stickers) and delete your own comments.
 - **Profile → FANBOX** or a fanbox.cc link opens native FANBOX pages: recommendation and following feeds, search and tags, creator plans and post lists, post details (paid-only posts prompt you to join) and post translation.
-- Configure two OpenAI-compatible services and Ollama. Import `prompt-inject.md` or dsh-purge `/override` JSON rules. Resume interrupted translations, identify refusals and retry individual paragraphs. Translation sends the source text to the selected service. API keys are encrypted locally.
+- Configure two OpenAI-compatible services. Import `prompt-inject.md` or dsh-purge `/override` JSON rules. Resume interrupted translations, identify refusals and retry individual paragraphs. Translation sends the source text to the selected service. API keys are encrypted locally.
 - For works detected as manga, the full-screen reader can translate dialogue page by page with AI and place the translated text back into the speech bubbles: horizontal and vertical text, joined and irregular bubbles, plus reversed light text on dark bubbles. Switch between original and translation, retranslate a page, translate all pages, fill missed lines and cache progress per page. Feature articles themselves are not translated; only dialogue inside manga pages is translated.
 
 ### Downloads and preferences
@@ -200,8 +200,6 @@ Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitH
 | Previous app icon | [Alittlejelly](https://github.com/Alittlejelly) |
 | Feature & data-layer reference | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI tweaks & landscape | [Sennagi](https://github.com/Sennagi) |
-| Community contributions | [suiren0219](https://github.com/suiren0219) / [tanxue0118](https://github.com/tanxue0118) / [SystemTemp](https://github.com/SystemTemp) |
-| Setup guide design reference | [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
