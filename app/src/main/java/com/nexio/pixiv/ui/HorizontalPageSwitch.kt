@@ -435,6 +435,8 @@ private fun PageSlot(
     index: Int,
     content: @Composable (Int) -> Unit,
 ) {
+    // 外层被页面栈/形变详情盖住时也是不可见；这里只能取与，不能把外层 false 覆盖回 true。
+    val outerVisible = LocalPageVisible.current
     // 首次入窗且在屏外（含锚点移位补挂的邻页）：分帧组合，避免整页挤进一帧；
     // 不观察 state.visual，避免订阅位置导致每帧重组
     val staged = remember {
@@ -448,7 +450,7 @@ private fun PageSlot(
     Box(Modifier.fillMaxSize().skipDrawWhen { offscreen }) {
         // 屏外整页同步标记不可见：子树（如 morph 预热轮询、UgoiraPlayer、页面脉冲动画）自动停转，
         // 只让当前可见页占用主线程预热与帧时钟，材质与视觉零差异。
-        CompositionLocalProvider(LocalPageVisible provides !offscreen) {
+        CompositionLocalProvider(LocalPageVisible provides (outerVisible && !offscreen)) {
             if (staged) StagedPageMount { content(index) } else content(index)
         }
     }

@@ -69,7 +69,8 @@ private const val MorphBackdropDimLightMax = 0.12f
  */
 private fun ParallelMorphSession<*>.coversScreenOpaque(): Boolean {
     val morph = morph ?: return false
-    return morph.state.value.progress >= 1f && morph.exitFadeAlpha.value >= 0.999f
+    // 跟手返回时 progress 仍是 1，只有 gesture / scale 在变，必须一起看，否则下层背景在拖动中整块空白。
+    return morph.state.value.coversScreenOpaque && morph.exitFadeAlpha.value >= 0.999f
 }
 
 /** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */

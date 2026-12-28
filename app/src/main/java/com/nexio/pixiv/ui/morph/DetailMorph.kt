@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -323,6 +324,8 @@ fun Modifier.morphSourceBounds(
     val morphActive = LocalDetailMorphActive.current
     // 卡片所在页面被完全盖住（或被页面栈藏起来）时 LocalPageVisible 为 false。
     val pageVisible = LocalPageVisible.current
+    // 在绘制期读取可见性：页面重新露出时强制该卡片重录图层，避免返回后停在隐藏前的旧图层/空白。
+    val pageVisibleState = rememberUpdatedState(pageVisible)
     SideEffect {
         holder.syncContentKey(contentKey)
         // 从详情返回、页面重新可见后释放 pinned，让下一次点击仍能校验内容指纹并继续预热。
@@ -366,6 +369,8 @@ fun Modifier.morphSourceBounds(
     }
     return onGloballyPositioned { holder.update(it) }
         .drawWithContent {
+            // 订阅可见性，页面被盖住再恢复时让本节点重绘并重录源图层。
+            pageVisibleState.value
             // 形变期间背景内容整体录进库的实时背景层，背景卡片再各录一层是重复开销：
             // 直接画；浮层内的嵌套源卡片仍需自己的单卡快照，照常录。
             if (!holder.isInOverlay && morphActive()) {
