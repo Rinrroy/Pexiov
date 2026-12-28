@@ -248,7 +248,7 @@ internal fun CommentsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = if (closed) 32.dp else 280.dp,
+                    bottom = if (closed) SubPageBottomPadding else 280.dp,
                 ),
             ) {
                 item(key = "head") {

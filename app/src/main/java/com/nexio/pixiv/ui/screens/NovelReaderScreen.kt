@@ -105,7 +105,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
@@ -113,8 +112,6 @@ import com.haooz.nexioui.icon.extended.ListView
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Notes
 import com.haooz.nexioui.icon.extended.Settings
-import com.haooz.nexioui.icon.extended.Theme
-import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
@@ -1446,8 +1443,8 @@ internal fun NovelReaderScreen(
                         }
                     }
                     if (pages.isEmpty() && paginating) {
-                        ScrollablePageState(padding = PaddingValues(top = topInset, bottom = 32.dp)) {
-                            LoadingNote(text = t(R.string.local_ui_0079), color = palette.subtle)
+                        ScrollablePageState(padding = PaddingValues(top = topInset, bottom = SubPageBottomPadding)) {
+                            LoadingNote(text = t(R.string.loading_text), color = palette.subtle)
                         }
                     }
                 } else {
@@ -1766,7 +1763,7 @@ internal fun NovelReaderScreen(
                         }
                         if (showSearchUi) {
                             Icon(
-                                imageVector = NexioIcons.Basic.Close,
+                                imageVector = PexiovIcons.Close,
                                 contentDescription = null,
                                 tint = palette.ink,
                                 modifier = Modifier
@@ -2073,7 +2070,7 @@ internal fun NovelReaderScreen(
                         toast(if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked))
                     }
                     ReaderToolGlass(
-                        icon = NexioIcons.Translate,
+                        icon = PexiovIcons.Translate,
                         label = t(R.string.translate),
                         active = translating || showingTranslation,
                         backdrop = contentBackdrop,
@@ -2097,7 +2094,7 @@ internal fun NovelReaderScreen(
                         }
                     }
                     ReaderToolGlass(
-                        icon = NexioIcons.Theme,
+                        icon = PexiovIcons.Appearance,
                         label = t(R.string.day_night),
                         active = style.paper == ReaderPaper.DARK,
                         backdrop = contentBackdrop,

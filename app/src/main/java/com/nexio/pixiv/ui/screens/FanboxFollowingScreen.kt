@@ -86,7 +86,7 @@ internal fun FanboxFollowingScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!loggedIn) {

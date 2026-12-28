@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -192,7 +189,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     }
     key(owner, filter) {
         val scope = rememberCoroutineScope()
-        SeriesList(t(R.string.series_shelf), onBack, listOf(rows, busy, issues)) { list ->
+        SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues)) { list ->
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty()) {
                 stateItem(list) { EmptyState(t(R.string.local_ui_0131), detail = t(R.string.local_ui_0029)) }
@@ -200,11 +197,11 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
             }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeriesCaption("${t(R.string.latest_chapter_unread)} ${rows.count { it.unread }} / ${rows.size}  ·  ${t(R.string.local_ui_0071)}")
+                    SeriesCaption(t(R.string.series_unread_total, rows.count { it.unread }, rows.size))
                     when {
                         busy -> SeriesCaption(t(R.string.let_me_check_new_chapters))
                         else -> FlatTextButton(
-                            text = t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
+                            text = t(if (rows.any { it.key in issues }) R.string.check_again else R.string.check_updates),
                             onClick = { scope.launch { SeriesStore.checkUpdates() } },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -216,14 +213,14 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val kind = t(if (row.ref.novel) "小说" else "漫画")
+                    val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
                     val status = when {
                         row.latest == null -> t(R.string.latest_chapter_unavailable)
                         row.unread -> t(R.string.latest_chapter_unread)
                         else -> t(R.string.latest_chapter_read)
                     }
-                    SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
                     SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
+                    SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
                     row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
                     issues[row.key]?.let { reason ->
                         SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
@@ -267,8 +264,8 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
 
 @Composable
 private fun Modifier.seriesTile(onClick: () -> Unit) = fillMaxWidth()
-    .continuousClip(16.dp)
-    .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+    .continuousClip(20.dp)
+    .background(NexioTheme.colorScheme.surfaceContainer)
     .clickable(onClick = onClick)
     .padding(14.dp)
 
@@ -281,8 +278,8 @@ private fun SeriesTitle(text: String) {
 private fun SeriesCaption(text: String, highlight: Boolean = false) {
     NexioText(
         text = text,
-        color = if (highlight) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-        style = NexioTheme.textStyles.footnote2,
+        color = if (highlight) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface.copy(alpha = 0.64f),
+        style = NexioTheme.textStyles.footnote1,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
@@ -295,7 +292,6 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
     val list = rememberLazyListState()
     val loggedIn = SeriesApi.owner > 0
     NexioSubPage(title = title, onBack = onBack, recordKey = record) { behavior, _, _ ->
-        val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().scrollEdge(list, behavior)
@@ -304,7 +300,7 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp + navigationBottom,
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

@@ -79,7 +79,7 @@ fun ShiroScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp,
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

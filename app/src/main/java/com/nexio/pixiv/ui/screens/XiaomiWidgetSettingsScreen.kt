@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +42,6 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -144,15 +142,15 @@ internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
     ) { behavior, _, _ ->
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+            modifier = Modifier.fillMaxSize()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(behavior),
-                bottom = 28.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

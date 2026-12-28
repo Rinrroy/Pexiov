@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,7 +52,6 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
-import com.haooz.nexioui.topappbar.topBarContentTopPadding
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
@@ -183,15 +181,15 @@ internal fun WidgetSettingsScreen(
     ) { behavior, _, _ ->
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+            modifier = Modifier.fillMaxSize()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentTopPadding(behavior),
-                bottom = 28.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -203,10 +201,6 @@ internal fun WidgetSettingsScreen(
             item(key = "actions") {
                 Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NexioText(
-                            text = if (refreshing) I18n.t(R.string.refreshing_preview) else I18n.t(R.string.home_screen_widget),
-                            style = NexioTheme.textStyles.subtitle,
-                        )
                         FlatTextButton(
                             text = I18n.t(R.string.add_home_screen),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -214,7 +208,7 @@ internal fun WidgetSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         FlatTextButton(
-                            text = I18n.t(R.string.refresh_preview),
+                            text = I18n.t(if (refreshing) R.string.refreshing_preview else R.string.refresh_preview),
                             enabled = !refreshing,
                             onClick = { refresh() },
                             modifier = Modifier.fillMaxWidth(),
@@ -226,9 +220,6 @@ internal fun WidgetSettingsScreen(
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Hint(
-                            I18n.t(R.string.can_also_long_press_pexiov),
-                        )
                     }
                 }
             }

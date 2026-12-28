@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +57,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Image
@@ -65,6 +65,7 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.FavoritesStore
@@ -118,43 +119,30 @@ internal fun ArtworkSystemBars(lightStatusIcons: Boolean, immersive: Boolean = f
 internal fun ArtworkTopBar(
     title: String,
     pastArtwork: Boolean,
+    material: TopBarMaterialState,
+    backdrop: GlassBackdrop,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
     onReturnToTop: () -> Unit,
     onTranslate: (() -> Unit)?,
     onViewCover: (() -> Unit)?,
 ) {
-    val colors = NexioTheme.colorScheme
-    // 从图片上的渐变态过渡到实心顶栏，背景、按钮底色/图标色与底部留白一起插值，避免跳变。
-    val solid by animateFloatAsState(
-        targetValue = if (pastArtwork) 1f else 0f,
-        animationSpec = tween(durationMillis = 240),
-        label = "artworkTopBarSolid",
-    )
-    val tint = lerp(Color.White, colors.onSurface, solid)
-    val control = Color.Black.copy(alpha = 0.34f * (1f - solid))
-    val solidFill = colors.surface.copy(alpha = solid)
-    val shadow = Brush.verticalGradient(
-        0f to solidFill,
-        0.6f to solidFill,
-        1f to solidFill,
-    )
+    val solid = material.alpha()
     Row(
-        Modifier.fillMaxWidth().background(shadow).statusBarsPadding()
+        Modifier.fillMaxWidth().statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(start = 8.dp, end = 8.dp, bottom = (16f - 12f * solid).dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = (16f - 12f * solid).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DetailAction(
-            NexioIcons.ChevronBackward,
-            t(R.string.back),
-            onBack,
-            tint = tint,
-            background = control,
-            buttonSize = 42.dp,
+        ImmersiveTopBarAction(
+            icon = NexioIcons.ChevronBackward,
+            description = t(R.string.back),
+            onClick = onBack,
+            backdrop = backdrop,
+            solid = solid,
             iconSize = 25.dp,
             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-            backgroundInset = 0.dp,
+            performHapticFeedback = false,
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Crossfade(
@@ -163,30 +151,28 @@ internal fun ArtworkTopBar(
                 label = "artworkTopBarContent",
             ) { solidState ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (solidState) {
-                    Row(
-                        Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Button,
-                                onClickLabel = t(R.string.back_top),
-                                onClick = onReturnToTop,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        NexioText(
-                            text = title,
-                            modifier = Modifier.weight(1f, fill = false),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(PexiovIcons.ToTop, t(R.string.back_top), Modifier.size(18.dp), tint = tint)
+                    if (solidState) {
+                        Row(
+                            Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
+                                .clickable(
+                                    interactionSource = null,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClickLabel = t(R.string.back_top),
+                                    onClick = onReturnToTop,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(
+                                text = title,
+                                modifier = Modifier.weight(1f, fill = false),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
                 }
             }
         }
@@ -195,41 +181,64 @@ internal fun ArtworkTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (onViewCover != null) {
-                DetailAction(
-                    NexioIcons.Image,
-                    t(R.string.view_cover),
-                    onViewCover,
-                    tint = tint,
-                    background = control,
-                    buttonSize = 42.dp,
+                ImmersiveTopBarAction(
+                    icon = NexioIcons.Image,
+                    description = t(R.string.view_cover),
+                    onClick = onViewCover,
+                    backdrop = backdrop,
+                    solid = solid,
                     iconSize = 24.dp,
-                    backgroundInset = 0.dp,
                 )
             }
             if (onTranslate != null) {
-                DetailAction(
-                    PexiovIcons.Translate,
-                    t(R.string.manga_translation),
-                    onTranslate,
-                    tint = tint,
-                    background = control,
-                    buttonSize = 42.dp,
+                ImmersiveTopBarAction(
+                    icon = PexiovIcons.Translate,
+                    description = t(R.string.manga_translation),
+                    onClick = onTranslate,
+                    backdrop = backdrop,
+                    solid = solid,
                     iconSize = 24.dp,
-                    backgroundInset = 0.dp,
                 )
             }
-            DetailAction(
-                NexioIcons.Basic.Search,
-                t(R.string.search),
-                onOpenSearch,
-                tint = tint,
-                background = control,
-                buttonSize = 42.dp,
+            ImmersiveTopBarAction(
+                icon = NexioIcons.Basic.Search,
+                description = t(R.string.search),
+                onClick = onOpenSearch,
+                backdrop = backdrop,
+                solid = solid,
                 iconSize = 26.dp,
-                backgroundInset = 0.dp,
             )
         }
     }
+}
+
+/** 沉浸式顶栏圆钮：封面/主图上为半透明黑底白图标，滚过后过渡为 NexioUI 玻璃材质。 */
+@Composable
+internal fun ImmersiveTopBarAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    solid: Float,
+    iconSize: Dp,
+    iconOffset: DpOffset = DpOffset.Zero,
+    performHapticFeedback: Boolean = true,
+) {
+    val colors = NexioTheme.colorScheme
+    val scrim = Color.Black.copy(alpha = 0.34f * (1f - solid))
+    IconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        icon = icon,
+        contentDescription = description,
+        modifier = Modifier.background(scrim, ContinuousCapsule),
+        iconSize = iconSize,
+        iconOffset = iconOffset,
+        backdropAlpha = solid,
+        shadowAlpha = solid,
+        iconTint = lerp(Color.White, colors.onSurface, solid),
+        performHapticFeedback = performHapticFeedback,
+    )
 }
 
 @Composable

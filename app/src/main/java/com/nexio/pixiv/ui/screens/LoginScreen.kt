@@ -45,8 +45,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -54,6 +52,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.UserAgents
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryButton
 import com.nexio.pixiv.ui.components.ScrollablePageState
@@ -265,7 +264,7 @@ fun LoginScreen(
             val statusHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             ScrollablePageState(
                 modifier = Modifier.background(surface),
-                padding = PaddingValues(top = statusHeight + LoginHeaderHeight, bottom = 32.dp),
+                padding = PaddingValues(top = statusHeight + LoginHeaderHeight, bottom = SubPageBottomPadding),
             ) {
                 val error = web.error
                 if (browserLogin && error == null) {
@@ -284,12 +283,7 @@ fun LoginScreen(
                             textAlign = TextAlign.Center,
                         )
                         NexioText(
-                            text = bookmarkText(
-                                "浏览器登录只拿到 App 令牌；评论、贴纸、云端追更和网页浏览设置同步要用应用内网页登录补齐网页登录态，之后可在「我的 → 账号管理 → 登录凭证」里刷新喵",
-                                "瀏覽器登入只拿到 App 令牌；評論、貼圖、雲端追更和網頁瀏覽設定同步要用應用內網頁登入補齊網頁登入態，之後可在「我的 → 帳號管理 → 登入憑證」裡重新整理喵",
-                                "Browser sign-in only gets the app token. Comments, stickers, cloud watchlist and web viewing-settings sync need an in-app web sign-in; you can refresh it in Profile → Account → Sign-in credentials.",
-                                "ブラウザログインではアプリ用トークンのみ取得します。コメント・スタンプ・クラウド追更・Web閲覧設定の同期にはアプリ内Webログインが必要です（「マイページ → アカウント管理 → ログイン資格情報」から更新できます）。",
-                            ),
+                            text = t(R.string.browser_sign_in_limitations),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -323,12 +317,7 @@ fun LoginScreen(
                             textAlign = TextAlign.Center,
                         )
                         NexioText(
-                            text = bookmarkText(
-                                "网页授权使用系统 WebView。这里打不开时，多半是代理没有覆盖本应用或证书不受信任。浏览器登录和 Refresh Token 登录只拿 App 令牌，不会种下网页 Cookie：评论、贴纸、云端追更要用应用内登录补齐网页登录态喵",
-                                "網頁授權使用系統 WebView。這裡打不開時，多半是代理沒有覆蓋本應用或憑證不受信任。瀏覽器登入和 Refresh Token 登入只拿 App 令牌，不會種下網頁 Cookie：評論、貼圖、雲端追更要用應用內登入補齊網頁登入態喵",
-                                "Web authorization uses the system WebView. If it won't open here, the proxy probably doesn't cover this app or the certificate isn't trusted. Browser sign-in and Refresh Token sign-in only get the app token and no web cookies: comments, stickers and cloud watchlist need an in-app web sign-in.",
-                                "Web 認証はシステム WebView を使います。ここで開けない場合は、プロキシが本アプリを対象にしていないか証明書が信頼されていない可能性があります。ブラウザログイン・Refresh Token ログインではアプリ用トークンのみで Web Cookie は保存されないため、コメント・スタンプ・クラウド追更にはアプリ内Webログインが必要です。",
-                            ),
+                            text = t(R.string.web_authorization_hint),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -362,7 +351,7 @@ fun LoginScreen(
         ) {
             FlatIconButton(onClick = onClose) {
                 Icon(
-                    imageVector = NexioIcons.Close,
+                    imageVector = PexiovIcons.Close,
                     contentDescription = "关闭",
                     tint = NexioTheme.colorScheme.onSurface,
                 )

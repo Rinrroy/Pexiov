@@ -29,8 +29,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
@@ -49,6 +47,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.UserProfile
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.BioText
@@ -186,7 +185,7 @@ fun UserScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = topPadding,
-                        bottom = 24.dp,
+                        bottom = SubPageBottomPadding,
                     ),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -326,7 +325,7 @@ fun UserScreen(
                     startAction = { backdropAlpha, shadowAlpha ->
                         if (selection.editing) {
                             TopBarEditIconButton(
-                                icon = NexioIcons.Close,
+                                icon = PexiovIcons.Close,
                                 contentDescription = t(R.string.cancel),
                                 onClick = selection::exit,
                                 backdrop = backdrop,
@@ -366,7 +365,7 @@ fun UserScreen(
                                     )
                                 },
                                 backdrop = backdrop,
-                                icon = NexioIcons.Link,
+                                icon = PexiovIcons.Links,
                                 contentDescription = t(R.string.open_browser),
                                 backdropAlpha = backdropAlpha,
                                 shadowAlpha = shadowAlpha,

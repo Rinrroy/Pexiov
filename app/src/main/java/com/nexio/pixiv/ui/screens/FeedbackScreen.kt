@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -105,7 +104,7 @@ internal fun FeedbackScreen(
         title = t(R.string.app_feedback),
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(vm.kind, submitted, vm.emailError),
+        recordKey = listOf(vm.kind, submitted, vm.emailError, headerHeightPx),
         headerOverlay = { _, backdrop ->
             if (!submitted) {
                 Box(
@@ -382,7 +381,7 @@ private fun SubmittedCard(
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(theme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {

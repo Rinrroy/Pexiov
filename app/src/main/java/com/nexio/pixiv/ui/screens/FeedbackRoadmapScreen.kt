@@ -87,7 +87,7 @@ internal fun FeedbackRoadmapScreen(
         title = t(R.string.development_progress),
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore),
+        recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore, headerHeightPx),
         headerOverlay = { _, backdrop ->
             Box(
                 modifier = Modifier
@@ -131,7 +131,7 @@ internal fun FeedbackRoadmapScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeightPx.toDp() }),
-                bottom = 32.dp,
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

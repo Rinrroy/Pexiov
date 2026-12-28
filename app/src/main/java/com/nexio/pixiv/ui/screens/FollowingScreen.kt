@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,13 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +44,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FollowVisibility
@@ -155,7 +151,6 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                 }
             },
         ) { behavior, _, _ ->
-            val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             key(selected) {
                 LazyColumn(
                     state = list.scroll,
@@ -167,7 +162,7 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                         start = 16.dp,
                         end = 16.dp,
                         top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeight.toDp() }),
-                        bottom = bottom + 20.dp,
+                        bottom = SubPageBottomPadding,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -188,14 +183,14 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                         }
                         return@LazyColumn
                     }
-                    if (failure == 0) item(key = "retry-first") { RetryFollowing { request(0) } }
+                    if (failure == 0) item(key = "retry-first") { RetryNote { request(0) } }
                     items(authors, key = { it.user.userId }) { author ->
                         FollowingCard(author, onOpenUser, onOpenDetail)
                     }
                     item(key = "tail-$next") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                             when {
-                                failure != null -> if (failure > 0) RetryFollowing { request(failure) }
+                                failure != null -> if (failure > 0) RetryNote { request(failure) }
                                 next != null -> {
                                     // 由尾项进入视口触发。请求由页面持有，滚离尾项时不会丢掉这一页。
                                     LaunchedEffect(list, next) { request(next) }
@@ -209,11 +204,6 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
             }
         }
     }
-}
-
-@Composable
-private fun RetryFollowing(retry: () -> Unit) {
-    RetryNote(onRetry = retry)
 }
 
 @Composable
@@ -243,9 +233,12 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
             if (works.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     works.forEach { work ->
-                        FollowingThumb(work = work, onOpenDetail = onOpenDetail, modifier = Modifier.weight(1f))
+                        FollowingThumb(
+                            work = work,
+                            onOpenDetail = onOpenDetail,
+                            modifier = Modifier.weight(1f).aspectRatio(3f / works.size),
+                        )
                     }
-                    repeat(3 - works.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -254,16 +247,15 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
 
 @Composable
 private fun FollowingThumb(work: Illust, onOpenDetail: (Illust) -> Unit, modifier: Modifier = Modifier) {
-    val morphBounds = rememberMorphSourceBounds(10f)
+    val morphBounds = rememberMorphSourceBounds(12f)
     AsyncImage(
         model = work.thumbUrl,
         contentDescription = work.title.ifBlank { "PID ${work.id}" },
         contentScale = ContentScale.Crop,
         modifier = modifier
-            .aspectRatio(1f)
             .hiddenWhileMorphSource(work.id)
             .morphSourceBounds(morphBounds)
-            .continuousClip(10.dp)
+            .continuousClip(12.dp)
             .background(NexioTheme.colorScheme.surfaceVariant)
             .clickable {
                 morphBounds.register(work.id)

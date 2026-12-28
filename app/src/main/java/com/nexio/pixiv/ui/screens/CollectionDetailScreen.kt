@@ -107,7 +107,7 @@ fun CollectionDetailScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp,
+                bottom = SubPageBottomPadding,
             ),
             verticalItemSpacing = 12.dp,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

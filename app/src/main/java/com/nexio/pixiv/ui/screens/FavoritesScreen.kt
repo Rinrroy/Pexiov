@@ -1,16 +1,17 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -49,19 +51,18 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Download
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.material.NexioGlassStyle
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -72,6 +73,8 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkApi
 import com.nexio.pixiv.data.BookmarkCursor
@@ -81,6 +84,7 @@ import com.nexio.pixiv.data.BookmarkTag
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -126,8 +130,8 @@ private class FavoritesHeaderState {
     var materialAlpha by mutableFloatStateOf(1f)
 }
 
-private val allTags get() = bookmarkText("所有标签", "全部標籤", "All tags", "すべてのタグ")
-private val untagged get() = bookmarkText("未分类", "未分類", "Untagged", "未分類")
+private val allTags get() = t(R.string.bookmark_all_tags)
+private val untagged get() = t(R.string.bookmark_untagged)
 private val tagFilterLabel get() = bookmarkText("标签筛选", "標籤篩選", "Filter by tag", "タグで絞り込み")
 private val moreTagsLabel get() = bookmarkText("更多标签…", "更多標籤…", "More tags…", "その他のタグ…")
 
@@ -183,10 +187,29 @@ private class BookmarkPages<T>(private val identity: (T) -> Any) {
 
 /** 收藏页可见性分段（本地 / 公开 / 私密）：屏幕内与标题栏下方头部共用同一份选项。 */
 internal fun favoritesVisibilityOptions(): List<String> =
-    listOf(bookmarkText("本地", "本機", "Local", "端末")) + BookmarkVisibility.entries.map { it.label }
+    listOf(t(R.string.bookmark_local)) + BookmarkVisibility.entries.map { it.label }
 
 @Composable
 fun FavoritesScreen(
+    favorites: FavoritesStore,
+    onBack: () -> Unit,
+    onOpenDetail: (Illust) -> Unit,
+    onOpenPrivate: (Illust) -> Unit,
+    onOpenLogin: () -> Unit,
+    onOpenNovel: (Novel) -> Unit,
+) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        popupHost = { NexioPopupHost() },
+    ) {
+        FavoritesContent(favorites, onBack, onOpenDetail, onOpenPrivate, onOpenLogin, onOpenNovel)
+    }
+}
+
+@Composable
+private fun FavoritesContent(
     favorites: FavoritesStore,
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
@@ -334,8 +357,8 @@ fun FavoritesScreen(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.pages_already_queued)
-                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)} · ${t(R.string.paused)}"
-                else -> "${t(R.string.added_download_queue)} · $added ${t(R.string.local_ui_0140)}"
+                DownloadQueue.state.value.paused -> I18n.quantity(R.plurals.queue_pages, added) + " · " + t(R.string.paused)
+                else -> I18n.quantity(R.plurals.queue_pages, added)
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -343,7 +366,7 @@ fun FavoritesScreen(
         val editActions = remember(actionsEnabled) {
             listOf(
                 EditBarAction(t(R.string.unlike), PexiovIcons.Heart, actionsEnabled),
-                EditBarAction(t(R.string.download), NexioIcons.Download, actionsEnabled),
+                EditBarAction(t(R.string.download), PexiovIcons.Downloads, actionsEnabled),
             )
         }
         val allSelected = visible.isNotEmpty() && selectedWorks.size == visible.size
@@ -356,14 +379,14 @@ fun FavoritesScreen(
         }
         val rowsBackdrop = rememberLayerBackdrop()
         NexioSubPage(
-            title = if (editing) "${t(R.string.selected)} ${selectedWorks.size} ${t(R.string.local_ui_0141)}" else t(R.string.local_ui_0040),
+            title = if (editing) I18n.quantity(R.plurals.selected_items, selectedWorks.size) else t(R.string.local_ui_0040),
             onBack = ::back,
             recordKey = Triple(selected, kind, editing),
             endAction = { backdrop, backdropAlpha, shadowAlpha ->
                 if (editing) {
                     TopBarEditIconButton(
                         icon = EditSelectAllIcon,
-                        contentDescription = t(if (allSelected) "取消全选" else "全选"),
+                        contentDescription = t(if (allSelected) R.string.deselect_all else R.string.select_all),
                         onClick = toggleAll,
                         backdrop = backdrop,
                         enabled = !busy,
@@ -415,7 +438,7 @@ fun FavoritesScreen(
                         .scrollEdge(grid, scrollBehavior)
                         .collapsibleTopInset(scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = bottomBarContentPadding()),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = SubPageBottomPadding),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -437,6 +460,28 @@ fun FavoritesScreen(
                             },
                             backdrop = rowsBackdrop,
                         )
+                    }
+                    if (menuAvailable && tag != null) {
+                        item(key = "active-tag", span = StaggeredGridItemSpan.FullLine) {
+                            Row(
+                                modifier = Modifier.continuousClip(14.dp)
+                                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                    .clickable(onClickLabel = allTags) { header.tag = null }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                NexioText(
+                                    text = if (tag == UNTAGGED) untagged else "#$tag",
+                                    modifier = Modifier.weight(1f),
+                                    color = NexioTheme.colorScheme.primary,
+                                    style = NexioTheme.textStyles.body2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(PexiovIcons.Close, allTags, Modifier.size(18.dp), tint = NexioTheme.colorScheme.primary)
+                            }
+                        }
                     }
                     if (kind == WorkKind.NOVEL) {
                         // 小说：本地 = 喜欢的小说；公开 / 私密 = pixiv 小说收藏。

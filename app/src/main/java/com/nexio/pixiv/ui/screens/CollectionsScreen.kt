@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,7 +38,9 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
 import com.nexio.pixiv.data.ErrorText
@@ -172,7 +174,7 @@ fun CollectionsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalItemSpacing = 12.dp,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -185,7 +187,7 @@ fun CollectionsScreen(
                                     val active = tag == selected
                                     NexioText(
                                         text = tag,
-                                        style = NexioTheme.textStyles.footnote2,
+                                        style = NexioTheme.textStyles.footnote1,
                                         color = if (active) {
                                             NexioTheme.colorScheme.onPrimaryContainer
                                         } else {
@@ -193,7 +195,7 @@ fun CollectionsScreen(
                                         },
                                         maxLines = 1,
                                         modifier = Modifier
-                                            .continuousClip(12.dp)
+                                            .clip(ContinuousCapsule)
                                             .background(
                                                 if (active) {
                                                     NexioTheme.colorScheme.primaryContainer
@@ -262,7 +264,7 @@ private fun CollectionCard(item: CollectionItem, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .continuousClip(14.dp)
+            .continuousClip(20.dp)
             .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
             .clickable(onClick = onClick),
     ) {
@@ -274,7 +276,7 @@ private fun CollectionCard(item: CollectionItem, onClick: () -> Unit) {
             NexioText(
                 text = item.title,
                 color = Color.White,
-                style = NexioTheme.textStyles.footnote1,
+                style = NexioTheme.textStyles.body2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -282,7 +284,7 @@ private fun CollectionCard(item: CollectionItem, onClick: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AuthorAvatar(item.userName, item.userAvatar, 16.dp)
+                AuthorAvatar(item.userName, item.userAvatar, 20.dp)
                 NexioText(
                     text = item.userName,
                     style = NexioTheme.textStyles.footnote2,
