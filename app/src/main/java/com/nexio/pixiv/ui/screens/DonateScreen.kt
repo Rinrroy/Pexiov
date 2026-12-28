@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,20 +42,21 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DonationItem
 import com.nexio.pixiv.data.DonationsClient
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
@@ -145,12 +145,14 @@ internal fun DonateScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .collapsibleTopInset(behavior),
+                    .scrollEdge(listState, behavior)
+                    .collapsibleTopInset(behavior)
+                    .nestedScroll(behavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -195,15 +197,6 @@ private fun DonateHeroCard() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             NexioText(
-                text = t(R.string.leave_name_this_page),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 25.sp,
-                color = NexioTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            NexioText(
                 text = t(R.string.donate_description),
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
@@ -243,8 +236,8 @@ private fun DonateHeroCard() {
             Spacer(Modifier.height(8.dp))
             NexioText(
                 text = t(R.string.donor_name_hint),
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -268,7 +261,7 @@ private fun DonateQrBlock(
                 .aspectRatio(1f)
                 .continuousClip(18.dp)
                 .background(Color.White)
-                .border(1.dp, Color.Black.copy(alpha = 0.06f), com.haooz.softglass.shape.ContinuousRoundedRectangle(18.dp)),
+                .continuousBorder(1.dp, Color.Black.copy(alpha = 0.06f), 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -334,12 +327,12 @@ private fun PodiumSlot(
         Box(
             modifier = Modifier
                 .size(if (champion) 58.dp else 48.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f))
-                .border(
+                .continuousBorder(
                     width = if (champion) 2.dp else 1.5.dp,
                     color = accent,
-                    shape = CircleShape,
+                    shape = ContinuousCapsule,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -448,25 +441,15 @@ private fun SupporterRow(item: DonationItem) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (anonymous) {
-                Icon(
-                    imageVector = NexioIcons.Favorites,
-                    contentDescription = t(R.string.anonymous),
-                    tint = NexioTheme.colorScheme.primary.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                NexioText(
-                    text = donorInitial(item.nickname),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NexioTheme.colorScheme.primary,
-                )
-            }
+            DonorAvatar(
+                item = item,
+                size = 40.dp,
+                tint = NexioTheme.colorScheme.primary.copy(alpha = if (anonymous) 0.6f else 1f),
+            )
         }
         Column(
             modifier = Modifier
@@ -540,7 +523,7 @@ private fun DonateListTail(
 private fun DonorAvatar(item: DonationItem, size: Dp, tint: Color) {
     if (isAnonymousName(item.nickname)) {
         Icon(
-            imageVector = NexioIcons.Favorites,
+            imageVector = PexiovIcons.Support,
             contentDescription = t(R.string.anonymous),
             tint = tint,
             modifier = Modifier.size(size * 0.45f),

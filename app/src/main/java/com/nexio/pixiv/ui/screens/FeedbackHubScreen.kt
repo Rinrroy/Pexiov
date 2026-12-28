@@ -6,14 +6,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
 
-/**
- * 问题反馈（入口页）：联系我们 / 反馈与建议 / 开发进度。
- *
- * 照 NexioSchedule 的「问题反馈」页；Pexiov 没有 QQ 群，联系一组放官网和作者主页。
- */
 @Composable
 internal fun FeedbackHubScreen(
     onBack: () -> Unit,
@@ -29,40 +25,28 @@ internal fun FeedbackHubScreen(
         modifier = modifier,
     ) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t(R.string.contact)) {
-                ArrowPreference(
-                    title = t(R.string.official_site),
-                    summary = t(R.string.about_summary),
-                    onClick = { uriHandler.openUri("https://pexiov.top/") },
-                    modifier = Modifier.preferenceClip(RowPosition.First),
-                )
-                ArrowPreference(
-                    title = t(R.string.author_github),
-                    summary = t(R.string.author_github_summary),
-                    onClick = { uriHandler.openUri("https://github.com/Rinrroy") },
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
-                )
-            }
+            val icons = SettingsIconColors.current
             SettingsGroup(title = t(R.string.feedback_ideas)) {
-                ArrowPreference(
-                    title = t(R.string.report_github),
-                    summary = t(R.string.report_github_summary),
-                    onClick = { uriHandler.openUri("https://github.com/Rinrroy/Pexiov/issues") },
-                    modifier = Modifier.preferenceClip(RowPosition.First),
+                SettingsLink(
+                    t(R.string.app_feedback),
+                    PexiovIcons.Feedback,
+                    RowPosition.First,
+                    onOpenFeedback,
+                    iconTint = icons.purple,
                 )
-                ArrowPreference(
-                    title = t(R.string.app_feedback),
-                    summary = t(R.string.send_bug_report_or_feature),
-                    onClick = onOpenFeedback,
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                SettingsLink(
+                    t(R.string.development_progress),
+                    PexiovIcons.History,
+                    RowPosition.Middle,
+                    onOpenRoadmap,
+                    iconTint = icons.teal,
                 )
-            }
-            SettingsGroup(title = t(R.string.development_progress)) {
-                ArrowPreference(
-                    title = t(R.string.view_development_progress),
-                    summary = t(R.string.progress_new_features_fixes),
-                    onClick = onOpenRoadmap,
-                    modifier = Modifier.preferenceClip(RowPosition.Single),
+                SettingsLink(
+                    t(R.string.report_github),
+                    PexiovIcons.Links,
+                    RowPosition.Last,
+                    { uriHandler.openUri("https://github.com/Rinrroy/Pexiov/issues") },
+                    iconTint = icons.purple,
                 )
             }
             SettingsGroup(title = t(R.string.log_recording)) {
@@ -71,6 +55,24 @@ internal fun FeedbackHubScreen(
                     summary = t(R.string.log_start_hint),
                     onClick = onOpenFeatureLog,
                     modifier = Modifier.preferenceClip(RowPosition.Single),
+                )
+            }
+            SettingsGroup(title = t(R.string.contact)) {
+                SettingsLink(
+                    t(R.string.official_site),
+                    PexiovIcons.Network,
+                    RowPosition.First,
+                    { uriHandler.openUri("https://pexiov.top/") },
+                    detail = "pexiov.top",
+                    iconTint = icons.blue,
+                )
+                SettingsLink(
+                    t(R.string.author_github),
+                    PexiovIcons.Profile,
+                    RowPosition.Last,
+                    { uriHandler.openUri("https://github.com/Rinrroy") },
+                    detail = "Rinrroy",
+                    iconTint = icons.orange,
                 )
             }
         }
