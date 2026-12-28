@@ -53,7 +53,8 @@ VPS 同时保留旧版使用的 IP 端口（23533/23541）与新版 `pexiov.top`
   的 `location /admin/` 反代到 8012，证书由 Cloudflare 签发，浏览器不再提示不安全。
   （nginx 里 `location = /admin` 配了 `absolute_redirect off`，只回相对 301 `/admin/`，否则会带上内部端口 8000。）
 - 管理后台推荐 `https://pexiov.top/admin/`；旧版兼容的 `https://103.236.70.241:23541/`（自签）暂时保留。
-- 令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`（请求头 `X-Admin-Token`）；页面里输入一次令牌后存在 localStorage。
+- 经 `pexiov.top/admin/`（Cloudflare Access 已验证身份、边缘注入 `Cf-Access-Authenticated-User-Email` / `Cf-Access-Jwt-Assertion`）时后端直接放行，**不再需要令牌**，页面打开即用。
+- 令牌在 VPS 的 `/opt/pexiov-feedback/admin_token`（请求头 `X-Admin-Token`），仅旧端口 23541 直连时还需要；n站该端口会剥掉 `Cf-Access-*` 头防伪造。
   登录失败节流按 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` 取真实来访 IP（经反代时 `client_address` 全是 127.0.0.1）。
 - 页面特性：浅色 / 深色跟随系统并可在顶栏手动切换（`localStorage.pexiov_admin_theme`）；桌面左侧栏、手机底部
   三标签导航（概览 / 反馈 / 开发进度）；接口用相对路径，能挂在子路径下。
