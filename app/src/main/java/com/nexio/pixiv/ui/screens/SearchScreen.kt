@@ -281,6 +281,7 @@ fun SearchScreen(
         AppSettings.minBookmarks,
         AppSettings.minViews,
         AppSettings.searchPeriod,
+        AppSettings.searchTarget,
     ) { rememberLazyStaggeredGridState() }
 
     // 退出搜索页就清空，回主页面后不需要保留搜索词
@@ -815,6 +816,7 @@ fun SearchScreen(
                             materialAlpha = actionAlpha,
                             sortMode = sortMode,
                             novelMode = novelCategory,
+                            showTargetScope = SearchSession.searchType != 1,
                             onShowChange = { showFilter = it },
                             onExpand = {
                                 editing = false
@@ -839,6 +841,11 @@ fun SearchScreen(
                             onPeriod = { value ->
                                 showFilter = false
                                 AppSettings.updateSearchPeriod(value)
+                                rerunSearch()
+                            },
+                            onTargetScope = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchTarget(value)
                                 rerunSearch()
                             },
                         )

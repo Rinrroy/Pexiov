@@ -730,6 +730,11 @@
     <string name="refresh_results">現在の結果を更新</string>
     <string name="bookmark_filter">お気に入りで絞り込み</string>
     <string name="time_range">期間</string>
+    <string name="search_target_scope">検索対象</string>
+    <string name="search_target_partial_tag">タグ（部分一致）</string>
+    <string name="search_target_exact_tag">タグ（完全一致）</string>
+    <string name="search_target_title_caption">タイトル・説明文</string>
+    <string name="search_target_keyword">タグ・タイトル・説明文</string>
     <string name="last_week">過去 1 週間</string>
     <string name="last_year">過去 1 年</string>
     <string name="last_month">過去 1 か月</string>

@@ -730,6 +730,11 @@
     <string name="refresh_results">刷新当前结果</string>
     <string name="bookmark_filter">收藏筛选</string>
     <string name="time_range">时间范围</string>
+    <string name="search_target_scope">检索范围</string>
+    <string name="search_target_partial_tag">标签（部分一致）</string>
+    <string name="search_target_exact_tag">标签（完全一致）</string>
+    <string name="search_target_title_caption">标题、说明文字</string>
+    <string name="search_target_keyword">标签、标题、说明文字</string>
     <string name="last_week">最近一周</string>
     <string name="last_year">最近一年</string>
     <string name="last_month">最近一月</string>

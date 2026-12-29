@@ -4,6 +4,56 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 
 /**
+ * 搜索「检索范围」：普通关键词按什么匹配，对齐官方 Pixiv App「搜索条件」里的四档。
+ * `#标签` 语法始终按标签完全一致，不受本设置影响；默认 [DEFAULT]（[EXACT_TAG]，标签完全一致）。
+ */
+enum class SearchTarget(val id: Int) {
+    /** 标签（部分一致）：普通词直接按标签部分匹配，解决不写 `#` 混入标题/简介命中的问题（issue #71）。 */
+    PARTIAL_TAG(0),
+
+    /** 标签（完全一致）。 */
+    EXACT_TAG(1),
+
+    /** 标题、说明文字：插画走 `title_and_caption`；小说端点无此档，按小说官方 `keyword` 匹配。 */
+    TITLE_CAPTION(2),
+
+    /** 标签、标题、说明文字：插画省略 `search_target` 走关键词合并；小说沿用原有默认。 */
+    KEYWORD(3),
+    ;
+
+    /** 插画端点的 `search_target`（null = 不传参数，服务端合并标签与标题/简介命中）。 */
+    fun illustTarget(): String? = when (this) {
+        PARTIAL_TAG -> "partial_match_for_tags"
+        EXACT_TAG -> "exact_match_for_tags"
+        TITLE_CAPTION -> "title_and_caption"
+        KEYWORD -> null
+    }
+
+    /** 小说端点的 `search_target`：小说端无 `title_and_caption`，官方「关键词」档值为 `keyword`。 */
+    fun novelTarget(): String = when (this) {
+        PARTIAL_TAG -> "partial_match_for_tags"
+        EXACT_TAG -> "exact_match_for_tags"
+        TITLE_CAPTION -> "keyword"
+        KEYWORD -> "partial_match_for_tags"
+    }
+
+    /** 网页端 `s_mode`：部分一致走标签搜索 `s_tag`（网页无纯部分标签档，用标签检索最接近）；默认档沿用原 `s_tc`。 */
+    fun webMode(): String = when (this) {
+        PARTIAL_TAG -> "s_tag"
+        EXACT_TAG -> "s_tag_full"
+        TITLE_CAPTION -> "s_tc"
+        KEYWORD -> "s_tc"
+    }
+
+    companion object {
+        /** 默认检索范围：标签（完全一致）。 */
+        val DEFAULT: SearchTarget = EXACT_TAG
+
+        fun fromId(value: Int): SearchTarget = values().firstOrNull { it.id == value } ?: DEFAULT
+    }
+}
+
+/**
  * 搜索筛选 / 翻页的纯规则（无 Android 依赖，可直接 JVM 单测）。
  * PixivRepository.searchFiltered 的循环条件全部委托这里，行为与抽离前一致。
  */

@@ -115,6 +115,7 @@ object PrefsKeys {
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"
     const val SEARCH_PERIOD = "search_period"
+    const val SEARCH_TARGET = "search_target"
     const val RENAME_ON_SAVE = "rename_on_save"
 
     /** 允许应用接管外部 pixiv 链接（关掉就交给浏览器）。 */
