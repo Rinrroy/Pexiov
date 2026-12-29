@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_0_1">
+        <item>Fixed rankings and artwork details still showing the “work unavailable” placeholder while signed in on the web: web API requests now include the in-app web login cookies, and details still missing are completed via app-api.</item>
+        <item>Fixed numeric PID search being blocked by the search match scope and reporting no results; a PID now opens its detail page under every scope.</item>
+        <item>Fixed the home dock not hiding when opening the ranking date or filter sheet; it now uses the same dock make-way animation as the edit bar and morph transitions.</item>
+    </string-array>
     <string-array name="changelog_1_7_0">
         <item>Refreshed UI across recommendations, ranking, feed, favorites, following, search, details and comments, settings, about, updates, downloads, history and the feedback hub; the theme now follows the new icon with a peach-coral warm palette.</item>
         <item>New onboarding and activation flow; users upgrading to 1.7.0 will go through onboarding once more. New app icon and brand logo.</item>
