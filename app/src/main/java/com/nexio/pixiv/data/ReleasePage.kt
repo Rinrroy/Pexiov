@@ -35,12 +35,20 @@ internal object ReleasePage {
             .replace(blankLines, "\n\n").trim()
         val name = "Pexiov-${tag.trimStart('v', 'V')}.apk"
         // 只接受同一校验段内的精确字节数与 SHA-256，绝不从四舍五入的 MB 推算。
+        // 文件名可以出现在行中（清单式写法「文件：Pexiov-x.apk」），大小与 SHA-256 允许在随后几行内。
+        val fileName = Regex("""(?<![0-9A-Za-z._-])${Regex.escape(name)}(?![0-9A-Za-z._-])""")
         val lines = notes.lines().map(String::trim).filter(String::isNotBlank)
-        val candidates = lines.mapIndexedNotNull { index, line ->
-            if (!line.startsWith(name) || line.getOrNull(name.length)?.isWhitespace() != true) return@mapIndexedNotNull null
-            val length = bytes.find(line)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull() ?: return@mapIndexedNotNull null
-            if (length !in 1L..256L * 1024 * 1024) return@mapIndexedNotNull null
-            val digest = checksum.find(lines.getOrNull(index + 1).orEmpty())?.groupValues?.get(1) ?: return@mapIndexedNotNull null
+        val candidates = lines.indices.mapNotNull { index ->
+            if (!fileName.containsMatchIn(lines[index])) return@mapNotNull null
+            val length = (index..minOf(index + 2, lines.lastIndex)).firstNotNullOfOrNull { i ->
+                if (fileName.containsMatchIn(lines[i]) && i != index) return@firstNotNullOfOrNull null
+                bytes.find(lines[i])?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+            } ?: return@mapNotNull null
+            if (length !in 1L..256L * 1024 * 1024) return@mapNotNull null
+            val digest = (index..minOf(index + 3, lines.lastIndex)).firstNotNullOfOrNull { i ->
+                if (fileName.containsMatchIn(lines[i]) && i != index) return@firstNotNullOfOrNull null
+                checksum.find(lines[i])?.groupValues?.get(1)
+            } ?: return@mapNotNull null
             UpdateAsset("$BASE/download/$tag/$name", length, digest.lowercase())
         }
         return UpdateInfo(tag, notes, candidates.singleOrNull())
