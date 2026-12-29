@@ -94,13 +94,15 @@ internal class GuideLayout(val screenWidth: Dp, val screenHeight: Dp, safe: Padd
 @Composable
 internal fun GuideBackButton(layout: GuideLayout, backdrop: GlassBackdrop, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.padding(top = layout.top).fillMaxWidth().height(layout.bar)) {
-        GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+        GlassMeltGroup(
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
+            config = GlassMeltConfig(enabled = false),
+        ) {
             IconButton(
                 onClick = onBack,
                 backdrop = backdrop,
                 icon = NexioIcons.ChevronBackward,
                 contentDescription = OnboardingText.back,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
                 iconSize = 24.dp,
                 iconOffset = DpOffset((-2).dp, 0.dp),
                 iconTint = Color(0xE6000000),

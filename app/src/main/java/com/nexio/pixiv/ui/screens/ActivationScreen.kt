@@ -184,7 +184,10 @@ internal fun ActivationScreen(
             ActivationLanguage(layout, motion, opened, reduced, backdrop, diameter, bottom, onBack, onSelect)
         }
         if (!opened && motion.showButton) {
-            GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+            GlassMeltGroup(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom - diameter / 2),
+                config = GlassMeltConfig(enabled = false),
+            ) {
                 IconButton(
                     onClick = onOpen,
                     enabled = !motion.showPage,
@@ -196,13 +199,12 @@ internal fun ActivationScreen(
                     fill = NoneFill,
                     tone = BrightLargeTone,
                     performHapticFeedback = false,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom - diameter / 2)
-                        .graphicsLayer {
-                            translationY = motion.buttonDrop.toPx()
-                            alpha = motion.buttonAlpha
-                            scaleX = 0.8f + 0.2f * motion.buttonEnter
-                            scaleY = scaleX
-                        },
+                    modifier = Modifier.graphicsLayer {
+                        translationY = motion.buttonDrop.toPx()
+                        alpha = motion.buttonAlpha
+                        scaleX = 0.8f + 0.2f * motion.buttonEnter
+                        scaleY = scaleX
+                    },
                 ) {
                     Box(Modifier.size(diameter).activationArrow { 1f })
                 }
