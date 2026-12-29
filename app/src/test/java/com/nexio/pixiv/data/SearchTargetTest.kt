@@ -10,22 +10,42 @@ import org.junit.Test
 class SearchTargetTest {
 
     @Test
-    fun fromId_accepts_legal_ids_and_falls_back_to_keyword() {
+    fun fromId_accepts_legal_ids_and_falls_back_to_default() {
         assertEquals(SearchTarget.PARTIAL_TAG, SearchTarget.fromId(0))
         assertEquals(SearchTarget.EXACT_TAG, SearchTarget.fromId(1))
         assertEquals(SearchTarget.TITLE_CAPTION, SearchTarget.fromId(2))
         assertEquals(SearchTarget.KEYWORD, SearchTarget.fromId(3))
-        assertEquals(SearchTarget.KEYWORD, SearchTarget.fromId(-1))
-        assertEquals(SearchTarget.KEYWORD, SearchTarget.fromId(4))
+        assertEquals(SearchTarget.EXACT_TAG, SearchTarget.fromId(-1))
+        assertEquals(SearchTarget.EXACT_TAG, SearchTarget.fromId(4))
     }
 
     @Test
-    fun default_keyword_keeps_existing_illust_and_novel_params_unchanged() {
-        val (illustWord, illustTarget) = PixivUrls.illustSearchParams("猫")
+    fun default_scope_is_exact_tag_across_illust_novel_and_web() {
+        assertEquals(SearchTarget.EXACT_TAG, SearchTarget.DEFAULT)
+        val scope = SearchTarget.DEFAULT
+        assertEquals("exact_match_for_tags", PixivUrls.illustSearchParams("猫", scope).second)
+        assertEquals("exact_match_for_tags", PixivUrls.novelSearchParams("猫", scope).second)
+        assertFalse(PixivUrls.novelTitleFallback("猫", scope))
+
+        val illustUrl = PixivUrls.appSearch("猫", page = 1, sort = 1, isPremium = true, searchTarget = scope)
+        assertTrue(illustUrl!!.contains("search_target=exact_match_for_tags"))
+
+        val novelUrl = PixivUrls.appNovelSearch("猫", page = 1, sort = 1, isPremium = true, searchTarget = scope)
+        assertTrue(novelUrl!!.contains("search_target=exact_match_for_tags"))
+
+        assertTrue(PixivUrls.webSearch("猫", 1, searchTarget = scope).contains("s_mode=s_tag_full"))
+        val illustKey = PixivUrls.illustCacheParams("猫", "popular_desc", null, null, searchTarget = scope)
+        assertTrue(illustKey.contains("search_target" to "exact_match_for_tags"))
+        assertFalse(PixivUrls.novelCacheParams("猫", "popular_desc", null, null, searchTarget = scope).contains("title_fallback" to true))
+    }
+
+    @Test
+    fun keyword_scope_keeps_keyword_merge_behavior() {
+        val (illustWord, illustTarget) = PixivUrls.illustSearchParams("猫", SearchTarget.KEYWORD)
         assertEquals("猫", illustWord)
         assertNull(illustTarget)
 
-        val (novelWord, novelTarget) = PixivUrls.novelSearchParams("猫")
+        val (novelWord, novelTarget) = PixivUrls.novelSearchParams("猫", SearchTarget.KEYWORD)
         assertEquals("猫", novelWord)
         assertEquals("partial_match_for_tags", novelTarget)
 
@@ -107,14 +127,14 @@ class SearchTargetTest {
 
     @Test
     fun shared_cache_keys_distinguish_explicit_scopes_from_default() {
-        val defaultIllust = PixivUrls.illustCacheParams("猫", "popular_desc", null, null)
-        val exactIllust = PixivUrls.illustCacheParams("猫", "popular_desc", null, null, searchTarget = SearchTarget.EXACT_TAG)
-        assertTrue(defaultIllust.contains("search_target" to null))
-        assertTrue(exactIllust.contains("search_target" to "exact_match_for_tags"))
+        val legacyIllust = PixivUrls.illustCacheParams("猫", "popular_desc", null, null)
+        val keywordIllust = PixivUrls.illustCacheParams("猫", "popular_desc", null, null, searchTarget = SearchTarget.KEYWORD)
+        assertTrue(legacyIllust.contains("search_target" to null))
+        assertTrue(keywordIllust.contains("search_target" to null))
 
-        val defaultNovel = PixivUrls.novelCacheParams("猫", "popular_desc", null, null)
+        val legacyNovel = PixivUrls.novelCacheParams("猫", "popular_desc", null, null)
         val partialNovel = PixivUrls.novelCacheParams("猫", "popular_desc", null, null, searchTarget = SearchTarget.PARTIAL_TAG)
-        assertTrue(defaultNovel.contains("title_fallback" to true))
+        assertTrue(legacyNovel.contains("title_fallback" to true))
         assertTrue(partialNovel.contains("search_target" to "partial_match_for_tags"))
         assertTrue(partialNovel.contains("title_fallback" to false))
     }

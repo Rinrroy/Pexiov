@@ -5,7 +5,7 @@ import com.nexio.pixiv.data.I18n.t
 
 /**
  * 搜索「检索范围」：普通关键词按什么匹配，对齐官方 Pixiv App「搜索条件」里的四档。
- * `#标签` 语法始终按标签完全一致，不受本设置影响；默认 [KEYWORD] 保持 Pexiov 原有行为。
+ * `#标签` 语法始终按标签完全一致，不受本设置影响；默认 [DEFAULT]（[EXACT_TAG]，标签完全一致）。
  */
 enum class SearchTarget(val id: Int) {
     /** 标签（部分一致）：普通词直接按标签部分匹配，解决不写 `#` 混入标题/简介命中的问题（issue #71）。 */
@@ -46,7 +46,10 @@ enum class SearchTarget(val id: Int) {
     }
 
     companion object {
-        fun fromId(value: Int): SearchTarget = values().firstOrNull { it.id == value } ?: KEYWORD
+        /** 默认检索范围：标签（完全一致）。 */
+        val DEFAULT: SearchTarget = EXACT_TAG
+
+        fun fromId(value: Int): SearchTarget = values().firstOrNull { it.id == value } ?: DEFAULT
     }
 }
 

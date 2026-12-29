@@ -127,7 +127,7 @@ internal object PixivUrls {
     /**
      * 插画搜索的 `word` 与 `search_target`：
      * - `#标签` 走 `exact_match_for_tags`（显式 `#` 语法不受 [searchTarget] 影响）；
-     * - 普通关键词默认档 [SearchTarget.KEYWORD] 返回 `null`（不传 `search_target`，
+     * - [SearchTarget.KEYWORD] 档（标签、标题、说明文字）返回 `null`（不传 `search_target`，
      *   配合 merge_plain_keyword_results=true，与跨客户端共享搜索缓存的默认 Key 对齐）；
      * - 显式选择标签部分一致 / 完全一致 / 标题简介时按 [SearchTarget.illustTarget] 原样传 `search_target`。
      */
@@ -195,9 +195,9 @@ internal object PixivUrls {
     }
 
     /**
-     * 小说默认档（[SearchTarget.KEYWORD]）首页 0 结果时，是否去掉 `search_target` 按关键词语义重发一次。
+     * 小说 [SearchTarget.KEYWORD] 档首页 0 结果时，是否去掉 `search_target` 按关键词语义重发一次。
      * 对齐 PixShaft 的 `title_fallback` 语义：小说端点不传 `search_target` 时按纯字面关键词匹配，
-     * 能捞回只在标题里出现该词的作品；`#标签` 与用户显式选择的标签/标题档位不降级，避免结果偏离所选范围。
+     * 能捞回只在标题里出现该词的作品；`#标签` 与标签完全一致等其他档位不降级，避免结果偏离所选范围。
      */
     internal fun novelTitleFallback(
         query: String,
@@ -242,7 +242,7 @@ internal object PixivUrls {
 
     /**
      * 网页接口按 [searchTarget] 映射 `s_mode`：`#标签` 始终走 `s_tag_full`；
-     * 默认 [SearchTarget.KEYWORD] 保持原行为走标题/简介（s_tc）。
+     * 默认参数 [SearchTarget.KEYWORD] 档走标题/简介（s_tc）；App 默认「检索范围」设置见 [SearchTarget.DEFAULT]。
      */
     private fun webSearchWord(
         query: String,
@@ -265,7 +265,7 @@ internal object PixivUrls {
 
     /**
      * 插画热门预览（搜索借号降级 / 非会员热门首屏）：前 30 条。
-     * 与 [appSearch] 用同一套 `search_target`（默认档普通关键词不传，配合 merge_plain_keyword_results=true），
+     * 与 [appSearch] 用同一套 `search_target`（[SearchTarget.KEYWORD] 档普通关键词不传，其余档传对应 `search_target`），
      * 并保留时间区间与译名标签展开。
      */
     fun popularPreview(
