@@ -12,22 +12,17 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -50,6 +45,7 @@ private val RowCurve = CubicBezierEasing(0.4f, 0.8f, 0.74f, 1f)
 
 @Composable
 internal fun ActivationLanguage(
+    layout: GuideLayout,
     motion: ActivationMotion,
     opened: Boolean,
     reduced: Boolean,
@@ -57,19 +53,17 @@ internal fun ActivationLanguage(
     diameter: Dp,
     bottom: Dp,
     onBack: () -> Unit,
-    onContinue: () -> Unit,
     onSelect: (AppLanguage) -> Unit,
 ) {
     val interactive = opened && motion.ready
-    BoxWithConstraints(Modifier.fillMaxSize().then(if (opened) Modifier else Modifier.clearAndSetSemantics { })) {
-        val height = maxHeight
-        val layout = GuideLayout(maxWidth, height, WindowInsets.safeDrawing.asPaddingValues())
+    Box(Modifier.fillMaxSize().then(if (opened) Modifier else Modifier.clearAndSetSemantics { })) {
+        val height = layout.screenHeight
         val scroll = rememberScrollState()
         val listTop = layout.contentTop + 16.dp + layout.icon + layout.titleHeight + layout.gap
 
         // 标题与卡片共用滚动区域，横屏和大字号下最后一行仍可滚到底栏上方。
         Column(
-            Modifier.fillMaxSize().padding(top = layout.contentTop).verticalScroll(scroll, enabled = interactive)
+            Modifier.fillMaxSize().padding(top = layout.contentTop).guideScroll(scroll, enabled = interactive)
                 .padding(bottom = 140.dp + layout.nav),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -124,16 +118,6 @@ internal fun ActivationLanguage(
             onBack,
             Modifier.graphicsLayer {
                 alpha = ActivationFade.transform(motion.page.value.segment(100, 200)) * motion.pageAlpha
-            },
-        )
-        GuideFooter(
-            layout = layout,
-            enabled = interactive,
-            onContinue = onContinue,
-            modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                val t = 1f - motion.page.value.segment(300, 280)
-                alpha = (1f - t * t * t * t) * motion.pageAlpha
-                translationY = motion.exit * height.toPx() * 0.62f
             },
         )
     }

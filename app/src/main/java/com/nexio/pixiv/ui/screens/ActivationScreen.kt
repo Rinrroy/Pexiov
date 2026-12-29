@@ -7,24 +7,18 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
@@ -116,6 +110,12 @@ internal class ActivationMotion(opened: Boolean, reduced: Boolean) {
         }
     }
 
+    fun Modifier.footer(height: Dp) = graphicsLayer {
+        val t = 1f - page.value.segment(300, 280)
+        alpha = (1f - t * t * t * t) * pageAlpha
+        translationY = exit * height.toPx() * 0.62f
+    }
+
     fun Modifier.brand() = graphicsLayer {
         val ms = page.value
         val restore = ActivationFade.transform(back.value.segment(90, 280))
@@ -130,27 +130,32 @@ internal class ActivationMotion(opened: Boolean, reduced: Boolean) {
 }
 
 @Composable
-internal fun ActivationScreen(
-    opened: Boolean,
-    onOpen: () -> Unit,
-    onBack: () -> Unit,
-    onContinue: () -> Unit,
-    onSelect: (AppLanguage) -> Unit,
-) {
-    val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+internal fun rememberActivationMotion(opened: Boolean, reduced: Boolean): ActivationMotion {
     val motion = remember { ActivationMotion(opened, reduced) }
     LaunchedEffect(reduced) {
         if (reduced) motion.intro.snapTo(INTRO_MS.toFloat())
         else if (motion.intro.value == 0f) motion.intro.animateTo(INTRO_MS.toFloat(), tween(INTRO_MS, easing = LinearEasing))
     }
     LaunchedEffect(opened, reduced) { motion.move(opened, reduced) }
+    return motion
+}
+
+@Composable
+internal fun ActivationScreen(
+    layout: GuideLayout,
+    motion: ActivationMotion,
+    reduced: Boolean,
+    opened: Boolean,
+    onOpen: () -> Unit,
+    onBack: () -> Unit,
+    onSelect: (AppLanguage) -> Unit,
+) {
     val backdrop = rememberLayerBackdrop()
     val live = AppMaterialSettings.glassEffectsEnabled() && isRuntimeShaderEffectSupported()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val height = maxHeight
-        val diameter = minOf(96.dp, height * 0.22f, maxWidth * 0.32f).coerceAtLeast(48.dp)
-        val nav = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-        val bottom = maxOf(minOf(148.dp, height * 0.21f), nav + diameter / 2)
+    Box(Modifier.fillMaxSize()) {
+        val height = layout.screenHeight
+        val diameter = minOf(96.dp, height * 0.22f, layout.screenWidth * 0.32f).coerceAtLeast(48.dp)
+        val bottom = maxOf(minOf(148.dp, height * 0.21f), layout.nav + diameter / 2)
         val active = motion.showGlow
         Box(
             Modifier.fillMaxSize().layerBackdrop(backdrop, recordKey = active, mustRecord = { active })
@@ -167,7 +172,7 @@ internal fun ActivationScreen(
             }
         }
         if (active) {
-            val size = minOf(98.dp, height * 0.215f, maxWidth * 0.26f)
+            val size = minOf(98.dp, height * 0.215f, layout.screenWidth * 0.26f)
             Box(
                 with(motion) { Modifier.fillMaxSize().brand() }.then(if (opened) Modifier.clearAndSetSemantics { } else Modifier),
                 contentAlignment = Alignment.Center,
@@ -176,7 +181,7 @@ internal fun ActivationScreen(
             }
         }
         if (opened || motion.showPage) {
-            ActivationLanguage(motion, opened, reduced, backdrop, diameter, bottom, onBack, onContinue, onSelect)
+            ActivationLanguage(layout, motion, opened, reduced, backdrop, diameter, bottom, onBack, onSelect)
         }
         if (!opened && motion.showButton) {
             GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {

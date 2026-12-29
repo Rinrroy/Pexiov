@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -41,7 +42,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,9 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.state.ToggleableState
@@ -83,6 +81,7 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
@@ -129,13 +128,16 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     NexioPixivTheme(isDark = false) {
         // 不让壁纸取色将中间步骤的开关和主按钮染成另一套颜色，固定用 Pexiov 暖色语板。
         NexioTheme(isDark = false, colorScheme = PexiovLightColorScheme) {
-            OnboardingContent(onFinish, onExit, startAtPrivacy)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val layout = GuideLayout(maxWidth, maxHeight, WindowInsets.safeDrawing.asPaddingValues())
+                OnboardingContent(layout, onFinish, onExit, startAtPrivacy)
+            }
         }
     }
 }
 
 @Composable
-private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean) {
+private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean) {
     var opened by rememberSaveable { mutableStateOf(startAtPrivacy) }
     var step by rememberSaveable { mutableStateOf(if (startAtPrivacy) Step.Privacy else Step.Language) }
     var agreed by rememberSaveable { mutableStateOf(startAtPrivacy) }
@@ -151,6 +153,9 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     var feedNew by rememberSaveable { mutableStateOf(AppSettings.feedShowNew) }
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
+    val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+    val motion = rememberActivationMotion(opened, reduced)
+    val finishBackdrop = rememberLayerBackdrop()
     val context = LocalContext.current
 
     fun back() {
@@ -164,11 +169,14 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         }
     }
 
+    fun canContinue() = opened && !finished && when (step) {
+        Step.Language -> motion.ready
+        Step.Notice -> agreed
+        else -> agreed && privacyAgreed
+    }
+
     fun advance() {
-        if (!opened || finished || pages.currentState != step) return
-        if (step != Step.Language && !agreed) return
-        // 离开隐私政策页之前必须先勾选同意
-        if (step >= Step.Privacy && !privacyAgreed) return
+        if (!canContinue() || pages.currentState != step) return
         // 只从隐私页进入（更新后重新同意 / 撤回同意）：同意完直接完成，不必再把首次引导走一遍
         if (startAtPrivacy && step == Step.Privacy) {
             finished = true
@@ -201,7 +209,33 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-    ) { _ ->
+        // 按钮常驻底栏，避免换页时两层玻璃按钮跟随正文缩放、模糊并相互覆盖。
+        bottomBar = {
+            if (opened || motion.showPage) {
+                GuideFooter(
+                    layout = layout,
+                    enabled = canContinue(),
+                    onContinue = ::advance,
+                    modifier = with(motion) { Modifier.footer(layout.screenHeight) },
+                    finishBackdrop = if (step == Step.Finish) finishBackdrop else null,
+                ) {
+                    pages.AnimatedContent(
+                        contentAlignment = Alignment.BottomCenter,
+                        transitionSpec = {
+                            (fadeIn(tween(140, delayMillis = 130)) togetherWith fadeOut(tween(130)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(270) })
+                        },
+                    ) { page ->
+                        when (page) {
+                            Step.Notice -> ConsentRow(agreed, Words.consent) { if (page == step) agreed = it }
+                            Step.Privacy -> ConsentRow(privacyAgreed, Words.privacyConsent) { if (page == step) privacyAgreed = it }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
         pages.AnimatedContent(
             modifier = Modifier.fillMaxSize().background(GuideBackground),
             transitionSpec = {
@@ -211,10 +245,12 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         ) { page ->
             if (page == Step.Language) {
                 ActivationScreen(
+                    layout = layout,
+                    motion = motion,
+                    reduced = reduced,
                     opened = opened,
                     onOpen = { opened = true },
                     onBack = { if (step == Step.Language && opened) back() },
-                    onContinue = { if (step == Step.Language) advance() },
                     onSelect = { language ->
                         if (opened && step == Step.Language && language != LangSettings.current) {
                             agreed = false
@@ -230,20 +266,14 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
             }
             SetupPage(
                 page = page,
-                enabled = !finished && agreed && (page < Step.Privacy || privacyAgreed),
+                layout = layout,
+                padding = padding,
+                backdrop = if (page == Step.Finish) finishBackdrop else rememberLayerBackdrop(),
                 onBack = { if (page == step) back() },
-                onContinue = { if (page == step) advance() },
                 modifier = Modifier.graphicsLayer {
                     val radius = blur.dp.toPx()
                     renderEffect = if (radius > 0.01f) BlurEffect(radius, radius) else null
                 }.then(if (page == step) Modifier else Modifier.clearAndSetSemantics { }),
-                consent = {
-                    when (page) {
-                        Step.Notice -> ConsentRow(agreed, Words.consent) { if (page == step) agreed = it }
-                        Step.Privacy -> ConsentRow(privacyAgreed, Words.privacyConsent) { if (page == step) privacyAgreed = it }
-                        else -> Unit
-                    }
-                },
             ) { menuBand ->
                 when (page) {
                     Step.Language -> Unit
@@ -291,18 +321,15 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
 @Composable
 private fun SetupPage(
     page: Step,
-    enabled: Boolean,
+    layout: GuideLayout,
+    padding: PaddingValues,
+    backdrop: LayerBackdrop,
     onBack: () -> Unit,
-    onContinue: () -> Unit,
     modifier: Modifier,
-    consent: @Composable () -> Unit,
     content: @Composable (GlassBackdrop) -> Unit,
 ) {
-    val backdrop = rememberLayerBackdrop()
     val finish = page == Step.Finish
-    var footerHeight by remember { mutableIntStateOf(0) }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val layout = GuideLayout(maxWidth, maxHeight, WindowInsets.safeDrawing.asPaddingValues())
+    Box(modifier.fillMaxSize()) {
         // 采样层录背景和页面列表内容，玻璃返回键 / 底栏画在层外，避免把自己录进去。
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop, alwaysRecord = true).background(GuideBackground)) {
             if (finish) {
@@ -310,34 +337,21 @@ private fun SetupPage(
                 val glow = remember { ActivationMotion(opened = false, reduced = true) }
                 ActivationGlow(glow, 0.dp, 0.dp, reduced, Modifier.fillMaxSize())
             }
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(layout.contentTop))
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = if (finish) Arrangement.Center else Arrangement.Top,
-                ) {
-                    if (finish) {
-                        FinishHero(layout) { content(backdrop) }
-                    } else {
-                        PageHeader(page, layout)
-                        Column(Modifier.width(layout.width)) { content(backdrop) }
-                        Spacer(Modifier.height(34.dp))
-                    }
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(top = layout.contentTop).guideScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (finish) Arrangement.Center else Arrangement.Top,
+            ) {
+                if (finish) {
+                    FinishHero(layout) { content(backdrop) }
+                } else {
+                    PageHeader(page, layout)
+                    Column(Modifier.width(layout.width)) { content(backdrop) }
+                    Spacer(Modifier.height(34.dp))
                 }
-                Spacer(Modifier.height(with(LocalDensity.current) { footerHeight.toDp() }))
             }
         }
         GuideBackButton(layout, backdrop, onBack)
-        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeight = it.height }) {
-            GuideFooter(
-                layout = layout,
-                enabled = enabled,
-                onContinue = onContinue,
-                finishBackdrop = if (finish) backdrop else null,
-                consent = consent,
-            )
-        }
     }
 }
 

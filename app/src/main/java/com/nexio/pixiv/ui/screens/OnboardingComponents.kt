@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,9 +33,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -72,7 +77,7 @@ internal val CardHeight = 60.dp
 internal val CardGap = 8.dp
 
 /** 各页沿用课程表的手机尺寸。小窗压缩留白，宽屏按相同的比例增加左右边距。 */
-internal class GuideLayout(screenWidth: Dp, screenHeight: Dp, safe: PaddingValues) {
+internal class GuideLayout(val screenWidth: Dp, val screenHeight: Dp, safe: PaddingValues) {
     val nav = safe.calculateBottomPadding()
     private val space = ((screenHeight - nav - 620.dp) / 128.dp).coerceIn(0f, 1f)
     val top = maxOf(lerp(8.dp, 46.dp, space), safe.calculateTopPadding())
@@ -104,6 +109,25 @@ internal fun GuideBackButton(layout: GuideLayout, backdrop: GlassBackdrop, onBac
         }
     }
 }
+
+// 遮罩固定在视口上沿，只擦除滚动内容，露出下方的渐变背景或光效。
+internal fun Modifier.guideScroll(state: ScrollState, enabled: Boolean = true) = graphicsLayer {
+    compositingStrategy = if (state.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithCache {
+    val fade = 24.dp.toPx()
+    val brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = fade)
+    onDrawWithContent {
+        drawContent()
+        if (state.canScrollBackward) {
+            drawRect(
+                brush,
+                size = Size(size.width, fade),
+                alpha = (state.value / fade).coerceAtMost(1f),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+    }
+}.verticalScroll(state, enabled = enabled)
 
 // 渐隐覆盖滚动内容的末端，不额外占据正文高度。
 private fun Modifier.footerFade() = drawWithCache {
