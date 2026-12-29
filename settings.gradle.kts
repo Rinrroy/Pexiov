@@ -12,6 +12,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // :lint-rules 用 Java 21 toolchain；本机只有 Android Studio 的 JBR 25，靠 foojay 自动下载 JDK 21
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
