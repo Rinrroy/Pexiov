@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -105,6 +104,7 @@ import com.nexio.pixiv.ui.morph.NovelCoverStack
 import com.nexio.pixiv.ui.morph.NovelDetailLayer
 import com.nexio.pixiv.ui.morph.ProvideDetailMorphHosts
 import com.nexio.pixiv.ui.morph.rememberDetailMorphHost
+import com.nexio.pixiv.ui.morph.rememberMorphDockMotion
 import com.nexio.pixiv.ui.screens.AboutScreen
 import com.nexio.pixiv.ui.screens.AccountScreen
 import com.nexio.pixiv.ui.screens.AiScreen
@@ -183,10 +183,6 @@ internal fun HomeTab.navigationItem(): BottomBarItem {
 
 /** 主界面底栏在 [com.nexio.pixiv.ui.morph.BottomDockBounds] 里的登记 key（一镜到底检测卡片是否压到底栏）。 */
 private const val HomeDockBoundsKey = "home_dock"
-
-/** 一镜到底进入时底栏让位：400ms 完整 dock 过渡（缩小 + 模糊 + 淡出），模糊用 150ms 线性。 */
-private const val DockEnterHideMillis = 400
-private const val DockEnterBlurMillis = 150
 
 /** 只有 id 时的占位作品：进详情页后按 id 重新拉完整数据。 */
 private fun previewIllust(
@@ -1064,102 +1060,8 @@ private fun NexioPixivAppContent(
                             val rankingEditBar = rememberEditBarHost()
                             val recommendEditBar = rememberEditBarHost()
                             val feedEditBar = rememberEditBarHost()
-                            val morphCoordinator = mainMorphHost.coordinator
-                            // 一镜到底（插画缩放到详情）的底栏让位：
-                            // - 进入：底栏统一按 400ms 完整 dock 过渡让位（缩小到 0.72 + 模糊 + 淡出），
-                            //   与形变缩放同一节奏；无论卡片压不压底栏位置都有可见动画，不瞬消；
-                            // - 返回：直接跟随形变自身的缩放进度（session.morph.state.value.progress：1 = 全屏详情，0 = 卡片归位），
-                            //   卡片缩回时底栏同一速度浮回来（含预测性返回手势拖动）。
-                            val morphDockEnter by remember(morphCoordinator) {
-                                derivedStateOf {
-                                    morphCoordinator.sessions.lastOrNull { !it.exiting }?.id
-                                }
-                            }
-                            val morphEnterHide = remember(morphCoordinator) { Animatable(0f) }
-                            val morphEnterBlur = remember(morphCoordinator) { Animatable(0f) }
-                            LaunchedEffect(morphDockEnter) {
-                                if (morphDockEnter == null) {
-                                    // 所有会话都在退场（或已清空）：进入动画归零，让退场进度接管
-                                    morphEnterHide.snapTo(0f)
-                                    morphEnterBlur.snapTo(0f)
-                                    return@LaunchedEffect
-                                }
-                                coroutineScope {
-                                    launch {
-                                        morphEnterHide.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = tween(
-                                                durationMillis = DockEnterHideMillis,
-                                                easing = DockMotionEasing,
-                                            ),
-                                        )
-                                    }
-                                    launch {
-                                        morphEnterBlur.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = tween(
-                                                durationMillis = DockEnterBlurMillis,
-                                                easing = LinearEasing,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                            // 一镜到底底栏让位进度 / 模糊：
-                            // 有未退场的会话 → 用进入动画（400ms）；全部在退场 → 跟随退场形变的缩放进度（1 → 0）。
-                            val morphDockAway: () -> Float = remember(morphCoordinator, morphEnterHide) {
-                                {
-                                    val sessions = morphCoordinator.sessions
-                                    var away = 0f
-                                    var hasEntering = false
-                                    for (i in sessions.indices) {
-                                        val session = sessions[i]
-                                        if (session.exiting) {
-                                            val progress = session.morph?.state?.value?.progress ?: 0f
-                                            if (progress > away) away = progress
-                                        } else {
-                                            hasEntering = true
-                                        }
-                                    }
-                                    if (hasEntering) {
-                                        // 读取 Animatable 只在绘制期（dockFadeBlur 的 lambda 内），不会重组
-                                        val enter = morphEnterHide.value
-                                        if (enter > away) away = enter
-                                    }
-                                    away.coerceIn(0f, 1f)
-                                }
-                            }
-                            val morphDockBlur: () -> Float = remember(morphCoordinator, morphEnterBlur) {
-                                {
-                                    val sessions = morphCoordinator.sessions
-                                    var away = 0f
-                                    var hasEntering = false
-                                    for (i in sessions.indices) {
-                                        val session = sessions[i]
-                                        if (session.exiting) {
-                                            val progress = session.morph?.state?.value?.progress ?: 0f
-                                            if (progress > away) away = progress
-                                        } else {
-                                            hasEntering = true
-                                        }
-                                    }
-                                    if (hasEntering) {
-                                        val blur = morphEnterBlur.value
-                                        if (blur > away) away = blur
-                                    }
-                                    away.coerceIn(0f, 1f)
-                                }
-                            }
-                            // 进入动画跑完（且全部形变会话都不在退场）→ 原底栏彻底撤下（连图层都不画）；
-                            // 一旦有会话开始退场立刻回来跟随缩放绘制。
-                            val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
-                                derivedStateOf {
-                                    val sessions = morphCoordinator.sessions
-                                    sessions.isNotEmpty() &&
-                                        sessions.none { it.exiting } &&
-                                        morphEnterHide.value >= 0.999f
-                                }
-                            }
+                            // 平板走侧栏，不启动手机底栏的形变动画。
+                            val morphDock = if (isTablet) null else rememberMorphDockMotion(mainMorphHost.coordinator)
                             // 原底栏 ↔ 编辑底栏 交替联动（MGAide 的 dock 参数）：
                             // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（560ms）；退出后 260ms 浮回。
                             val activeEditBar: EditBarHost? = when (activeTab) {
@@ -1197,10 +1099,10 @@ private fun NexioPixivAppContent(
                             val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
                             // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 560ms dock 过渡，一镜到底走进入 400ms + 退场跟随缩放，取较大值
                             val dockProgress: () -> Float = {
-                                maxOf(homeDockProgress, morphDockAway(), novelSessions.progress).coerceIn(0f, 1f)
+                                maxOf(homeDockProgress, morphDock?.away ?: 0f, novelSessions.progress).coerceIn(0f, 1f)
                             }
                             val dockBlurFactor: () -> Float = {
-                                maxOf(homeDockBlur, morphDockBlur(), novelSessions.progress).coerceIn(0f, 1f)
+                                maxOf(homeDockBlur, morphDock?.blurFactor ?: 0f, novelSessions.progress).coerceIn(0f, 1f)
                             }
                             val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
                             // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
@@ -1242,7 +1144,7 @@ private fun NexioPixivAppContent(
                                         // 400ms 让位、返回跟随缩放进度恢复。
                                         if (!isTablet) {
                                             val editBarUp = activeEditBar?.visible == true
-                                            val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
+                                            val originalDockGone = (homeDockAway && editBarUp) || morphDock?.hidden == true
                                             Box(
                                                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                                 contentAlignment = Alignment.BottomCenter,
