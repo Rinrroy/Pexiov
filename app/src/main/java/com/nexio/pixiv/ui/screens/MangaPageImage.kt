@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
@@ -29,14 +30,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.scale
 import coil.compose.AsyncImage
 import coil.decode.BitmapFactoryDecoder
+import coil.decode.DecodeResult
 import coil.decode.Decoder
 import coil.imageLoader
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.request.Options
 import coil.request.SuccessResult
 import coil.size.Scale
 import coil.size.Size
@@ -48,13 +52,18 @@ import com.nexio.pixiv.data.MaxInkPlanPixels
 import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.cleanPlacedTiles
 import com.nexio.pixiv.data.inkPlanDimensions
+import java.io.File
+import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -73,19 +82,18 @@ private data class PageImage(val bitmap: Bitmap, val plan: MangaPlan? = null)
 private object PageBitmapCache {
     private const val CacheMaxBytes = 64 * 1024 * 1024
 
-    private fun cache() = object : LruCache<PageKey, PageImage>(CacheMaxBytes) {
+    // 原图和不同语言的嵌字由 PageKey 隔离，共享一个总预算，优先保留最近看过的页面。
+    private val pages = object : LruCache<PageKey, PageImage>(CacheMaxBytes) {
         override fun sizeOf(key: PageKey, value: PageImage): Int = value.bitmap.allocationByteCount
     }
 
-    private val plain = cache()
-    private val typeset = cache()
+    fun clear() = pages.evictAll()
 
     // 嵌字额外占用像素分析工作区，同一时刻只排一页。普通原图用固定槽位的分段锁去重并发请求，不泄漏历史键。
     private val letteringLock = Mutex()
     private val plainLocks = Array(32) { Mutex() }
 
-    fun peek(key: PageKey): PageImage? =
-        if (key.lettering != null) typeset.get(key) else plain.get(key)
+    fun peek(key: PageKey): PageImage? = pages.get(key)
 
     suspend fun load(key: PageKey, decode: suspend () -> PageImage?): PageImage? {
         val lock = if (key.lettering != null) {
@@ -95,12 +103,14 @@ private object PageBitmapCache {
         }
         return lock.withLock {
             peek(key) ?: decode()?.also {
-                val target = if (key.lettering != null) typeset else plain
-                target.put(key, it)
+                // 高色深位图可能超过预算，直接展示，避免一次插入清空整个缓存。
+                if (it.bitmap.allocationByteCount <= CacheMaxBytes) pages.put(key, it)
             }
         }
     }
 }
+
+internal fun clearReaderImageCache() = PageBitmapCache.clear()
 
 /** 与阅读器使用同一缓存键，避免命中其他语言的嵌字或在原文模式显示译文。 */
 internal fun peekViewerPageBitmap(url: String, lettering: String? = null): Bitmap? {
@@ -320,7 +330,7 @@ private suspend fun decodePage(context: Context, candidates: List<String>, key: 
                     .allowHardware(false)
                     .crossfade(false)
                     .memoryCachePolicy(CachePolicy.DISABLED)
-                    .decoderFactory(readerDecoder)
+                    .decoderFactory(if (key.lettering != null) letteringDecoder else readerDecoder)
                     .build()
                 val response = context.imageLoader.execute(request) as? SuccessResult ?: continue
                 val bitmap = response.drawable.toBitmap()
@@ -345,11 +355,49 @@ private suspend fun decodePage(context: Context, candidates: List<String>, key: 
 internal const val MaxReaderPixels = 16_000_000L
 internal const val MaxLetteringPixels = MaxInkPlanPixels
 
-private val readerDecoder = Decoder.Factory { result, options, _ ->
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    result.source.source().peek().inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
-    val size = readerDecodeSize(bounds.outWidth, bounds.outHeight) ?: return@Factory null
-    BitmapFactoryDecoder(result.source, options.copy(size = size, scale = Scale.FIT, allowInexactSize = true))
+// 只允许绕过 Coil 内存缓存的嵌字请求原地改写像素。大图解码并发独立限流。
+private val readerSlots = Semaphore(2)
+private val readerDecoder = pageDecoder(mutable = false)
+private val letteringDecoder = pageDecoder(mutable = true)
+
+private fun pageDecoder(mutable: Boolean) = Decoder.Factory { result, options, _ ->
+    Decoder {
+        readerSlots.withPermit {
+            result.source.fileOrNull()?.let { path ->
+                val decoded = runInterruptible { decodeReaderFile(path.toFile(), options, mutable) }
+                if (decoded != null) return@withPermit decoded
+            }
+            // 没有磁盘快照的网络流不另写临时文件，也不整张读进堆。
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            result.source.source().peek().inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+            val size = readerDecodeSize(bounds.outWidth, bounds.outHeight)
+            val target = if (size == null) options else options.copy(size = size, scale = Scale.FIT, allowInexactSize = true)
+            BitmapFactoryDecoder(result.source, target).decode()
+        }
+    }
+}
+
+/** 直接使用 Coil 持有的磁盘快照。读头、应用 EXIF 方向和限制像素都在同一次解码内完成。 */
+internal fun decodeReaderFile(file: File, options: Options, mutable: Boolean): DecodeResult? {
+    var sampled = false
+    val bitmap = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            if (mutable || options.config != Bitmap.Config.HARDWARE) {
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            decoder.isMutableRequired = mutable
+            inkPlanDimensions(info.size.width, info.size.height, MaxReaderPixels)?.let { (w, h) ->
+                decoder.setTargetSize(w, h)
+                sampled = true
+            }
+        }
+    } catch (_: IOException) {
+        // 文件解码失败时仍可通过 Coil 的原始数据源重试。
+        return null
+    }
+    val resources = options.context.resources
+    bitmap.density = resources.displayMetrics.densityDpi
+    return DecodeResult(bitmap.toDrawable(resources), sampled)
 }
 
 internal fun readerDecodeSize(width: Int, height: Int, maxPixels: Long = MaxReaderPixels): Size? =
