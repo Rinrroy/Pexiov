@@ -6,8 +6,16 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** 网页接口的 Cookie 会话：先预热首页拿 Cookie，搜索等接口才返回完整结果。 */
-internal class PixivWebSession(base: OkHttpClient) : CookieJar {
+/**
+ * 网页接口的 Cookie 会话：先预热首页拿 Cookie，搜索等接口才返回完整结果。
+ *
+ * 应用内网页登录后 [loginCookie] 会带上 CookieManager 里的登录 Cookie（撤销、留言等写操作
+ * 之外的公开网页接口也能用登录态，排行 \/ 作品详情里对未登录不可见的作品才拿得到真实数据）。
+ */
+internal class PixivWebSession(
+    base: OkHttpClient,
+    private val loginCookie: () -> String? = { null },
+) : CookieJar {
     private val jar = mutableListOf<Cookie>()
     val webClient = base.newBuilder().cookieJar(this).build()
 
@@ -23,7 +31,11 @@ internal class PixivWebSession(base: OkHttpClient) : CookieJar {
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val now = System.currentTimeMillis()
         jar.removeAll { it.expiresAt <= now }
-        return jar.filter { it.matches(url) }
+        val stored = jar.filter { it.matches(url) }
+        val login = loginCookies(url, loginCookie())
+        if (login.isEmpty()) return stored
+        val names = login.mapTo(HashSet()) { it.name }
+        return stored.filter { it.name !in names } + login
     }
 
     // 预热和实际请求共用同一模式的 Cookie。失败后允许下次重试。
@@ -39,5 +51,22 @@ internal class PixivWebSession(base: OkHttpClient) : CookieJar {
         } catch (_: java.io.IOException) {
             // 正式请求仍会尝试连接。
         }
+    }
+}
+
+/** 把 CookieManager 返回的整串 Cookie 头拆成绑定到 www.pixiv.net 的 [Cookie]；其他域名不发送。 */
+internal fun loginCookies(url: HttpUrl, header: String?): List<Cookie> {
+    if (header.isNullOrBlank()) return emptyList()
+    if (url.host != "www.pixiv.net") return emptyList()
+    return header.split(';').mapNotNull { part ->
+        val item = part.trim()
+        val eq = item.indexOf('=')
+        if (eq <= 0) return@mapNotNull null
+        val name = item.substring(0, eq).trim()
+        val value = item.substring(eq + 1).trim()
+        if (name.isEmpty()) return@mapNotNull null
+        runCatching {
+            Cookie.Builder().name(name).value(value).domain(url.host).path("/").build()
+        }.getOrNull()
     }
 }

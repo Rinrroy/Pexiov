@@ -78,6 +78,7 @@ class PixivRepository(
             .header("User-Agent", UA)
             .header("Referer", "https://www.pixiv.net/")
             .header("Accept-Language", "ja,en;q=0.8")
+            .apply { PixivWeb.cookie()?.let { header("Cookie", it) } }
             .build()
 
         client.newCall(request).executeCancellable { response ->
@@ -1098,7 +1099,7 @@ class PixivRepository(
     }
 
     private fun webGet(url: String, language: String = "zh-CN"): String {
-        val session = webSessions.computeIfAbsent(client) { PixivWebSession(it) }
+        val session = webSessions.computeIfAbsent(client) { PixivWebSession(it) { PixivWeb.cookie() } }
         session.warmUp()
         val webClient = session.webClient
         val request = Request.Builder()
@@ -1149,8 +1150,22 @@ class PixivRepository(
 
     /** 作品详情（网页，未登录可用）。 */
     suspend fun illustDetail(id: Long): Illust? = withContext(Dispatchers.IO) {
-        runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id), webLanguage())) }.getOrNull()
+        val web = runCatching { PixivParsers.parseWebIllust(webGet(PixivUrls.illustDetail(id), webLanguage())) }.getOrNull()
             ?.also { TagGlossary.record(it.tagTranslations) }
+        if (web != null && !PixivParsers.isWebPlaceholder(web)) return@withContext web
+        // 网页接口对部分作品只返回「不可见」占位（标题与缩略图都空）：登录后用 app-api 详情补全。
+        val app = appGet(PixivUrls.appIllustDetail(id))
+            ?.let { body -> runCatching { PixivParsers.parseAppIllustDetail(body) }.getOrNull() }
+        when {
+            app == null -> web
+            web == null -> app
+            else -> app.copy(
+                comment = app.comment.ifBlank { web.comment },
+                viewCount = app.viewCount.takeIf { it > 0 } ?: web.viewCount,
+                bookmarkCount = app.bookmarkCount.takeIf { it > 0 } ?: web.bookmarkCount,
+                likeCount = app.likeCount.takeIf { it > 0 } ?: web.likeCount,
+            )
+        }
     }
 
     /** 自己的资料：头像、昵称、简介、作品数。未登录或失败返回 null。 */

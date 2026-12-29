@@ -478,4 +478,31 @@ class PixivParsersTest {
         assertNull(PixivParsers.parseFollowDetail("not json"))
         assertNull(PixivParsers.parseFollowDetail(""))
     }
+
+    @Test
+    fun parseAppIllustDetailFillsTitleAndThumbAndDetectsPlaceholder() {
+        val body = """{"illust":{"id":153832954,"title":"うちの会社の代表が山に籠って出てきません",
+            "user":{"id":25825853,"name":"露々々木もげら"},"width":903,"height":826,
+            "total_view":53867,"total_bookmarks":1577,"page_count":3,"x_restrict":0,
+            "image_urls":{"medium":"https://i.pximg.net/c/540x540_70/img-master/153832954_p0_master1200.jpg"},
+            "tags":[{"name":"創作男女"}]}}"""
+        val detail = checkNotNull(PixivParsers.parseAppIllustDetail(body))
+        assertEquals(153832954L, detail.id)
+        assertEquals("うちの会社の代表が山に籠って出てきません", detail.title)
+        assertEquals("露々々木もげら", detail.userName)
+        assertEquals(25825853L, detail.userId)
+        assertEquals(53867, detail.viewCount)
+        assertEquals(1577, detail.bookmarkCount)
+        assertEquals(listOf("創作男女"), detail.tags)
+        assertFalse(PixivParsers.isWebPlaceholder(detail))
+        assertNull(PixivParsers.parseAppIllustDetail("""{"illust":{"id":0}}"""))
+        assertNull(PixivParsers.parseAppIllustDetail(""))
+        assertNull(PixivParsers.parseAppIllustDetail("""{"novel":{"id":1}}"""))
+
+        val placeholder = Illust(
+            rank = 1, id = 153832954, title = "", userName = "", userId = 0, tags = emptyList(),
+            width = 0, height = 0, viewCount = 0, thumbUrl = "",
+        )
+        assertTrue(PixivParsers.isWebPlaceholder(placeholder))
+    }
 }

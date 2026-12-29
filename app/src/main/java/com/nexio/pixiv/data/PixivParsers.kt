@@ -229,6 +229,16 @@ internal object PixivParsers {
         )
     }
 
+    /** app-api 作品详情 `v1/illust/detail`：取 `illust` 对象（兼容包在 `body` 里）。 */
+    fun parseAppIllustDetail(body: String): Illust? {
+        val root = parseObject(body) ?: return null
+        val obj = root.obj("illust") ?: root.obj("body")?.obj("illust") ?: return null
+        return parseAppIllust(obj, 1).takeIf { it.id > 0 }
+    }
+
+    /** 网页详情是否只是「作品不可见」占位（标题与缩略图都空）。 */
+    fun isWebPlaceholder(illust: Illust): Boolean = illust.title.isBlank() && illust.thumbUrl.isBlank()
+
     /** 标签信息 `ajax/search/tags/{tag}`：pixpedia 词条 + 译文 + 上下级标签 + 详细说明。 */
     fun parseTagInfo(body: String, fallbackTag: String): TagInfo? {
         val root = parseObject(body) ?: return null
