@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,16 +32,17 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.softglass.shape.ContinuousCapsule
-import com.nexio.pixiv.ui.PexiovIcons
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 
 @Composable
 internal fun MuteActions(illust: Illust) {

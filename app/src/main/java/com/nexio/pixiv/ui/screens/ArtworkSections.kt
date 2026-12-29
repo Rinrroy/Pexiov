@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,7 +81,7 @@ internal fun ArtworkSectionHeader(
             if (expanded != null) {
                 Icon(
                     NexioIcons.ChevronForward,
-                    t(if (expanded) "收起评论" else "展开评论"),
+                    t(if (expanded) R.string.hide_comments else R.string.show_comments),
                     Modifier.size(15.dp).rotate(if (expanded) -90f else 90f),
                     tint = colors.onSurface.copy(alpha = 0.68f),
                 )
@@ -125,7 +126,7 @@ internal fun MoreFromArtist(
                 val sources = remember(work.thumbUrl) {
                     listOf(work.coverUrl, work.thumbUrl, work.masterUrl).filter(String::isNotBlank).distinct()
                 }
-                var source by remember(sources) { mutableStateOf(0) }
+                var source by remember(sources) { mutableIntStateOf(0) }
                 val url = sources.getOrNull(source)
                 val bounds = rememberMorphSourceBounds(14f)
                 val ratio = if (work.height > 0 && work.width > 0) work.width.toFloat() / work.height else 0.8f

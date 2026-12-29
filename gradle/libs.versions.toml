@@ -1,29 +1,35 @@
 [versions]
-work = "2.10.5"
+work = "2.12.0"
 agp = "9.5.3"
+lint = "32.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
-nexioui = "0.2.4-pexiov1"
+nexioui = "0.2.4"
 softglass = "0.1.14"
 coreKtx = "1.20.0"
-collection = "1.6.0"
+collection = "1.7.0"
 activityCompose = "1.13.1"
 lifecycle = "2.11.1"
-okhttp = "4.12.0"
+okhttp = "5.5.1"
 gson = "2.15.0"
 coil = "2.7.0"
 compottie = "2.4.0"
-palette = "1.0.0"
-kotlinxDatetime = "0.9.0"
+palette = "1.1.0"
+kotlinxDatetime = "0.9.1"
 junit = "4.13.2"
+androidxJunit = "1.3.0"
+benchmark = "1.5.0"
+profileinstaller = "1.4.1"
 robolectric = "4.18.1"
 ktlint = "15.0.1"
-miuix = "0.9.5-beta03"
+miuix = "0.9.5-rc06"
 pixivPremiumSession = "3.3.0"
 firebaseBom = "35.3.0"
 googleServices = "4.6.0"
 
 [libraries]
+lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
+lint-tests = { module = "com.android.tools.lint:lint-tests", version.ref = "lint" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
@@ -43,6 +49,9 @@ coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
 junit = { module = "junit:junit", version.ref = "junit" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version.ref = "miuix" }
 miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur", version.ref = "miuix" }
@@ -52,6 +61,9 @@ firebase-config = { module = "com.google.firebase:firebase-config" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

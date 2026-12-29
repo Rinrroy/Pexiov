@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -428,7 +427,6 @@ fun RowScope.LiquidGlassBottomTabRow(
         content = content,
     )
 }
-
 
 private val CAPTURE_GLASS_INSET_X = 2.5.dp
 private val CAPTURE_GLASS_INSET_Y = 2.5.dp

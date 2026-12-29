@@ -72,20 +72,15 @@ internal fun MainTopBar(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
     val windowForm = rememberPexiovWindowForm()
-    // 糊带盖住「折叠标题栏」再加 8dp 淡出段。
-    val topBarHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 8.dp
-    // COUI 样式的渐变模糊高度固定 96dp：糊带太矮（只剩 52dp 标题栏）时顶部模糊会弱到看不见，
-    // 按「顶栏 + 一行分段」的高度兜底，模糊才和以前带分段时一致；多出来的高度在渐变末尾只剩很弱的过渡，
-    // 不会糊住列表正文。真渐进模糊样式下按顶栏实际高度即可。
-    val blurHeight = if (com.nexio.pixiv.ui.glass.AppMaterialSettings.progressiveBlurUseFake()) {
-        statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + MainHeaderMetrics.SingleRowHeight + 8.dp
-    } else {
-        topBarHeight
-    }
+    // 糊带盖住「折叠标题栏」再加 8dp 淡出段，再向下多留一段混色/模糊过渡。
+    // 假渐进与真渐进统一同一个可视高度（此前假渐进按「顶栏 + 一行分段」兜底到 +68dp、
+    // 真渐进只有 +8dp，前者太高后者太矮）；取原两档中间值。
+    val blurHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 38.dp
+    // NexioUI 的 COUI 分支会把显式传入的 height 收窄 8dp，正好让 COUI 比标准分支矮 8dp。
     ProgressiveBlurTopBar(
         backdrop = contentBackdrop,
         height = blurHeight,
-        tintIntensity = 0.2f,
+        tintIntensity = 0.8f,
         // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
         resampleKey = resampleEpoch,
         // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样
@@ -99,7 +94,7 @@ internal fun MainTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 // 大屏横屏：标题区避让左侧栏，中轴线跟随右侧内容区
-                .then(if (isTablet && windowForm.isWideUi) Modifier.then(tabletNavRailStartPadding()) else Modifier),
+                .then(if (isTablet && windowForm.isWideUi) Modifier.tabletNavRailStartPadding() else Modifier),
         ) {
             CollapsibleTopAppBar(
                 title = controls?.compactTitle() ?: title,
@@ -107,7 +102,9 @@ internal fun MainTopBar(
                 titleTrailing = if (filterControls != null) {
                     { Icon(NexioIcons.ChevronForward, null, Modifier.size(14.dp).rotate(90f), tint = NexioTheme.colorScheme.onSurface) }
                 } else null,
-                onTitleClick = if (filterControls != null && collapsed) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
+                onTitleClick = if (filterControls != null &&
+                    collapsed
+                ) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
                 largeTitle = title,
                 showLargeTitle = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -131,7 +128,7 @@ internal fun MainTopBar(
                     if (editingHost != null) {
                         TopBarEditIconButton(
                             icon = EditSelectAllIcon,
-                            contentDescription = t(if (editingHost.allSelected) "取消全选" else "全选"),
+                            contentDescription = t(if (editingHost.allSelected) R.string.deselect_all else R.string.select_all),
                             onClick = editingHost.onToggleAll,
                             backdrop = contentBackdrop,
                             enabled = !editingHost.busy,

@@ -1,15 +1,13 @@
 package com.nexio.pixiv.ui
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.os.Build
+import android.view.RoundedCorner
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 
@@ -23,22 +21,13 @@ private val FallbackScreenCornerRadiusDp = 20.dp
 @Composable
 fun rememberScreenCornerRadiiPx(): ScreenCornerRadiiPx {
     val context = LocalContext.current
-    val config = LocalConfiguration.current
     val displayId = LocalView.current.display?.displayId
-    val measured = remember(displayId, config.screenWidthDp, config.screenHeightDp) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
-                @SuppressLint("WrongConstant")
-                val radius = wm.currentWindowMetrics.windowInsets.getRoundedCorner(0)?.radius?.toFloat() ?: 0f
-                radius
-            } catch (_: Exception) {
-                0f
-            }
-        } else {
-            0f
-        }
+    val measured = remember(context, displayId, LocalWindowInfo.current.containerSize) {
+        runCatching {
+            val window = context.getSystemService(WindowManager::class.java)
+            val insets = window?.currentWindowMetrics?.windowInsets
+            insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+        }.getOrDefault(0f)
     }
     val density = LocalDensity.current
     val fallback = remember(density) {

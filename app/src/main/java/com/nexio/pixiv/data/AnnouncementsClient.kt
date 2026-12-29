@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import androidx.core.content.edit
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,6 +61,6 @@ object AnnouncementStore {
 
     fun markSeen(id: String) {
         val next = seen() + id
-        AppSettings.prefs().edit().putStringSet(PrefsKeys.ANNOUNCEMENT_SEEN, next).apply()
+        AppSettings.prefs().edit { putStringSet(PrefsKeys.ANNOUNCEMENT_SEEN, next) }
     }
 }

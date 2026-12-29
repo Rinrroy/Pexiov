@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +40,9 @@ import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -52,18 +53,18 @@ import com.nexio.pixiv.ui.UserViewModel
 import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
-import com.nexio.pixiv.ui.components.EditSelectAllIcon
-import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.RetryNote
-import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.ResampleOnChange
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
@@ -83,11 +84,11 @@ fun UserScreen(
     userId: Long,
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenNovel: (Novel) -> Unit = {},
     onOpenLogin: () -> Unit = {},
     /** 收藏仓库：长按多选编辑底栏的「收藏」动作用；null 时收藏置灰。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
-    modifier: Modifier = Modifier,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: UserViewModel = viewModel(key = "user-$userId") { UserViewModel(userId) }
@@ -350,7 +351,9 @@ fun UserScreen(
                         if (selection.editing) {
                             TopBarEditIconButton(
                                 icon = EditSelectAllIcon,
-                                contentDescription = t(if (selection.allSelected(shownWorks)) "取消全选" else "全选"),
+                                contentDescription = t(
+                                    if (selection.allSelected(shownWorks)) R.string.deselect_all else R.string.select_all,
+                                ),
                                 onClick = { selection.toggleAll(shownWorks) },
                                 backdrop = backdrop,
                                 backdropAlpha = backdropAlpha,
@@ -405,7 +408,7 @@ private fun UserProfileCard(
                 subtitle = buildString {
                     append("UID $userId")
                     profile?.let { append(t(R.string.following_count).format(it.following)) }
-                    if (worksCount > 0) append(t(R.string.works_count).format(worksCount))
+                    if (worksCount > 0) append(I18n.quantity(R.plurals.works_count, worksCount))
                 },
                 subtitleLines = 3,
             ) {

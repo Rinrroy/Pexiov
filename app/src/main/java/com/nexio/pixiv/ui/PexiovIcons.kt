@@ -42,7 +42,7 @@ internal object PexiovIcons {
     val Feed = glyph(
         "Feed",
         "M2 9Q2 3 8 3H16Q22 3 22 9V13Q22 19 16 19H11L6.7 21.5Q5.5 22.2 5.5 20.7V18.6Q2 17.4 2 13Z" +
-            "M7.5 8a1 1 0 0 0 0 2h9a1 1 0 0 0 0-2ZM7.5 12.4a1 1 0 0 0 0 2h5.6a1 1 0 0 0 0-2Z",
+            " M7.5 8a1 1 0 0 0 0 2h9a1 1 0 0 0 0-2ZM7.5 12.4a1 1 0 0 0 0 2h5.6a1 1 0 0 0 0-2Z",
         filled = true,
     )
     val Profile = glyph(
@@ -101,7 +101,7 @@ internal object PexiovIcons {
     val Calendar = glyph(
         "Calendar",
         "M7 3V7M17 3V7M3 10H21M7 5H17Q21 5 21 9V17Q21 21 17 21H7Q3 21 3 17V9Q3 5 7 5Z" +
-            "M7.5 14H9M12 14H13.5M7.5 17.5H9",
+            " M7.5 14H9M12 14H13.5M7.5 17.5H9",
     )
     val History = glyph(
         "History",
@@ -123,7 +123,7 @@ internal object PexiovIcons {
     val Following = glyph(
         "Following",
         "M9 3.5A3.6 3.6 0 1 1 9 10.7A3.6 3.6 0 1 1 9 3.5ZM2.5 20V19C2.5 12.2 15.5 12.2 15.5 19V20Z" +
-            "M15.5 4A3.6 3.6 0 0 1 15.5 10.5M17.5 14Q21.5 15 21.5 19V20H19.5",
+            " M15.5 4A3.6 3.6 0 0 1 15.5 10.5M17.5 14Q21.5 15 21.5 19V20H19.5",
     )
     val Fanbox = glyph(
         "Fanbox",
@@ -156,7 +156,7 @@ internal object PexiovIcons {
     val Widgets = glyph(
         "Widgets",
         "M5 3H19Q21 3 21 5V8Q21 10 19 10H5Q3 10 3 8V5Q3 3 5 3Z" +
-            "M5 14H8Q10 14 10 16V19Q10 21 8 21H5Q3 21 3 19V16Q3 14 5 14ZM14 17.5H21M17.5 14V21",
+            " M5 14H8Q10 14 10 16V19Q10 21 8 21H5Q3 21 3 19V16Q3 14 5 14ZM14 17.5H21M17.5 14V21",
     )
     val Browse = glyph("Browse", "M2 12C7 2 17 2 22 12C17 22 7 22 2 12ZM12 9A3 3 0 1 1 12 15A3 3 0 0 1 12 9Z")
     val FeedSettings = glyph(

@@ -63,9 +63,9 @@ fun CollectionDetailScreen(
     cover: String,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenWeb: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
     var works by remember(id) { mutableStateOf<List<CollectionWork>>(emptyList()) }

@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.core.graphics.withTranslation
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -45,11 +46,10 @@ internal fun drawMangaText(canvas: Canvas, bounds: RectF, text: String, vertical
             } else {
                 paint.getTextBounds(line, 0, line.length, rect)
                 val scale = minOf(1f, along / layout.size * EM / rect.width(), EM / rect.height())
-                val checkpoint = canvas.save()
-                canvas.translate(0f, offset)
-                canvas.scale(scale, scale)
-                canvas.drawText(line, -rect.exactCenterX(), -rect.exactCenterY(), paint)
-                canvas.restoreToCount(checkpoint)
+                canvas.withTranslation(y = offset) {
+                    scale(scale, scale)
+                    drawText(line, -rect.exactCenterX(), -rect.exactCenterY(), paint)
+                }
             }
         }
     } finally {
@@ -58,24 +58,23 @@ internal fun drawMangaText(canvas: Canvas, bounds: RectF, text: String, vertical
 }
 
 private fun Canvas.drawVerticalGlyph(glyph: String, x: Float, y: Float, baseline: Float, paint: Paint, rect: Rect) {
-    val checkpoint = save()
-    translate(x, y)
-    val ch = glyph.first()
-    if (ch in TURN) rotate(90f)
-    paint.getTextBounds(glyph, 0, glyph.length, rect)
-    val cell = maxOf(EM.toInt(), rect.width(), rect.height()).toFloat()
-    scale(EM / cell, EM / cell)
-    when (ch) {
-        in CORNER -> drawText(glyph, cell * .44f - rect.right, -cell * .44f - rect.top, paint)
-        in "…‥ー—–―〜～" -> drawText(glyph, -rect.exactCenterX(), -rect.exactCenterY(), paint)
-        else -> {
-            // 保留引号、括号和小假名在字框内的相对位置。
-            val left = (-paint.measureText(glyph) / 2f).coerceIn(-cell / 2 - rect.left, cell / 2 - rect.right)
-            val base = baseline.coerceIn(-cell / 2 - rect.top, cell / 2 - rect.bottom)
-            drawText(glyph, left, base, paint)
+    withTranslation(x, y) {
+        val ch = glyph.first()
+        if (ch in TURN) rotate(90f)
+        paint.getTextBounds(glyph, 0, glyph.length, rect)
+        val cell = maxOf(EM.toInt(), rect.width(), rect.height()).toFloat()
+        scale(EM / cell, EM / cell)
+        when (ch) {
+            in CORNER -> drawText(glyph, cell * .44f - rect.right, -cell * .44f - rect.top, paint)
+            in "…‥ー—–―〜～" -> drawText(glyph, -rect.exactCenterX(), -rect.exactCenterY(), paint)
+            else -> {
+                // 保留引号、括号和小假名在字框内的相对位置。
+                val left = (-paint.measureText(glyph) / 2f).coerceIn(-cell / 2 - rect.left, cell / 2 - rect.right)
+                val base = baseline.coerceIn(-cell / 2 - rect.top, cell / 2 - rect.bottom)
+                drawText(glyph, left, base, paint)
+            }
         }
     }
-    restoreToCount(checkpoint)
 }
 
 private fun String.splitMangaGlyphs(): List<String> {

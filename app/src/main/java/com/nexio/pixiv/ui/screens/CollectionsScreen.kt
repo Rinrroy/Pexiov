@@ -72,9 +72,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun CollectionsScreen(
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenCollection: (CollectionItem) -> Unit = {},
     onOpenWeb: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }

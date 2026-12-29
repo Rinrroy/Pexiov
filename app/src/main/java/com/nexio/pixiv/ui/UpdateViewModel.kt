@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -12,7 +13,6 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.InvalidUpdate
 import com.nexio.pixiv.data.UpdateChecker
-import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 import com.nexio.pixiv.data.UpdateRateLimit
 import java.io.File
@@ -40,7 +40,7 @@ internal class UpdateViewModel : ViewModel() {
         private set
     var failed by mutableStateOf(false)
         private set
-    private var failureLabel by mutableStateOf("检查失败，点一下重试")
+    private var failureLabel by mutableIntStateOf(R.string.update_retry_hint)
     private var manualRequest = false
     private var promptOnFound = true
     private var pendingPrompt: Job? = null
@@ -53,7 +53,7 @@ internal class UpdateViewModel : ViewModel() {
         private set
     var apk by mutableStateOf<File?>(null)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Int?>(null)
         private set
     var installRequested by mutableStateOf(false)
         private set
@@ -72,11 +72,11 @@ internal class UpdateViewModel : ViewModel() {
         get() = info?.let { UpdateChecker.isNewer(it.tag, BuildConfig.VERSION_NAME) } == true
 
     /** 上一次检查失败（网络 / 限流 / 超时）。 */
-    val failure: String
+    val failure: Int
         get() = failureLabel
 
     /** 每次检查结束自增一次：更新页据此提示失败原因或「已是最新版本」。 */
-    var checkSerial by mutableStateOf(0)
+    var checkSerial by mutableIntStateOf(0)
         private set
 
     val summary: String
@@ -133,10 +133,10 @@ internal class UpdateViewModel : ViewModel() {
             val latest = result.getOrNull()
             if (latest == null) {
                 failureLabel = when (result.exceptionOrNull()) {
-                    is UpdateRateLimit -> "GitHub 请求受限，请稍后重试"
-                    is java.io.InterruptedIOException -> "检查更新超时，请稍后重试"
-                    is java.io.IOException -> "无法连接 GitHub，请检查网络后重试"
-                    else -> "无法读取版本信息，请稍后重试"
+                    is UpdateRateLimit -> R.string.github_rate_limit
+                    is java.io.InterruptedIOException -> R.string.update_check_timeout
+                    is java.io.IOException -> R.string.github_unreachable
+                    else -> R.string.release_parse_error
                 }
                 failed = true
             } else {
@@ -205,7 +205,7 @@ internal class UpdateViewModel : ViewModel() {
                 throw cancel
             } catch (failure: Exception) {
                 ensureActive()
-                error = if (failure is InvalidUpdate) "安装包校验失败，已停止安装" else "下载失败，请检查网络和可用空间"
+                error = if (failure is InvalidUpdate) R.string.apk_verification_failed else R.string.update_download_failed
             } finally {
                 if (task === coroutineContext[Job]) {
                     downloading = false
@@ -223,13 +223,13 @@ internal class UpdateViewModel : ViewModel() {
     fun permissionResult(granted: Boolean) {
         if (!waitingForPermission) return
         waitingForPermission = false
-        if (granted) installRequested = true else error = "未允许安装，安装包已保留"
+        if (granted) installRequested = true else error = R.string.install_permission_denied
     }
 
     fun installerFailed() {
         waitingForPermission = false
         installRequested = false
         if (apk?.isFile != true) apk = null
-        error = "无法打开系统安装界面，可前往发布页下载"
+        error = R.string.installer_unavailable
     }
 }

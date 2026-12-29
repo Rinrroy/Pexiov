@@ -193,7 +193,7 @@
         <item>Detail cards initially show the title and artist. Tap Expand to reveal tags, PID, description and mute options. Tap or hold the PID to copy it even without a hint.</item>
         <item>Circular follow buttons show a white plus on the theme color or a colored check on a pale background. Tap to follow or unfollow, or to see the sign-in prompt when signed out.</item>
         <item>HTTP and HTTPS links in artist profiles now open in the browser.</item>
-        <item>Updated NexioUI to 0.1.13 (local patch 0.1.13-pexiov1) and SoftGlass to 0.1.11.</item>
+        <item>Updated NexioUI to 0.1.13 (Pexiov patch 1) and SoftGlass to 0.1.11.</item>
     </string-array>
     <string-array name="changelog_1_6_107">
         <item>The manga download button now uses the same NexioUI dialog as the detail page. The heading, work title and actions for the current page, selected pages, all pages and cancellation are fully visible.</item>

@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /** 阅读器纸面主题。SYSTEM 跟随应用深浅色。 */
 enum class ReaderPaper(val id: String) {
@@ -124,7 +125,7 @@ object NovelReaderSettings {
     /** 记下「看原文 / 看译文 / 双语对照」的选择，下次打开任何小说都沿用。 */
     fun updateTranslationMode(mode: NovelTranslationMode) {
         translationMode = mode
-        prefs?.edit()?.putString(PrefsKeys.READER_TRANSLATION, mode.id)?.apply()
+        prefs?.edit { putString(PrefsKeys.READER_TRANSLATION, mode.id) }
     }
 
     /** 纯读：给单测与 init 用。 */
@@ -152,22 +153,22 @@ object NovelReaderSettings {
         val next = transform(style).let { sanitize(it) }
         if (next == style) return
         style = next
-        val editor = prefs?.edit() ?: return
-        editor.putInt(PrefsKeys.READER_FONT_SIZE, next.fontSize)
-        editor.putFloat(PrefsKeys.READER_LINE_SPACING, next.lineSpacing)
-        editor.putInt(PrefsKeys.READER_WEIGHT, next.weight)
-        editor.putString(PrefsKeys.READER_FONT, next.font.id)
-        editor.putString(PrefsKeys.READER_PAPER, next.paper.id)
-        editor.putBoolean(PrefsKeys.READER_PAGED, next.paged)
-        editor.putString(PrefsKeys.READER_PAGE_ANIM, next.pageAnimation.id)
-        editor.putInt(PrefsKeys.READER_H_MARGIN, next.horizontalMargin)
-        editor.putInt(PrefsKeys.READER_V_MARGIN, next.verticalMargin)
-        editor.putInt(PrefsKeys.READER_PARAGRAPH_GAP, next.paragraphSpacing)
-        editor.putBoolean(PrefsKeys.READER_INDENT, next.indent)
-        editor.putBoolean(PrefsKeys.READER_RUBY, next.showRuby)
-        editor.putBoolean(PrefsKeys.READER_KEEP_ON, next.keepScreenOn)
-        editor.putBoolean(PrefsKeys.READER_VOLUME_KEY, next.volumeKeyPaging)
-        editor.apply()
+        prefs?.edit {
+            putInt(PrefsKeys.READER_FONT_SIZE, next.fontSize)
+            putFloat(PrefsKeys.READER_LINE_SPACING, next.lineSpacing)
+            putInt(PrefsKeys.READER_WEIGHT, next.weight)
+            putString(PrefsKeys.READER_FONT, next.font.id)
+            putString(PrefsKeys.READER_PAPER, next.paper.id)
+            putBoolean(PrefsKeys.READER_PAGED, next.paged)
+            putString(PrefsKeys.READER_PAGE_ANIM, next.pageAnimation.id)
+            putInt(PrefsKeys.READER_H_MARGIN, next.horizontalMargin)
+            putInt(PrefsKeys.READER_V_MARGIN, next.verticalMargin)
+            putInt(PrefsKeys.READER_PARAGRAPH_GAP, next.paragraphSpacing)
+            putBoolean(PrefsKeys.READER_INDENT, next.indent)
+            putBoolean(PrefsKeys.READER_RUBY, next.showRuby)
+            putBoolean(PrefsKeys.READER_KEEP_ON, next.keepScreenOn)
+            putBoolean(PrefsKeys.READER_VOLUME_KEY, next.volumeKeyPaging)
+        }
     }
 
     fun reset() = update { ReaderStyle() }

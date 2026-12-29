@@ -52,6 +52,7 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -137,13 +138,13 @@ internal fun RankingScreen(
         when {
             shown.isNotEmpty() || rawItems.isEmpty() -> null
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
-                "已隐藏 R-18 作品"
+                R.string.filtered_r18
             !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->
-                "已隐藏 R-18G 作品"
+                R.string.filtered_r18g
             !AppSettings.showAi && rawItems.any { it.aiType == 2 } ->
-                "已隐藏 AI 作品"
+                R.string.filtered_ai
             rawItems.any { MuteStore.hidden(it.id, it.userId, it.tags) } ->
-                "这些作品已被屏蔽"
+                R.string.filtered_muted
             else -> null
         }
     }
@@ -180,59 +181,61 @@ internal fun RankingScreen(
         val extra = if (featured == null && viewModel.mode.r18 && !featuredMenu.expanded) "R-18" else t(R.string.local_ui_0092)
         GlassMeltGroup(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), config = GlassMeltConfig(enabled = false)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth()) {
-                // 保留原分段的滑选和弹簧。最后一段单独排版，给文字和矢量箭头同等的居中空间。
-                SegmentedControl(
-                    options = modes.map { it.shortLabel() } + "",
-                    selectedIndex = selected,
-                    onSelect = { index ->
-                        val mode = modes.getOrNull(index)
-                        if (mode == null) featuredMenu.expanded = true else viewModel.selectMode(mode)
-                    },
-                    backdrop = chromeBackdrop,
-                    surfaceAlpha = 0f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                Row(
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(1f / (modes.size + 1)).height(SegmentedControlDefaults.ContainerHeight)
-                        .onGloballyPositioned {
-                            val origin = it.positionInRoot()
-                            featuredMenu.anchor = origin.copy(
-                                x = origin.x + it.size.width,
-                                y = origin.y + it.size.height,
-                            )
-                        }
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Tab
-                            this.selected = selected == modes.size
-                            onClick {
-                                featuredMenu.expanded = true
-                                true
-                            }
+                Box(Modifier.fillMaxWidth()) {
+                    // 保留原分段的滑选和弹簧。最后一段单独排版，给文字和矢量箭头同等的居中空间。
+                    SegmentedControl(
+                        options = modes.map { it.shortLabel() } + "",
+                        selectedIndex = selected,
+                        onSelect = { index ->
+                            val mode = modes.getOrNull(index)
+                            if (mode == null) featuredMenu.expanded = true else viewModel.selectMode(mode)
                         },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                ) {
-                    NexioText(
-                        extra,
-                        modifier = Modifier.weight(1f, fill = false),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        backdrop = chromeBackdrop,
+                        surfaceAlpha = 0f,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Icon(NexioIcons.Basic.ArrowUpDown, null, Modifier.size(10.dp, 14.dp), tint = tint)
+                    val tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                    Row(
+                        Modifier.align(
+                            Alignment.CenterEnd,
+                        ).fillMaxWidth(1f / (modes.size + 1)).height(SegmentedControlDefaults.ContainerHeight)
+                            .onGloballyPositioned {
+                                val origin = it.positionInRoot()
+                                featuredMenu.anchor = origin.copy(
+                                    x = origin.x + it.size.width,
+                                    y = origin.y + it.size.height,
+                                )
+                            }
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Tab
+                                this.selected = selected == modes.size
+                                onClick {
+                                    featuredMenu.expanded = true
+                                    true
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                    ) {
+                        NexioText(
+                            extra,
+                            modifier = Modifier.weight(1f, fill = false),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(NexioIcons.Basic.ArrowUpDown, null, Modifier.size(10.dp, 14.dp), tint = tint)
+                    }
                 }
-            }
-            if (featured != null) {
-                KindSegmentedControl(
-                    selectedIndex = viewModel.featuredFilter,
-                    onSelect = viewModel::selectFeatureFilter,
-                    options = featured.options.map { t(it) },
-                )
-            }
+                if (featured != null) {
+                    KindSegmentedControl(
+                        selectedIndex = viewModel.featuredFilter,
+                        onSelect = viewModel::selectFeatureFilter,
+                        options = featured.options.map { t(it) },
+                    )
+                }
             }
         }
     }
@@ -328,7 +331,7 @@ private fun rankingItems(
     onOpenDetail: (Illust) -> Unit,
     onOpenUser: (Long) -> Unit,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
-    filteredHint: String? = null,
+    filteredHint: Int? = null,
     onOpenSettings: () -> Unit = {},
     selectionMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
@@ -474,7 +477,7 @@ private fun ArtistRankCard(artist: PixShaftArtistRank, onClick: () -> Unit) {
 
 /** 无废片画师卡第二行文案：作品数 · 收藏中位数 · 达标率 · 下四分位。 */
 internal fun artistRankStats(artist: PixShaftArtistRank): String = listOfNotNull(
-    artist.workCount?.let { t(R.string.artist_work_count).format(it) },
+    artist.workCount?.let { I18n.quantity(R.plurals.artist_work_count, it) },
     artist.p50Bookmarks?.let { t(R.string.artist_median).format(formatCount(it)) },
     artist.hitRate?.let { t(R.string.artist_hit_rate_percent).format((it * 100).roundToInt()) },
     artist.p25Bookmarks?.let { t(R.string.artist_lower_quartile).format(formatCount(it)) },

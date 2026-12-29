@@ -69,7 +69,7 @@ fun rememberLoadingNote(notes: List<Int> = loadingNotes): String {
 
 /** 内容已出现时，进度与重试只占一行，失败保留已读列表。 */
 @Composable
-fun LoadingMoreNote(modifier: Modifier = Modifier, text: String = "正在加载更多…") {
+fun LoadingMoreNote(modifier: Modifier = Modifier, text: String = t(R.string.legacy_loading_more)) {
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -77,7 +77,7 @@ fun LoadingMoreNote(modifier: Modifier = Modifier, text: String = "正在加载�
     ) {
         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, size = 16.dp)
         NexioText(
-            text = t(text),
+            text = text,
             style = NexioTheme.textStyles.footnote1,
             color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.68f),
         )
@@ -98,7 +98,7 @@ internal fun RetryButton(onClick: () -> Unit, compact: Boolean = true) {
     ) {
         Icon(NexioIcons.Refresh, null, Modifier.size(17.dp), tint = ink)
         NexioText(
-            text = t(if (compact) "重试" else "重新加载"),
+            text = t(if (compact) R.string.retry else R.string.legacy_reload),
             style = NexioTheme.textStyles.body2,
             color = ink,
             fontWeight = FontWeight.Medium,

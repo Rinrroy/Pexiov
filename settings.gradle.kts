@@ -37,3 +37,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "NexioPixiv"
 include(":app")
+include(":baselineprofile")
+include(":lint-rules")

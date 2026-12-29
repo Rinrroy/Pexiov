@@ -89,7 +89,7 @@ internal object CommentsApi {
         val body = text.trim()
         if (body.isEmpty()) throw CommentFailure(I18n.t(R.string.comment_cant_be_empty))
         if (body.codePointCount(0, body.length) > MAX_LENGTH) {
-            throw CommentFailure(I18n.t(R.string.comment_max_length).format(MAX_LENGTH))
+            throw CommentFailure(I18n.quantity(R.plurals.comment_max_length, MAX_LENGTH))
         }
         val path = if (novel) "/novel/rpc/post_comment.php" else "/rpc/post_comment.php"
         sendForm(path, workUrl(novel, id)) { uid -> commentFields(novel, id, uid, body, parentId) }

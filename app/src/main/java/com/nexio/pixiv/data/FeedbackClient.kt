@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.os.Build
+import androidx.core.content.edit
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.nexio.pixiv.BuildConfig
@@ -174,7 +175,7 @@ object FeedbackClient {
         val prefs = AppSettings.prefs()
         prefs.getString(PrefsKeys.FEEDBACK_DEVICE_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
         val id = UUID.randomUUID().toString()
-        prefs.edit().putString(PrefsKeys.FEEDBACK_DEVICE_ID, id).apply()
+        prefs.edit { putString(PrefsKeys.FEEDBACK_DEVICE_ID, id) }
         return id
     }
 

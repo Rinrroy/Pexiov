@@ -93,43 +93,43 @@ internal fun RankingDateSheet(
     extraFilters: @Composable () -> Unit,
 ) {
     val today = LocalDate.now(tokyoZone)
-        val current = rankingDateOrNull(date)?.coerceAtMost(latest) ?: latest
-        fun select(day: LocalDate) {
-            onSelectDate(rankingDateKey(day.coerceAtMost(latest), latest))
-            close()
-        }
-        val locale = I18n.locale
-        val primary = NexioTheme.colorScheme.primary
-        OverlayDialog(
-            show = show,
-            title = t(R.string.select_ranking_date),
-            liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-            onDismissRequest = close,
-        ) {
-            // 月份可能跨六周；横屏高度不足时整张日历可滚动。
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                val startDate = kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
-                val todayDate = kotlinx.datetime.LocalDate(today.year, today.monthValue, today.dayOfMonth)
-                DateRangeCalendar(
-                    selectedStart = startDate,
-                    selectedEnd = startDate,
-                    onRangeSelected = { start, _ -> select(LocalDate.of(start.year, start.month.number, start.day)) },
-                    strings = CalendarStrings(
-                        weekdayLabels = DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, locale) },
-                        previousMonthContentDescription = t(R.string.local_ui_0009),
-                        nextMonthContentDescription = t(R.string.local_ui_0012),
-                    ),
-                    mode = CalendarMode.Single,
-                    yearRange = 2007..latest.year,
-                    initialMonth = startDate,
-                    showHeader = true,
-                    today = todayDate,
-                    todayContent = primary,
-                )
-                extraFilters()
-            }
+    val current = rankingDateOrNull(date)?.coerceAtMost(latest) ?: latest
+    fun select(day: LocalDate) {
+        onSelectDate(rankingDateKey(day.coerceAtMost(latest), latest))
+        close()
+    }
+    val locale = I18n.locale
+    val primary = NexioTheme.colorScheme.primary
+    OverlayDialog(
+        show = show,
+        title = t(R.string.select_ranking_date),
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+        onDismissRequest = close,
+    ) {
+        // 月份可能跨六周；横屏高度不足时整张日历可滚动。
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val startDate = kotlinx.datetime.LocalDate(current.year, current.monthValue, current.dayOfMonth)
+            val todayDate = kotlinx.datetime.LocalDate(today.year, today.monthValue, today.dayOfMonth)
+            DateRangeCalendar(
+                selectedStart = startDate,
+                selectedEnd = startDate,
+                onRangeSelected = { start, _ -> select(LocalDate.of(start.year, start.month.number, start.day)) },
+                strings = CalendarStrings(
+                    weekdayLabels = DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, locale) },
+                    previousMonthContentDescription = t(R.string.local_ui_0009),
+                    nextMonthContentDescription = t(R.string.local_ui_0012),
+                ),
+                mode = CalendarMode.Single,
+                yearRange = 2007..latest.year,
+                initialMonth = startDate,
+                showHeader = true,
+                today = todayDate,
+                todayContent = primary,
+            )
+            extraFilters()
         }
     }
+}
 
 /** 周榜/月榜：OverlayDialog 内用 NumberPicker 选择期数（每个选项即 pixiv 对应截止日往前滚动的统计区间）。 */
 @Composable

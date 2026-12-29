@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
@@ -125,7 +126,7 @@ internal object TagGlossary {
     private fun persist() {
         val json = JsonObject()
         entries.values.forEach { entry -> json.addProperty(entry.original, entry.translation) }
-        prefs.edit().putString(PrefsKeys.TAG_GLOSSARY_ENTRIES, json.toString()).apply()
+        prefs.edit { putString(PrefsKeys.TAG_GLOSSARY_ENTRIES, json.toString()) }
         version++
     }
 

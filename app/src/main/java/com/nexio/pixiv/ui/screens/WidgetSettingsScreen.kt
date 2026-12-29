@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,7 +65,6 @@ import com.nexio.pixiv.widget.WidgetStyle
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -303,17 +303,17 @@ internal fun WidgetPreview(
     val title = snapshot?.title?.takeIf { it.isNotBlank() } ?: I18n.t(R.string.fetching_todays_1)
     val author = snapshot?.author.orEmpty()
     val stamp = snapshot?.updatedAt?.takeIf { it > 0L }?.let {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
+        SimpleDateFormat("MM-dd HH:mm", I18n.locale).format(Date(it))
     }.orEmpty()
     val rankText = if (custom) {
-        I18n.t(R.string.widget_custom_pid_rank, snapshot?.illustId.toString())
+        I18n.t(R.string.widget_custom_pid_rank, snapshot.illustId.toString())
     } else {
         "${I18n.t(R.string.daily_ranking)} · #1"
     }
     val updatedText = when {
         custom -> {
-            val format = NumberFormat.getIntegerInstance(Locale.getDefault())
-            I18n.t(R.string.widget_custom_stats, format.format(snapshot?.views ?: 0), format.format(snapshot?.bookmarks ?: 0))
+            val format = NumberFormat.getIntegerInstance(I18n.locale)
+            I18n.t(R.string.widget_custom_stats, format.format(snapshot.views), format.format(snapshot.bookmarks))
         }
         stamp.isEmpty() -> I18n.t(R.string.tap_view)
         else -> I18n.t(R.string.updated_at, stamp)
@@ -458,7 +458,7 @@ private fun CoverImage(snapshot: WidgetSnapshot?, modifier: Modifier = Modifier)
 internal fun WidgetPidCard(onChanged: (WidgetSnapshot?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var currentPid by remember { mutableStateOf(RankingWidget.customPid(context)) }
+    var currentPid by remember { mutableLongStateOf(RankingWidget.customPid(context)) }
     var draft by remember { mutableStateOf(currentPid.takeIf { it > 0L }?.toString().orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }

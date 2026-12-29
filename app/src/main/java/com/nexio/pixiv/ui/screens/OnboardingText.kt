@@ -122,7 +122,8 @@ internal object OnboardingText {
             "the translation key is encrypted with the system Keystore. Browsing, searching and bookmarking talk to pixiv; " +
             "popularity search without a membership borrows a shared session directly from pixshaft.com and sends your pixiv " +
             "account UID and search terms; translation sends the source text to the provider you configured; ECH looks up " +
-            "settings via AliDNS; update checks reach GitHub by default and can be turned off in App updates → More → Update settings. See section 5 of the privacy policy.",
+            "settings via AliDNS; update checks reach GitHub by default and can be turned off in " +
+            "App updates → More → Update settings. See section 5 of the privacy policy.",
         "ログイン用トークン、閲覧・検索履歴、ブックマーク、ダウンロード、ミュート、新着チェックは端末内のみに保存し、" +
             "翻訳キーはシステムの Keystore で暗号化します。閲覧・検索・ブックマークは pixiv に問い合わせます。" +
             "非会員の人気順検索は pixshaft.com から共有セッションを直接借り、pixiv アカウント UID と検索語を送信します。" +
@@ -313,7 +314,9 @@ internal object OnboardingText {
     val echHint get() = text(
         "为 pixiv 接口和图片连接加密握手信息；开着系统 VPN 或代理时会自动走普通连接。网页授权仍使用系统网络。",
         "為 pixiv 介面和圖片連線加密交握資訊；開著系統 VPN 或代理時會自動走普通連線。網頁授權仍使用系統網路。",
-        "Encrypts the client hello for pixiv API and image connections. When a system VPN or proxy is active it automatically uses the normal connection. Web sign-in still uses the system network.",
+        "Encrypts the client hello for pixiv API and image connections. " +
+            "When a system VPN or proxy is active it automatically uses the normal connection. " +
+            "Web sign-in still uses the system network.",
         "pixiv の API と画像の接続時にハンドシェイク情報を暗号化します。システム VPN やプロキシが有効な間は自動的に通常接続になります。ウェブ認証にはシステムのネットワークを使います。",
     )
     val echUnsupported get() = text("需要 Android 17 或更高版本", "需要 Android 17 以上版本", "Requires Android 17 or later", "Android 17 以降が必要です")

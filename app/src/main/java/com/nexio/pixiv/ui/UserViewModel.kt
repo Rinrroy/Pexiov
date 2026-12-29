@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -49,7 +50,7 @@ internal class UserViewModel(
         private set
 
     /** 作者作品总数（插画+漫画+小说，网页 profile/all）；拿不到为 0，界面回落到已加载数。 */
-    var totalWorks by mutableStateOf(0)
+    var totalWorks by mutableIntStateOf(0)
         private set
 
     /** 作者的小说（按新→旧），第一次切到「小说」页才加载。 */
@@ -69,7 +70,7 @@ internal class UserViewModel(
         private set
 
     /** 当前显示的分页：0 = 插画，1 = 小说。 */
-    var tab by mutableStateOf(0)
+    var tab by mutableIntStateOf(0)
         private set
 
     private var nextUrl: String? = null

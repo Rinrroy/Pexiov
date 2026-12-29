@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.WebViewActivity
 
@@ -30,7 +31,7 @@ object ExternalOpen {
             val opened = fanboxOpener?.let { runCatching { it(url) }.getOrDefault(false) } == true
             if (opened) return true
         }
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val uri = runCatching { url.toUri() }.getOrNull() ?: return false
         if (browser(context, uri)) return true
         return runCatching {
             context.startActivity(
@@ -44,7 +45,7 @@ object ExternalOpen {
 
     /** 只交给真正的浏览器（找不到就返回 false，不退回内置 WebView）——浏览器登录用。 */
     fun openBrowser(context: Context, url: String): Boolean {
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val uri = runCatching { url.toUri() }.getOrNull() ?: return false
         return browser(context, uri)
     }
 

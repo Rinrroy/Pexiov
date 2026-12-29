@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.nexio.pixiv.R
@@ -73,7 +75,7 @@ object AuthManager {
         private set
     var userName by mutableStateOf("")
         private set
-    var userId by mutableStateOf(0L)
+    var userId by mutableLongStateOf(0L)
         private set
     var isPremium by mutableStateOf(false)
         private set
@@ -113,7 +115,7 @@ object AuthManager {
         codeVerifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         // 浏览器登录时本进程可能在后台被回收：verifier 落盘，回调回来还能换令牌。
         if (::prefs.isInitialized) {
-            prefs.edit().putString(PrefsKeys.LOGIN_CODE_VERIFIER, SecurePrefs.encrypt(codeVerifier)).apply()
+            prefs.edit { putString(PrefsKeys.LOGIN_CODE_VERIFIER, SecurePrefs.encrypt(codeVerifier)) }
         }
         val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(Charsets.US_ASCII))
         val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -145,7 +147,7 @@ object AuthManager {
             currentCoroutineContext().ensureActive()
             storeToken(json, session, "web")
             codeVerifier = ""
-            if (::prefs.isInitialized) prefs.edit().remove(PrefsKeys.LOGIN_CODE_VERIFIER).apply()
+            if (::prefs.isInitialized) prefs.edit { remove(PrefsKeys.LOGIN_CODE_VERIFIER) }
         }
     }
 
@@ -226,7 +228,7 @@ object AuthManager {
                     synchronized(this@AuthManager) {
                         check(generation == expectedSession && isLoggedIn && userId == expectedUid) { I18n.t(R.string.account_changed) }
                         val latest = AccountInfo.read(user, info.expiresAt, info.method, info, profile)
-                        prefs.edit().putBoolean(PrefsKeys.IS_PREMIUM, premium).apply()
+                        prefs.edit { putBoolean(PrefsKeys.IS_PREMIUM, premium) }
                         info = latest
                         isPremium = premium
                         premiumKnown = true
@@ -275,7 +277,7 @@ object AuthManager {
     fun rememberAvatar(uid: Long, url: String) {
         if (!isLoggedIn || uid != userId || url.isBlank() || url == userAvatar) return
         userAvatar = url
-        prefs.edit().putString(PrefsKeys.USER_AVATAR, url).apply()
+        prefs.edit { putString(PrefsKeys.USER_AVATAR, url) }
     }
 
     suspend fun loginWithRefreshToken(token: String): Result<Unit> = withContext(Dispatchers.IO) {
@@ -298,7 +300,7 @@ object AuthManager {
         cachedPlainTokenExpiresAtMs = 0L
         premiumCheckedAtMs = 0L
         premiumCheckedUid = 0L
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         AppHttp.clearCache()
         PixivWeb.invalidateAuth()
         isLoggedIn = false
@@ -355,23 +357,21 @@ object AuthManager {
         fun protect(value: String): String = SecurePrefs.encrypt(value).also {
             check(it.isEmpty() || SecurePrefs.isEncrypted(it)) { I18n.t(R.string.login_storage_error) }
         }
-        prefs.edit()
-            .putString(PrefsKeys.ACCESS_TOKEN, protect(access))
-            .putString(PrefsKeys.REFRESH_TOKEN, protect(refresh))
-            .putLong(PrefsKeys.EXPIRES_AT, expiresAt)
-            .putString(PrefsKeys.USER_NAME, name)
-            .putLong(PrefsKeys.USER_ID, id)
-            .putString(PrefsKeys.ACCOUNT_HANDLE, next.handle)
-            .putString(PrefsKeys.ACCOUNT_MAIL, protect(next.email))
-            .putString(PrefsKeys.ACCOUNT_VERIFIED, next.verified?.toString())
-            .putInt(PrefsKeys.ACCOUNT_RATING, next.rating ?: -1)
-            .putString(PrefsKeys.ACCOUNT_LOGIN, next.method)
-            .apply {
-                val premium = next.premium
-                if (premium != null) putBoolean(PrefsKeys.IS_PREMIUM, premium) else remove(PrefsKeys.IS_PREMIUM)
-            }
-            .putString(PrefsKeys.USER_AVATAR, avatar)
-            .apply()
+        prefs.edit {
+            putString(PrefsKeys.ACCESS_TOKEN, protect(access))
+            putString(PrefsKeys.REFRESH_TOKEN, protect(refresh))
+            putLong(PrefsKeys.EXPIRES_AT, expiresAt)
+            putString(PrefsKeys.USER_NAME, name)
+            putLong(PrefsKeys.USER_ID, id)
+            putString(PrefsKeys.ACCOUNT_HANDLE, next.handle)
+            putString(PrefsKeys.ACCOUNT_MAIL, protect(next.email))
+            putString(PrefsKeys.ACCOUNT_VERIFIED, next.verified?.toString())
+            putInt(PrefsKeys.ACCOUNT_RATING, next.rating ?: -1)
+            putString(PrefsKeys.ACCOUNT_LOGIN, next.method)
+            val premium = next.premium
+            if (premium != null) putBoolean(PrefsKeys.IS_PREMIUM, premium) else remove(PrefsKeys.IS_PREMIUM)
+            putString(PrefsKeys.USER_AVATAR, avatar)
+        }
         if (login != null) generation++
         if (!same) {
             premiumCheckedAtMs = 0L

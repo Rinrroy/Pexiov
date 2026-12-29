@@ -3,9 +3,9 @@ package com.nexio.pixiv.data
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.net.toUri
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 
@@ -18,7 +18,7 @@ import com.nexio.pixiv.data.I18n.t
 object SystemSettings {
 
     fun openAppLinkSettings(context: Context) {
-        val uri = Uri.parse("package:" + context.packageName)
+        val uri = "package:${context.packageName}".toUri()
         val candidates = listOf(
             Intent().setComponent(
                 ComponentName(

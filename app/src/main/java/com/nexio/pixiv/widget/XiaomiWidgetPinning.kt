@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.edit
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.PrefsKeys
@@ -147,9 +148,9 @@ internal object XiaomiWidgetPinning {
         val component = variant.component(app)
         val before = manager.getAppWidgetIds(component).toSet()
         val pending = (System.currentTimeMillis() + PIN_TIMEOUT_MS).toString() + SEPARATOR + before.joinToString(",")
-        prefs(app).edit().putString(variant.pendingKey, pending).apply()
+        prefs(app).edit { putString(variant.pendingKey, pending) }
         if (!runCatching { app.sendBroadcast(intent) }.isSuccess) {
-            prefs(app).edit().remove(variant.pendingKey).apply()
+            prefs(app).edit { remove(variant.pendingKey) }
             return XiaomiPinResult.UNAVAILABLE
         }
         repeat(POLL_TIMES) {
@@ -157,7 +158,7 @@ internal object XiaomiWidgetPinning {
             if (manager.getAppWidgetIds(component).any { it !in before }) {
                 // onUpdate 可能已经先一步确认并弹过提示；pending 还在才由这里弹，避免重复
                 val stillPending = prefs(app).getString(variant.pendingKey, null) != null
-                prefs(app).edit().remove(variant.pendingKey).apply()
+                prefs(app).edit { remove(variant.pendingKey) }
                 if (stillPending) {
                     Toast.makeText(app, I18n.t(R.string.widget_xiaomi_add_success), Toast.LENGTH_SHORT).show()
                 }
@@ -183,12 +184,12 @@ internal object XiaomiWidgetPinning {
         val parts = raw.split(SEPARATOR, limit = 2)
         val expireAt = parts[0].toLongOrNull()
         if (expireAt == null || System.currentTimeMillis() > expireAt) {
-            prefs(app).edit().remove(variant.pendingKey).apply()
+            prefs(app).edit { remove(variant.pendingKey) }
             return
         }
         val before = parts.getOrNull(1).orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
         if (widgetIds.any { it !in before }) {
-            prefs(app).edit().remove(variant.pendingKey).apply()
+            prefs(app).edit { remove(variant.pendingKey) }
             Toast.makeText(app, I18n.t(R.string.widget_xiaomi_add_success), Toast.LENGTH_SHORT).show()
         }
     }

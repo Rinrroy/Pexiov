@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,7 +48,6 @@ import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
-import com.nexio.pixiv.ui.components.HomeIllustEditHeader
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadFailure
@@ -86,10 +84,10 @@ fun RecommendScreen(
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenPixivision: (PixivisionItem) -> Unit = {},
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onOpenNovel: (Novel) -> Unit = {},
-    modifier: Modifier = Modifier,
     /** 推荐页编辑底栏宿主（主界面底栏槽位统一绘制玻璃编辑底栏）。 */
     editBar: EditBarHost? = null,
 ) {

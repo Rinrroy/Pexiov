@@ -107,9 +107,9 @@ internal fun FanboxHomeScreen(
     onOpenFollowing: () -> Unit,
     onOpenCreator: (String) -> Unit,
     onOpenPost: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenLogin: () -> Unit = {},
     initialQuery: String? = null,
-    modifier: Modifier = Modifier,
 ) {
     val feedState = rememberLazyListState()
     val focus = LocalFocusManager.current
@@ -617,7 +617,12 @@ internal fun FanboxCreatorScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading && creator == null) {
@@ -841,7 +846,12 @@ internal fun FanboxTagScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
@@ -889,12 +899,12 @@ internal fun FanboxTagScreen(
 @Composable
 internal fun FanboxPostScreen(
     postId: String,
+    modifier: Modifier = Modifier,
     initialTitle: String = "",
     onBack: () -> Unit,
     onOpenCreator: (String) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
     onOpenPost: (String, String) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -992,7 +1002,12 @@ internal fun FanboxPostScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {

@@ -156,7 +156,6 @@ import com.nexio.pixiv.data.isTranslatableProse
 import com.nexio.pixiv.data.resolveReaderHeadingTitle
 import com.nexio.pixiv.ui.NovelViewModel
 import com.nexio.pixiv.ui.PexiovIcons
-import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
@@ -232,10 +231,10 @@ internal fun NovelReaderScreen(
     novel: Novel,
     isTopLayer: () -> Boolean,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenSeries: (SeriesRef) -> Unit = {},
     onOpenEpisode: (Novel) -> Unit = {},
     onOpenAi: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1931,7 +1930,9 @@ internal fun NovelReaderScreen(
             val position = if (style.paged) {
                 pagerState.currentPage
             } else {
-                (listState.firstVisibleItemIndex - 1).coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
+                remember(listState, total) {
+                    derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceIn(0, total - 1) }
+                }.value
             }
             val fraction = if (total <= 1) 1f else (position.toFloat() / (total - 1)).coerceIn(0f, 1f)
             var dragFraction by remember(novel.id) { mutableFloatStateOf(-1f) }
