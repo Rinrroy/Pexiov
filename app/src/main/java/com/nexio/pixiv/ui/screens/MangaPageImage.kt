@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
@@ -44,6 +45,7 @@ import com.nexio.pixiv.data.MaxInkPlanPixels
 import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.cleanPlacedTiles
 import com.nexio.pixiv.data.inkPlanDimensions
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -304,6 +306,17 @@ private val readerDecoder = Decoder.Factory { result, options, _ ->
 
 internal fun readerDecodeSize(width: Int, height: Int, maxPixels: Long = MaxReaderPixels): Size? =
     inkPlanDimensions(width, height, maxPixels)?.let { (w, h) -> Size(w, h) }
+
+/** 共享元素转场预览位图的像素尺寸：塞进目标框且不放大原图，避免每帧对超大原图做全屏缩放采样（issue #65）。 */
+internal fun transitionPreviewSize(srcW: Int, srcH: Int, maxW: Int, maxH: Int): IntSize {
+    if (srcW <= 0 || srcH <= 0) return IntSize.Zero
+    if (maxW <= 0 || maxH <= 0) return IntSize(srcW, srcH)
+    val ratio = minOf(maxW.toFloat() / srcW, maxH.toFloat() / srcH, 1f)
+    return IntSize(
+        (srcW * ratio).roundToInt().coerceIn(1, srcW),
+        (srcH * ratio).roundToInt().coerceIn(1, srcH),
+    )
+}
 
 internal fun letteringDecodeSize(width: Int, height: Int): Size? =
     readerDecodeSize(width, height, MaxLetteringPixels)

@@ -81,6 +81,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.graphics.scale
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.memory.MemoryCache
@@ -115,7 +117,6 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -445,18 +446,10 @@ fun ImageViewerScreen(
             val size = window.containerSize
             1f - viewerDismissFraction(dismissOffset, vertical, size)
         }
-        target.currentBitmapProvider = {
-            val idx = zoomOverlay ?: current
-            pages.getOrNull(idx)?.let { url ->
-                val letter = if (showTranslation && manga) progress.lines.getOrNull(idx) else null
-                peekViewerPageBitmap(url, letter)?.asImageBitmap()
-            }
-        }
     }
     DisposableEffect(geometry) {
         onDispose {
             geometry?.currentImageRectProvider = null
-            geometry?.currentBitmapProvider = null
             geometry?.currentBackdropAlphaProvider = null
         }
     }
@@ -489,8 +482,6 @@ fun ImageViewerScreen(
         )
     }
 
-    // 弹窗的玻璃采样层：只录这一页的纯黑底与图片，弹窗画在采样层外采它。
-    val dialogBackdrop = rememberLayerBackdrop()
     val topBarBackdrop = rememberLayerBackdrop()
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // 自己的 Scaffold 当弹层宿主：根 Scaffold 的宿主在主层里，二级页推开后会被缩放裁切。
@@ -503,7 +494,6 @@ fun ImageViewerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(dialogBackdrop)
                 .onSizeChanged { viewportSize = it },
         ) {
             // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放/平移。
@@ -1312,11 +1302,9 @@ class ViewerOriginResolver {
 @Stable
 class ViewerGeometry {
     internal var currentImageRectProvider: (() -> Rect?)? = null
-    internal var currentBitmapProvider: (() -> ImageBitmap?)? = null
     internal var currentBackdropAlphaProvider: (() -> Float)? = null
 
     fun currentImageRect(): Rect? = currentImageRectProvider?.invoke()
-    fun currentBitmap(): ImageBitmap? = currentBitmapProvider?.invoke()
     /** 跟手退出拖动期间黑底被逐渐揭开后的不透明度，收回转场从这里接着淡出，避免黑底闪一下。 */
     fun currentBackdropAlpha(): Float = currentBackdropAlphaProvider?.invoke() ?: 1f
 }
@@ -1563,7 +1551,6 @@ internal fun ViewerOverlayHost(
                 to = to,
                 model = model,
                 thumb = thumb,
-                bitmapHint = session.geometry.currentBitmap(),
                 scrimMultiplier = transitionScrim,
             )
         }
@@ -1586,7 +1573,11 @@ internal fun ViewerOverlayHost(
     }
 }
 
-/** 动画层：只画当前页图片与黑底，位置 / 大小按 [progress] 在 [from] 与 [to] 之间连续插值。 */
+/**
+ * 动画层：只画当前页预览图与黑底，位置 / 大小按 [progress] 在 [from] 与 [to] 之间连续插值。
+ * 原图可能高达上千万像素，转场期间每帧全屏缩放它的纹理带宽极大；这里只用它的视口尺寸降采样预览（issue #65），
+ * 详情页自身的原图与看图器内的高清大图保持不变，落点衔接不受影响。
+ */
 @Composable
 private fun GalleryTransitionLayer(
     progress: () -> Float,
@@ -1594,22 +1585,36 @@ private fun GalleryTransitionLayer(
     to: Rect,
     model: String,
     thumb: String?,
-    bitmapHint: ImageBitmap?,
     scrimMultiplier: Float = 1f,
 ) {
     val context = LocalContext.current
-    val bitmap: ImageBitmap? = remember(model, thumb, bitmapHint) {
-        bitmapHint ?: run {
-            val memory = context.imageLoader.memoryCache
-            val cached = memory?.get(MemoryCache.Key(model))?.bitmap
-                ?: thumb?.takeIf { it != model }?.let { memory?.get(MemoryCache.Key(it))?.bitmap }
-                ?: peekViewerPageBitmap(model)
-                ?: thumb?.let { peekViewerPageBitmap(it) }
-            cached?.asImageBitmap()
-        }
-    }
     val safeTo = if (to.width > 1f && to.height > 1f) to else from
     val safeFrom = if (from.width > 1f && from.height > 1f) from else safeTo
+    val targetW = safeTo.width.roundToInt().coerceAtLeast(1)
+    val targetH = safeTo.height.roundToInt().coerceAtLeast(1)
+    val preview: ImageBitmap? = remember(model, thumb, targetW, targetH) {
+        val memory = context.imageLoader.memoryCache
+        val candidates = buildList {
+            peekViewerPageBitmap(model)?.let { add(it) }
+            memory?.get(MemoryCache.Key(model))?.bitmap?.let { add(it) }
+            if (!thumb.isNullOrBlank() && thumb != model) {
+                peekViewerPageBitmap(thumb)?.let { add(it) }
+                memory?.get(MemoryCache.Key(thumb))?.bitmap?.let { add(it) }
+            }
+        }
+        // 只在源图比目标框大时生成缩放副本（预览位图不进静态缓存，转场结束后随图层释放；不 recycle 缓存原图）。
+        candidates.firstNotNullOfOrNull { src ->
+            runCatching {
+                val size = transitionPreviewSize(src.width, src.height, targetW, targetH)
+                val output = if (size.width < src.width || size.height < src.height) {
+                    src.scale(size.width, size.height, filter = true)
+                } else {
+                    src
+                }
+                output.asImageBitmap()
+            }.getOrNull()
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1622,8 +1627,6 @@ private fun GalleryTransitionLayer(
             },
     ) {
         if (safeTo.width > 1f && safeTo.height > 1f) {
-            val targetW = safeTo.width.roundToInt().coerceAtLeast(1)
-            val targetH = safeTo.height.roundToInt().coerceAtLeast(1)
             Box(
                 modifier = Modifier
                     .layout { measurable, constraints ->
@@ -1645,11 +1648,12 @@ private fun GalleryTransitionLayer(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (bitmap != null) {
+                if (preview != null) {
                     Image(
-                        bitmap = bitmap,
+                        bitmap = preview,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.Medium,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (model.isNotBlank()) {
