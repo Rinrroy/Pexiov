@@ -77,6 +77,7 @@ fun NovelCard(
                         .drawWithContent { if (!source.hidden) drawContent() }
                         .continuousClip(NovelCardRadius)
                         .continuousBorder(0.8.dp, coverBorder, coverShape),
+                    needsStrip = false,
                     onBitmap = { source.bitmap = it },
                 )
             } else {

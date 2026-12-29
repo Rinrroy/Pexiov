@@ -1,11 +1,11 @@
 package com.nexio.pixiv.ui.components
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +45,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import coil.compose.AsyncImage
-import coil.imageLoader
+import coil.fetch.Fetcher
 import coil.request.ImageRequest
-import coil.request.SuccessResult
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.theme.NexioTheme
@@ -56,55 +56,78 @@ import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
+import java.util.concurrent.ArrayBlockingQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val StripWidth = 160
 private const val StripHeight = 64
 private const val MaxStripCacheBytes = 6 * 1024 * 1024
 
-/** 用积分图在常数时间内求任意半径的均值。上缘保留细节，往下逐行增大模糊半径。 */
-internal fun blurCoverStrip(pixels: IntArray, width: Int, height: Int): IntArray {
-    require(width > 0 && height > 0 && pixels.size == width * height)
-    val stride = width + 1
-    val sums = IntArray(stride * (height + 1))
-    val out = IntArray(pixels.size) { 0xff000000.toInt() }
-    for (shift in 0..16 step 8) {
-        for (y in 0 until height) {
-            var row = 0
-            for (x in 0 until width) {
-                row += (pixels[y * width + x] ushr shift) and 255
-                val pos = (y + 1) * stride + x + 1
-                sums[pos] = row + sums[pos - stride]
-            }
-        }
-        for (y in 0 until height) {
-            val radius = y * 12 / height
-            val top = (y - radius).coerceAtLeast(0)
-            val bottom = (y + radius + 1).coerceAtMost(height)
-            for (x in 0 until width) {
-                val left = (x - radius).coerceAtLeast(0)
-                val right = (x + radius + 1).coerceAtMost(width)
-                val sum = sums[bottom * stride + right] - sums[top * stride + right] -
-                    sums[bottom * stride + left] + sums[top * stride + left]
-                val average = sum / ((right - left) * (bottom - top))
-                val index = y * width + x
-                out[index] = out[index] or (average shl shift)
-            }
+/** 上缘保留细节，往下逐行增大模糊半径。每次调用覆盖上次的输出，工作区由一个任务独占。 */
+internal class CoverStripBlur(private val width: Int, private val height: Int) {
+    val pixels = IntArray(width * height)
+    private val output = IntArray(pixels.size)
+    private val columns = LongArray(width)
+
+    // 半径最大为 11，单通道总和最多 23 × 23 × 255。每通道留 20 位，增减整行时不会串色。
+    private fun addRow(y: Int, sign: Int) {
+        val offset = y * width
+        for (x in columns.indices) {
+            val color = pixels[offset + x].toLong()
+            val packed = ((color and 0xff0000) shl 24) or ((color and 0xff00) shl 12) or (color and 255)
+            columns[x] += packed * sign
         }
     }
-    return out
+
+    fun blur(): IntArray {
+        columns.fill(0)
+        var top = 0
+        var bottom = 0
+        for (y in 0 until height) {
+            val radius = y * 12 / height
+            val start = (y - radius).coerceAtLeast(0)
+            val end = (y + radius + 1).coerceAtMost(height)
+            while (top < start) addRow(top++, -1)
+            while (top > start) addRow(--top, 1)
+            while (bottom < end) addRow(bottom++, 1)
+
+            // 横向滑窗只增减边缘两列，三个颜色通道一次求和。
+            var sum = 0L
+            var left = 0
+            var right = 0
+            for (x in columns.indices) {
+                if (left < x - radius) sum -= columns[left++]
+                val limit = minOf(width, x + radius + 1)
+                while (right < limit) sum += columns[right++]
+                val area = (right - left) * (bottom - top)
+                val r = (sum ushr 40).toInt() / area
+                val g = ((sum ushr 20).toInt() and 0xfffff) / area
+                val b = (sum.toInt() and 0xfffff) / area
+                output[y * width + x] = 0xff000000.toInt() or (r shl 16) or (g shl 8) or b
+            }
+        }
+        return output
+    }
 }
 
 // 按解码后的像素占用限容（约 6 MB），提分辨率后内存仍有上限，不会无限涨。
 private val strips = object : android.util.LruCache<String, ImageBitmap>(MaxStripCacheBytes) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
-private val stripDispatcher = Dispatchers.Default.limitedParallelism(2)
+private const val StripWorkers = 2
+private val stripDispatcher = Dispatchers.Default.limitedParallelism(StripWorkers)
+private val stripBuffers = ArrayBlockingQueue<CoverStripBlur>(StripWorkers)
+
+internal fun clearCoverStripCache() {
+    strips.evictAll()
+    stripBuffers.clear()
+}
 
 private fun coverStrip(bitmap: Bitmap): ImageBitmap {
     val sample = createBitmap(StripWidth, StripHeight)
@@ -112,9 +135,13 @@ private fun coverStrip(bitmap: Bitmap): ImageBitmap {
     val src = Rect(0, (bitmap.height - bitmap.width / 2).coerceAtLeast(0), bitmap.width, bitmap.height)
     canvas.scale(1f, -1f, 0f, StripHeight / 2f)
     canvas.drawBitmap(bitmap, src, Rect(0, 0, StripWidth, StripHeight), Paint(Paint.FILTER_BITMAP_FLAG))
-    val pixels = IntArray(StripWidth * StripHeight)
-    sample.getPixels(pixels, 0, StripWidth, 0, 0, StripWidth, StripHeight)
-    sample.setPixels(blurCoverStrip(pixels, StripWidth, StripHeight), 0, StripWidth, 0, 0, StripWidth, StripHeight)
+    val buffer = stripBuffers.poll() ?: CoverStripBlur(StripWidth, StripHeight)
+    try {
+        sample.getPixels(buffer.pixels, 0, StripWidth, 0, 0, StripWidth, StripHeight)
+        sample.setPixels(buffer.blur(), 0, StripWidth, 0, 0, StripWidth, StripHeight)
+    } finally {
+        stripBuffers.offer(buffer)
+    }
     return sample.asImageBitmap()
 }
 
@@ -122,27 +149,22 @@ internal class WorkArt(val url: String) {
     var strip by mutableStateOf(strips.get(url))
         private set
 
-    /**
-     * 色带取样：单独拉一张 160px 宽的软件位图，只让这张小图走 CPU 解码，
-     * 展示用封面继续用硬件位图，不再为了取像素把全量封面都关掉硬件加速。
-     */
-    suspend fun prepare(context: Context) {
+    // 只在滚动停止后读取展示位图，避免为色带再次加载、解码和缓存同一 URL。
+    suspend fun prepare(bitmap: Bitmap) {
         if (strip != null || url.isBlank()) return
-        val bitmap = withContext(Dispatchers.IO) {
-            val request = ImageRequest.Builder(context)
-                .data(url)
-                // 色带取样只有 160px，不能写进展示封面的内存缓存键（Coil 默认键只按 URL，不含尺寸），
-                // 否则详情页占位直接取到这张 160px 小图，比列表缩略图还糊。
-                .memoryCacheKey("cover-strip:$url")
-                .size(StripWidth)
-                .allowHardware(false)
-                .build()
-            ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
-        } ?: return
         strip = withContext(stripDispatcher) {
             strips.get(url) ?: coverStrip(bitmap).also { strips.put(url, it) }
         }
     }
+}
+
+// Coil 在内存缓存未命中后才调用 Fetcher。短暂停留就离屏时，取消会在读盘或下载前生效。
+// 停止滚动立即放行；慢滑时最多等 64ms，不必等到手指松开。返回 null 交回默认 Fetcher。
+internal fun scrollingCoverFetcher(isScrolling: () -> Boolean) = Fetcher {
+    if (isScrolling()) {
+        withTimeoutOrNull(64L) { snapshotFlow { isScrolling() }.first { !it } }
+    }
+    null
 }
 
 /** 只重用 Coil 已解码的封面。缓存里每张图仅保存一条 160 × 64 像素的渐进模糊带，按字节数限容。 */
@@ -154,6 +176,7 @@ internal fun WorkCover(
     gridState: LazyStaggeredGridState? = null,
     scale: ContentScale = ContentScale.Crop,
     allowRetry: Boolean = true,
+    needsStrip: Boolean = true,
     onBitmap: ((ImageBitmap) -> Unit)? = null,
     onReady: () -> Unit = {},
     onSize: ((width: Int, height: Int) -> Unit)? = null,
@@ -163,9 +186,17 @@ internal fun WorkCover(
     var attempt by remember(art) { mutableIntStateOf(0) }
     var failed by remember(art, attempt) { mutableStateOf(false) }
     var loading by remember(art, attempt) { mutableStateOf(true) }
-    val request = remember(context, art, attempt, gridState) {
+    // 软件位图仍由 Coil 预上传给 GPU。色带就绪后不重建请求，避免重复触发 onSuccess。
+    val request = remember(context, art, attempt, needsStrip, gridState) {
         ImageRequest.Builder(context).data(art.url)
+            .allowHardware(!needsStrip || art.strip != null)
             .setParameter("attempt", attempt, memoryCacheKey = null)
+            .apply {
+                // 只对滚动中刚进入的卡片安装，已显示的卡片不订阅滚动状态，手动重试也不等待。
+                if (attempt == 0 && gridState != null && Snapshot.withoutReadObservation { gridState.isScrollInProgress }) {
+                    fetcherFactory<Uri> { _, _, _ -> scrollingCoverFetcher { gridState.isScrollInProgress } }
+                }
+            }
             .build()
     }
     val dark = NexioTheme.isDark
@@ -189,7 +220,7 @@ internal fun WorkCover(
                     onBitmap?.invoke(bitmap.asImageBitmap())
                     onSize?.invoke(bitmap.width, bitmap.height)
                 }
-                if (bitmap == null || art.strip != null) {
+                if (!needsStrip || bitmap == null || art.strip != null) {
                     onReady()
                 } else {
                     scope.launch {
@@ -197,7 +228,7 @@ internal fun WorkCover(
                             if (gridState != null && gridState.isScrollInProgress) {
                                 snapshotFlow { gridState.isScrollInProgress }.first { !it }
                             }
-                            art.prepare(context)
+                            art.prepare(bitmap)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {

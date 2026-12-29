@@ -1198,7 +1198,7 @@ private fun ArtworkCover(
     val context = LocalContext.current
     val cover = remember(context, url) {
         context.imageLoader.memoryCache?.get(MemoryCache.Key(url))?.bitmap
-            // 只复用达到 540 缩略图级别的位图；更小的图（如色带取样）交给 AsyncImage 按正常尺寸重新解码。
+            // 只复用达到 540 缩略图级别的位图；更小的图交给 AsyncImage 按正常尺寸重新解码。
             ?.takeIf { maxOf(it.width, it.height) >= 540 }
             ?.let { BitmapPainter(it.asImageBitmap()) }
     }
