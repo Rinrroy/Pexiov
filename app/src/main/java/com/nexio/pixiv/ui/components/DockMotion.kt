@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,18 @@ const val DockExitScale = 0.72f
 
 /** 模糊光晕扩边：用 drawWithCache 手动录带光晕的图层，模糊扩散不会被节点边界裁掉。 */
 private val DockBlurHalo = 56.dp
+
+/** 底栏离屏模糊层的最小可见 alpha：低于该阈值直接剪枝，不再绘制模糊层（issue #67）。 */
+internal const val DockBlurMinAlpha = 0.05f
+
+internal fun dockEffectiveAlpha(progress: Float): Float = (1f - progress).coerceIn(0f, 1f)
+
+/** alpha 低于 [DockBlurMinAlpha] 时底栏几乎不可见，不再提交离屏模糊绘制（issue #67）。 */
+internal fun dockShouldDrawLayer(
+    progress: Float,
+    blurPx: Float,
+    scale: Float,
+): Boolean = dockEffectiveAlpha(progress) >= DockBlurMinAlpha
 
 /**
  * 把 1 秒的弹簧运动压进 400ms 的近临界阻尼解析解（阻尼 0.98），
@@ -68,6 +81,7 @@ val DockMotionEasing: Easing = run {
  * @param scale 当前缩放
  * @param originY 缩放锚点纵向比例（底栏贴底，用 1f）
  * @param originX 缩放锚点横向比例（默认居中；整屏宽的定位层里只有一枚胶囊时按实际中线算）
+ * @param freezeContent 形变会话期间为 true：冻结单帧静态层，让位过渡只变换该静态层（issue #67）
  */
 fun Modifier.dockFadeBlur(
     progress: () -> Float,
@@ -75,32 +89,52 @@ fun Modifier.dockFadeBlur(
     scale: () -> Float,
     originY: Float = 1f,
     originX: (nodeWidth: Int) -> Float = { 0.5f },
+    freezeContent: () -> Boolean = { false },
 ): Modifier = this.drawWithCache {
     val halo = DockBlurHalo.toPx().toInt().coerceAtLeast(0)
     val nodeW = size.width.toInt()
     val nodeH = size.height.toInt()
     val layerSize = IntSize(nodeW + halo * 2, nodeH + halo * 2)
     val layer = obtainGraphicsLayer()
+    var frozenLayer: GraphicsLayer? = null
     onDrawWithContent {
         val p = progress()
         val blur = blurPx()
         val sc = scale()
-        if (p <= 0.001f && blur <= 0.5f && sc >= 0.999f) {
+        val freezing = freezeContent()
+        if (!freezing) {
+            frozenLayer = null
+        }
+        if (!dockShouldDrawLayer(p, blur, sc)) {
+            return@onDrawWithContent
+        }
+        if (!freezing && p <= 0.001f && blur <= 0.5f && sc >= 0.999f) {
             drawContent()
+            return@onDrawWithContent
+        }
+        val target: GraphicsLayer = if (freezing) {
+            frozenLayer ?: obtainGraphicsLayer().also { fresh ->
+                fresh.record(density = this@drawWithCache, size = layerSize) {
+                    translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
+                }
+                frozenLayer = fresh
+            }
         } else {
             layer.record(density = this@drawWithCache, size = layerSize) {
                 translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
             }
-            layer.alpha = (1f - p).coerceIn(0f, 1f)
-            if (blur > 0.5f) layer.renderEffect = BlurEffect(blur, blur, TileMode.Decal)
-            // 用 GraphicsLayer 自带的 pivotOffset，不手算 translation（缩放锚点语义才和 graphicsLayer 一致）
-            layer.pivotOffset = Offset(
-                halo + nodeW * originX(nodeW).coerceIn(0f, 1f),
-                halo + nodeH * originY.coerceIn(0f, 1f),
-            )
-            layer.scaleX = sc
-            layer.scaleY = sc
-            translate(-halo.toFloat(), -halo.toFloat()) { drawLayer(layer) }
+            layer
         }
+        target.alpha = dockEffectiveAlpha(p)
+        // 模糊降到阈值以下时必须清回 null，否则 GraphicsLayer 会一直保留上一帧的模糊半径。
+        target.renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
+        // 用 GraphicsLayer 自带的 pivotOffset，不手算 translation（缩放锚点语义才和 graphicsLayer 一致）
+        target.pivotOffset = Offset(
+            halo + nodeW * originX(nodeW).coerceIn(0f, 1f),
+            halo + nodeH * originY.coerceIn(0f, 1f),
+        )
+        target.scaleX = sc
+        target.scaleY = sc
+        translate(-halo.toFloat(), -halo.toFloat()) { drawLayer(target) }
     }
 }

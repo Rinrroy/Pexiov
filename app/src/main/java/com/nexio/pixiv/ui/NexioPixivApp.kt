@@ -1156,6 +1156,8 @@ private fun NexioPixivAppContent(
                         val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
                         val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
                         val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                        // 形变会话存续期间底栏处于让位 / 恢复过渡：冻结单帧快照，只对该静态层做缩放 / 模糊 / 淡入淡出（issue #67）
+                        val morphDockFreezing: () -> Boolean = { morphCoordinator.sessions.isNotEmpty() }
                         // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
                         val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
                         val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
@@ -1180,8 +1182,10 @@ private fun NexioPixivAppContent(
                                 // 顶栏等其它层级仍留在 Scaffold 原槽位，不跟着提上来。
                                 // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
                                 recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
-                                // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
-                                overlayRecordWhile = { !morphDockHidden },
+                                // 底栏冻结快照期间不再逐帧录整屏底图并重跑玻璃着色器；无编辑底栏采它时直接走内容直绘
+                                overlayRecordWhile = {
+                                    !morphDockHidden && (!morphDockFreezing() || activeEditBar?.visible == true)
+                                },
                                 overlay = { overlayBackdrop, morphActive ->
                                     // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
                                     // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
@@ -1209,6 +1213,7 @@ private fun NexioPixivAppContent(
                                                         dockProgress = dockProgress,
                                                         dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                         dockScale = dockScale,
+                                                        freezeDockContent = morphDockFreezing,
                                                         dockBoundsKey = HomeDockBoundsKey,
                                                     )
                                                 } else {
@@ -1220,6 +1225,7 @@ private fun NexioPixivAppContent(
                                                                 blurPx = { DockBlurRadiusPx * dockBlurFactor() },
                                                                 scale = dockScale,
                                                                 originY = 1f,
+                                                                freezeContent = morphDockFreezing,
                                                             )
                                                             // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
                                                             .padding(bottom = bottomFloatingPadding()),
