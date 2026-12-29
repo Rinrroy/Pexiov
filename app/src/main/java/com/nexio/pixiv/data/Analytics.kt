@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.os.Build
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -101,7 +102,7 @@ object Analytics {
     private fun persistLocked() {
         val array = JsonArray()
         pending.forEach { array.add(it) }
-        AppSettings.prefs().edit().putString(PrefsKeys.ANALYTICS_PENDING, array.toString()).apply()
+        AppSettings.prefs().edit { putString(PrefsKeys.ANALYTICS_PENDING, array.toString()) }
     }
 
     private fun scheduleFlushLocked(delayMs: Long) {

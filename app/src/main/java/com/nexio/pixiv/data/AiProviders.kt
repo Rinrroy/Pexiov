@@ -25,49 +25,65 @@ internal object AiProviders {
     val presets: List<AiProviderPreset> = listOf(
         // https://api-docs.deepseek.com — V4.1 Flash 为默认，V4 Pro 为高配
         AiProviderPreset(
-            "deepseek", "DeepSeek", "https://api.deepseek.com",
+            "deepseek",
+            "DeepSeek",
+            "https://api.deepseek.com",
             listOf("deepseek-flash", "deepseek-v4-pro"),
         ),
 
         // https://mimo.mi.com/docs — 1M 上下文，flash 快、pro 强
         AiProviderPreset(
-            "mimo", "MiMo", "https://api.xiaomimimo.com/v1",
+            "mimo",
+            "MiMo",
+            "https://api.xiaomimimo.com/v1",
             listOf("mimo-v2.6-flash", "mimo-v2.6-pro"),
         ),
 
         // https://docs.bigmodel.cn — GLM-5.4 旗舰 / 5.3 系列
         AiProviderPreset(
-            "glm", "GLM", "https://open.bigmodel.cn/api/paas/v4",
+            "glm",
+            "GLM",
+            "https://open.bigmodel.cn/api/paas/v4",
             listOf("glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"),
         ),
 
         // https://platform.kimi.com — K3.1 Pro 为当前旗舰
         AiProviderPreset(
-            "kimi", "Kimi", "https://api.moonshot.cn/v1",
+            "kimi",
+            "Kimi",
+            "https://api.moonshot.cn/v1",
             listOf("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"),
         ),
 
         // https://platform.minimaxi.com — M4 为旗舰，M3.1 Flash 更划算
         AiProviderPreset(
-            "minimax", "MiniMax", "https://api.minimax.cn/v1",
+            "minimax",
+            "MiniMax",
+            "https://api.minimax.cn/v1",
             listOf("MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"),
         ),
 
         // https://help.aliyun.com/zh/model-studio — 百炼 OpenAI 兼容入口
         AiProviderPreset(
-            "qwen", "Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen",
+            "Qwen",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
             listOf("qwen4-max", "qwen3.8-max", "qwen3.8-flash"),
         ),
 
         // 腾讯 TokenHub（Hy4 官方 OpenAI 兼容入口，国内；hy4-flash 已升级 Hy4.1 Flash）
         AiProviderPreset(
-            "hunyuan", "混元", "https://tokenhub.tencentmaas.com/v1",
+            "hunyuan",
+            "混元",
+            "https://tokenhub.tencentmaas.com/v1",
             listOf("hy4", "hy4-flash"),
         ),
 
         // 火山方舟 — Seed 2.2 Turbo 最新，Evolving 周更
         AiProviderPreset(
-            "seed", "Seed", "https://ark.cn-beijing.volces.com/api/v3",
+            "seed",
+            "Seed",
+            "https://ark.cn-beijing.volces.com/api/v3",
             listOf(
                 "doubao-seed-2-2-turbo-261215",
                 "doubao-seed-evolving",
@@ -78,25 +94,33 @@ internal object AiProviders {
 
         // https://platform.openai.com/docs/models — GPT-6.3 / GPT-6.2 系列
         AiProviderPreset(
-            "gpt", "GPT", "https://api.openai.com/v1",
+            "gpt",
+            "GPT",
+            "https://api.openai.com/v1",
             listOf("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-6-luna"),
         ),
 
         // https://platform.claude.com — OpenAI SDK 兼容入口
         AiProviderPreset(
-            "claude", "Claude", "https://api.anthropic.com/v1",
+            "claude",
+            "Claude",
+            "https://api.anthropic.com/v1",
             listOf("claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5"),
         ),
 
         // https://ai.google.dev/gemini-api/docs/openai
         AiProviderPreset(
-            "gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
+            "gemini",
+            "Gemini",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
             listOf("gemini-3.8-flash", "gemini-helium", "gemini-4-neon", "gemini-4-carbon"),
         ),
 
         // https://docs.x.ai — Grok 4.7 为当前旗舰
         AiProviderPreset(
-            "grok", "Grok", "https://api.x.ai/v1",
+            "grok",
+            "Grok",
+            "https://api.x.ai/v1",
             listOf("grok-4.7", "grok-4.6", "grok-4.5"),
         ),
 

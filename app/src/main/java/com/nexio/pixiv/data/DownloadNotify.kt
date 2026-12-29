@@ -7,9 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
@@ -104,7 +104,7 @@ internal object DownloadNotify {
     private fun notifyDone(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) t(R.string.download_complete) else t(R.string.all_images_saved, pages.size)
+        val title = if (pages.size == 1) t(R.string.download_complete) else I18n.quantity(R.plurals.all_images_saved, pages.size)
         val text = if (pages.size == 1) first.title else t(R.string.latest, first.title)
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
@@ -120,7 +120,7 @@ internal object DownloadNotify {
     private fun notifyFailure(context: Context, manager: NotificationManager, pages: List<DownloadPage>) {
         ensureChannels(context)
         val first = pages.first()
-        val title = if (pages.size == 1) t(R.string.one_image_failed_save) else t(R.string.images_failed_save, pages.size)
+        val title = if (pages.size == 1) t(R.string.one_image_failed_save) else I18n.quantity(R.plurals.images_failed_save, pages.size)
         val text = t(R.string.download_failed_detail, first.title, first.failure?.let(::downloadLabel) ?: t(R.string.download_failed))
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_notify)
@@ -135,7 +135,7 @@ internal object DownloadNotify {
     }
 
     private fun openDownloads(context: Context): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("pexiov://downloads"))
+        val intent = Intent(Intent.ACTION_VIEW, "pexiov://downloads".toUri())
             .setClass(context, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or

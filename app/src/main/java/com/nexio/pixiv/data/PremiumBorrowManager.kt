@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
+import androidx.core.content.edit
 import ceui.pixiv.nana7mi.session.BorrowSource
 import ceui.pixiv.nana7mi.session.BorrowTelemetryErrorClassifier
 import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
@@ -112,11 +113,11 @@ internal object PremiumBorrowManager {
     private fun clearLegacyCredentials(context: Context) {
         runCatching {
             context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-                .edit()
-                .remove(PrefsKeys.BORROW_CLIENT_ID)
-                .remove(PrefsKeys.BORROW_CLIENT_SECRET)
-                .remove(PrefsKeys.BORROW_FETCH_AT)
-                .apply()
+                .edit {
+                    remove(PrefsKeys.BORROW_CLIENT_ID)
+                    remove(PrefsKeys.BORROW_CLIENT_SECRET)
+                    remove(PrefsKeys.BORROW_FETCH_AT)
+                }
         }
     }
 

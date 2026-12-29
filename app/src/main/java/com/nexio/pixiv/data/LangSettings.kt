@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.nexio.pixiv.R
 
 /** 空语言列表表示跟随系统。 */
@@ -33,7 +34,7 @@ object LangSettings {
             if (manager.applicationLocales.isEmpty && AppLanguage.entries.any { it.tag == tag }) {
                 manager.applicationLocales = LocaleList.forLanguageTags(tag)
             }
-            prefs.edit().remove(PrefsKeys.APP_LANGUAGE).apply()
+            prefs.edit { remove(PrefsKeys.APP_LANGUAGE) }
         }
         refresh(manager)
     }

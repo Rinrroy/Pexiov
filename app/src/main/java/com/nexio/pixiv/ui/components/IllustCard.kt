@@ -103,7 +103,7 @@ fun IllustCard(
                 showBookmarks = showBookmarks,
                 // 多选编辑态让位给勾选圈，不渲染收藏钮
                 favorites = if (selectionMode) null else favorites,
-                thumbMorphModifier = if (morphFromThumb) {
+                modifier = if (morphFromThumb) {
                     Modifier.hiddenWhileMorphSource(illust.id).morphSourceBounds(morphBounds, scrollState)
                 } else {
                     Modifier
@@ -128,7 +128,7 @@ private fun IllustCardBody(
     rankBadge: Boolean,
     showBookmarks: Boolean,
     favorites: com.nexio.pixiv.data.FavoritesStore?,
-    thumbMorphModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val ratio = if (illust.width > 0 && illust.height > 0) illust.width.toFloat() / illust.height else DEFAULT_RATIO
     val height = (THUMB_WIDTH / ratio).coerceIn(THUMB_MIN_HEIGHT, THUMB_MAX_HEIGHT)
@@ -141,7 +141,7 @@ private fun IllustCardBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(THUMB_WIDTH.dp).height(height.dp).then(thumbMorphModifier).continuousClip(THUMB_CORNER_DP.dp)) {
+        Box(Modifier.width(THUMB_WIDTH.dp).height(height.dp).then(modifier).continuousClip(THUMB_CORNER_DP.dp)) {
             WorkCover(art, illust.title, Modifier.fillMaxSize(), allowRetry = !selectionMode)
             if (rankBadge || showRank) RankBadge(illust.rank, Modifier.padding(6.dp), compact = true)
             illust.pageLabel?.let {

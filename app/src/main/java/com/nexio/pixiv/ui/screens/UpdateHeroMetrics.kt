@@ -1,8 +1,10 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
+import com.nexio.pixiv.R
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import kotlin.math.PI
@@ -70,12 +72,12 @@ internal fun changelogFor(version: String): ChangelogEntry? {
     return changelogData.firstOrNull { versionCore(it.version) == core }
 }
 
-internal enum class UpdateStatus(val label: String) {
-    Unchecked("未检查"),
-    Checking("检查中…"),
-    Available("发现新版本"),
-    Failed("检查失败"),
-    Current("暂无更新"),
+internal enum class UpdateStatus(@StringRes val label: Int) {
+    Unchecked(R.string.legacy_not_checked),
+    Checking(R.string.checking),
+    Available(R.string.update_available),
+    Failed(R.string.local_ui_0074),
+    Current(R.string.up_to_date),
 }
 
 internal fun updateStatus(checking: Boolean, available: Boolean, failed: Boolean, checkedToday: Boolean): UpdateStatus = when {

@@ -54,13 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -126,8 +126,8 @@ import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
-import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.UgoiraPlayer
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
@@ -238,6 +238,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenSeries: (SeriesRef) -> Unit,
     onOpenDownloads: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenDetail: (Illust) -> Unit = {},
     onOpenUser: (Long) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
@@ -249,7 +250,6 @@ fun DetailScreen(
     onOpenLogin: () -> Unit = {},
     /** 看图器里「切换翻译引擎」跳到 AI 设置。 */
     onOpenAi: () -> Unit = {},
-    modifier: Modifier = Modifier,
     recordHistory: Boolean = true,
 ) {
     val viewerHost = remember { ViewerOverlayState() }
@@ -875,7 +875,7 @@ private fun ArtworkPage(
         interactionSource = null,
         indication = null,
         role = Role.Button,
-        onClickLabel = t(if (detail.isUgoira) "查看封面" else "查看大图"),
+        onClickLabel = t(if (detail.isUgoira) R.string.view_cover else R.string.view_full_image),
         onClick = { onOpenViewer(detail, page, false) },
     )
     val masterModel = remember(detail.thumbUrl, page) { detail.pageUrl(page) }

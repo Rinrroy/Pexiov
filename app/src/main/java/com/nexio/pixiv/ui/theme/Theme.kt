@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -35,7 +34,7 @@ fun NexioPixivTheme(
     isDark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val dynamic = AppSettings.monetColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamic = AppSettings.monetColor
     val colorScheme = rememberColorScheme(isDark = isDark, dynamic = dynamic)
     val indicationColor = colorScheme.onBackground
     val indication = remember(indicationColor) { NexioIndication(color = indicationColor) }

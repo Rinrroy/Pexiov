@@ -1,0 +1,23 @@
+# Cold start through the first Compose frame. Device profiles are merged separately.
+Lcom/nexio/pixiv/PexiovApplication;
+HSPLcom/nexio/pixiv/PexiovApplication;->onCreate()V
+Lcom/nexio/pixiv/MainActivity;
+HSPLcom/nexio/pixiv/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/nexio/pixiv/MainActivity;->applyWindowBackground()V
+Lcom/nexio/pixiv/data/LangSettings;
+HSPLcom/nexio/pixiv/data/LangSettings;->init(Landroid/app/Application;)V
+Lcom/nexio/pixiv/data/AppHttp;
+HSPLcom/nexio/pixiv/data/AppHttp;->init$app(Landroid/content/Context;)V
+Lcom/nexio/pixiv/data/FeatureLog;
+HSPLcom/nexio/pixiv/data/FeatureLog;->install(Landroid/content/Context;)V
+Lcom/nexio/pixiv/data/PremiumBorrowManager;
+HSPLcom/nexio/pixiv/data/PremiumBorrowManager;->init(Landroid/content/Context;)V
+Lcom/nexio/pixiv/widget/XiaomiWidgetPinning;
+HSPLcom/nexio/pixiv/widget/XiaomiWidgetPinning;->syncDeviceWidgets(Landroid/content/Context;)V
+Lcom/nexio/pixiv/ui/NexioPixivAppKt;
+HSPLcom/nexio/pixiv/ui/NexioPixivAppKt;->NexioPixivApp(**)**
+HSPLcom/nexio/pixiv/ui/NexioPixivAppKt;->NexioPixivAppContent(**)**
+Lcom/nexio/pixiv/ui/theme/ThemeKt;
+HSPLcom/nexio/pixiv/ui/theme/ThemeKt;->NexioPixivTheme(**)**
+Lcom/nexio/pixiv/ui/SplashMaskKt;
+HSPLcom/nexio/pixiv/ui/SplashMaskKt;->SplashMask(**)**

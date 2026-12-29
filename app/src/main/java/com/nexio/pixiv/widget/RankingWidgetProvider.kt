@@ -13,13 +13,17 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Shader
+import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
-import com.haooz.softglass.shape.addContinuousRoundRect
-import android.graphics.Shader
-import android.net.Uri
-import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import androidx.core.graphics.withClip
+import androidx.core.net.toUri
+import com.haooz.softglass.shape.addContinuousRoundRect
 import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
@@ -54,7 +58,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
@@ -313,7 +316,7 @@ internal object RankingWidget {
         val square = runCatching {
             Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
         }.getOrNull() ?: return DefaultWidgetCardColor
-        val sample = runCatching { Bitmap.createScaledBitmap(square, 96, 96, true) }.getOrNull()
+        val sample = runCatching { square.scale(96, 96) }.getOrNull()
         if (square !== source && square !== sample) square.recycle()
         if (sample == null) return DefaultWidgetCardColor
         val color = runCatching { dominantCardColor(sample).toArgb() }.getOrDefault(DefaultWidgetCardColor)
@@ -356,7 +359,7 @@ internal object RankingWidget {
         currentCoroutineContext().ensureActive()
         val cover = snapshot.cover ?: return null
         store(snapshotFile(app), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        prefs(app).edit().putLong(PrefsKeys.WIDGET_CUSTOM_PID, pid).apply()
+        prefs(app).edit { putLong(PrefsKeys.WIDGET_CUSTOM_PID, pid) }
         renderAll(app, snapshot)
         return snapshot
     }
@@ -364,7 +367,7 @@ internal object RankingWidget {
     /** 放弃指定 PID，重新拉日榜主图并立即刷新所有小组件。 */
     suspend fun clearCustomPid(context: Context): WidgetSnapshot? {
         val app = context.applicationContext
-        prefs(app).edit().remove(PrefsKeys.WIDGET_CUSTOM_PID).apply()
+        prefs(app).edit { remove(PrefsKeys.WIDGET_CUSTOM_PID) }
         val fresh = fetchAndStore(app, networkDeadline())
         if (fresh != null) renderAll(app, fresh)
         return fresh
@@ -470,7 +473,7 @@ internal object RankingWidget {
         val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
         val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
         val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
-        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(outW, outH)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -506,32 +509,30 @@ internal object RankingWidget {
         val outW = (rawW * downscale).roundToInt().coerceAtLeast(1)
         val outH = (rawH * downscale).roundToInt().coerceAtLeast(1)
         val radius = (20f * density * downscale).coerceAtMost(min(outW, outH) / 2f)
-        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(outW, outH)
         val canvas = Canvas(output)
         val path = Path().addContinuousRoundRect(outW.toFloat(), outH.toFloat(), radius).asAndroidPath()
-        canvas.save()
-        canvas.clipPath(path)
-        canvas.drawColor(cardColor)
-        if (source != null) {
-            val leftW = outW * WIDE_IMAGE_FRACTION
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val scale = max(leftW / source.width, outH.toFloat() / source.height)
-            val dx = (leftW - source.width * scale) / 2f
-            val dy = (outH - source.height * scale) / 2f
-            shader.setLocalMatrix(
-                Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(dx, dy)
-                },
-            )
-            paint.shader = shader
-            canvas.save()
-            canvas.clipRect(0f, 0f, leftW, outH.toFloat())
-            canvas.drawRect(0f, 0f, leftW, outH.toFloat(), paint)
-            canvas.restore()
+        canvas.withClip(path) {
+            drawColor(cardColor)
+            if (source != null) {
+                val leftW = outW * WIDE_IMAGE_FRACTION
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                val scale = max(leftW / source.width, outH.toFloat() / source.height)
+                val dx = (leftW - source.width * scale) / 2f
+                val dy = (outH - source.height * scale) / 2f
+                shader.setLocalMatrix(
+                    Matrix().apply {
+                        setScale(scale, scale)
+                        postTranslate(dx, dy)
+                    },
+                )
+                paint.shader = shader
+                withClip(0f, 0f, leftW, outH.toFloat()) {
+                    drawRect(0f, 0f, leftW, outH.toFloat(), paint)
+                }
+            }
         }
-        canvas.restore()
         return output
     }
 
@@ -627,7 +628,7 @@ internal object RankingWidget {
     }
 
     private fun detailIntent(context: Context, widgetId: Int, illustId: Long): PendingIntent {
-        val uri = Uri.parse("https://www.pixiv.net/artworks/$illustId")
+        val uri = "https://www.pixiv.net/artworks/$illustId".toUri()
         val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(

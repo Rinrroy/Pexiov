@@ -9,10 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.work.WorkManager
 import com.nexio.pixiv.BuildConfig
 import com.nexio.pixiv.MainActivity
@@ -110,7 +111,7 @@ object FollowNotify {
             val outcome = runFollowCheck(
                 lastSuccess = prefs.getLong(lastKey, 0L),
                 cooldownMs = cooldown,
-                recordSuccess = { prefs.edit().putLong(lastKey, it).apply() },
+                recordSuccess = { prefs.edit { putLong(lastKey, it) } },
             ) { task(app, prefs) }
             result = result.merge(outcome)
         }
@@ -149,7 +150,7 @@ object FollowNotify {
         val title = if (fresh.size == 1) {
             I18n.t(R.string.posted_something_new, first.userName)
         } else {
-            I18n.t(R.string.followed_artist_new_works, fresh.size)
+            I18n.quantity(R.plurals.followed_artist_new_works, fresh.size)
         }
         val detail = fresh.take(5).joinToString("\n") { "${it.userName}：${it.title}" }
         post(
@@ -218,14 +219,14 @@ object FollowNotify {
             if (old != null && old > 0 && old != latest.id) fresh += entry to latest
         }
         if (fresh.isEmpty()) {
-            prefs.edit().putStringSet(PrefsKeys.SERIES_SEEN, updated).apply()
+            prefs.edit { putStringSet(PrefsKeys.SERIES_SEEN, updated) }
             return result
         }
         val first = fresh.first()
         val title = if (fresh.size == 1) {
             I18n.t(R.string.has_new_chapter, first.first.ref.title.ifBlank { I18n.t(R.string.followed_series) })
         } else {
-            I18n.t(R.string.followed_series_updated, fresh.size)
+            I18n.quantity(R.plurals.followed_series_updated, fresh.size)
         }
         val detail = fresh.take(5).joinToString("\n") { (entry, latest) ->
             "《${entry.ref.title}》：${latest.title}"
@@ -241,7 +242,7 @@ object FollowNotify {
             detail = detail,
             tap = tap(context, ID_SERIES, "pexiov://series/${first.first.ref.key}"),
         )
-        prefs.edit().putStringSet(PrefsKeys.SERIES_SEEN, updated).apply()
+        prefs.edit { putStringSet(PrefsKeys.SERIES_SEEN, updated) }
         return result
     }
 
@@ -264,7 +265,11 @@ object FollowNotify {
             return FollowCheckResult.Completed
         }
         val first = fresh.first()
-        val title = if (fresh.size == 1) I18n.t(R.string.new_pixivision_feature) else I18n.t(R.string.new_features_count, fresh.size)
+        val title = if (fresh.size == 1) {
+            I18n.t(R.string.new_pixivision_feature)
+        } else {
+            I18n.quantity(R.plurals.new_features_count, fresh.size)
+        }
         val detail = fresh.take(5).joinToString("\n") { it.title }
         post(
             context = context,
@@ -299,14 +304,14 @@ object FollowNotify {
             detail = info.notes.take(300).ifBlank { I18n.t(R.string.tap_open_release_page) },
             tap = tap(context, ID_UPDATE, info.pageUrl),
         )
-        prefs.edit().putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag).apply()
+        prefs.edit { putString(PrefsKeys.UPDATE_NOTIFIED_TAG, info.tag) }
         return FollowCheckResult.Completed
     }
 
     // ── 通知发送 ─────────────────────────────────────────────
 
     private fun tap(context: Context, requestCode: Int, link: String): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+        val intent = Intent(Intent.ACTION_VIEW, link.toUri())
             .setClass(context, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or

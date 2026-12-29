@@ -59,8 +59,8 @@ internal fun EmptyState(
 
 @Composable
 internal fun LoadingNote(
-    text: String? = null,
     modifier: Modifier = Modifier,
+    text: String? = null,
     color: Color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.76f),
 ) {
     StateContent(text ?: t(R.string.loading_progress), modifier, color, loading = true)

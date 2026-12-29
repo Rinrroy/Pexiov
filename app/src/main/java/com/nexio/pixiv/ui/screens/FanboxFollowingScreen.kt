@@ -48,8 +48,8 @@ import com.nexio.pixiv.ui.components.stateItem
 internal fun FanboxFollowingScreen(
     onBack: () -> Unit,
     onOpenCreator: (String) -> Unit,
-    onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenLogin: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var creators by remember { mutableStateOf<List<FanboxCreator>>(emptyList()) }
@@ -86,7 +86,12 @@ internal fun FanboxFollowingScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = SubPageBottomPadding),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!loggedIn) {

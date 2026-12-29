@@ -5,6 +5,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -36,7 +37,7 @@ object NovelFavorites {
         val p = app.getSharedPreferences(PrefsKeys.FILE_NOVEL_FAVORITES, Context.MODE_PRIVATE)
         items = decode(p.getString(PrefsKeys.NOVEL_FAVORITES, null))
         writes = NovelSnapshotWriter(scope) { snapshot ->
-            p.edit().putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)).apply()
+            p.edit { putString(PrefsKeys.NOVEL_FAVORITES, encode(snapshot)) }
         }
     }
 

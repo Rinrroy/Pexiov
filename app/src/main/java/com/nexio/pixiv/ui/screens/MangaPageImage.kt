@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.scale
 import coil.compose.AsyncImage
 import coil.decode.BitmapFactoryDecoder
 import coil.decode.Decoder
@@ -324,7 +326,7 @@ private fun typeset(source: Bitmap, lettering: String): PageImage {
         val result = if (source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
             source
         } else {
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            createBitmap(w, h)
         }
         result.setPixels(output, 0, w, 0, 0, w, h)
         drawPatches(result, patches)
@@ -335,7 +337,7 @@ private fun typeset(source: Bitmap, lettering: String): PageImage {
     // 再于原尺寸位图上按单气泡局部邻域做 1:1 精擦与矢量绘字，兼顾低峰值内存与原图级锐度。
     val (planW, planH) = scaledSize
     val plan = run {
-        val sample = Bitmap.createScaledBitmap(source, planW, planH, true)
+        val sample = source.scale(planW, planH)
         val planInput = try {
             IntArray(planW * planH).also { sample.getPixels(it, 0, planW, 0, 0, planW, planH) }
         } finally {

@@ -74,8 +74,8 @@ private class LoginWebState {
 fun LoginScreen(
     onDone: () -> Unit,
     onClose: () -> Unit,
-    onTokenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onTokenLogin: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

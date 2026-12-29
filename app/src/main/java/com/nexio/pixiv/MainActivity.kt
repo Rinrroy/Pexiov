@@ -3,7 +3,6 @@ package com.nexio.pixiv
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -13,6 +12,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
 import com.nexio.pixiv.data.NovelBookmarks
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.data.NovelReaderSettings
@@ -27,18 +28,22 @@ class MainActivity : ComponentActivity() {
 
     internal val readerVolumeKeys = ReaderVolumeKeys()
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val delta = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
-            KeyEvent.KEYCODE_VOLUME_UP -> -1
-            else -> return super.dispatchKeyEvent(event)
-        }
-        val consumed = when (event.action) {
-            KeyEvent.ACTION_DOWN -> readerVolumeKeys.down(delta, event.repeatCount, NovelReaderSettings.style)
-            KeyEvent.ACTION_UP -> readerVolumeKeys.up(delta)
-            else -> false
-        }
-        return consumed || super.dispatchKeyEvent(event)
+    private fun pageDelta(keyCode: Int): Int? = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+        KeyEvent.KEYCODE_VOLUME_UP -> -1
+        else -> null
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val delta = pageDelta(keyCode)
+        if (delta != null && readerVolumeKeys.down(delta, event.repeatCount, NovelReaderSettings.style)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val delta = pageDelta(keyCode)
+        if (delta != null && readerVolumeKeys.up(delta)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +82,7 @@ class MainActivity : ComponentActivity() {
             Configuration.UI_MODE_NIGHT_YES
         val mode = themeModeFromPrefs(this)
         window.setBackgroundDrawable(
-            ColorDrawable(if (mode.isDark(night)) Color.BLACK else Color.parseColor("#F4F4F4")),
+            (if (mode.isDark(night)) Color.BLACK else "#F4F4F4".toColorInt()).toDrawable(),
         )
     }
 

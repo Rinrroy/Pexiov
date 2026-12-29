@@ -1,9 +1,9 @@
 package com.nexio.pixiv
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.net.toUri
 import com.nexio.pixiv.data.PixivLink
 import com.nexio.pixiv.data.PrefsKeys
 
@@ -30,7 +30,7 @@ class ProcessTextActivity : ComponentActivity() {
         }
         runCatching {
             startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(this, MainActivity::class.java),
+                Intent(Intent.ACTION_VIEW, url.toUri()).setClass(this, MainActivity::class.java),
             )
         }
         finish()

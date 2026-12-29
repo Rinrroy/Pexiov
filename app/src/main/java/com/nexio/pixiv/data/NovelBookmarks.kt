@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -124,7 +125,7 @@ object NovelBookmarks {
         val store = context.getSharedPreferences(PrefsKeys.FILE_NOVEL_READER, Context.MODE_PRIVATE)
         items = NovelBookmarkRecords.decode(store.getString(PrefsKeys.NOVEL_BOOKMARKS, null))
         writes = NovelSnapshotWriter(CoroutineScope(Dispatchers.IO)) { snapshot ->
-            store.edit().putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(snapshot)).apply()
+            store.edit { putString(PrefsKeys.NOVEL_BOOKMARKS, NovelBookmarkRecords.encode(snapshot)) }
         }
     }
 

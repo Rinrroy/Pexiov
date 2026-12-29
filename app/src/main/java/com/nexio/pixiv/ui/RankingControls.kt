@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,9 +123,9 @@ internal fun rankingSegmentIndex(mode: RankingMode, featured: FeaturedRanking?, 
 }
 
 internal fun RankingMode.shortLabel(): String = when (this) {
-    RankingMode.DAILY, RankingMode.DAILY_R18 -> t("日榜")
-    RankingMode.WEEKLY, RankingMode.WEEKLY_R18 -> t("周榜")
-    RankingMode.MONTHLY -> t("月榜")
+    RankingMode.DAILY, RankingMode.DAILY_R18 -> t(R.string.legacy_daily_ranking)
+    RankingMode.WEEKLY, RankingMode.WEEKLY_R18 -> t(R.string.legacy_weekly_ranking)
+    RankingMode.MONTHLY -> t(R.string.legacy_monthly_ranking)
     else -> t(label)
 }
 

@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -134,12 +133,7 @@ internal fun AppearanceSettingsScreen(
                 checked = AppSettings.monetColor,
                 onCheckedChange = { AppSettings.updateMonetColor(it) },
                 title = t(R.string.monet_colors),
-                summary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    t(R.string.wallpaper_color_hint)
-                } else {
-                    t(R.string.requires_android_12_or_newer)
-                },
-                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                summary = t(R.string.wallpaper_color_hint),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }

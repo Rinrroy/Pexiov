@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore.Images.Media
+import androidx.core.net.toUri
 import com.nexio.pixiv.R
 import java.io.File
 import java.io.FileInputStream
@@ -213,7 +214,7 @@ object ImageSaver {
 
     /** 在相册发布后、队列落盘前被杀进程时，识别已发布项。只清理自己未完成的记录。 */
     internal fun recover(context: Context, pendingUri: String): Boolean {
-        val uri = Uri.parse(pendingUri)
+        val uri = pendingUri.toUri()
         val id = requireNotNull(uri.lastPathSegment?.toLongOrNull())
         require(uri == Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString()))
         val resolver = context.contentResolver
@@ -232,7 +233,7 @@ object ImageSaver {
      * 只删自己还没发布的（IS_PENDING = 1）；已经发布的图不动，没有这一行也不管。
      */
     internal fun cancelPending(context: Context, pendingUri: String) {
-        val uri = Uri.parse(pendingUri)
+        val uri = pendingUri.toUri()
         val id = uri.lastPathSegment?.toLongOrNull() ?: return
         if (uri != Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString())) return
         val resolver = context.contentResolver

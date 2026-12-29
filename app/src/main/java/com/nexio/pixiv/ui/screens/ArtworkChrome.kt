@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -31,8 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +54,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Image
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
@@ -68,6 +65,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
@@ -251,7 +249,7 @@ internal fun ImmersiveTopBarAction(
 @Composable
 internal fun ArtworkTitle(detail: Illust, expanded: Boolean, onToggle: (() -> Unit)?) {
     val toggle = if (onToggle != null) {
-        Modifier.quietClick(label = t(if (expanded) "收起" else "展开"), onClick = onToggle)
+        Modifier.quietClick(label = t(if (expanded) R.string.collapse else R.string.show), onClick = onToggle)
     } else {
         Modifier
     }
@@ -353,7 +351,9 @@ internal fun DetailBottomBar(
             val message = when {
                 DownloadQueue.errorMessage.value != null -> t(R.string.download_history_retry)
                 added == 0 -> t(R.string.this_ugoira_already_downloads)
-                DownloadQueue.state.value.paused -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
+                DownloadQueue.state.value.paused -> "${t(
+                    R.string.added_download_queue,
+                )} · ${t(R.string.animated_gif)} · ${t(R.string.paused)}"
                 else -> "${t(R.string.added_download_queue)} · ${t(R.string.animated_gif)}"
             }
             onNotice(message)
@@ -386,7 +386,7 @@ internal fun DetailBottomBar(
             tint = favoriteTint,
         ),
         EditBarAction(
-            label = t(if (liked) "已点赞" else "点赞"),
+            label = t(if (liked) R.string.local_ui_0034 else R.string.like_work),
             icon = if (liked) PexiovIcons.LikeFilled else PexiovIcons.Like,
             enabled = !liked && !liking,
             busy = liking,

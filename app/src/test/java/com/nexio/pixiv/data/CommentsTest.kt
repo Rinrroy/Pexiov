@@ -170,8 +170,13 @@ class CommentsTest : LocalizedTest() {
 
     @Test
     fun parseCsrfToken_reads_ssr_token() {
-        val html = """{"props":{"pageProps":{"serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"56d0d08d0d7dcbff1f0ed77c4ad984d5\",\"services\":{}}"}}}"""
-        assertEquals("56d0d08d0d7dcbff1f0ed77c4ad984d5", PixivWeb.parseCsrfToken(html))
+        val token = "56d0d08d0d7dcbff1f0ed77c4ad984d5"
+        val html =
+            """
+            {"props":{"pageProps":{
+                "serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"$token\",\"services\":{}}"}}}
+            """.trimIndent()
+        assertEquals(token, PixivWeb.parseCsrfToken(html))
         assertNull(PixivWeb.parseCsrfToken("<html>no token here</html>"))
     }
 

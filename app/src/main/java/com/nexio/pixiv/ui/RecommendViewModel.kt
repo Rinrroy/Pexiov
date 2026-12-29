@@ -1,6 +1,8 @@
 package com.nexio.pixiv.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -47,14 +49,14 @@ class RecommendViewModel internal constructor(
     )
 
     private val requests = scope ?: viewModelScope
-    var owner by mutableStateOf(account())
+    var owner by mutableLongStateOf(account())
         private set
 
     internal val currentAccount: Long get() = account()
     private fun ownsAccount() = owner > 0L && owner == currentAccount
 
     /** 当前分类：0 = 插画，1 = 漫画，2 = 小说。 */
-    var tab by mutableStateOf(0)
+    var tab by mutableIntStateOf(0)
         private set
 
     private val failedPages = androidx.compose.runtime.mutableStateMapOf<Int, Boolean>()

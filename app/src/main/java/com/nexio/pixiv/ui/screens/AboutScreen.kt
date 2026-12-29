@@ -102,11 +102,7 @@ private val AboutLogoSpacerHeight = 270.dp
 @Composable
 private fun rememberAboutBlurBackdrop(): LayerBackdrop? {
     if (!isRuntimeShaderSupported()) return null
-    val surfaceColor = NexioTheme.colorScheme.surface
-    return rememberMiuixBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    return rememberMiuixBackdrop(backgroundColor = NexioTheme.colorScheme.surface)
 }
 
 /**
@@ -116,9 +112,9 @@ private fun rememberAboutBlurBackdrop(): LayerBackdrop? {
 @Composable
 internal fun AboutScreen(
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenDevelopers: () -> Unit = {},
     onOpenSecret: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val liquidGlassBackdrop = rememberLayerBackdrop()
     val hapticFeedback = LocalHapticFeedback.current

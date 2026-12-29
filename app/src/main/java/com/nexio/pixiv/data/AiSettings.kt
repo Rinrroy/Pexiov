@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /** 草稿和已保存的连接都按整组传递，切换服务商时地址、模型随预设走，密钥保留在本机。 */
 internal data class EngineProfile(
@@ -85,10 +86,10 @@ object AiSettings {
         require(normalized.length <= TranslationRules.MAX_CHARS)
         rules = normalized
         rulesEnabled = enabled && rules.isNotBlank()
-        prefs.edit()
-            .putBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, rulesEnabled)
-            .putString(PrefsKeys.TRANSLATION_RULES, rules)
-            .apply()
+        prefs.edit {
+            putBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, rulesEnabled)
+            putString(PrefsKeys.TRANSLATION_RULES, rules)
+        }
     }
 
     fun init(context: Context) {
@@ -105,7 +106,7 @@ object AiSettings {
         val stored = prefs.getString(key, "").orEmpty()
         // 旧版明文 Key 仍在原键上迁移，不复制到其他服务。
         if (stored.isNotEmpty() && !SecurePrefs.isEncrypted(stored)) {
-            prefs.edit().putString(key, SecurePrefs.encrypt(stored)).apply()
+            prefs.edit { putString(key, SecurePrefs.encrypt(stored)) }
         }
         return SecurePrefs.decrypt(stored)
     }
@@ -174,14 +175,14 @@ object AiSettings {
         this.enabled = enabled
         this.targetLang = targetLang.ifBlank { "简体中文" }
         this.noThinking = noThinking
-        prefs.edit()
-            .putString(PrefsKeys.AI_PROVIDER, profile.providerId)
-            .putString(PrefsKeys.AI_ENDPOINT, profile.endpoint)
-            .putString(PrefsKeys.AI_KEY, SecurePrefs.encrypt(profile.apiKey))
-            .putString(PrefsKeys.AI_MODEL, profile.model)
-            .putBoolean(PrefsKeys.AI_ENABLED, this.enabled)
-            .putString(PrefsKeys.AI_TARGET, this.targetLang)
-            .putBoolean(PrefsKeys.AI_NO_THINKING, this.noThinking)
-            .apply()
+        prefs.edit {
+            putString(PrefsKeys.AI_PROVIDER, profile.providerId)
+            putString(PrefsKeys.AI_ENDPOINT, profile.endpoint)
+            putString(PrefsKeys.AI_KEY, SecurePrefs.encrypt(profile.apiKey))
+            putString(PrefsKeys.AI_MODEL, profile.model)
+            putBoolean(PrefsKeys.AI_ENABLED, this@AiSettings.enabled)
+            putString(PrefsKeys.AI_TARGET, this@AiSettings.targetLang)
+            putBoolean(PrefsKeys.AI_NO_THINKING, this@AiSettings.noThinking)
+        }
     }
 }

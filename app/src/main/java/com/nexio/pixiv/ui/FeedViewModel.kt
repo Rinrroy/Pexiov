@@ -2,6 +2,8 @@ package com.nexio.pixiv.ui
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -36,19 +38,19 @@ import kotlinx.coroutines.launch
 class FeedViewModel(
     private val repository: PixivRepository = PixivRepository(),
 ) : ViewModel() {
-    internal var owner by mutableStateOf(FollowFeed.owner)
+    internal var owner by mutableLongStateOf(FollowFeed.owner)
         private set
     /** 0 关注者 / 1 追更列表 / 2 好P友 / 3 最新。 */
-    var tab by mutableStateOf(0)
+    var tab by mutableIntStateOf(0)
         private set
     /** 「关注者」里的二级分类：0 插画 / 1 漫画 / 2 小说。默认按设置里的分类顺序取第一项。 */
-    var followSub by mutableStateOf(defaultFollowSub())
+    var followSub by mutableIntStateOf(defaultFollowSub())
         private set
     /** 「最新」里的二级分类：0 插画 / 1 漫画 / 2 小说。 */
-    var newTab by mutableStateOf(0)
+    var newTab by mutableIntStateOf(0)
         private set
     /** 「好P友」里的二级分类：0 插画 / 1 漫画 / 2 小说。 */
-    var mypixivTab by mutableStateOf(0)
+    var mypixivTab by mutableIntStateOf(0)
         private set
 
     internal var scroll by mutableStateOf(LazyListState())

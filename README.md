@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <b>简体中文</b> ｜ <a href="README_en.md">English</a> ｜ <a href="README_zh-TW.md">繁體中文</a> ｜ <a href="README_ja.md">日本語</a>
+  <b>简体中文</b> ｜ <a href="README_en.md">English</a> ｜ <a href="README_zh-Hant.md">繁體中文</a> ｜ <a href="README_ja.md">日本語</a>
 </p>
 
 ---
@@ -171,18 +171,18 @@ unset PEXIOV_STOREPASS
 
 签名发布包使用自己的密钥库，别名为 `pexiov`，密钥与密钥库密码相同。自签名包无法直接覆盖使用其他签名的安装包。
 
-项目依赖 NexioUI `0.2.2-pexiov1`：基于官方 NexioUI 0.2.2 打了本地补丁 `docs/nexioui-0.2.2-pexiov1.patch`（修复二级菜单锚点错位），**JitPack 上没有这个版本**，构建前需要先跑一次 `bash tools/build-nexioui-patch.sh` 把补丁版发布到 `mavenLocal`（会 clone 上游 0.2.2 并本地构建）。SoftGlass `0.1.12` 通过 `includeBuild("renderer")` 从本仓库的 `renderer/` 模块构建，不走 JitPack。底栏横排 `horizontalItems` 等库特性在 0.2.2 已内置；详情页一镜到底用库官方形变 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` + `morphSourceExclusion`），预测性返回统一走 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。
+项目通过 JitPack 引用公开版 NexioUI 和 SoftGlass。详情页一镜到底用库官方形变 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` + `morphSourceExclusion`），预测性返回统一走 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.2.2-pexiov1（mavenLocal，见上）、SoftGlass 0.1.12（本仓库 `renderer/`）、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
+- NexioUI 0.2.4、SoftGlass 0.1.14、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
 
 PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 open.pixshaft.com）；开发者凭据构建时从 `local.properties` / 环境变量 `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` 注入、随包内嵌，已与作者确认；没有凭据的构建不借号，非会员热度搜索直接退回热门预览前 30 条（上游按设备 5 小时 5 次借号限流）。注意：借用共享会话会向 pixshaft.com 发送你的 pixiv 账号 UID 和搜索关键词（不属于匿名统计），详见应用内隐私政策第五节。
 
 ## 检查与测试
 
 ```bash
-bash tools/check_rules.sh          # 规范护栏
-./gradlew :app:ktlintCheck         # ktlint（有既有基线，见 app/config/ktlint/baseline.xml）
+./gradlew :app:lintDebug           # Android Lint 与工程约定（自定义规则见 lint-rules/）
+./gradlew :app:ktlintCheck         # Kotlin 代码格式检查
 ./gradlew :app:testDebugUnitTest   # JVM 单测
 ./gradlew :app:assembleDebug       # 编译检查
 ```
