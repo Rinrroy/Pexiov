@@ -144,7 +144,7 @@
     <string name="show_open_with_pexiov_text">划词菜单显示「用 Pexiov 打开」</string>
     <string name="handle_external_pixiv_links">用 Pexiov 打开站外链接</string>
     <string name="default_app_pixiv_links">默认打开 pixiv 链接</string>
-    <string name="shiro_likes_too">白也喜欢你哟！</string>
+    <string name="shiro_likes_too">白也喜欢你呦！</string>
     <string name="download_queue">下载队列</string>
     <string name="download">下载</string>
     <string name="saved">已保存</string>
