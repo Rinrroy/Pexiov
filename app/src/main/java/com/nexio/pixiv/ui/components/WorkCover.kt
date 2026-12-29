@@ -160,9 +160,14 @@ internal class WorkArt(val url: String) {
 
 // Coil 在内存缓存未命中后才调用 Fetcher。短暂停留就离屏时，取消会在读盘或下载前生效。
 // 停止滚动立即放行；慢滑时最多等 64ms，不必等到手指松开。返回 null 交回默认 Fetcher。
-internal fun scrollingCoverFetcher(isScrolling: () -> Boolean) = Fetcher {
+internal const val CoverScrollWaitMillis = 64L
+
+internal fun scrollingCoverFetcher(
+    isScrolling: () -> Boolean,
+    waitMillis: Long = CoverScrollWaitMillis,
+) = Fetcher {
     if (isScrolling()) {
-        withTimeoutOrNull(64L) { snapshotFlow { isScrolling() }.first { !it } }
+        withTimeoutOrNull(waitMillis) { snapshotFlow { isScrolling() }.first { !it } }
     }
     null
 }
@@ -194,7 +199,7 @@ internal fun WorkCover(
             .apply {
                 // 只对滚动中刚进入的卡片安装，已显示的卡片不订阅滚动状态，手动重试也不等待。
                 if (attempt == 0 && gridState != null && Snapshot.withoutReadObservation { gridState.isScrollInProgress }) {
-                    fetcherFactory<Uri> { _, _, _ -> scrollingCoverFetcher { gridState.isScrollInProgress } }
+                    fetcherFactory<Uri> { _, _, _ -> scrollingCoverFetcher(isScrolling = { gridState.isScrollInProgress }) }
                 }
             }
             .build()
