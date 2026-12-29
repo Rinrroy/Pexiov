@@ -238,6 +238,8 @@ sealed interface Page {
     data class Detail(
         val illust: Illust,
         val recordHistory: Boolean = true,
+        /** 入口只有作品 id（历史记录等）：转场期间就提交详情与二屏加载，不等动画结束。 */
+        val eagerLoad: Boolean = false,
     ) : Page {
         override val key get() = "detail-${illust.id}"
     }
@@ -1455,7 +1457,11 @@ private fun NexioPixivAppContent(
                                         .background(NexioTheme.colorScheme.surface),
                                 ) {
                                     when (page) {
-                                        is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
+                                        is Page.Detail -> detailPageContent(
+                                            page,
+                                            { pop() },
+                                            { page.eagerLoad || pageTransition.value >= 1f },
+                                        )
                                         is Page.FanboxHome -> FanboxHomeScreen(
                                             onBack = { pop() },
                                             initialQuery = page.initialQuery,
@@ -1644,7 +1650,13 @@ private fun NexioPixivAppContent(
                                                 when (entry.kind) {
                                                     com.nexio.pixiv.data.HistoryKind.Artwork -> push(
                                                         Page.Detail(
-                                                            previewIllust(entry.id.toLongOrNull() ?: 0L),
+                                                            previewIllust(
+                                                                id = entry.id.toLongOrNull() ?: 0L,
+                                                                thumbUrl = entry.cover,
+                                                                title = entry.title,
+                                                                previewCoverUrl = entry.cover,
+                                                            ),
+                                                            eagerLoad = true,
                                                         ),
                                                     )
 
