@@ -592,7 +592,7 @@ private fun UpdatePageContent(
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
+                tintIntensity = 0.8f,
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx
@@ -1243,7 +1243,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
+                tintIntensity = 0.8f,
                 sampleTrack = {
                     scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +
                         scrollBehavior.edge.overScrollPx

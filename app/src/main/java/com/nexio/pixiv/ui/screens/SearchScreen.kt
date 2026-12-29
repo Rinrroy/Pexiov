@@ -931,7 +931,7 @@ fun SearchScreen(
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = headerHeight + 4.dp,
-                    tintIntensity = 0.10f,
+                    tintIntensity = 0.8f,
                     resampleKey = resampleEpoch.intValue,
                     sampleTrack = {
                         scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx

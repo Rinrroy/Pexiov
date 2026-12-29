@@ -172,7 +172,8 @@ val HeaderComponentBlurExtra: Dp = 72.dp
 /**
  * 渐进模糊顶栏高度（与 Nexio `DocumentPageScaffold` 同口径）：
  * - 有固定头部组件（搜索框、分段控件）：基准 72dp + 额外 72dp + 顶部 inset；
- * - 普通二级页：折叠高 + 12dp + 顶部 inset；无 inset（虚拟屏）交给库默认。
+ * - 普通二级页：折叠高 + 30dp + 顶部 inset（与主界面顶栏同一可视高度，COUI 分支由库再收 8dp）；
+ *   无 inset（虚拟屏）交给库默认。
  * 顶部 inset 取 systemBars 顶边，全屏为状态栏、分屏/自由窗口为窗口顶部 inset。
  */
 @Composable
@@ -180,7 +181,7 @@ fun documentTopBarBlurHeight(headerOverlay: Boolean = false): Dp {
     val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     return when {
         headerOverlay -> PageBlurBaseHeight + HeaderComponentBlurExtra + topInset
-        topInset > 0.dp -> CollapsibleTopAppBarDefaults.CollapsedHeight + 12.dp + topInset
+        topInset > 0.dp -> CollapsibleTopAppBarDefaults.CollapsedHeight + 30.dp + topInset
         else -> Dp.Unspecified
     }
 }

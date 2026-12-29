@@ -67,7 +67,7 @@ fun NexioSubPage(
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(headerOverlay = headerOverlay != null),
-                    tintIntensity = 0.12f,
+                    tintIntensity = 0.8f,
                     resampleKey = resampleEpoch,
                     sampleTrack = {
                         backdrop.contentVersion + sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx

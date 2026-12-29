@@ -83,6 +83,7 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
+import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.delay
@@ -189,6 +190,8 @@ internal fun AboutScreen(
         topBar = {
             ProgressiveBlurTopBar(
                 backdrop = liquidGlassBackdrop,
+                height = documentTopBarBlurHeight(),
+                tintIntensity = 0.8f,
                 maskAlpha = material.alpha,
             ) {
                 CollapsibleTopAppBar(

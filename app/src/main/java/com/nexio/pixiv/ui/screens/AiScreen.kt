@@ -486,7 +486,7 @@ fun AiScreen(
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = baseBlur,
-                    tintIntensity = 0.12f,
+                    tintIntensity = 0.8f,
                     resampleKey = resampleEpoch.intValue,
                     sampleTrack = {
                         scrollBehavior.state.heightOffset + scrollBehavior.edge.scrolledPx +

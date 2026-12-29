@@ -70,20 +70,13 @@ internal fun MainTopBar(
     onRankingPanel: (RankingPanel?) -> Unit = {},
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // 实时窗口形态：手机横屏不算平板，标题区不让位侧栏（PexiovNavigationRail.kt 的避让判据同源）
     val windowForm = rememberPexiovWindowForm()
-    // 糊带盖住「折叠标题栏」再加 8dp 淡出段，再向下多留一段混色/模糊过渡。
-    // 假渐进与真渐进统一同一个可视高度（此前假渐进按「顶栏 + 一行分段」兜底到 +68dp、
-    // 真渐进只有 +8dp，前者太高后者太矮）；取原两档中间值。
-    val blurHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 38.dp
-    // NexioUI 的 COUI 分支会把显式传入的 height 收窄 8dp，正好让 COUI 比标准分支矮 8dp。
+    val blurHeight = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + 30.dp
     ProgressiveBlurTopBar(
         backdrop = contentBackdrop,
         height = blurHeight,
         tintIntensity = 0.8f,
-        // 顶栏折叠/展开过程中采样内容在变，按滚动状态补录，模糊才不会停在旧帧
         resampleKey = resampleEpoch,
-        // 侧栏形态变化时内容横移：在 draw 阶段跟手重采样
         sampleTrack = sampleTrack,
     ) {
         val editingHost = editBar?.takeIf { it.visible }

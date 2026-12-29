@@ -201,7 +201,7 @@ fun PixivisionDetailScreen(
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
-                tintIntensity = 0.12f,
+                tintIntensity = 0.8f,
                 sampleTrack = {
                     scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
                 },
