@@ -52,50 +52,48 @@ Pexiov 是一款非官方 Android pixiv 客户端，使用 Kotlin + Jetpack Comp
 
 网页授权使用系统 WebView。如果登录页打不开，可在「我的」选择「使用 Refresh Token 登录」。请只使用自己的令牌，切勿分享。登录页加载完成前显示与主题一致的底色和进度指示，进入或返回时不会闪白。登录页加载失败或超时会给出提示，可直接重试，也可改用 Refresh Token 登录。
 
-## 界面预览（部分截图来自早期版本）
+## 界面预览
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/detail-live.webp" width="200" alt="作品详情"></td>
-    <td><img src="docs/screenshots/feed.webp" width="200" alt="动态 · 关注"></td>
-    <td><img src="docs/screenshots/novel-reader.webp" width="200" alt="小说阅读器"></td>
-    <td><img src="docs/screenshots/manga-a.webp" width="200" alt="漫画翻译"></td>
-    <td><img src="docs/screenshots/home.webp" width="200" alt="推荐"></td>
+    <td><img src="docs/screenshots/recommend-illust.webp" width="200" alt="推荐 · 插画"></td>
+    <td><img src="docs/screenshots/recommend-manga.webp" width="200" alt="推荐 · 漫画"></td>
+    <td><img src="docs/screenshots/ranking-weekly.webp" width="200" alt="排行 · 周榜"></td>
+    <td><img src="docs/screenshots/follow-feed.webp" width="200" alt="动态 · 关注"></td>
+  </tr>
+  <tr>
+    <td align="center">推荐 · 插画</td>
+    <td align="center">推荐 · 漫画</td>
+    <td align="center">排行 · 周榜</td>
+    <td align="center">动态 · 关注</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/detail-manga.webp" width="200" alt="作品详情"></td>
+    <td><img src="docs/screenshots/search-filter.webp" width="200" alt="搜索 · 筛选与检索范围"></td>
+    <td><img src="docs/screenshots/manga-translate.webp" width="200" alt="漫画 AI 翻译嵌字"></td>
+    <td><img src="docs/screenshots/novel-detail.webp" width="200" alt="小说详情"></td>
   </tr>
   <tr>
     <td align="center">作品详情</td>
-    <td align="center">动态 · 关注</td>
-    <td align="center">小说阅读器</td>
-    <td align="center">漫画对白翻译</td>
-    <td align="center">推荐</td>
+    <td align="center">搜索 · 筛选与检索范围</td>
+    <td align="center">漫画 AI 翻译嵌字</td>
+    <td align="center">小说详情</td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.webp" width="200" alt="推荐"></td>
-    <td><img src="docs/screenshots/ranking.webp" width="200" alt="排行"></td>
-    <td><img src="docs/screenshots/favorites.webp" width="200" alt="星标"></td>
-    <td><img src="docs/screenshots/profile.webp" width="200" alt="我的"></td>
-    <td><img src="docs/screenshots/collections.webp" width="200" alt="珍藏册"></td>
+    <td><img src="docs/screenshots/novel-reader-translate.webp" width="200" alt="小说阅读 · AI 翻译"></td>
+    <td><img src="docs/screenshots/about-update.webp" width="200" alt="版本更新"></td>
+    <td><img src="docs/screenshots/about-developers.webp" width="200" alt="开发者与致谢"></td>
   </tr>
   <tr>
-    <td align="center">推荐 · pixivision</td>
-    <td align="center">排行</td>
-    <td align="center">星标</td>
-    <td align="center">我的</td>
-    <td align="center">珍藏册</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/ranking-special.webp" width="200" alt="特色榜"></td>
-    <td><img src="docs/screenshots/search-topic-artists.webp" width="200" alt="题材画师"></td>
-  </tr>
-  <tr>
-    <td align="center">特色榜 · 无废片画师</td>
-    <td align="center">搜索 · 题材画师</td>
+    <td align="center">小说阅读 · AI 翻译</td>
+    <td align="center">版本更新</td>
+    <td align="center">开发者与致谢</td>
   </tr>
 </table>
 

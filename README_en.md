@@ -52,50 +52,48 @@ Pexiov is an unofficial Android client for pixiv, written in Kotlin + Jetpack Co
 
 Web sign-in uses the system WebView. If the page won’t load, choose **Sign in with a refresh token** under **Profile**. Only use your own token and keep it private. Until the page finishes loading, the sign-in screen uses the theme background and a progress indicator, so entering or leaving it no longer flashes white. If the sign-in page fails to load or times out, Pexiov shows a message with options to retry or sign in with a Refresh Token.
 
-## Screenshots (some show earlier versions)
+## Screenshots
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/detail-live.webp" width="200" alt="Work detail"></td>
-    <td><img src="docs/screenshots/feed.webp" width="200" alt="Feed · following"></td>
-    <td><img src="docs/screenshots/novel-reader.webp" width="200" alt="Novel reader"></td>
-    <td><img src="docs/screenshots/manga-a.webp" width="200" alt="Manga translation"></td>
-    <td><img src="docs/screenshots/home.webp" width="200" alt="For you"></td>
+    <td><img src="docs/screenshots/recommend-illust.webp" width="200" alt="For you · Illust"></td>
+    <td><img src="docs/screenshots/recommend-manga.webp" width="200" alt="For you · Manga"></td>
+    <td><img src="docs/screenshots/ranking-weekly.webp" width="200" alt="Ranking · Weekly"></td>
+    <td><img src="docs/screenshots/follow-feed.webp" width="200" alt="Feed · Following"></td>
+  </tr>
+  <tr>
+    <td align="center">For you · Illust</td>
+    <td align="center">For you · Manga</td>
+    <td align="center">Ranking · Weekly</td>
+    <td align="center">Feed · Following</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/detail-manga.webp" width="200" alt="Work detail"></td>
+    <td><img src="docs/screenshots/search-filter.webp" width="200" alt="Search · Filters & scope"></td>
+    <td><img src="docs/screenshots/manga-translate.webp" width="200" alt="Manga AI lettering"></td>
+    <td><img src="docs/screenshots/novel-detail.webp" width="200" alt="Novel detail"></td>
   </tr>
   <tr>
     <td align="center">Work detail</td>
-    <td align="center">Feed · following</td>
-    <td align="center">Novel reader</td>
-    <td align="center">Manga dialogue translation</td>
-    <td align="center">For you</td>
+    <td align="center">Search · Filters & scope</td>
+    <td align="center">Manga AI lettering</td>
+    <td align="center">Novel detail</td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.webp" width="200" alt="For you"></td>
-    <td><img src="docs/screenshots/ranking.webp" width="200" alt="Ranking"></td>
-    <td><img src="docs/screenshots/favorites.webp" width="200" alt="Saved"></td>
-    <td><img src="docs/screenshots/profile.webp" width="200" alt="Profile"></td>
-    <td><img src="docs/screenshots/collections.webp" width="200" alt="Collections"></td>
+    <td><img src="docs/screenshots/novel-reader-translate.webp" width="200" alt="Novel reader · AI translation"></td>
+    <td><img src="docs/screenshots/about-update.webp" width="200" alt="Version update"></td>
+    <td><img src="docs/screenshots/about-developers.webp" width="200" alt="Developers"></td>
   </tr>
   <tr>
-    <td align="center">For you · pixivision</td>
-    <td align="center">Ranking</td>
-    <td align="center">Saved</td>
-    <td align="center">Profile</td>
-    <td align="center">Collections</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/ranking-special.webp" width="200" alt="Special rankings"></td>
-    <td><img src="docs/screenshots/search-topic-artists.webp" width="200" alt="Topic artists"></td>
-  </tr>
-  <tr>
-    <td align="center">Special rankings · Consistent artists</td>
-    <td align="center">Search · Topic artists</td>
+    <td align="center">Novel reader · AI translation</td>
+    <td align="center">Version update</td>
+    <td align="center">Developers</td>
   </tr>
 </table>
 
