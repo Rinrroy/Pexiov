@@ -84,13 +84,6 @@ private object PageBitmapCache {
     fun peek(key: PageKey): PageImage? =
         if (key.lettering != null) typeset.get(key) else plain.get(key)
 
-    /** 按页面 URL 找缓存里的任意位图（看图器共享元素转场需要同步拿当前显示的那一帧）。 */
-    fun peekByUrl(url: String): Bitmap? {
-        plain.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        typeset.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        return null
-    }
-
     suspend fun load(key: PageKey, decode: suspend () -> PageImage?): PageImage? {
         val lock = if (key.lettering != null) {
             letteringLock
@@ -106,14 +99,10 @@ private object PageBitmapCache {
     }
 }
 
-/** 看图器共享元素转场用：同步取当前页已解码的位图（优先当前语言嵌字结果，没有则退回任意缓存 / 异步加载）。 */
+/** 与阅读器使用同一缓存键，避免命中其他语言的嵌字或在原文模式显示译文。 */
 internal fun peekViewerPageBitmap(url: String, lettering: String? = null): Bitmap? {
     if (url.isBlank()) return null
-    if (lettering != null) {
-        PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.let { return it.bitmap }
-    }
-    PageBitmapCache.peek(PageKey(url, emptyList(), null))?.let { return it.bitmap }
-    return PageBitmapCache.peekByUrl(url)
+    return PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.bitmap
 }
 
 /** 竖读连续慢滑时主视口页停留超过此窗口即加载原图；快速飞滑掠过的中间页在窗口内失活，不发冗余请求。 */

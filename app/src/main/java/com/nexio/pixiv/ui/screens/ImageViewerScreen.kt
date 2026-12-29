@@ -105,6 +105,8 @@ import androidx.core.graphics.scale
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.memory.MemoryCache
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -446,11 +448,13 @@ fun ImageViewerScreen(
             val size = window.containerSize
             1f - viewerDismissFraction(dismissOffset, vertical, size)
         }
+        target.currentLettering = letters.getOrNull(zoomOverlay ?: current)
     }
     DisposableEffect(geometry) {
         onDispose {
             geometry?.currentImageRectProvider = null
             geometry?.currentBackdropAlphaProvider = null
+            geometry?.currentLettering = null
         }
     }
 
@@ -1303,6 +1307,7 @@ class ViewerOriginResolver {
 class ViewerGeometry {
     internal var currentImageRectProvider: (() -> Rect?)? = null
     internal var currentBackdropAlphaProvider: (() -> Float)? = null
+    internal var currentLettering: String? = null
 
     fun currentImageRect(): Rect? = currentImageRectProvider?.invoke()
     /** 跟手退出拖动期间黑底被逐渐揭开后的不透明度，收回转场从这里接着淡出，避免黑底闪一下。 */
@@ -1373,7 +1378,8 @@ internal fun ViewerOverlayHost(
     var phase by remember(session.id) { mutableStateOf(ViewerPhase.Opening) }
     var fadeMode by remember(session.id) { mutableStateOf(false) }
     var contentVisible by remember(session.id) { mutableStateOf(false) }
-    var transitionVisible by remember(session.id) { mutableStateOf(true) }
+    var transitionVisible by remember(session.id) { mutableStateOf(false) }
+    var preview by remember(session.id) { mutableStateOf<ImageBitmap?>(null) }
     var transitionFrom by remember(session.id) { mutableStateOf(session.originAtOpen?.rect ?: Rect.Zero) }
     var transitionTo by remember(session.id) { mutableStateOf<Rect?>(null) }
     var transitionPage by remember(session.id) { mutableIntStateOf(session.startIndex) }
@@ -1382,6 +1388,8 @@ internal fun ViewerOverlayHost(
     val animJobs = remember(session.id) { arrayOfNulls<Job>(2) }
     val latestSession by rememberUpdatedState(session)
     val request = session.request
+    val window = LocalWindowInfo.current
+    val memory = LocalContext.current.imageLoader.memoryCache
 
     // 关闭：当前页原图还可见就缩回原图位置；原图已滚出视野则整层淡出。
     val requestClose: (Boolean) -> Unit = { swipe ->
@@ -1397,39 +1405,26 @@ internal fun ViewerOverlayHost(
             phase = ViewerPhase.Closing
             animJobs[0]?.cancel()
             transitionPage = s.currentPage
-            if (origin != null && target != null) {
-                fadeMode = false
-                contentVisible = false
-                transitionVisible = true
-                transitionFrom = origin.rect
-                transitionTo = target
-                val closeSpec = if (swipe) {
-                    spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
-                } else {
-                    tween(ViewerCloseMillis, easing = ViewerCloseEasing)
-                }
-                animJobs[1] = scope.launch {
-                    try {
-                        progress.animateTo(0f, closeSpec)
-                    } finally {
-                        state.clear(s)
+            val lettering = s.geometry.currentLettering
+            animJobs[1] = scope.launch {
+                try {
+                    // 预览就绪再隐藏阅读器。嵌字位图已被缓存淘汰时，直接淡出当前画面。
+                    if (origin != null && target != null) {
+                        preview = s.request.transitionPreview(transitionPage, lettering, memory, window.containerSize)
+                        transitionFrom = origin.rect
+                        transitionTo = target
                     }
-                }
-            } else {
-                fadeMode = true
-                contentVisible = true
-                transitionVisible = false
-                val closeSpec = if (swipe) {
-                    spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
-                } else {
-                    tween(ViewerFadeMillis, easing = ViewerCloseEasing)
-                }
-                animJobs[1] = scope.launch {
-                    try {
-                        progress.animateTo(0f, closeSpec)
-                    } finally {
-                        state.clear(s)
+                    fadeMode = origin == null || target == null || (lettering != null && preview == null)
+                    contentVisible = fadeMode
+                    transitionVisible = !fadeMode
+                    val closeSpec = if (swipe) {
+                        spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
+                    } else {
+                        tween(if (fadeMode) ViewerFadeMillis else ViewerCloseMillis, easing = ViewerCloseEasing)
                     }
+                    progress.animateTo(0f, closeSpec)
+                } finally {
+                    state.clear(s)
                 }
             }
         }
@@ -1444,6 +1439,7 @@ internal fun ViewerOverlayHost(
         val target = session.geometry.currentImageRect()
         val origin = session.originAtOpen
         if (origin != null && target != null) {
+            preview = request.transitionPreview(session.startIndex, null, memory, window.containerSize)
             transitionFrom = origin.rect
             transitionTo = target
             transitionPage = session.startIndex
@@ -1460,6 +1456,7 @@ internal fun ViewerOverlayHost(
             if (phase == ViewerPhase.Opening) {
                 contentVisible = true
                 transitionVisible = false
+                preview = null
                 phase = ViewerPhase.Open
             }
         } else {
@@ -1544,13 +1541,12 @@ internal fun ViewerOverlayHost(
             val to = transitionTo ?: transitionFrom
             val model = request.urls.getOrNull(transitionPage).orEmpty()
                 .ifBlank { request.thumbs.getOrNull(transitionPage).orEmpty() }
-            val thumb = request.thumbs.getOrNull(transitionPage)
             GalleryTransitionLayer(
                 progress = { progress.value },
                 from = transitionFrom,
                 to = to,
                 model = model,
-                thumb = thumb,
+                preview = preview,
                 scrimMultiplier = transitionScrim,
             )
         }
@@ -1573,18 +1569,46 @@ internal fun ViewerOverlayHost(
     }
 }
 
-/**
- * 动画层：只画当前页预览图与黑底，位置 / 大小按 [progress] 在 [from] 与 [to] 之间连续插值。
- * 原图可能高达上千万像素，转场期间每帧全屏缩放它的纹理带宽极大；这里只用它的视口尺寸降采样预览（issue #65），
- * 详情页自身的原图与看图器内的高清大图保持不变，落点衔接不受影响。
- */
+/** 普通页复用详情主图，译文页按当前嵌字内容匹配。放大后的退出矩形可能远大于窗口。 */
+private suspend fun ViewerRequest.transitionPreview(
+    page: Int,
+    lettering: String?,
+    memory: MemoryCache?,
+    viewport: IntSize,
+): ImageBitmap? {
+    if (viewport.width <= 0 || viewport.height <= 0) return null
+    val model = urls.getOrNull(page).orEmpty()
+    val source = if (lettering != null) {
+        peekViewerPageBitmap(model, lettering)
+    } else {
+        val thumb = thumbs.getOrNull(page)?.takeIf { it.isNotBlank() }
+        val master = memory?.get(MemoryCache.Key(model))?.bitmap
+        master?.takeIf { maxOf(it.width, it.height) >= 540 }
+            ?: peekViewerPageBitmap(model)
+            ?: thumb?.let { memory?.get(MemoryCache.Key(it))?.bitmap }
+            ?: master
+    }
+    if (source == null || source.isRecycled) return null
+    val size = transitionPreviewSize(source.width, source.height, viewport.width, viewport.height)
+    if (size.width == source.width && size.height == source.height) return source.asImageBitmap()
+    return withContext(Dispatchers.Default) {
+        try {
+            source.scale(size.width, size.height, filter = true).asImageBitmap()
+        } catch (_: IllegalArgumentException) {
+            // 普通页回退到限定窗口尺寸的 Coil 请求，译文页保留阅读器淡出。
+            null
+        }
+    }
+}
+
+/** 预览图按原始矩形做几何变换，缩图只影响纹理分辨率。 */
 @Composable
 private fun GalleryTransitionLayer(
     progress: () -> Float,
     from: Rect,
     to: Rect,
     model: String,
-    thumb: String?,
+    preview: ImageBitmap?,
     scrimMultiplier: Float = 1f,
 ) {
     val context = LocalContext.current
@@ -1592,29 +1616,6 @@ private fun GalleryTransitionLayer(
     val safeFrom = if (from.width > 1f && from.height > 1f) from else safeTo
     val targetW = safeTo.width.roundToInt().coerceAtLeast(1)
     val targetH = safeTo.height.roundToInt().coerceAtLeast(1)
-    val preview: ImageBitmap? = remember(model, thumb, targetW, targetH) {
-        val memory = context.imageLoader.memoryCache
-        val candidates = buildList {
-            peekViewerPageBitmap(model)?.let { add(it) }
-            memory?.get(MemoryCache.Key(model))?.bitmap?.let { add(it) }
-            if (!thumb.isNullOrBlank() && thumb != model) {
-                peekViewerPageBitmap(thumb)?.let { add(it) }
-                memory?.get(MemoryCache.Key(thumb))?.bitmap?.let { add(it) }
-            }
-        }
-        // 只在源图比目标框大时生成缩放副本（预览位图不进静态缓存，转场结束后随图层释放；不 recycle 缓存原图）。
-        candidates.firstNotNullOfOrNull { src ->
-            runCatching {
-                val size = transitionPreviewSize(src.width, src.height, targetW, targetH)
-                val output = if (size.width < src.width || size.height < src.height) {
-                    src.scale(size.width, size.height, filter = true)
-                } else {
-                    src
-                }
-                output.asImageBitmap()
-            }.getOrNull()
-        }
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1657,8 +1658,17 @@ private fun GalleryTransitionLayer(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else if (model.isNotBlank()) {
+                    val viewport = LocalWindowInfo.current.containerSize
+                    val request = remember(context, model, viewport) {
+                        ImageRequest.Builder(context)
+                            .data(model)
+                            .size(viewport.width.coerceAtLeast(1), viewport.height.coerceAtLeast(1))
+                            .precision(Precision.EXACT)
+                            .crossfade(false)
+                            .build()
+                    }
                     AsyncImage(
-                        model = model,
+                        model = request,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),

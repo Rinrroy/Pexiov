@@ -22,6 +22,12 @@ class TransitionPreviewSizeTest {
     }
 
     @Test
+    fun largeOriginalAndLongMangaFitTheWindow() {
+        assertEquals(IntSize(1080, 1266), transitionPreviewSize(3744, 4388, 1080, 2400))
+        assertEquals(IntSize(240, 2400), transitionPreviewSize(1000, 10000, 1080, 2400))
+    }
+
+    @Test
     fun smallerImageIsNeverUpscaled() {
         assertEquals(
             IntSize(500, 800),
