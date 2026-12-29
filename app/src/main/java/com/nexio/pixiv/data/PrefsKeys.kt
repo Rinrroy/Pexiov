@@ -162,7 +162,7 @@ object PrefsKeys {
 
     // ── 小说阅读器排版（app_settings）──────────────────────────
     const val READER_FONT_SIZE = "reader_font_size"
-    const val READER_LINE_SPACING = "reader_line_spacing"
+    const val READER_LINE_SPACING_LEVEL = "reader_line_spacing_level"
     const val READER_WEIGHT = "reader_weight"
     const val READER_FONT = "reader_font"
     const val READER_PAPER = "reader_paper"
@@ -171,9 +171,10 @@ object PrefsKeys {
     const val READER_PAGE_ANIM = "reader_page_anim"
     /** 小说阅读器上次选的翻译显示模式（off / translated / bilingual）；没选过则没有这个键。 */
     const val READER_TRANSLATION = "reader_translation_mode"
-    const val READER_H_MARGIN = "reader_h_margin"
-    const val READER_V_MARGIN = "reader_v_margin"
-    const val READER_PARAGRAPH_GAP = "reader_paragraph_gap"
+    /** 左右 / 上下边距档位（small / smaller / medium / larger / large）。 */
+    const val READER_H_MARGIN_LEVEL = "reader_h_margin_level"
+    const val READER_V_MARGIN_LEVEL = "reader_v_margin_level"
+    const val READER_PARAGRAPH_GAP_LEVEL = "reader_paragraph_gap_level"
     const val READER_INDENT = "reader_indent"
     const val READER_RUBY = "reader_ruby"
     const val READER_KEEP_ON = "reader_keep_on"

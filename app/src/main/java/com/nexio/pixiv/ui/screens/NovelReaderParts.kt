@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +50,13 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -73,6 +77,7 @@ import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.ui.PexiovIcons
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
@@ -288,11 +293,17 @@ internal fun ReaderPageBody(
             frac
         }
     }
+    val density = LocalDensity.current
     Column {
         page.slices.forEachIndexed { position, slice ->
             if (position > 0) {
                 val previous = page.slices.getOrNull(position - 1)
-                val gap = if (slice.isPairedAfter(previous)) BilingualPairGap else paragraphSpacing
+                val gap = when {
+                    slice.isPairedAfter(previous) -> BilingualPairGap
+                    slice is ReaderSlice.Paragraph && slice.gapBeforePx >= 0 ->
+                        with(density) { slice.gapBeforePx.toDp() }
+                    else -> paragraphSpacing
+                }
                 Spacer(Modifier.height(gap))
             }
             val waveModifier = if (pageAnimation == ReaderPageAnimation.PARAGRAPH_WAVE && pagerState != null) {
@@ -337,9 +348,9 @@ internal fun ReaderPageBody(
                             else -> chapterStyle
                         }
                         val inset = when {
-                            slice.original -> Modifier.readerOriginalRule(palette.subtle)
-                            slice.paired -> Modifier.absolutePadding(left = OriginalRuleInset)
-                            else -> Modifier
+                            slice.original -> Modifier.readerOriginalRule(palette.subtle).padding(top = 8.dp, bottom = 4.dp)
+                            slice.paired -> Modifier.absolutePadding(left = OriginalRuleInset).padding(top = 8.dp, bottom = 4.dp)
+                            else -> Modifier.padding(top = 8.dp, bottom = 4.dp)
                         }
                         if (highlightQuery.isNotBlank() && highlightColor != Color.Unspecified) {
                             val highlighted = remember(slice.title, highlightQuery, highlightColor) {
@@ -369,12 +380,30 @@ internal fun ReaderPageBody(
                         CompositionLocalProvider(
                             LocalReaderInk provides if (slice.original) palette.subtle else palette.ink,
                         ) {
-                            BasicText(
-                                text = slice.text,
-                                inlineContent = slice.inline,
-                                style = style,
-                                modifier = inset,
-                            )
+                            if (slice.lines.isNotEmpty()) {
+                                Column(modifier = inset.fillMaxWidth()) {
+                                    slice.lines.forEach { line ->
+                                        BasicText(
+                                            text = line.text,
+                                            inlineContent = slice.inline,
+                                            style = if (line.letterSpacingSp > 0f) {
+                                                style.copy(letterSpacing = line.letterSpacingSp.sp)
+                                            } else {
+                                                style
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            } else {
+                                JustifiedReaderText(
+                                    text = slice.text,
+                                    inlineContent = slice.inline,
+                                    style = style,
+                                    modifier = inset.fillMaxWidth(),
+                                    justifyLastLine = slice.chunkStart + slice.text.length < slice.totalChars,
+                                )
+                            }
                         }
                     }
                     is ReaderSlice.Notice -> NexioText(
@@ -685,4 +714,76 @@ internal fun computeCoverShadowStartX(
 ): Float {
     val edgeX = if (isRtl) (1f - pageOffset) * pageWidthPx else pageOffset * pageWidthPx
     return if (isRtl) edgeX - shadowWidthPx else edgeX
+}
+
+
+private const val InlineContentTag = "androidx.compose.foundation.text.inlineContent"
+
+/**
+ * 正文排版：逐行做两端对齐。
+ *
+ * 非末行按测量出的行宽补字距，让左侧贴页面左边距、右侧贴页面右边距；
+ * 段落最后一行（[justifyLastLine] = false）保持自然左对齐，不强拉字距。
+ */
+@Composable
+internal fun JustifiedReaderText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    justifyLastLine: Boolean = false,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = with(density) { maxWidth.toPx().roundToInt().coerceAtLeast(1) }
+        val layout = remember(text, style, widthPx, inlineContent) {
+            measurer.measure(
+                text = text,
+                style = style,
+                placeholders = inlinePlaceholders(text, inlineContent),
+                constraints = Constraints(maxWidth = widthPx),
+            )
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (line in 0 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                val end = layout.getLineEnd(line, visibleEnd = true).coerceAtLeast(start)
+                val lineText = text.subSequence(start, end)
+                val isLastLine = line == layout.lineCount - 1
+                val justify = !isLastLine || justifyLastLine
+                val lineStyle = if (justify && lineText.text.length > 1) {
+                    val lineWidth = layout.getLineRight(line) - layout.getLineLeft(line)
+                    val extraPx = widthPx - lineWidth - 0.5f
+                    if (extraPx > 0.5f) {
+                        style.copy(letterSpacing = with(density) { (extraPx / lineText.text.length).toSp() })
+                    } else {
+                        style
+                    }
+                } else {
+                    style
+                }
+                BasicText(
+                    text = lineText,
+                    inlineContent = inlineContent,
+                    style = lineStyle,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+private fun inlinePlaceholders(
+    text: AnnotatedString,
+    inlineContent: Map<String, InlineTextContent>,
+): List<AnnotatedString.Range<Placeholder>> {
+    if (inlineContent.isEmpty()) return emptyList()
+    val annotations = text.getStringAnnotations(InlineContentTag, 0, text.length)
+    if (annotations.isEmpty()) return emptyList()
+    return annotations.mapNotNull { annotation ->
+        inlineContent[annotation.item]?.let { content ->
+            AnnotatedString.Range(content.placeholder, annotation.start, annotation.end)
+        }
+    }
 }

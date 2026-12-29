@@ -14,7 +14,7 @@ class ReaderVolumeKeysTest {
         var visible = true
         keys.register({ visible }) { error("Unexpected turn") }
         assertFalse(keys.down(1, 0, ReaderStyle()))
-        assertFalse(keys.down(1, 0, enabled.copy(paged = false)))
+        assertFalse(keys.down(1, 0, enabled.copy(pageAnimation = ReaderPageAnimation.SCROLL)))
         visible = false
         assertFalse(keys.down(1, 0, enabled))
         visible = true
