@@ -87,6 +87,7 @@ import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
 import com.nexio.pixiv.ui.components.bottomFloatingPadding
 import com.nexio.pixiv.ui.components.dockFadeBlur
+import com.nexio.pixiv.ui.components.dockShouldDrawLayer
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
@@ -1179,10 +1180,12 @@ private fun NexioPixivAppContent(
                                     // 一镜到底进入时底栏 400ms dock 过渡让位、返回时跟随形变缩放进度浮回，
                                     // 都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
                                     // 顶栏等其它层级仍留在 Scaffold 原槽位，不跟着提上来。
-                                    // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
-                                    recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
-                                    // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
-                                    overlayRecordWhile = { !morphDockHidden },
+                                    // 平板侧栏使用 contentBackdrop，只有手机玻璃底栏需要单独录制浮层。
+                                    recordOverlayBackdrop = !isTablet && AppMaterialSettings.glassEffectsEnabled(),
+                                    // 原底栏淡出时，仍在显示或退场的编辑底栏也需要实时背景。
+                                    overlayRecordWhile = {
+                                        homeDockTarget || homeDockTransition.currentState || dockShouldDrawLayer(dockProgress())
+                                    },
                                     overlay = { overlayBackdrop, morphActive ->
                                         // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
                                         // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。

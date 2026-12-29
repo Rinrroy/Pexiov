@@ -34,6 +34,11 @@ const val DockExitScale = 0.72f
 /** 模糊光晕扩边：用 drawWithCache 手动录带光晕的图层，模糊扩散不会被节点边界裁掉。 */
 private val DockBlurHalo = 56.dp
 
+// 底栏离屏绘制和整屏背景补录共用同一个透明度阈值。
+private const val DockBlurMinAlpha = 0.05f
+
+internal fun dockShouldDrawLayer(progress: Float): Boolean = 1f - progress >= DockBlurMinAlpha
+
 /**
  * 把 1 秒的弹簧运动压进 400ms 的近临界阻尼解析解（阻尼 0.98），
  * 起步快、末尾极轻收敛，无回弹过冲 —— 人话：底栏收放「高级感」的来源。
@@ -83,6 +88,7 @@ fun Modifier.dockFadeBlur(
     val layer = obtainGraphicsLayer()
     onDrawWithContent {
         val p = progress()
+        if (!dockShouldDrawLayer(p)) return@onDrawWithContent
         val blur = blurPx()
         val sc = scale()
         if (p <= 0.001f && blur <= 0.5f && sc >= 0.999f) {
@@ -92,7 +98,7 @@ fun Modifier.dockFadeBlur(
                 translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
             }
             layer.alpha = (1f - p).coerceIn(0f, 1f)
-            if (blur > 0.5f) layer.renderEffect = BlurEffect(blur, blur, TileMode.Decal)
+            layer.renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
             // 用 GraphicsLayer 自带的 pivotOffset，不手算 translation（缩放锚点语义才和 graphicsLayer 一致）
             layer.pivotOffset = Offset(
                 halo + nodeW * originX(nodeW).coerceIn(0f, 1f),
