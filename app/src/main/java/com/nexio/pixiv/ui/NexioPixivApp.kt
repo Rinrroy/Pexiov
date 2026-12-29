@@ -168,8 +168,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1007,12 +1005,14 @@ private fun NexioPixivAppContent(
             // 读数收进独立快照流：停稳时只让 epoch 变化，不再带动整个根布局重组
             LaunchedEffect(pagerState) {
                 snapshotFlow {
-                    listOf(tab, activeBehavior, stack.size) to pagerState.isAnimating
+                    // 转场中（主层视差未落位或横滑未停）不补录，等主层回到原位（value 回到 0）后只自增一次（issue #66）
+                    val settled = !pagerState.isAnimating && mainTransition.value <= 0.001f
+                    Triple(tab, activeBehavior, stack.size) to settled
                 }
-                    .filter { !it.second }
-                    .map { it.first }
                     .distinctUntilChanged()
-                    .collect { topBarResampleEpoch.intValue++ }
+                    .collect { (_, settled) ->
+                        if (settled) topBarResampleEpoch.intValue++
+                    }
             }
             LaunchedEffect(TabletNavSideState.expanded, TabletNavSideState.topBarMode) {
                 // 侧栏伸缩形态：前 12 帧补录采样层，等弹簧动画走完再自增指纹让糊层重建
