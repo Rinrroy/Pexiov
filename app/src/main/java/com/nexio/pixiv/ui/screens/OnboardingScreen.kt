@@ -81,7 +81,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
@@ -155,7 +154,7 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
     val pages = updateTransition(step, label = "onboarding")
     val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
     val motion = rememberActivationMotion(opened, reduced)
-    val finishBackdrop = rememberLayerBackdrop()
+    val backdrop = rememberLayerBackdrop()
     val context = LocalContext.current
 
     fun back() {
@@ -209,7 +208,19 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-        // 按钮常驻底栏，避免换页时两层玻璃按钮跟随正文缩放、模糊并相互覆盖。
+        // 顶栏和底栏共享正文的采样层，玻璃按钮不参与换页时的缩放和模糊。
+        topBar = {
+            if (opened || motion.showPage) {
+                GuideBackButton(
+                    layout = layout,
+                    backdrop = backdrop,
+                    onBack = { if (opened) back() },
+                    modifier = Modifier.graphicsLayer {
+                        alpha = ActivationFade.transform(motion.page.value.segment(100, 200)) * motion.pageAlpha
+                    },
+                )
+            }
+        },
         bottomBar = {
             if (opened || motion.showPage) {
                 GuideFooter(
@@ -217,7 +228,7 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                     enabled = canContinue(),
                     onContinue = ::advance,
                     modifier = with(motion) { Modifier.footer(layout.screenHeight) },
-                    finishBackdrop = if (step == Step.Finish) finishBackdrop else null,
+                    finishBackdrop = if (step == Step.Finish) backdrop else null,
                 ) {
                     pages.AnimatedContent(
                         contentAlignment = Alignment.BottomCenter,
@@ -237,7 +248,7 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
         },
     ) { padding ->
         pages.AnimatedContent(
-            modifier = Modifier.fillMaxSize().background(GuideBackground),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop, alwaysRecord = true).background(GuideBackground),
             transitionSpec = {
                 (fadeIn(tween(270)) + scaleIn(tween(270), initialScale = 0.98f)) togetherWith
                     (fadeOut(tween(270)) + scaleOut(tween(270), targetScale = 0.98f))
@@ -250,7 +261,6 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                     reduced = reduced,
                     opened = opened,
                     onOpen = { opened = true },
-                    onBack = { if (step == Step.Language && opened) back() },
                     onSelect = { language ->
                         if (opened && step == Step.Language && language != LangSettings.current) {
                             agreed = false
@@ -268,13 +278,11 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                 page = page,
                 layout = layout,
                 padding = padding,
-                backdrop = if (page == Step.Finish) finishBackdrop else rememberLayerBackdrop(),
-                onBack = { if (page == step) back() },
                 modifier = Modifier.graphicsLayer {
                     val radius = blur.dp.toPx()
                     renderEffect = if (radius > 0.01f) BlurEffect(radius, radius) else null
                 }.then(if (page == step) Modifier else Modifier.clearAndSetSemantics { }),
-            ) { menuBand ->
+            ) {
                 when (page) {
                     Step.Language -> Unit
                     Step.Notice -> Notice()
@@ -290,7 +298,7 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                         feedShelf,
                         feedUsers,
                         feedNew,
-                        backdrop = menuBand,
+                        backdrop = backdrop,
                         onColumns = { columns = it },
                         onMaterial = { material = it },
                         onEch = { ech = it },
@@ -317,41 +325,36 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
     }
 }
 
-/** 普通步骤共用语言页的玻璃返回键、标题位置、滚动区和固定底栏。 */
+/** 正文向上滚入透明顶栏，底部为操作区留出空间。 */
 @Composable
 private fun SetupPage(
     page: Step,
     layout: GuideLayout,
     padding: PaddingValues,
-    backdrop: LayerBackdrop,
-    onBack: () -> Unit,
     modifier: Modifier,
-    content: @Composable (GlassBackdrop) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val finish = page == Step.Finish
     Box(modifier.fillMaxSize()) {
-        // 采样层录背景和页面列表内容，玻璃返回键 / 底栏画在层外，避免把自己录进去。
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop, alwaysRecord = true).background(GuideBackground)) {
+        if (finish) {
+            val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+            val glow = remember { ActivationMotion(opened = false, reduced = true) }
+            ActivationGlow(glow, 0.dp, 0.dp, reduced, Modifier.fillMaxSize())
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())
+                .guideScroll(rememberScrollState(), layout.contentTop),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (finish) Arrangement.Center else Arrangement.Top,
+        ) {
             if (finish) {
-                val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-                val glow = remember { ActivationMotion(opened = false, reduced = true) }
-                ActivationGlow(glow, 0.dp, 0.dp, reduced, Modifier.fillMaxSize())
-            }
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(top = layout.contentTop).guideScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (finish) Arrangement.Center else Arrangement.Top,
-            ) {
-                if (finish) {
-                    FinishHero(layout) { content(backdrop) }
-                } else {
-                    PageHeader(page, layout)
-                    Column(Modifier.width(layout.width)) { content(backdrop) }
-                    Spacer(Modifier.height(34.dp))
-                }
+                FinishHero(layout, content)
+            } else {
+                PageHeader(page, layout)
+                Column(Modifier.width(layout.width)) { content() }
+                Spacer(Modifier.height(34.dp))
             }
         }
-        GuideBackButton(layout, backdrop, onBack)
     }
 }
 

@@ -112,11 +112,12 @@ internal fun GuideBackButton(layout: GuideLayout, backdrop: GlassBackdrop, onBac
     }
 }
 
-// 遮罩固定在视口上沿，只擦除滚动内容，露出下方的渐变背景或光效。
-internal fun Modifier.guideScroll(state: ScrollState, enabled: Boolean = true) = graphicsLayer {
+// 顶部留白随正文滚动，遮罩固定从屏幕顶端延伸至顶栏下方 24dp。
+internal fun Modifier.guideScroll(state: ScrollState, contentTop: Dp, enabled: Boolean = true) = graphicsLayer {
     compositingStrategy = if (state.canScrollBackward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
 }.drawWithCache {
-    val fade = 24.dp.toPx()
+    val edge = 24.dp.toPx()
+    val fade = contentTop.toPx() + edge
     val brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = fade)
     onDrawWithContent {
         drawContent()
@@ -124,12 +125,12 @@ internal fun Modifier.guideScroll(state: ScrollState, enabled: Boolean = true) =
             drawRect(
                 brush,
                 size = Size(size.width, fade),
-                alpha = (state.value / fade).coerceAtMost(1f),
+                alpha = (state.value / edge).coerceAtMost(1f),
                 blendMode = BlendMode.DstOut,
             )
         }
     }
-}.verticalScroll(state, enabled = enabled)
+}.verticalScroll(state, enabled = enabled).padding(top = contentTop)
 
 // 渐隐覆盖滚动内容的末端，不额外占据正文高度。
 private fun Modifier.footerFade() = drawWithCache {

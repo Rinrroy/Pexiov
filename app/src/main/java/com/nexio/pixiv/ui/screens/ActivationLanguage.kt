@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.I18n
@@ -49,10 +48,8 @@ internal fun ActivationLanguage(
     motion: ActivationMotion,
     opened: Boolean,
     reduced: Boolean,
-    backdrop: GlassBackdrop,
     diameter: Dp,
     bottom: Dp,
-    onBack: () -> Unit,
     onSelect: (AppLanguage) -> Unit,
 ) {
     val interactive = opened && motion.ready
@@ -63,7 +60,7 @@ internal fun ActivationLanguage(
 
         // 标题与卡片共用滚动区域，横屏和大字号下最后一行仍可滚到底栏上方。
         Column(
-            Modifier.fillMaxSize().padding(top = layout.contentTop).guideScroll(scroll, enabled = interactive)
+            Modifier.fillMaxSize().guideScroll(scroll, layout.contentTop, enabled = interactive)
                 .padding(bottom = 140.dp + layout.nav),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -112,14 +109,6 @@ internal fun ActivationLanguage(
                 }
             }
         }
-        GuideBackButton(
-            layout,
-            backdrop,
-            onBack,
-            Modifier.graphicsLayer {
-                alpha = ActivationFade.transform(motion.page.value.segment(100, 200)) * motion.pageAlpha
-            },
-        )
     }
 }
 

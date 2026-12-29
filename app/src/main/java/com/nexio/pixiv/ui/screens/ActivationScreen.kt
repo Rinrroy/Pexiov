@@ -147,7 +147,6 @@ internal fun ActivationScreen(
     reduced: Boolean,
     opened: Boolean,
     onOpen: () -> Unit,
-    onBack: () -> Unit,
     onSelect: (AppLanguage) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
@@ -181,7 +180,7 @@ internal fun ActivationScreen(
             }
         }
         if (opened || motion.showPage) {
-            ActivationLanguage(layout, motion, opened, reduced, backdrop, diameter, bottom, onBack, onSelect)
+            ActivationLanguage(layout, motion, opened, reduced, diameter, bottom, onSelect)
         }
         if (!opened && motion.showButton) {
             GlassMeltGroup(
