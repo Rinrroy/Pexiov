@@ -86,12 +86,13 @@ private class GlowEngine {
     )
 
     // ---------- 调色（HOME_PALETTES_HEX，mIsHomeScene=true） ----------
+    // 与图标一致的蜜桃 / 珊瑚暖色调循环（原版多色光场改为暖色系）。
     private val paletteHex = arrayOf(
-        arrayOf("#998FEF", "#998FEF", "#998FEF", "#98AAFA", "#998FEF", "#998FEF", "#998FEF", "#98AAFA"),
-        arrayOf("#E58BA7", "#E58BA7", "#E58BA7", "#D5A2E6", "#E58BA7", "#E58BA7", "#E58BA7", "#D5A2E6"),
+        arrayOf("#F0A48B", "#F0A48B", "#F0A48B", "#F7C3AE", "#F0A48B", "#F0A48B", "#F0A48B", "#F7C3AE"),
+        arrayOf("#E88A8C", "#E88A8C", "#E88A8C", "#F2B3A6", "#E88A8C", "#E88A8C", "#E88A8C", "#F2B3A6"),
         arrayOf("#FFAD5B", "#FFAD5B", "#FFAD5B", "#FFD2C6", "#FFAD5B", "#FFAD5B", "#FFAD5B", "#FFD2C6"),
-        arrayOf("#A5DD63", "#A5DD63", "#A5DD63", "#ECE071", "#A5DD63", "#A5DD63", "#A5DD63", "#ECE071"),
-        arrayOf("#1284C6", "#1284C6", "#1284C6", "#49D0D0", "#1284C6", "#1284C6", "#1284C6", "#49D0D0"),
+        arrayOf("#F2B37C", "#F2B37C", "#F2B37C", "#FFD9B8", "#F2B37C", "#F2B37C", "#F2B37C", "#FFD9B8"),
+        arrayOf("#D97757", "#D97757", "#D97757", "#F0A48B", "#D97757", "#D97757", "#D97757", "#F0A48B"),
     )
     private val labPalettes: Array<Array<FloatArray>> = Array(paletteHex.size) { p ->
         Array(8) { i -> rgb2lab(hex2rgb(paletteHex[p][i])) }
@@ -132,7 +133,7 @@ private class GlowEngine {
         lastNano = now
         updateMesh(dt, state.lightProgress)
         update(dt)
-        // settingProgress 0→1 收束到 #F7F7F7，返回时退回 0；归零后恢复流光调色循环
+        // settingProgress 0→1 收束到暖白 #FFF6F0（与引导页背景底部同色），返回时退回 0；归零后恢复流光调色循环
         val settingBlend = state.settingProgress
         if (settingBlend > 0.0005f) {
             if (settingFromLab == null) beginSettingState()
@@ -377,11 +378,11 @@ private class GlowEngine {
     }
 
     // =================================================================================
-    // enterSettingStateGlobal：进入语言页时光色收束到 #F7F7F7，进度由 bgOut 驱动（0..1）。
+    // enterSettingStateGlobal：进入语言页时光色收束到 #FFF6F0，进度由 bgOut 驱动（0..1）。
     // =================================================================================
 
     private var settingFromLab: Array<FloatArray>? = null
-    private val settingTargetLab = rgb2lab(floatArrayOf(0.969f, 0.969f, 0.969f))
+    private val settingTargetLab = rgb2lab(floatArrayOf(1f, 0.965f, 0.941f))
 
     private fun beginSettingState() {
         settingFromLab = Array(8) { currentLab[it].copyOf() }

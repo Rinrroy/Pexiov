@@ -102,10 +102,10 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 import com.nexio.pixiv.ui.screens.OnboardingText as Words
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import com.nexio.pixiv.ui.theme.PexiovLightColorScheme
 
 private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
-private val accent = Color(0xFF3482FF)
 private val ink = Color(0xFF1A1A1A)
 private val summaryColor = Color(0x80000000)
 
@@ -127,8 +127,8 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         }
     }
     NexioPixivTheme(isDark = false) {
-        // 不让壁纸取色将中间步骤的开关和主按钮染成另一套颜色。
-        NexioTheme(isDark = false) {
+        // 不让壁纸取色将中间步骤的开关和主按钮染成另一套颜色，固定用 Pexiov 暖色语板。
+        NexioTheme(isDark = false, colorScheme = PexiovLightColorScheme) {
             OnboardingContent(onFinish, onExit, startAtPrivacy)
         }
     }
@@ -366,7 +366,7 @@ private fun PageHeader(step: Step, layout: GuideLayout) {
             Icon(
                 vector,
                 contentDescription = null,
-                tint = accent,
+                tint = GuideAccent,
                 modifier = icon.graphicsLayer {
                     scaleX = 0.65f + 0.35f * enter.value
                     scaleY = scaleX
@@ -412,7 +412,7 @@ private fun FinishHero(layout: GuideLayout, summary: @Composable () -> Unit) {
             Modifier.clip(ContinuousCapsule).clickable(role = Role.Button) { expanded = !expanded }
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             fontSize = 15.sp,
-            color = Color(0xFF454367),
+            color = GuideBrandInk,
             fontWeight = FontWeight.Medium,
         )
         AnimatedVisibility(visible = expanded) {
@@ -482,7 +482,7 @@ private fun ConsentRow(agreed: Boolean, label: String, onAgree: (Boolean) -> Uni
             state = if (agreed) ToggleableState.On else ToggleableState.Off,
             onClick = null,
             colors = CheckboxDefaults.colors(
-                checkedBackgroundColor = accent,
+                checkedBackgroundColor = GuideAccent,
                 checkedForegroundColor = Color.White,
                 uncheckedBackgroundColor = Color(0xFFEDEDED),
                 uncheckedForegroundColor = summaryColor,
@@ -535,7 +535,7 @@ private fun GestureLesson() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    Modifier.size(56.dp).clip(ContinuousCapsule).background(accent.copy(alpha = 0.12f))
+                    Modifier.size(56.dp).clip(ContinuousCapsule).background(GuideAccent.copy(alpha = 0.12f))
                         .combinedClickable(
                             role = Role.Button,
                             onClick = {
@@ -550,7 +550,7 @@ private fun GestureLesson() {
                     Icon(
                         if (starred) PexiovIcons.HeartFilled else PexiovIcons.Heart,
                         if (starred) I18n.t(R.string.liked) else I18n.t(R.string.like),
-                        tint = accent,
+                        tint = GuideAccent,
                         modifier = Modifier.size(28.dp),
                     )
                 }

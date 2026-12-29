@@ -53,6 +53,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
+import com.nexio.pixiv.ui.theme.PexiovCoral
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -63,7 +64,9 @@ private const val BACK_MS = 520
 private val MorphCurve = CubicBezierEasing(0.35f, 0.55f, 0.4f, 1f)
 internal val ActivationFade = CubicBezierEasing(0.32f, 0.94f, 0.6f, 1f)
 internal val ButtonTint = Color(0x66FFFFFF)
-internal val GuideBackground = Brush.verticalGradient(listOf(Color(0xFFE3EEFF), Color(0xFFEFF6FF), Color(0xFFF8FBFF)))
+internal val GuideAccent = PexiovCoral
+internal val GuideBrandInk = Color(0xFF5E3B2F)
+internal val GuideBackground = Brush.verticalGradient(listOf(Color(0xFFFBDCCA), Color(0xFFFEEBDE), Color(0xFFFFF6F0)))
 
 internal fun Float.segment(start: Int, duration: Int) = ((this - start) / duration).coerceIn(0f, 1f)
 
@@ -227,7 +230,7 @@ internal fun GuideBrand(size: Dp, modifier: Modifier = Modifier) {
         NexioText(
             "Pexiov",
             Modifier.padding(top = size * 0.14f).semantics { heading() },
-            color = Color(0xFF454367),
+            color = GuideBrandInk,
             fontSize = typeSize,
             letterSpacing = typeSize * -0.035f,
             lineHeight = typeSize * 1.16f,

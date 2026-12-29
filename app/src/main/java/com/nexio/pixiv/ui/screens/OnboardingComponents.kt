@@ -195,7 +195,7 @@ internal fun GuideChoice(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (icon != null) Icon(icon, null, tint = Color(0xFF3482FF), modifier = Modifier.size(24.dp))
+        if (icon != null) Icon(icon, null, tint = GuideAccent, modifier = Modifier.size(24.dp))
         NexioText(text, Modifier.weight(1f), color = Color(0xFF1A1A1A), fontSize = 17.sp)
         if (selected) Image(painterResource(R.drawable.onboarding_check), null, Modifier.size(20.dp))
     }
