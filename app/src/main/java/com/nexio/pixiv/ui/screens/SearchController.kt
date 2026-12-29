@@ -287,8 +287,8 @@ internal class SearchController(
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
-        // 纯数字关键词且够长（「标签、标题、说明文字」档）：当作作品 PID，直接开详情页（画师模式与标签等范围不拦）
-        if (!wantUser && !wantNovel && SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.KEYWORD &&
+        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师 / 小说模式除外，与检索范围无关）
+        if (!wantUser && !wantNovel &&
             parsed.isKeywordOnly && parsed.keywords.size == 1 &&
             parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
         ) {
