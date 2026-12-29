@@ -70,6 +70,10 @@ internal object PexiovIcons {
     val Write = glyph("Write", "M4 15L15.5 3.5Q17 2 18.5 3.5L20.5 5.5Q22 7 20.5 8.5L9 20L3 21ZM14 5L19 10M14 21H21")
     val ToTop = glyph("ToTop", "M5 3H19M12 21V7M6 13L12 7L18 13")
     val Close = glyph("Close", "M6 6L18 18M18 6L6 18")
+    val Reset = glyph(
+        "Reset",
+        "M3 12A9 9 0 1 0 12 3A9.75 9.75 0 0 0 5.26 5.74L3 8M3 3V8H8",
+    )
     val GridView = glyph(
         "GridView",
         "M5.5 3.5H7.5Q9.5 3.5 9.5 5.5V7.5Q9.5 9.5 7.5 9.5H5.5Q3.5 9.5 3.5 7.5V5.5Q3.5 3.5 5.5 3.5Z" +
@@ -119,6 +123,17 @@ internal object PexiovIcons {
     val Paperclip = glyph(
         "Paperclip",
         "M17 7.5V16.5A5 5 0 0 1 7 16.5V6.5A3.5 3.5 0 0 1 14 6.5V15.5A2 2 0 0 1 10 15.5V7.5",
+    )
+    /** 小说字数：圆角文本页 + 三行文字（与同排线形图标同粗细、圆头收笔）。 */
+    val WordCount = glyph(
+        "WordCount",
+        "M7 3.5H17Q20.5 3.5 20.5 7V17Q20.5 20.5 17 20.5H7Q3.5 20.5 3.5 17V7Q3.5 3.5 7 3.5Z" +
+            "M7.8 8.2H16.2M7.8 12H16.2M7.8 15.8H12.4",
+    )
+    /** 小说阅读时间：线形时钟 + 指针。 */
+    val ReadingTime = glyph(
+        "ReadingTime",
+        "M12 3.3a8.7 8.7 0 1 0 0 17.4a8.7 8.7 0 1 0 0-17.4ZM12 7.4V12.2L15.2 14.1",
     )
     val Following = glyph(
         "Following",

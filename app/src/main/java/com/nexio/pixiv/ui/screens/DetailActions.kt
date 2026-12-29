@@ -202,7 +202,7 @@ internal fun DetailSeriesCard(
 }
 
 @Composable
-private fun ChapterNavButton(
+internal fun ChapterNavButton(
     text: String,
     icon: ImageVector,
     iconLeading: Boolean,

@@ -43,9 +43,13 @@ internal class NovelViewModel(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** 作者的其他小说（详情页顶部作者行下方横排展示）。 */
+    var otherNovels by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    private var otherRequested = false
 
     init {
-        if (detail == null) load()
+        if (detail == null) load() else loadOtherNovels(detail?.userId ?: novel.userId)
     }
 
     fun load() {
@@ -53,16 +57,35 @@ internal class NovelViewModel(
             error = null
             val loaded = repository.novelDetail(novel.id)
             when {
-                loaded == null || loaded.id != novel.id -> error = I18n.t(R.string.reader_load_failed)
-                loaded.content.isBlank() -> error = I18n.t(
-                    if (AuthManager.isLoggedIn) R.string.no_text_available_read_yet else R.string.this_work_can_only_be,
-                )
+                loaded == null || loaded.id != novel.id -> {
+                    error = I18n.t(R.string.reader_load_failed)
+                    loadOtherNovels(novel.userId)
+                }
+                loaded.content.isBlank() -> {
+                    error = I18n.t(
+                        if (AuthManager.isLoggedIn) R.string.no_text_available_read_yet else R.string.this_work_can_only_be,
+                    )
+                    loadOtherNovels(loaded.userId.takeIf { it > 0 } ?: novel.userId)
+                }
                 else -> {
                     val merged = loaded.withPreview(novel)
                     detail = merged
                     NovelDetailCache.put(merged)
+                    loadOtherNovels(merged.userId)
                 }
             }
+        }
+    }
+
+    private fun loadOtherNovels(authorId: Long) {
+        if (authorId <= 0 || otherRequested) return
+        otherRequested = true
+        viewModelScope.launch {
+            val works = runCatching {
+                val ids = repository.userNovelIds(authorId).filter { it != novel.id }.take(12)
+                repository.userNovels(authorId, ids)
+            }.getOrDefault(emptyList())
+            otherNovels = works.filter { it.id != novel.id }
         }
     }
 }
