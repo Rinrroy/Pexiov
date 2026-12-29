@@ -56,6 +56,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import io.github.alexzhirkevich.compottie.Lottie
@@ -87,17 +89,19 @@ internal class GuideLayout(screenWidth: Dp, screenHeight: Dp, safe: PaddingValue
 @Composable
 internal fun GuideBackButton(layout: GuideLayout, backdrop: GlassBackdrop, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.padding(top = layout.top).fillMaxWidth().height(layout.bar)) {
-        IconButton(
-            onClick = onBack,
-            backdrop = backdrop,
-            icon = NexioIcons.ChevronBackward,
-            contentDescription = OnboardingText.back,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
-            iconSize = 24.dp,
-            iconOffset = DpOffset((-2).dp, 0.dp),
-            iconTint = Color(0xE6000000),
-            performHapticFeedback = false,
-        )
+        GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+            IconButton(
+                onClick = onBack,
+                backdrop = backdrop,
+                icon = NexioIcons.ChevronBackward,
+                contentDescription = OnboardingText.back,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
+                iconSize = 24.dp,
+                iconOffset = DpOffset((-2).dp, 0.dp),
+                iconTint = Color(0xE6000000),
+                performHapticFeedback = false,
+            )
+        }
     }
 }
 
@@ -126,16 +130,18 @@ internal fun GuideFooter(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         consent()
-        TextButton(
-            text = if (finish) OnboardingText.start else OnboardingText.next,
-            onClick = onContinue,
-            enabled = enabled,
-            backdrop = finishBackdrop ?: rememberCanvasBackdrop { drawRect(Color.White) },
-            minHeight = 50.dp,
-            fillColor = if (finish) Color.White else null,
-            textColor = if (finish) Color.Black else null,
-            modifier = Modifier.width(layout.width),
-        )
+        GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+            TextButton(
+                text = if (finish) OnboardingText.start else OnboardingText.next,
+                onClick = onContinue,
+                enabled = enabled,
+                backdrop = finishBackdrop ?: rememberCanvasBackdrop { drawRect(Color.White) },
+                minHeight = 50.dp,
+                fillColor = if (finish) Color.White else null,
+                textColor = if (finish) Color.Black else null,
+                modifier = Modifier.width(layout.width),
+            )
+        }
     }
 }
 

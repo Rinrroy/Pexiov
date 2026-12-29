@@ -1075,7 +1075,9 @@ private fun NexioPixivAppContent(
                                 topBarResampleEpoch,
                                 { activeEditBar?.visible == true },
                             )
-                            val homeDockTarget = activeEditBar?.visible == true
+                            val editBarUp = activeEditBar?.visible == true
+                            // 编辑底栏升起、排行选日期/筛选弹层打开时，主页底栏都走同一套 560ms/260ms dock 让位
+                            val homeDockTarget = editBarUp || rankingPanel != null
                             val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                             val homeDockProgress by homeDockTransition.animateFloat(
                                 transitionSpec = {
@@ -1132,7 +1134,7 @@ private fun NexioPixivAppContent(
                                     recordOverlayBackdrop = !isTablet && AppMaterialSettings.glassEffectsEnabled(),
                                     // 原底栏淡出时，仍在显示或退场的编辑底栏也需要实时背景。
                                     overlayRecordWhile = {
-                                        homeDockTarget || homeDockTransition.currentState || dockShouldDrawLayer(dockProgress())
+                                        editBarUp || dockShouldDrawLayer(dockProgress())
                                     },
                                     overlay = { overlayBackdrop, morphActive ->
                                         // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
@@ -1143,8 +1145,7 @@ private fun NexioPixivAppContent(
                                         // 编辑底栏同时升起；主界面有详情形变会话（一镜到底）时原底栏按卡片是否压底栏
                                         // 400ms 让位、返回跟随缩放进度恢复。
                                         if (!isTablet) {
-                                            val editBarUp = activeEditBar?.visible == true
-                                            val originalDockGone = (homeDockAway && editBarUp) || morphDock?.hidden == true
+                                            val originalDockGone = (homeDockAway && homeDockTarget) || morphDock?.hidden == true
                                             Box(
                                                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                                 contentAlignment = Alignment.BottomCenter,

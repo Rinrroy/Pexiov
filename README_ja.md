@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rinrroy/Pexiov/releases/download/v1.6.137/Pexiov-1.6.137.apk"><b>⬇️ ダウンロード Pexiov-1.6.137.apk</b></a>
+  <a href="https://github.com/Rinrroy/Pexiov/releases/download/v1.7.0.1/Pexiov-1.7.0.1.apk"><b>⬇️ ダウンロード Pexiov-1.7.0.1.apk</b></a>
   &nbsp;·&nbsp; Android 13+
-  &nbsp;·&nbsp; <a href="https://github.com/Rinrroy/Pexiov/releases/tag/v1.6.137">更新内容と SHA-256</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Rinrroy/Pexiov/releases/tag/v1.7.0.1">更新内容と SHA-256</a>
 </p>
 
 <p align="center">
@@ -52,50 +52,48 @@ Pexiov は非公式の Android 用 pixiv クライアントです。Kotlin + Jet
 
 Web 認証にはシステムの WebView を使用します。ページが開かない場合は「マイページ」から「リフレッシュトークンでログイン」を選べます。自分のトークンだけを使い、他人に渡さないでください。ログインページは読み込み完了までテーマに合わせた背景と進行表示になり、開くときも戻るときも白くちらつきません。ログインページの読み込みに失敗またはタイムアウトした場合はメッセージを表示し、再試行または Refresh Token でのログインを選べます。
 
-## スクリーンショット（一部は旧バージョン）
+## スクリーンショット
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/detail-live.webp" width="200" alt="作品詳細"></td>
-    <td><img src="docs/screenshots/feed.webp" width="200" alt="新着 · フォロー中"></td>
-    <td><img src="docs/screenshots/novel-reader.webp" width="200" alt="小説リーダー"></td>
-    <td><img src="docs/screenshots/manga-a.webp" width="200" alt="漫画翻訳"></td>
-    <td><img src="docs/screenshots/home.webp" width="200" alt="おすすめ"></td>
+    <td><img src="docs/screenshots/recommend-illust.webp" width="200" alt="おすすめ · イラスト"></td>
+    <td><img src="docs/screenshots/recommend-manga.webp" width="200" alt="おすすめ · マンガ"></td>
+    <td><img src="docs/screenshots/ranking-weekly.webp" width="200" alt="ランキング · 週間"></td>
+    <td><img src="docs/screenshots/follow-feed.webp" width="200" alt="フォロー中の新着"></td>
+  </tr>
+  <tr>
+    <td align="center">おすすめ · イラスト</td>
+    <td align="center">おすすめ · マンガ</td>
+    <td align="center">ランキング · 週間</td>
+    <td align="center">フォロー中の新着</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/detail-manga.webp" width="200" alt="作品詳細"></td>
+    <td><img src="docs/screenshots/search-filter.webp" width="200" alt="検索 · 絞り込みと検索対象"></td>
+    <td><img src="docs/screenshots/manga-translate.webp" width="200" alt="漫画 AI 翻訳・嵌字"></td>
+    <td><img src="docs/screenshots/novel-detail.webp" width="200" alt="小説詳細"></td>
   </tr>
   <tr>
     <td align="center">作品詳細</td>
-    <td align="center">新着 · フォロー中</td>
-    <td align="center">小説リーダー</td>
-    <td align="center">漫画のセリフ翻訳</td>
-    <td align="center">おすすめ</td>
+    <td align="center">検索 · 絞り込みと検索対象</td>
+    <td align="center">漫画 AI 翻訳・嵌字</td>
+    <td align="center">小説詳細</td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/recommend.webp" width="200" alt="おすすめ"></td>
-    <td><img src="docs/screenshots/ranking.webp" width="200" alt="ランキング"></td>
-    <td><img src="docs/screenshots/favorites.webp" width="200" alt="ブックマーク"></td>
-    <td><img src="docs/screenshots/profile.webp" width="200" alt="マイページ"></td>
-    <td><img src="docs/screenshots/collections.webp" width="200" alt="コレクション"></td>
+    <td><img src="docs/screenshots/novel-reader-translate.webp" width="200" alt="小説リーダー · AI 翻訳"></td>
+    <td><img src="docs/screenshots/about-update.webp" width="200" alt="バージョン更新"></td>
+    <td><img src="docs/screenshots/about-developers.webp" width="200" alt="開発者一覧"></td>
   </tr>
   <tr>
-    <td align="center">おすすめ · pixivision</td>
-    <td align="center">ランキング</td>
-    <td align="center">ブックマーク</td>
-    <td align="center">マイページ</td>
-    <td align="center">コレクション</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/ranking-special.webp" width="200" alt="スペシャルランキング"></td>
-    <td><img src="docs/screenshots/search-topic-artists.webp" width="200" alt="ジャンル別絵師"></td>
-  </tr>
-  <tr>
-    <td align="center">スペシャルランキング · 無廃作絵師</td>
-    <td align="center">検索 · ジャンル別絵師</td>
+    <td align="center">小説リーダー · AI 翻訳</td>
+    <td align="center">バージョン更新</td>
+    <td align="center">開発者一覧</td>
   </tr>
 </table>
 
@@ -197,13 +195,14 @@ NexioUI と SoftGlass の公開版を JitPack から取得します。詳細ペ�
 
 | 項目 | 作者 |
 | --- | --- |
-| 旧アプリアイコン | [Alittlejelly](https://github.com/Alittlejelly) |
+| アプリアイコンのデザイン | [Alittlejelly](https://github.com/Alittlejelly) |
 | 機能・データ層の参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整・横画面対応 | [Sennagi](https://github.com/Sennagi) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
+| コードレビュー・提案 | [Claude](https://claude.ai) |
 
 ## ライセンス
 

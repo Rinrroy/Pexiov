@@ -306,6 +306,10 @@ internal object PixivUrls {
 
     fun illustDetail(illustId: Long): String = "$WEB_BASE/ajax/illust/$illustId"
 
+    /** App API 作品详情（需登录）：网页接口对部分作品只返回「不可见」占位时用来补全。 */
+    fun appIllustDetail(illustId: Long): String =
+        "$APP_API_BASE/v1/illust/detail?illust_id=$illustId&filter=for_android"
+
     /** 标签信息（pixpedia 简介 + 官方封面），未登录可用。 */
     fun tagInfo(tag: String): String = "$WEB_BASE/ajax/search/tags/${encode(tag)}"
 

@@ -674,7 +674,7 @@
     <string name="posts_tagged">件の「#%1$s」タグ付き投稿</string>
     <string name="ui_landscape_adaptation">UI 改修と横画面対応</string>
     <string name="features_data_layer_reference">機能とデータ層の参考</string>
-    <string name="icon_design">旧アイコンのデザイン</string>
+    <string name="icon_design">アイコンのデザイン</string>
     <string name="developer">開発者</string>
     <string name="technical_support">技術サポート</string>
     <string name="data_sources">データ元</string>

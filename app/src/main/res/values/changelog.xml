@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_0_1">
+        <item>Fixed rankings and artwork details still showing the “work unavailable” placeholder while signed in on the web: web API requests now include the in-app web login cookies, and details still missing are completed via app-api.</item>
+        <item>Fixed numeric PID search being blocked by the search match scope and reporting no results; a PID now opens its detail page under every scope.</item>
+        <item>Fixed the home dock not hiding when opening the ranking date or filter sheet; it now uses the same dock make-way animation as the edit bar and morph transitions.</item>
+    </string-array>
     <string-array name="changelog_1_7_0">
-        <item>Refreshed UI across recommendations, ranking, feed, favorites, following, search, details and comments, settings, about, updates, downloads, history and the feedback hub.</item>
+        <item>Refreshed UI across recommendations, ranking, feed, favorites, following, search, details and comments, settings, about, updates, downloads, history and the feedback hub; the theme now follows the new icon with a peach-coral warm palette.</item>
         <item>New onboarding and activation flow; users upgrading to 1.7.0 will go through onboarding once more. New app icon and brand logo.</item>
         <item>Rewritten image viewer with a gallery-style shared-element transition that expands from the tapped image and returns to it; drag-to-dismiss (shrinking to 74%), auto-hiding top and bottom bars, and cached thumbnail placeholders while the full image loads.</item>
         <item>Reworked detail page with updated multi-page artwork, thumbnails, author and comment layouts; tap to download the current page, long-press for the full work or page picker; bookmark editor now uses soft glass and a fixed tag order.</item>
+        <item>Novels: rebuilt novel detail page with the author’s other novels and stats, plus cover morph from cards; the reader adds vertical scrolling and adjustable line, paragraph and page margins, with time, battery and reading progress in the footer.</item>
+        <item>Search adds a match scope (partial tag, exact tag, title and caption, tag/title/caption; exact tag by default); fixed tag and search taps from detail overlays opened from search results.</item>
         <item>Ranking and feed: improved date/issue picker and featured ranking filters; “一眼沦陷” renamed to “高收藏率”; follower tabs can put novels first; FANBOX search merged into Home; rebuilt Pixivision detail page with shared covers.</item>
         <item>Rebuilt AI translation page with preset provider configuration and removed Ollama local service; feedback and related services now use pexiov.top.</item>
-        <item>Fixed tag/search taps from detail overlays opened from search results, original ranking 404, returning image disappearing after the page was covered, non-selected multi-page thumbnails being whitened, and tapping the source card position again during the morph transition stacking two detail layers.</item>
-        <item>Performance and build: added Compottie and upgraded NexioUI / SoftGlass; optimized scroll-time morph drawing and snapshot prewarming, list filtering, recomposition and resident-page visibility.</item>
+        <item>Transitions and performance: dock make-way and return animations during morphs, frozen dock snapshot with offscreen blur pruning, transition previews sized to the window; faster manga decode cache, ugoira frame cache and prefetch, cover blur strips, morph snapshot prewarm.</item>
+        <item>Fixed double detail layers when tapping the source card again during a morph, images disappearing after returning from a covered page, whitened non-selected multi-page thumbnails, the original-ranking 404, and the top bar sampling layer lost during home transitions.</item>
+        <item>Build: Baseline Profile and custom Android Lint; added Compottie and upgraded NexioUI / SoftGlass.</item>
     </string-array>
     <string-array name="changelog_1_6_137">
         <item>This release thanks the contributors who sent pull requests: @Star-ZER0 (PRs #33–#50), @SystemTemp (#29, #32, #33) and @kkj-luna (#30). Many of the fixes and improvements below came from them.</item>

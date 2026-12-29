@@ -679,7 +679,7 @@
     <string name="posts_tagged">posts tagged #%1$s</string>
     <string name="ui_landscape_adaptation">UI and landscape adaptation</string>
     <string name="features_data_layer_reference">Features and data layer reference</string>
-    <string name="icon_design">Previous icon design</string>
+    <string name="icon_design">Icon design</string>
     <string name="developer">Developer</string>
     <string name="technical_support">Technical support</string>
     <string name="data_sources">Data sources</string>

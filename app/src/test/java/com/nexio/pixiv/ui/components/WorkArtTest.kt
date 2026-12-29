@@ -46,16 +46,18 @@ class WorkArtTest {
 
     @Test
     fun scrollingGateCancelsOffscreenWorkAndDelegatesVisibleRequests() = runBlocking {
-        val idle = async(start = CoroutineStart.UNDISPATCHED) { scrollingCoverFetcher { false }.fetch() }
+        val idle = async(start = CoroutineStart.UNDISPATCHED) { scrollingCoverFetcher(isScrolling = { false }).fetch() }
         assertTrue(idle.isCompleted)
         assertNull(idle.await())
         var delegated = false
         val skipped = async(start = CoroutineStart.UNDISPATCHED) {
-            scrollingCoverFetcher { true }.fetch()
+            // 放宽等待上限，避免慢机器上快照初始化耗时超过 64ms 让超时先到、取消来不及生效
+            scrollingCoverFetcher(isScrolling = { true }, waitMillis = 60_000L).fetch()
             delegated = true
         }
+        assertTrue(skipped.isActive)
         skipped.cancelAndJoin()
         assertFalse(delegated)
-        assertNull(withTimeout(2_000) { scrollingCoverFetcher { true }.fetch() })
+        assertNull(withTimeout(2_000) { scrollingCoverFetcher(isScrolling = { true }).fetch() })
     }
 }
