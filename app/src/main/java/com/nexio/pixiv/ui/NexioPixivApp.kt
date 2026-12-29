@@ -87,6 +87,7 @@ import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
 import com.nexio.pixiv.ui.components.bottomFloatingPadding
 import com.nexio.pixiv.ui.components.dockFadeBlur
+import com.nexio.pixiv.ui.components.dockShouldDrawLayer
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
@@ -96,7 +97,12 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.morph.DetailHeroRegistry
 import com.nexio.pixiv.ui.morph.DetailMorphHostState
 import com.nexio.pixiv.ui.morph.DetailMorphLayerHost
+import com.nexio.pixiv.ui.morph.LocalNovelCoverClick
 import com.nexio.pixiv.ui.morph.MAIN_MORPH_LAYER_KEY
+import com.nexio.pixiv.ui.morph.NovelCoverLauncher
+import com.nexio.pixiv.ui.morph.NovelCoverSessions
+import com.nexio.pixiv.ui.morph.NovelCoverStack
+import com.nexio.pixiv.ui.morph.NovelDetailLayer
 import com.nexio.pixiv.ui.morph.ProvideDetailMorphHosts
 import com.nexio.pixiv.ui.morph.rememberDetailMorphHost
 import com.nexio.pixiv.ui.screens.AboutScreen
@@ -697,6 +703,8 @@ private fun NexioPixivAppContent(
             var direction by remember { mutableStateOf(NavStackDirection.Push) }
             var lastPopped by remember { mutableStateOf<Page?>(null) }
             val mainTransition = rememberNavTransitionState()
+            val novelSessions = remember { NovelCoverSessions() }
+            val novelLauncher = remember { NovelCoverLauncher() }
             // 二级页转场的实时进度：玻璃降采样和详情页的延迟加载都读它
             val pageTransition = rememberNavTransitionState(initialValue = 1f)
             // 形变详情页的宿主层：主界面（"main"）与每个页面栈层各一份（各层组合时由 rememberDetailMorphHost 创建）
@@ -711,6 +719,11 @@ private fun NexioPixivAppContent(
                 if (stack.lastOrNull()?.key == page.key) return
                 direction = NavStackDirection.Push
                 com.nexio.pixiv.data.FeatureLog.trace("页面", "push", page.key)
+                val cover = novelLauncher.pending
+                if (page is Page.Novel && cover != null && stack.isEmpty()) {
+                    novelSessions.open(page, cover)
+                    return
+                }
                 if (page is Page.Detail) {
                     // 一镜到底（库的形变浮层）：源卡片点击时登记了根坐标矩形；
                     // 取不到（外链直达、浏览历史、系列章节等）照常压栈走库的滑动转场
@@ -779,6 +792,7 @@ private fun NexioPixivAppContent(
             }
 
             fun resetStack() {
+                novelSessions.clear()
                 stack.clear()
                 morphHosts.values.forEach { it.clear() }
                 direction = NavStackDirection.Push
@@ -804,9 +818,32 @@ private fun NexioPixivAppContent(
                 morphHosts[Page.Search.key]?.closeTop()
             }
 
+            val novelPageContent: @Composable (Page.Novel, () -> Unit) -> Unit = { page, back ->
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
+                ) {
+                    NovelScreen(
+                        novel = page.novel,
+                        onOpenSeries = { push(Page.Series(it)) },
+                        onBack = back,
+                        onOpenUser = { push(Page.User(it)) },
+                        onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
+                        onStartReading = { push(Page.NovelReader(page.novel)) },
+                        onOpenNovel = { push(Page.Novel(it)) },
+                        onOpenComments = {
+                            push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
+                        },
+                        onOpenLogin = { push(Page.Login) },
+                    )
+                }
+            }
+
             // 详情页内容：常规栈内页与一镜到底形变外壳共用同一份（返回由调用方决定）
             val detailPageContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit = { detailPage, detailBack, ready ->
-                CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
+                CompositionLocalProvider(LocalGlassInTransit provides (LocalGlassInTransit.current || LocalContentFrozen.current)) {
                     DetailScreen(
                         isReady = ready,
                         illust = detailPage.illust,
@@ -1016,352 +1053,364 @@ private fun NexioPixivAppContent(
                 ProvideDetailMorphHosts(morphHosts) {
                     // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
                     MainLayerTransition(state = mainTransition) {
-                        val mainMorphHost = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY)
-                        // 排行 / 推荐 / 动态页编辑底栏宿主：各页长按多选上报到这里，按当前页签取用对应的编辑底栏
-                        val rankingEditBar = rememberEditBarHost()
-                        val recommendEditBar = rememberEditBarHost()
-                        val feedEditBar = rememberEditBarHost()
-                        val morphCoordinator = mainMorphHost.coordinator
-                        // 一镜到底（插画缩放到详情）的底栏让位：
-                        // - 进入：底栏统一按 400ms 完整 dock 过渡让位（缩小到 0.72 + 模糊 + 淡出），
-                        //   与形变缩放同一节奏；无论卡片压不压底栏位置都有可见动画，不瞬消；
-                        // - 返回：直接跟随形变自身的缩放进度（session.morph.state.value.progress：1 = 全屏详情，0 = 卡片归位），
-                        //   卡片缩回时底栏同一速度浮回来（含预测性返回手势拖动）。
-                        val morphDockEnter by remember(morphCoordinator) {
-                            derivedStateOf {
-                                morphCoordinator.sessions.lastOrNull { !it.exiting }?.id
-                            }
-                        }
-                        val morphEnterHide = remember(morphCoordinator) { Animatable(0f) }
-                        val morphEnterBlur = remember(morphCoordinator) { Animatable(0f) }
-                        LaunchedEffect(morphDockEnter) {
-                            if (morphDockEnter == null) {
-                                // 所有会话都在退场（或已清空）：进入动画归零，让退场进度接管
-                                morphEnterHide.snapTo(0f)
-                                morphEnterBlur.snapTo(0f)
-                                return@LaunchedEffect
-                            }
-                            coroutineScope {
-                                launch {
-                                    morphEnterHide.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = tween(
-                                            durationMillis = DockEnterHideMillis,
-                                            easing = DockMotionEasing,
-                                        ),
-                                    )
-                                }
-                                launch {
-                                    morphEnterBlur.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = tween(
-                                            durationMillis = DockEnterBlurMillis,
-                                            easing = LinearEasing,
-                                        ),
-                                    )
+                        CompositionLocalProvider(
+                            LocalGlassInTransit provides LocalContentFrozen.current,
+                            LocalNovelCoverClick provides novelLauncher.open,
+                        ) {
+                            val mainMorphHost = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY)
+                            // 排行 / 推荐 / 动态页编辑底栏宿主：各页长按多选上报到这里，按当前页签取用对应的编辑底栏
+                            val rankingEditBar = rememberEditBarHost()
+                            val recommendEditBar = rememberEditBarHost()
+                            val feedEditBar = rememberEditBarHost()
+                            val morphCoordinator = mainMorphHost.coordinator
+                            // 一镜到底（插画缩放到详情）的底栏让位：
+                            // - 进入：底栏统一按 400ms 完整 dock 过渡让位（缩小到 0.72 + 模糊 + 淡出），
+                            //   与形变缩放同一节奏；无论卡片压不压底栏位置都有可见动画，不瞬消；
+                            // - 返回：直接跟随形变自身的缩放进度（session.morph.state.value.progress：1 = 全屏详情，0 = 卡片归位），
+                            //   卡片缩回时底栏同一速度浮回来（含预测性返回手势拖动）。
+                            val morphDockEnter by remember(morphCoordinator) {
+                                derivedStateOf {
+                                    morphCoordinator.sessions.lastOrNull { !it.exiting }?.id
                                 }
                             }
-                        }
-                        // 一镜到底底栏让位进度 / 模糊：
-                        // 有未退场的会话 → 用进入动画（400ms）；全部在退场 → 跟随退场形变的缩放进度（1 → 0）。
-                        val morphDockAway: () -> Float = remember(morphCoordinator, morphEnterHide) {
-                            {
-                                val sessions = morphCoordinator.sessions
-                                var away = 0f
-                                var hasEntering = false
-                                for (i in sessions.indices) {
-                                    val session = sessions[i]
-                                    if (session.exiting) {
-                                        val progress = session.morph?.state?.value?.progress ?: 0f
-                                        if (progress > away) away = progress
-                                    } else {
-                                        hasEntering = true
+                            val morphEnterHide = remember(morphCoordinator) { Animatable(0f) }
+                            val morphEnterBlur = remember(morphCoordinator) { Animatable(0f) }
+                            LaunchedEffect(morphDockEnter) {
+                                if (morphDockEnter == null) {
+                                    // 所有会话都在退场（或已清空）：进入动画归零，让退场进度接管
+                                    morphEnterHide.snapTo(0f)
+                                    morphEnterBlur.snapTo(0f)
+                                    return@LaunchedEffect
+                                }
+                                coroutineScope {
+                                    launch {
+                                        morphEnterHide.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(
+                                                durationMillis = DockEnterHideMillis,
+                                                easing = DockMotionEasing,
+                                            ),
+                                        )
+                                    }
+                                    launch {
+                                        morphEnterBlur.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(
+                                                durationMillis = DockEnterBlurMillis,
+                                                easing = LinearEasing,
+                                            ),
+                                        )
                                     }
                                 }
-                                if (hasEntering) {
-                                    // 读取 Animatable 只在绘制期（dockFadeBlur 的 lambda 内），不会重组
-                                    val enter = morphEnterHide.value
-                                    if (enter > away) away = enter
-                                }
-                                away.coerceIn(0f, 1f)
                             }
-                        }
-                        val morphDockBlur: () -> Float = remember(morphCoordinator, morphEnterBlur) {
-                            {
-                                val sessions = morphCoordinator.sessions
-                                var away = 0f
-                                var hasEntering = false
-                                for (i in sessions.indices) {
-                                    val session = sessions[i]
-                                    if (session.exiting) {
-                                        val progress = session.morph?.state?.value?.progress ?: 0f
-                                        if (progress > away) away = progress
-                                    } else {
-                                        hasEntering = true
+                            // 一镜到底底栏让位进度 / 模糊：
+                            // 有未退场的会话 → 用进入动画（400ms）；全部在退场 → 跟随退场形变的缩放进度（1 → 0）。
+                            val morphDockAway: () -> Float = remember(morphCoordinator, morphEnterHide) {
+                                {
+                                    val sessions = morphCoordinator.sessions
+                                    var away = 0f
+                                    var hasEntering = false
+                                    for (i in sessions.indices) {
+                                        val session = sessions[i]
+                                        if (session.exiting) {
+                                            val progress = session.morph?.state?.value?.progress ?: 0f
+                                            if (progress > away) away = progress
+                                        } else {
+                                            hasEntering = true
+                                        }
                                     }
+                                    if (hasEntering) {
+                                        // 读取 Animatable 只在绘制期（dockFadeBlur 的 lambda 内），不会重组
+                                        val enter = morphEnterHide.value
+                                        if (enter > away) away = enter
+                                    }
+                                    away.coerceIn(0f, 1f)
                                 }
-                                if (hasEntering) {
-                                    val blur = morphEnterBlur.value
-                                    if (blur > away) away = blur
+                            }
+                            val morphDockBlur: () -> Float = remember(morphCoordinator, morphEnterBlur) {
+                                {
+                                    val sessions = morphCoordinator.sessions
+                                    var away = 0f
+                                    var hasEntering = false
+                                    for (i in sessions.indices) {
+                                        val session = sessions[i]
+                                        if (session.exiting) {
+                                            val progress = session.morph?.state?.value?.progress ?: 0f
+                                            if (progress > away) away = progress
+                                        } else {
+                                            hasEntering = true
+                                        }
+                                    }
+                                    if (hasEntering) {
+                                        val blur = morphEnterBlur.value
+                                        if (blur > away) away = blur
+                                    }
+                                    away.coerceIn(0f, 1f)
                                 }
-                                away.coerceIn(0f, 1f)
                             }
-                        }
-                        // 进入动画跑完（且全部形变会话都不在退场）→ 原底栏彻底撤下（连图层都不画）；
-                        // 一旦有会话开始退场立刻回来跟随缩放绘制。
-                        val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
-                            derivedStateOf {
-                                val sessions = morphCoordinator.sessions
-                                sessions.isNotEmpty() &&
-                                    sessions.none { it.exiting } &&
-                                    morphEnterHide.value >= 0.999f
+                            // 进入动画跑完（且全部形变会话都不在退场）→ 原底栏彻底撤下（连图层都不画）；
+                            // 一旦有会话开始退场立刻回来跟随缩放绘制。
+                            val morphDockHidden by remember(morphCoordinator, morphEnterHide) {
+                                derivedStateOf {
+                                    val sessions = morphCoordinator.sessions
+                                    sessions.isNotEmpty() &&
+                                        sessions.none { it.exiting } &&
+                                        morphEnterHide.value >= 0.999f
+                                }
                             }
-                        }
-                        // 原底栏 ↔ 编辑底栏 交替联动（MGAide 的 dock 参数）：
-                        // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（560ms）；退出后 260ms 浮回。
-                        val activeEditBar: EditBarHost? = when (activeTab) {
-                            HomeTab.RECOMMEND -> recommendEditBar
-                            HomeTab.RANKING -> rankingEditBar
-                            HomeTab.FEED -> feedEditBar
-                            else -> null
-                        }
-                        // 进出编辑态时补录主内容采样层（列表顶距 / 编辑头变了），编辑底栏玻璃采到的才是当前帧
-                        com.nexio.pixiv.ui.components.ResampleOnChange(
-                            topBarResampleEpoch,
-                            { activeEditBar?.visible == true },
-                        )
-                        val homeDockTarget = activeEditBar?.visible == true
-                        val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
-                        val homeDockProgress by homeDockTransition.animateFloat(
-                            transitionSpec = {
-                                // 让位 560ms 完整 dock 过渡；恢复 260ms 浮回
-                                tween(durationMillis = if (targetState) 560 else 260, easing = DockMotionEasing)
-                            },
-                            label = "homeDockProgress",
-                        ) { if (it) 1f else 0f }
-                        val homeDockBlur by homeDockTransition.animateFloat(
-                            transitionSpec = {
-                                tween(
-                                    durationMillis = if (targetState) 240 else 260,
-                                    // 让位立即起糊；恢复同步由糊到清，不再延迟等落位
-                                    delayMillis = 0,
-                                    easing = LinearEasing,
-                                )
-                            },
-                            label = "homeDockBlur",
-                        ) { if (it) 1f else 0f }
-                        // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
-                        val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
-                        // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 560ms dock 过渡，一镜到底走进入 400ms + 退场跟随缩放，取较大值
-                        val dockProgress: () -> Float = { maxOf(homeDockProgress, morphDockAway()).coerceIn(0f, 1f) }
-                        val dockBlurFactor: () -> Float = { maxOf(homeDockBlur, morphDockBlur()).coerceIn(0f, 1f) }
-                        val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
-                        // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
-                        val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
-                        val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
-                        val stableSelectTab: (Int) -> Unit = remember { { selectTabLatest.value(it) } }
-                        val openSearchLatest = rememberUpdatedState<() -> Unit>({ openSearch() })
-                        val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
-                        val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
-                        val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
-                        val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
-                        val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
-                        MainPageVisibilityGate(visible = { stack.isEmpty() }) {
-                            DetailMorphLayerHost(
-                                host = mainMorphHost,
-                                isTopLayer = { stack.isEmpty() },
-                                onForwardBack = { pop() },
-                                screenCornerRadius = morphScreenCorner,
-                                detailContent = detailPageContent,
-                                onMorphStalled = openStalledDetail,
-                                // 只把底栏槽位（原 Scaffold bottomBar）放进形变浮层的 overlay 槽：
-                                // 一镜到底进入时底栏 400ms dock 过渡让位、返回时跟随形变缩放进度浮回，
-                                // 都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
-                                // 顶栏等其它层级仍留在 Scaffold 原槽位，不跟着提上来。
-                                // 只有带玻璃效果的材质档才需要 overlayBackdrop（无材质档底栏是实色，不采样底图）
-                                recordOverlayBackdrop = AppMaterialSettings.glassEffectsEnabled(),
-                                // 底栏让位完成（morphDockHidden）后不再逐帧录整屏底图；返回时（有退场会话）自动恢复录制
-                                overlayRecordWhile = { !morphDockHidden },
-                                overlay = { overlayBackdrop, morphActive ->
-                                    // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
-                                    // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
-                                    val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
-                                    // 平板走侧栏，不再渲染底栏。
-                                    // 主页底栏与编辑底栏同处这个槽位：编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，
-                                    // 编辑底栏同时升起；主界面有详情形变会话（一镜到底）时原底栏按卡片是否压底栏
-                                    // 400ms 让位、返回跟随缩放进度恢复。
-                                    if (!isTablet) {
-                                        val editBarUp = activeEditBar?.visible == true
-                                        val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
-                                        Box(
-                                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                                            contentAlignment = Alignment.BottomCenter,
-                                        ) {
-                                            if (!originalDockGone) {
-                                                if (isPhoneLandscape) {
-                                                    // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
-                                                    PexiovLandscapeBar(
-                                                        items = homeNavItems,
-                                                        selectedIndex = tab,
-                                                        onSelect = stableSelectTab,
-                                                        onSearch = stableOpenSearch,
-                                                        backdrop = dockBackdrop,
-                                                        dockProgress = dockProgress,
-                                                        dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                        dockScale = dockScale,
-                                                        dockBoundsKey = HomeDockBoundsKey,
-                                                    )
-                                                } else {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .dockFadeBlur(
-                                                                progress = dockProgress,
-                                                                blurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                                scale = dockScale,
-                                                                originY = 1f,
-                                                            )
-                                                            // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
-                                                            .padding(bottom = bottomFloatingPadding()),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        PexiovBottomBar(
+                            // 原底栏 ↔ 编辑底栏 交替联动（MGAide 的 dock 参数）：
+                            // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（560ms）；退出后 260ms 浮回。
+                            val activeEditBar: EditBarHost? = when (activeTab) {
+                                HomeTab.RECOMMEND -> recommendEditBar
+                                HomeTab.RANKING -> rankingEditBar
+                                HomeTab.FEED -> feedEditBar
+                                else -> null
+                            }
+                            // 进出编辑态时补录主内容采样层（列表顶距 / 编辑头变了），编辑底栏玻璃采到的才是当前帧
+                            com.nexio.pixiv.ui.components.ResampleOnChange(
+                                topBarResampleEpoch,
+                                { activeEditBar?.visible == true },
+                            )
+                            val homeDockTarget = activeEditBar?.visible == true
+                            val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
+                            val homeDockProgress by homeDockTransition.animateFloat(
+                                transitionSpec = {
+                                    // 让位 560ms 完整 dock 过渡；恢复 260ms 浮回
+                                    tween(durationMillis = if (targetState) 560 else 260, easing = DockMotionEasing)
+                                },
+                                label = "homeDockProgress",
+                            ) { if (it) 1f else 0f }
+                            val homeDockBlur by homeDockTransition.animateFloat(
+                                transitionSpec = {
+                                    tween(
+                                        durationMillis = if (targetState) 240 else 260,
+                                        // 让位立即起糊；恢复同步由糊到清，不再延迟等落位
+                                        delayMillis = 0,
+                                        easing = LinearEasing,
+                                    )
+                                },
+                                label = "homeDockBlur",
+                            ) { if (it) 1f else 0f }
+                            // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
+                            val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
+                            // 底栏让位进度 / 缩放 / 模糊：编辑底栏走 560ms dock 过渡，一镜到底走进入 400ms + 退场跟随缩放，取较大值
+                            val dockProgress: () -> Float = {
+                                maxOf(homeDockProgress, morphDockAway(), novelSessions.progress).coerceIn(0f, 1f)
+                            }
+                            val dockBlurFactor: () -> Float = {
+                                maxOf(homeDockBlur, morphDockBlur(), novelSessions.progress).coerceIn(0f, 1f)
+                            }
+                            val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                            // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
+                            val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
+                            val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
+                            val stableSelectTab: (Int) -> Unit = remember { { selectTabLatest.value(it) } }
+                            val openSearchLatest = rememberUpdatedState<() -> Unit>({ openSearch() })
+                            val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
+                            val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
+                            val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
+                            val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
+                            val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
+                            MainPageVisibilityGate(visible = { stack.isEmpty() && !novelSessions.covered }) {
+                                DetailMorphLayerHost(
+                                    host = mainMorphHost,
+                                    novelSessions = novelSessions,
+                                    isTopLayer = { stack.isEmpty() && novelSessions.active == null },
+                                    onForwardBack = { pop() },
+                                    screenCornerRadius = morphScreenCorner,
+                                    detailContent = detailPageContent,
+                                    onMorphStalled = openStalledDetail,
+                                    // 只把底栏槽位（原 Scaffold bottomBar）放进形变浮层的 overlay 槽：
+                                    // 一镜到底进入时底栏 400ms dock 过渡让位、返回时跟随形变缩放进度浮回，
+                                    // 都画在扩张 / 缩回的详情卡片之上，不会被卡片盖住看不见。
+                                    // 顶栏等其它层级仍留在 Scaffold 原槽位，不跟着提上来。
+                                    // 平板侧栏使用 contentBackdrop，只有手机玻璃底栏需要单独录制浮层。
+                                    recordOverlayBackdrop = !isTablet && AppMaterialSettings.glassEffectsEnabled(),
+                                    // 原底栏淡出时，仍在显示或退场的编辑底栏也需要实时背景。
+                                    overlayRecordWhile = {
+                                        homeDockTarget || homeDockTransition.currentState || dockShouldDrawLayer(dockProgress())
+                                    },
+                                    overlay = { overlayBackdrop, morphActive ->
+                                        // 形变期间（morphActive）底栏改采样 overlayBackdrop（实时背景 + 形变浮层），
+                                        // 否则会因主内容采样层停更而丢材质；空闲时仍采样 contentBackdrop。
+                                        val dockBackdrop = if (morphActive) overlayBackdrop else contentBackdrop
+                                        // 平板走侧栏，不再渲染底栏。
+                                        // 主页底栏与编辑底栏同处这个槽位：编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，
+                                        // 编辑底栏同时升起；主界面有详情形变会话（一镜到底）时原底栏按卡片是否压底栏
+                                        // 400ms 让位、返回跟随缩放进度恢复。
+                                        if (!isTablet) {
+                                            val editBarUp = activeEditBar?.visible == true
+                                            val originalDockGone = (homeDockAway && editBarUp) || morphDockHidden
+                                            Box(
+                                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                                                contentAlignment = Alignment.BottomCenter,
+                                            ) {
+                                                if (!originalDockGone) {
+                                                    if (isPhoneLandscape) {
+                                                        // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
+                                                        PexiovLandscapeBar(
                                                             items = homeNavItems,
                                                             selectedIndex = tab,
                                                             onSelect = stableSelectTab,
+                                                            onSearch = stableOpenSearch,
                                                             backdrop = dockBackdrop,
+                                                            dockProgress = dockProgress,
+                                                            dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                            dockScale = dockScale,
                                                             dockBoundsKey = HomeDockBoundsKey,
                                                         )
+                                                    } else {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .dockFadeBlur(
+                                                                    progress = dockProgress,
+                                                                    blurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                                    scale = dockScale,
+                                                                    originY = 1f,
+                                                                )
+                                                                // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
+                                                                .padding(bottom = bottomFloatingPadding()),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            PexiovBottomBar(
+                                                                items = homeNavItems,
+                                                                selectedIndex = tab,
+                                                                onSelect = stableSelectTab,
+                                                                backdrop = dockBackdrop,
+                                                                dockBoundsKey = HomeDockBoundsKey,
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                            }
-                                            if (activeEditBar != null) {
-                                                PexiovEditBottomBar(
-                                                    visible = activeEditBar.visible,
-                                                    actions = activeEditBar.actions,
-                                                    onAction = { index -> activeEditBar.onAction(index) },
-                                                    backdrop = dockBackdrop,
-                                                    modifier = Modifier.align(Alignment.BottomCenter),
-                                                )
+                                                if (activeEditBar != null) {
+                                                    PexiovEditBottomBar(
+                                                        visible = activeEditBar.visible,
+                                                        actions = activeEditBar.actions,
+                                                        onAction = { index -> activeEditBar.onAction(index) },
+                                                        backdrop = dockBackdrop,
+                                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Scaffold(
-                                        modifier = Modifier.fillMaxSize(),
-                                        containerColor = Color.Transparent,
-                                        // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
-                                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                                        popupHost = {
-                                            // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
-                                            // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
-                                            if (isTablet) {
-                                                PexiovNavigationRail(
-                                                    selectedTab = tab,
-                                                    onTabSelected = stableSelectTab,
-                                                    backdrop = contentBackdrop,
+                                    },
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        Scaffold(
+                                            modifier = Modifier.fillMaxSize(),
+                                            containerColor = Color.Transparent,
+                                            // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
+                                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                            popupHost = {
+                                                // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
+                                                // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
+                                                if (isTablet) {
+                                                    PexiovNavigationRail(
+                                                        selectedTab = tab,
+                                                        onTabSelected = stableSelectTab,
+                                                        backdrop = contentBackdrop,
+                                                    )
+                                                }
+                                                if (activeTab == HomeTab.RANKING) {
+                                                    FeaturedMenu(featuredMenu, rankingViewModel, contentBackdrop)
+                                                }
+                                                // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
+                                                com.haooz.nexioui.overlaydialog.NexioPopupHost()
+                                            },
+                                            topBar = {
+                                                // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
+                                                // 否则每次滑过页面中线都要销毁重建整条顶栏。
+                                                MainTopBar(
+                                                    title = title,
+                                                    isTablet = isTablet,
+                                                    scrollBehavior = activeBehavior,
+                                                    topBarMaterial = topBarMaterial,
+                                                    contentBackdrop = contentBackdrop,
+                                                    resampleEpoch = topBarResampleEpoch.intValue,
+                                                    sampleTrack = tabletNavExpandSampleTrack,
+                                                    onSearch = stableOpenSearch,
+                                                    showActions = activeTab != HomeTab.PROFILE,
+                                                    onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
+                                                    // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
+                                                    // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
+                                                    hideSearchAction = isPhoneLandscape,
+                                                    editBar = activeEditBar,
+                                                    ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
+                                                    rankingPanel = rankingPanel,
+                                                    onRankingPanel = stableRankingPanel,
                                                 )
-                                            }
-                                            if (activeTab == HomeTab.RANKING) {
-                                                FeaturedMenu(featuredMenu, rankingViewModel, contentBackdrop)
-                                            }
-                                            // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
-                                            com.haooz.nexioui.overlaydialog.NexioPopupHost()
-                                        },
-                                        topBar = {
-                                            // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
-                                            // 否则每次滑过页面中线都要销毁重建整条顶栏。
-                                            MainTopBar(
-                                                title = title,
-                                                isTablet = isTablet,
+                                            },
+                                        ) { _ ->
+                                            // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
+                                            // 页内卡片走 NexioUI 实色 Card，不自绘玻璃 → 不会采到自己。
+                                            // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
+                                            // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
+                                            // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
+                                            // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
+                                            val navMustRecord = rememberMainContentMustRecord(
                                                 scrollBehavior = activeBehavior,
-                                                topBarMaterial = topBarMaterial,
-                                                contentBackdrop = contentBackdrop,
-                                                resampleEpoch = topBarResampleEpoch.intValue,
-                                                sampleTrack = tabletNavExpandSampleTrack,
-                                                onSearch = stableOpenSearch,
-                                                showActions = activeTab != HomeTab.PROFILE,
-                                                onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
-                                                // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
-                                                // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
-                                                hideSearchAction = isPhoneLandscape,
-                                                editBar = activeEditBar,
-                                                ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
-                                                rankingPanel = rankingPanel,
-                                                onRankingPanel = stableRankingPanel,
+                                                listState = activeListState,
+                                                pageState = pagerState,
+                                                forceRecordFrames = railForceRecordFrames,
+                                                resampleEpoch = topBarResampleEpoch,
                                             )
-                                        },
-                                    ) { _ ->
-                                        // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
-                                        // 页内卡片走 NexioUI 实色 Card，不自绘玻璃 → 不会采到自己。
-                                        // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
-                                        // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
-                                        // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
-                                        // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
-                                        val navMustRecord = rememberMainContentMustRecord(
-                                            scrollBehavior = activeBehavior,
-                                            listState = activeListState,
-                                            pageState = pagerState,
-                                            forceRecordFrames = railForceRecordFrames,
-                                            resampleEpoch = topBarResampleEpoch,
-                                        )
-                                        // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
-                                        // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
-                                        // 无材质档不挂采样层（同 NexioSchedule）：玻璃件已退实色，省掉整屏录制开销。
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .then(
-                                                    if (AppMaterialSettings.isNoneTier()) {
-                                                        Modifier
-                                                    } else {
-                                                        Modifier.layerBackdrop(contentBackdrop, mustRecord = navMustRecord)
-                                                    },
-                                                ),
-                                        ) {
+                                            // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
+                                            // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
+                                            // 无材质档不挂采样层（同 NexioSchedule）：玻璃件已退实色，省掉整屏录制开销。
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .background(NexioTheme.colorScheme.surface),
+                                                    .then(
+                                                        if (AppMaterialSettings.isNoneTier()) {
+                                                            Modifier
+                                                        } else {
+                                                            Modifier.layerBackdrop(contentBackdrop, mustRecord = navMustRecord)
+                                                        },
+                                                    ),
                                             ) {
-                                                // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）。
-                                                // 手机横屏 isTablet=false：tabletNavRailStartPadding 内部已按短边 ≥600dp 自行放行，
-                                                // 这里仍然调用以保持「竖屏平板也是宽窗口」的分支一致。
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .tabletNavRailStartPadding(),
+                                                        .background(NexioTheme.colorScheme.surface),
                                                 ) {
-                                                    CompositionLocalProvider(
-                                                        // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
-                                                        com.nexio.pixiv.ui.components.LocalHasBottomBar provides
-                                                            (!isTablet || isPhoneLandscape),
+                                                    // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）。
+                                                    // 手机横屏 isTablet=false：tabletNavRailStartPadding 内部已按短边 ≥600dp 自行放行，
+                                                    // 这里仍然调用以保持「竖屏平板也是宽窗口」的分支一致。
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .tabletNavRailStartPadding(),
                                                     ) {
-                                                        MainPagerContent(
-                                                            pageState = pagerState,
-                                                            recommendScroll = recommendScroll,
-                                                            recommendGrid = recommendGrid,
-                                                            rankingScroll = rankingScroll,
-                                                            feedViewModel = feedViewModel,
-                                                            updates = updates,
-                                                            scrollBehaviors = homeBehaviors,
-                                                            recommendViewModel = recommendViewModel,
-                                                            rankingViewModel = rankingViewModel,
-                                                            favorites = favorites,
-                                                            contentBackdrop = contentBackdrop,
-                                                            onPush = pagerOnPush,
-                                                            featuredMenu = featuredMenu,
-                                                            onUserDragStart = pagerOnDragStart,
-                                                            onUserDragEnd = pagerOnDragEnd,
-                                                            rankingEditBar = rankingEditBar,
-                                                            recommendEditBar = recommendEditBar,
-                                                            feedEditBar = feedEditBar,
-                                                            onLogout = pagerOnLogout,
-                                                            syncing = syncing,
-                                                            onSyncFavorites = pagerOnSyncFavorites,
-                                                        )
+                                                        CompositionLocalProvider(
+                                                            // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
+                                                            com.nexio.pixiv.ui.components.LocalHasBottomBar provides
+                                                                (!isTablet || isPhoneLandscape),
+                                                        ) {
+                                                            MainPagerContent(
+                                                                pageState = pagerState,
+                                                                recommendScroll = recommendScroll,
+                                                                recommendGrid = recommendGrid,
+                                                                rankingScroll = rankingScroll,
+                                                                feedViewModel = feedViewModel,
+                                                                updates = updates,
+                                                                scrollBehaviors = homeBehaviors,
+                                                                recommendViewModel = recommendViewModel,
+                                                                rankingViewModel = rankingViewModel,
+                                                                favorites = favorites,
+                                                                contentBackdrop = contentBackdrop,
+                                                                onPush = pagerOnPush,
+                                                                featuredMenu = featuredMenu,
+                                                                onUserDragStart = pagerOnDragStart,
+                                                                onUserDragEnd = pagerOnDragEnd,
+                                                                rankingEditBar = rankingEditBar,
+                                                                recommendEditBar = recommendEditBar,
+                                                                feedEditBar = feedEditBar,
+                                                                onLogout = pagerOnLogout,
+                                                                syncing = syncing,
+                                                                onSyncFavorites = pagerOnSyncFavorites,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1370,9 +1419,10 @@ private fun NexioPixivAppContent(
                                 }
                             }
                         }
+                        // 主界面的小说详情和底座同层，只有从详情继续打开的页面才进入导航栈。
+                        NovelCoverStack(novelSessions, stack.isEmpty(), novelPageContent)
                     }
 
-                    // 二级页面栈：转场 / 预测性返回都由库接管
                     NexioNavStack(
                         routes = stack,
                         current = stack.lastOrNull(),
@@ -1383,7 +1433,6 @@ private fun NexioPixivAppContent(
                         transitionState = pageTransition,
                         // 屏幕物理圆角传实测值（读不到时 20dp 兜底，§12.2 不要传 Zero）
                         screenCornerRadii = morphScreenCorner,
-                        // 路由切换动画用库默认标准（时长 / 曲线 / 视差 / 黑幕都取 NavTransitionConfig.Default）
                         config = NavTransitionConfig.Default,
                         // 预测性返回跟手转场（设置里可关）
                         predictiveBackEnabled = { !AppSettings.disablePredictiveBack },
@@ -1497,25 +1546,12 @@ private fun NexioPixivAppContent(
                                                 push(Page.TokenLogin)
                                             },
                                         )
-                                        is Page.Novel -> Scaffold(
-                                            modifier = Modifier.fillMaxSize(),
-                                            containerColor = Color.Transparent,
-                                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                                            popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-                                        ) {
-                                            NovelScreen(
-                                                novel = page.novel,
-                                                onOpenSeries = { push(Page.Series(it)) },
-                                                onBack = { pop() },
-                                                onOpenUser = { push(Page.User(it)) },
-                                                onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
-                                                onStartReading = { push(Page.NovelReader(page.novel)) },
-                                                onOpenComments = {
-                                                    push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
-                                                },
-                                                onOpenLogin = { push(Page.Login) },
-                                            )
-                                        }
+                                        is Page.Novel -> NovelDetailLayer(
+                                            page = page,
+                                            back = { pop() },
+                                            isTop = stack.lastOrNull() === page,
+                                            content = novelPageContent,
+                                        )
                                         is Page.NovelReader -> Scaffold(
                                             modifier = Modifier.fillMaxSize(),
                                             containerColor = Color.Transparent,
@@ -1524,7 +1560,7 @@ private fun NexioPixivAppContent(
                                         ) {
                                             NovelReaderScreen(
                                                 novel = page.novel,
-                                                isTopLayer = { stack.lastOrNull()?.key == layerKey },
+                                                isTopLayer = { stack.lastOrNull() === page },
                                                 onBack = { pop() },
                                                 onOpenSeries = { push(Page.Series(it)) },
                                                 onOpenEpisode = { push(Page.NovelReader(it)) },
