@@ -1,10 +1,37 @@
 package com.nexio.pixiv.ui.morph
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MorphSnapshotPrewarmTest {
+    @Test
+    fun idleCardSleepsUntilAChangeAndDoesNotQueueRepeatedDraws() = runBlocking {
+        val signal = PrewarmSignal()
+        var wakes = 0
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            repeat(2) {
+                signal.awaitChange()
+                wakes++
+            }
+        }
+        assertEquals(0, wakes)
+        repeat(100) { signal.wake() }
+        yield()
+        assertEquals(1, wakes)
+        job.cancelAndJoin()
+        val resumed = launch(start = CoroutineStart.UNDISPATCHED) { signal.awaitChange() }
+        signal.wake()
+        withTimeout(2_000) { resumed.join() }
+        assertEquals(1, wakes)
+    }
+
     @Test
     fun keepsThreeMegapixelFloorForSmallOrUninitializedViewports() {
         val floor = 3L * 1024 * 1024

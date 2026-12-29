@@ -258,27 +258,13 @@ internal fun DetailMorphLayerHost(
     // 半分辨率录制（recordScale = 0.5）：浮层上的玻璃在形变期间本身处于模糊 / 淡出中，采样半分辨率底图观感无差，
     // 整屏录层的填充量降到 1/4，显著降低动画期间 GPU 负担。
     val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
-    val morphAnimating: () -> Boolean = remember(coordinator) {
+    // NexioUI 的 animating 主要标记收起，展开时需看实际覆盖状态。先检查底栏是否还在绘制，
+    // 底栏退完后不再订阅逐帧几何变化，也不为已经被遮住的下层会话录制整屏。
+    val overlayMustRecord: () -> Boolean = remember(coordinator, overlayRecordWhile) {
         {
-            val list = coordinator.sessions
-            var active = false
-            for (i in list.indices) {
-                val session = list[i]
-                if (session.exiting) {
-                    active = true
-                    break
-                }
-                val morph = session.morph
-                if (morph == null || morph.animating.value) {
-                    active = true
-                    break
-                }
-            }
-            active
+            val top = coordinator.sessions.lastOrNull()
+            top != null && overlayRecordWhile() && (top.exiting || !top.coversScreenOpaque())
         }
-    }
-    val overlayMustRecord: () -> Boolean = remember(morphAnimating, overlayRecordWhile) {
-        { morphAnimating() && overlayRecordWhile() }
     }
     val layerBody: @Composable () -> Unit = {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
@@ -367,9 +353,10 @@ private fun DetailMorphSessionOverlay(
     // 快照光栅化要一帧：等 frozen 就绪再放行展开，最多等 120ms（失败也能照常动）
     var freezeTimedOut by remember(session.id) { mutableStateOf(false) }
     LaunchedEffect(session.id) {
+        val snapshot = payload.snapshot ?: return@LaunchedEffect
+        if (snapshot.frozen != null) return@LaunchedEffect
         delay(120)
-        // 快照已冻结就不必再翻状态，避免在展开动画中段无故重组一次浮层。
-        if (payload.snapshot?.frozen == null) freezeTimedOut = true
+        if (snapshot.frozen == null) freezeTimedOut = true
     }
     // 详情内容在动画起步前就组合出来（此时进度还是 0、contentAlpha=0，画面上还是卡片快照，完全不可见）。
     // 缩放开场用的 OobeQuartOut 前 100ms 就冲到 ~50% 进度，若在这时组合/布局整页详情会直接掉一两帧、
@@ -407,7 +394,7 @@ private fun DetailMorphSessionOverlay(
         autoStart = true,
         autoStartSignal = {
             session.started && detailLaidOut &&
-                (freezeTimedOut || payload.snapshot?.frozen != null)
+                (payload.snapshot == null || freezeTimedOut || payload.snapshot.frozen != null)
         },
         sourceIds = session.sourceIds,
     )
@@ -421,10 +408,10 @@ private fun DetailMorphSessionOverlay(
     // 不把用户卡在「一张冻在屏幕上、点不开的缩略图」上——交回页面栈按普通转场打开详情。
     LaunchedEffect(session.id) {
         val reached = withTimeoutOrNull(MorphStallTimeoutMs) {
-            snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
+            snapshotFlow { session.exiting || transition.state.value.progress >= 0.1f }.first { it }
             true
         } == true
-        if (!reached) {
+        if (!reached && !session.exiting && session in coordinator.sessions) {
             coordinator.onExitFinished(session)
             onMorphStalled(payload.page)
         }
@@ -434,7 +421,7 @@ private fun DetailMorphSessionOverlay(
         morph = transition,
         modifier = Modifier.fillMaxSize().skipDrawWhen(paused = { covered.value }),
         snapshot = payload.snapshot,
-        sourceShape = ContinuousRoundedRectangle(source.cornerRadiusDp.dp),
+        sourceShape = remember(source.cornerRadiusDp) { ContinuousRoundedRectangle(source.cornerRadiusDp.dp) },
         backgroundColor = NexioTheme.colorScheme.surface,
         dimLightMax = MORPH_BACKGROUND_DIM_LIGHT_CARD,
     ) {

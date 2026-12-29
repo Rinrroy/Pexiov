@@ -34,7 +34,6 @@ import com.haooz.nexioui.motion.morphSourceExclusions
 import com.haooz.nexioui.navstack.LocalPageVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -160,6 +159,7 @@ class MorphSourceBounds(
 
     /** 最近一次把内容录进 [layer] 的时间（nanoTime）；0 = 还没录过。 */
     private var lastRecordNanos = 0L
+    internal val prewarmSignal = PrewarmSignal()
 
     /** 滚动期间直绘、图层还没跟上当前内容：注册形变源时需等下一帧补录再冻结。 */
     @Volatile
@@ -218,11 +218,14 @@ class MorphSourceBounds(
     internal fun update(value: LayoutCoordinates?) {
         coordinates = value
         prewarmRect = null
+        prewarmSignal.wake()
     }
 
     internal fun updateScreenSize(width: Int, height: Int) {
+        if (screenWidth == width && screenHeight == height) return
         screenWidth = width
         screenHeight = height
+        prewarmSignal.wake()
     }
 
     /** 源卡片当前是否落在屏幕可视范围内。 */
@@ -254,6 +257,7 @@ class MorphSourceBounds(
     /** 形变结束、页面重新可见后释放点击固定，恢复预热与快照失效检查。 */
     internal fun unpinAfterMorph() {
         pinned = false
+        prewarmSignal.wake()
     }
 
     /** 每次把内容录进 [layer] 后调用：记录内容版本与安静起点。 */
@@ -267,18 +271,18 @@ class MorphSourceBounds(
             snapshot.frozen?.let { it.width == recordedSize.width && it.height == recordedSize.height } == true
         bypassedDuringMorph = false
         contentDirtyAfterBypass = false
-        if (canPreserve) return
-        recordVersion++
-        lastRecordNanos = System.nanoTime()
+        if (!canPreserve) {
+            recordVersion++
+            lastRecordNanos = System.nanoTime()
+        }
+        prewarmSignal.wake()
     }
 
-    /** 内容已经连续安静 [quietNanos] 没重绘（图片已加载、颜色过渡结束），可以安全冻结。 */
-    internal fun quietFor(nowNanos: Long, quietNanos: Long): Boolean =
-        !pinned && lastRecordNanos != 0L && nowNanos - lastRecordNanos >= quietNanos
+    internal val quietAtNanos: Long get() = lastRecordNanos + MorphSnapshotPrewarm.QuietNanos
 
     /** 还没冻过，或内容变过需要重冻；同一内容版本只尝试一次。 */
     internal fun needsPrewarm(): Boolean =
-        !pinned && (snapshot.frozen == null || frozenVersion != recordVersion) &&
+        !pinned && !directDirty && recordVersion > 0 && (snapshot.frozen == null || frozenVersion != recordVersion) &&
             attemptedVersion != recordVersion
 
     /** 在调用线程（主线程）把当前内容光栅化成 frozen 位图。 */
@@ -360,7 +364,7 @@ private fun MorphSourcePageBinding(
         if (pageVisible && holder.pinned) holder.unpinAfterMorph()
     }
     // 空闲预热：卡片内容稳定后提前把单卡图层冻结成位图，点击时不用在主线程临时光栅化。
-    LaunchedEffect(holder, pageVisible, scrollState, prewarmReady) {
+    LaunchedEffect(holder, pageVisible, scrollState, prewarmReady, morphActive) {
         if (!pageVisible) {
             // 被同层形变详情页临时盖住时保留已预热位图，返回瀑布流后不必立刻重跑 4 次 ImageReader 冻结；
             // 只有真正离开可视层（页面栈压栈覆盖 / 浮层内嵌套卡被盖住）时才释放位图腾内存。
@@ -375,20 +379,10 @@ private fun MorphSourcePageBinding(
             holder.dropPrewarm()
             prewarmReady.await()
         }
+        fun blocked() = scrollState?.isScrollInProgress == true || (!holder.isInOverlay && morphActive())
         while (true) {
-            // 已经冻好且内容没再变化时降低轮询频率，稳定页面不再每 60ms 唤醒一轮所有卡片。
-            delay(
-                if (holder.needsPrewarm()) MorphSnapshotPrewarm.PollMillis else MorphSnapshotPrewarm.IdlePollMillis,
-            )
-            if (holder.pinned) break
-            // 瀑布流拖动和惯性滚动期间暂停轮询，停稳后由 tick 按实际最后重绘时间校验静默窗口。
-            if (scrollState != null && scrollState.isScrollInProgress) {
-                snapshotFlow { scrollState.isScrollInProgress }.first { !it }
-                continue
-            }
-            // 形变浮层里的嵌套源卡片照常预热；只有正在形变的本层背景卡片跳过。
-            if (!holder.isInOverlay && morphActive()) continue
-            MorphSnapshotPrewarm.tick(holder)
+            if (blocked()) snapshotFlow { blocked() }.first { !it }
+            MorphSnapshotPrewarm.step(holder)
         }
     }
 }

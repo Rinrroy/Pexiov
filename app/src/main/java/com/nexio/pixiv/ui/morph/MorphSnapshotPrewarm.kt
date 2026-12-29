@@ -1,5 +1,27 @@
 package com.nexio.pixiv.ui.morph
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+
+/** 主线程单消费者。只在休眠时登记，连续重绘不排队，重新检查时直接读取最新图层。 */
+internal class PrewarmSignal {
+    private var waiter: CompletableDeferred<Unit>? = null
+
+    fun wake() {
+        waiter?.complete(Unit)
+    }
+
+    suspend fun awaitChange() {
+        val pending = CompletableDeferred<Unit>()
+        waiter = pending
+        try {
+            pending.await()
+        } finally {
+            if (waiter === pending) waiter = null
+        }
+    }
+}
+
 /**
  * 一镜到底源卡片的空闲快照预热。
  *
@@ -12,12 +34,6 @@ package com.nexio.pixiv.ui.morph
 internal object MorphSnapshotPrewarm {
     /** 内容最后一次重绘后安静多久才值得冻结（图片加载、信息栏颜色过渡结束之后）。 */
     const val QuietNanos = 150_000_000L
-
-    /** 待冻结内容的轮询间隔。 */
-    const val PollMillis = 60L
-
-    /** 已经冻好且内容未再变化时的空闲轮询间隔：稳定页面不再高频唤醒每张卡片。 */
-    const val IdlePollMillis = 120L
 
     /** 两次冻结之间至少间隔约 6 帧：滚动刚停下的衔接窗口不连续占主线程光栅化，给下一次轻触/点击让路。 */
     private const val FreezeGapNanos = 96_000_000L
@@ -36,63 +52,75 @@ internal object MorphSnapshotPrewarm {
     internal fun maxCardPixels(viewportPixels: Long): Long =
         maxOf(MinPoolPixels, viewportPixels * 3L / 2L)
 
-    fun detach(holder: MorphSourceBounds) {
-        pooled.remove(holder)
+    private val waiting = mutableSetOf<PrewarmSignal>()
+
+    private fun capacityChanged() {
+        if (waiting.isEmpty()) return
+        val pending = waiting.toList()
+        waiting.clear()
+        pending.forEach { it.wake() }
     }
 
-    /**
-     * 由每张源卡片的 LaunchedEffect 驱动（主线程）：安静满足后向全局池申请一次冻结。
-     * 返回 true 表示这次做了冻结。
-     */
-    suspend fun tick(holder: MorphSourceBounds): Boolean {
-        if (!holder.needsPrewarm()) {
-            // 内容已冻好且没再变化：只处理池内卡片滚出屏幕时的清理，避免每轮都做根坐标换算。
-            if (holder in pooled && !holder.isOnScreen()) {
-                pooled.remove(holder)
-                holder.dropPrewarm()
-            }
-            return false
+    private suspend fun waitForSpace(signal: PrewarmSignal) {
+        waiting.add(signal)
+        try {
+            signal.awaitChange()
+        } finally {
+            waiting.remove(signal)
         }
-        val now = System.nanoTime()
+    }
+
+    fun detach(holder: MorphSourceBounds) {
+        if (pooled.remove(holder)) capacityChanged()
+    }
+
+    /** 每次只做一件事：等待变化、等到静默窗口结束，或冻结一张。挂起后由调用者重新检查滚动状态。 */
+    suspend fun step(holder: MorphSourceBounds) {
+        val signal = holder.prewarmSignal
+        if (holder.pinned) return signal.awaitChange()
         if (!holder.isOnScreen()) {
-            // 离屏（横页切换的邻页、滚出列表的卡片）：不预热，已预热的释放掉腾位置
-            if (pooled.remove(holder)) holder.dropPrewarm()
-            return false
+            detach(holder)
+            holder.dropPrewarm()
+            return signal.awaitChange()
         }
-        if (!holder.quietFor(now, QuietNanos)) return false
-        if (freezing || now < nextFreezeAt) return false
+        if (!holder.needsPrewarm()) return signal.awaitChange()
 
-        // 先清退已被点击固定或已滑出屏幕但尚未轮询到的旧卡片，避免占满名额阻塞新可视卡片预热。
-        val iterator = pooled.iterator()
-        while (iterator.hasNext()) {
-            val item = iterator.next()
-            if (item.pinned) {
-                iterator.remove()
-            } else if (!item.isOnScreen()) {
-                iterator.remove()
-                item.dropPrewarm()
+        val remaining = maxOf(holder.quietAtNanos, nextFreezeAt) - System.nanoTime()
+        if (remaining > 0) return delay((remaining + 999_999L) / 1_000_000L)
+        if (freezing) return waitForSpace(signal)
+
+        // 可见性变化可能比对应卡片的协程更早到达，申请名额时顺手清退。
+        val removed = pooled.removeAll { item ->
+            when {
+                item.pinned -> true
+                !item.isOnScreen() -> {
+                    item.dropPrewarm()
+                    true
+                }
+                else -> false
             }
         }
+        if (removed) capacityChanged()
 
-        if (pooled.size >= MaxPrewarmed && holder !in pooled) return false
+        if (pooled.size >= MaxPrewarmed && holder !in pooled) return waitForSpace(signal)
         val viewport = holder.viewportPixels
         val pixels = holder.layer.size.run { width.toLong() * height }
-        if (pixels <= 0 || pixels > maxCardPixels(viewport)) return false
+        if (pixels <= 0 || pixels > maxCardPixels(viewport)) return signal.awaitChange()
         val retained = pooled.sumOf {
             if (it === holder) 0L else it.snapshot.frozen?.run { width.toLong() * height } ?: 0L
         }
-        if (pixels + retained > maxPoolPixels(viewport)) return false
-        nextFreezeAt = now + FreezeGapNanos
+        if (pixels + retained > maxPoolPixels(viewport)) return waitForSpace(signal)
+        nextFreezeAt = System.nanoTime() + FreezeGapNanos
         freezing = true
         try {
             holder.prewarm()
+            pooled.remove(holder)
+            if (!holder.pinned && holder.isOnScreen() && holder.snapshot.frozen != null) {
+                pooled.addLast(holder)
+            }
         } finally {
             freezing = false
+            capacityChanged()
         }
-        if (!holder.pinned && holder.isOnScreen() && holder.snapshot.frozen != null) {
-            pooled.remove(holder)
-            pooled.addLast(holder)
-        }
-        return true
     }
 }
