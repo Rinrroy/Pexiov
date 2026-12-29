@@ -202,6 +202,7 @@ NexioUI と SoftGlass の公開版を JitPack から取得します。詳細ペ�
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
+| コードレビュー・提案 | [Claude](https://claude.ai) |
 
 ## ライセンス
 

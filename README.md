@@ -207,6 +207,7 @@ PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
 | kotlinx-datetime | [JetBrains](https://github.com/Kotlin/kotlinx-datetime) |
 | AndroidX / Jetpack Compose | [Google](https://developer.android.com/jetpack/androidx) |
+| 代码审查与建议 | [Claude](https://claude.ai) |
 
 ## 许可
 

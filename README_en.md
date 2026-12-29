@@ -202,6 +202,7 @@ Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitH
 | Miuix | [Yukonga](https://github.com/compose-miuix-ui/miuix) |
 | OkHttp / Gson | [Square](https://github.com/square/okhttp) / Google |
 | Coil | [Coil-kt](https://github.com/coil-kt/coil) |
+| Code review & suggestions | [Claude](https://claude.ai) |
 
 ## License
 
