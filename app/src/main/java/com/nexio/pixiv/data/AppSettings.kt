@@ -160,6 +160,8 @@ object AppSettings {
     var searchSort by mutableIntStateOf(0)
     /** 搜索时间范围：0 = 全部，1 = 最近一周，2 = 最近一月，3 = 最近一年。 */
     var searchPeriod by mutableIntStateOf(0)
+    /** 搜索「检索范围」（普通关键词匹配方式）：见 [SearchTarget]，默认 [SearchTarget.KEYWORD]。 */
+    var searchTarget by mutableIntStateOf(SearchTarget.KEYWORD.id)
     /** 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。 */
     var renameOnSave by mutableStateOf(true)
     /** 保存到相册后的页序：见 [GallerySaveOrder]。只影响之后新入队的页，已经排队的任务不改。 */
@@ -290,6 +292,7 @@ object AppSettings {
         minViews = prefs.getInt(PrefsKeys.MIN_VIEWS, 0)
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
+        searchTarget = SearchTarget.fromId(prefs.getInt(PrefsKeys.SEARCH_TARGET, SearchTarget.KEYWORD.id)).id
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
         saveOrder = GallerySaveOrder.normalize(prefs.getInt(PrefsKeys.SAVE_ORDER, GallerySaveOrder.PAGE_ORDER))
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
@@ -396,6 +399,11 @@ object AppSettings {
     fun updateSearchPeriod(value: Int) {
         searchPeriod = value.coerceIn(0, 3)
         prefs.edit { putInt(PrefsKeys.SEARCH_PERIOD, searchPeriod) }
+    }
+
+    fun updateSearchTarget(value: Int) {
+        searchTarget = SearchTarget.fromId(value).id
+        prefs.edit { putInt(PrefsKeys.SEARCH_TARGET, searchTarget) }
     }
 
     fun updateMinBookmarks(value: Int) {

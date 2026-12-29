@@ -25,6 +25,7 @@ import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
+import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.data.TagInfo
 import com.nexio.pixiv.data.UserBatch
 import com.nexio.pixiv.ui.PagedItems
@@ -286,8 +287,9 @@ internal class SearchController(
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
-        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师模式不拦）
-        if (!wantUser && !wantNovel && parsed.isKeywordOnly && parsed.keywords.size == 1 &&
+        // 纯数字关键词且够长（默认检索范围）：当作作品 PID，直接开详情页（画师模式与显式标签/标题范围不拦）
+        if (!wantUser && !wantNovel && SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.KEYWORD &&
+            parsed.isKeywordOnly && parsed.keywords.size == 1 &&
             parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
         ) {
             loading = true
@@ -304,9 +306,17 @@ internal class SearchController(
             }
             return
         }
-        if (!wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.size == 1) {
+        val tagScope = SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.PARTIAL_TAG ||
+            SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.EXACT_TAG
+        val infoTag = when {
+            wantUser || wantNovel -> null
+            parsed.isTagOnly && parsed.tags.size == 1 -> parsed.tags.first()
+            tagScope && parsed.isKeywordOnly && parsed.keywords.size == 1 -> parsed.keywords.first()
+            else -> null
+        }
+        if (infoTag != null) {
             jobs.info = scope.launch {
-                val info = runCatching { repository.tagInfo(parsed.tags[0]) }.getOrNull()
+                val info = runCatching { repository.tagInfo(infoTag) }.getOrNull()
                 ensureActive()
                 tagInfo = info
             }
@@ -369,7 +379,7 @@ internal class SearchController(
                     PremiumBorrowManager.beginTelemetryFlow(
                         requesterUid = AuthManager.userId,
                         contentType = SearchCacheKind.NOVEL,
-                        query = PixivUrls.novelSearchParams(w).first,
+                        query = PixivUrls.novelSearchParams(w, SearchTarget.fromId(AppSettings.searchTarget)).first,
                     )
                 } else {
                     null
@@ -383,6 +393,7 @@ internal class SearchController(
                         sort = sort,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         borrowSession = activeBorrowSession,
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
@@ -469,7 +480,7 @@ internal class SearchController(
                     PremiumBorrowManager.beginTelemetryFlow(
                         requesterUid = AuthManager.userId,
                         contentType = SearchCacheKind.ILLUST,
-                        query = PixivUrls.illustSearchParams(w).first,
+                        query = PixivUrls.illustSearchParams(w, SearchTarget.fromId(AppSettings.searchTarget)).first,
                     )
                 } else {
                     null
@@ -485,6 +496,7 @@ internal class SearchController(
                         minViews = minViews,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         borrowSession = activeBorrowSession,
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
@@ -607,6 +619,7 @@ internal class SearchController(
                         sort = sort,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         startNextUrl = SearchSession.nextUrl,
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
@@ -636,6 +649,7 @@ internal class SearchController(
                         minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         startNextUrl = SearchSession.nextUrl,
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,

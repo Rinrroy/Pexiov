@@ -730,6 +730,11 @@
     <string name="refresh_results">Refresh results</string>
     <string name="bookmark_filter">Bookmark filter</string>
     <string name="time_range">Time range</string>
+    <string name="search_target_scope">Search target</string>
+    <string name="search_target_partial_tag">Tag (partial match)</string>
+    <string name="search_target_exact_tag">Tag (exact match)</string>
+    <string name="search_target_title_caption">Title, caption</string>
+    <string name="search_target_keyword">Tag, title, caption</string>
     <string name="last_week">Last week</string>
     <string name="last_year">Last year</string>
     <string name="last_month">Last month</string>

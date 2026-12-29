@@ -65,6 +65,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
+import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.RetryNote
 import java.io.IOException
@@ -80,6 +81,13 @@ import okhttp3.Request
 import okhttp3.Response
 
 /** 时间范围选项文案，菜单收起态也用它当摘要。 */
+internal fun targetScopeLabel(target: Int): String = when (SearchTarget.fromId(target)) {
+    SearchTarget.PARTIAL_TAG -> t(R.string.search_target_partial_tag)
+    SearchTarget.EXACT_TAG -> t(R.string.search_target_exact_tag)
+    SearchTarget.TITLE_CAPTION -> t(R.string.search_target_title_caption)
+    SearchTarget.KEYWORD -> t(R.string.search_target_keyword)
+}
+
 internal fun periodLabel(period: Int): String = when (period) {
     SearchPeriod.WEEK -> t(R.string.last_week)
     SearchPeriod.MONTH -> t(R.string.last_month)
@@ -100,12 +108,15 @@ internal fun SearchFilterMenu(
     sortMode: Int,
     /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
     novelMode: Boolean = false,
+    /** 插画与小说搜索显示「检索范围」，用户搜索不显示。 */
+    showTargetScope: Boolean = true,
     onShowChange: (Boolean) -> Unit,
     onExpand: () -> Unit = {},
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
     onMinViews: (Int) -> Unit,
     onPeriod: (Int) -> Unit,
+    onTargetScope: (Int) -> Unit = {},
 ) {
     MorphDropdownMenu(
         show = show,
@@ -157,6 +168,21 @@ internal fun SearchFilterMenu(
                             text = if (value == 0) t(R.string.any) else "$value+",
                             selected = AppSettings.minViews == value,
                             onClick = { onMinViews(value) },
+                        )
+                    }
+                },
+            )
+        }
+        if (showTargetScope) {
+            MorphDropdownMenuItem(
+                text = t(R.string.search_target_scope),
+                summary = targetScopeLabel(AppSettings.searchTarget),
+                children = {
+                    SearchTarget.values().forEach { scope ->
+                        MorphDropdownMenuItem(
+                            text = targetScopeLabel(scope.id),
+                            selected = AppSettings.searchTarget == scope.id,
+                            onClick = { onTargetScope(scope.id) },
                         )
                     }
                 },
