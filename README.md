@@ -199,7 +199,7 @@ PixShaft 的借号与数据接口都直连上游（借号 pixshaft.com、数据 
 
 | 项目 | 作者 |
 | --- | --- |
-| 旧版图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
+| 图标设计 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能与数据层参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 修改与横屏适配 | [Sennagi](https://github.com/Sennagi) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
