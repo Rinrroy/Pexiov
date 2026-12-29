@@ -671,11 +671,11 @@
     <string name="this_post_members_only_app">這條投稿是會員限定內容，應用內只顯示公開簡介；加入會員後就能在瀏覽器裡看全文喵</string>
     <string name="attachments">附件</string>
     <string name="default_style">預設樣式</string>
-    <string name="default_tap_toggle_bookmark">切換喜歡</string>
+    <string name="default_tap_toggle_bookmark">本機喜歡</string>
     <string name="posts_tagged">則加入「#%1$s」標籤的投稿</string>
     <string name="ui_landscape_adaptation">UI 修改與橫向螢幕調整</string>
     <string name="features_data_layer_reference">功能與資料層參考</string>
-    <string name="icon_design">舊版圖標設計</string>
+    <string name="icon_design">圖標設計</string>
     <string name="developer">開發者</string>
     <string name="technical_support">技術支持</string>
     <string name="data_sources">資料來源</string>

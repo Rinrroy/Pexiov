@@ -197,7 +197,7 @@ Pushing a tag starting with `v` or `V` builds a release APK and publishes a GitH
 
 | What | Who |
 | --- | --- |
-| Previous app icon | [Alittlejelly](https://github.com/Alittlejelly) |
+| App icon design | [Alittlejelly](https://github.com/Alittlejelly) |
 | Feature & data-layer reference | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI tweaks & landscape | [Sennagi](https://github.com/Sennagi) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |

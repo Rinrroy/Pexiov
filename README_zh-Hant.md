@@ -197,7 +197,7 @@ unset PEXIOV_STOREPASS
 
 | 項目 | 作者 |
 | --- | --- |
-| 舊版圖示設計 | [Alittlejelly](https://github.com/Alittlejelly) |
+| 圖標設計 | [Alittlejelly](https://github.com/Alittlejelly) |
 | 功能與資料層參考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整與橫向適配 | [Sennagi](https://github.com/Sennagi) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |

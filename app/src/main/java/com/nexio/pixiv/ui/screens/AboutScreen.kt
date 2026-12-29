@@ -392,7 +392,6 @@ internal fun AboutScreen(
                                 title = t(R.string.developer),
                                 position = RowPosition.First,
                                 onClick = onOpenDevelopers,
-                                detail = "Rinrroy",
                             )
                             SettingsLink(
                                 title = t(R.string.source_repository),

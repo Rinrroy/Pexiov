@@ -197,7 +197,7 @@ NexioUI と SoftGlass の公開版を JitPack から取得します。詳細ペ�
 
 | 項目 | 作者 |
 | --- | --- |
-| 旧アプリアイコン | [Alittlejelly](https://github.com/Alittlejelly) |
+| アプリアイコンのデザイン | [Alittlejelly](https://github.com/Alittlejelly) |
 | 機能・データ層の参考 | [Silorny / Hikari-Pixiv](https://github.com/silorny/Hikari-Pixiv) |
 | UI 調整・横画面対応 | [Sennagi](https://github.com/Sennagi) |
 | NexioUI / SoftGlass | [HaoZai000](https://github.com/HaoZai000) |
