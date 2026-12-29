@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
@@ -44,6 +45,7 @@ import com.nexio.pixiv.data.MaxInkPlanPixels
 import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.cleanPlacedTiles
 import com.nexio.pixiv.data.inkPlanDimensions
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -82,13 +84,6 @@ private object PageBitmapCache {
     fun peek(key: PageKey): PageImage? =
         if (key.lettering != null) typeset.get(key) else plain.get(key)
 
-    /** 按页面 URL 找缓存里的任意位图（看图器共享元素转场需要同步拿当前显示的那一帧）。 */
-    fun peekByUrl(url: String): Bitmap? {
-        plain.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        typeset.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        return null
-    }
-
     suspend fun load(key: PageKey, decode: suspend () -> PageImage?): PageImage? {
         val lock = if (key.lettering != null) {
             letteringLock
@@ -104,14 +99,10 @@ private object PageBitmapCache {
     }
 }
 
-/** 看图器共享元素转场用：同步取当前页已解码的位图（优先当前语言嵌字结果，没有则退回任意缓存 / 异步加载）。 */
+/** 与阅读器使用同一缓存键，避免命中其他语言的嵌字或在原文模式显示译文。 */
 internal fun peekViewerPageBitmap(url: String, lettering: String? = null): Bitmap? {
     if (url.isBlank()) return null
-    if (lettering != null) {
-        PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.let { return it.bitmap }
-    }
-    PageBitmapCache.peek(PageKey(url, emptyList(), null))?.let { return it.bitmap }
-    return PageBitmapCache.peekByUrl(url)
+    return PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.bitmap
 }
 
 /** 竖读连续慢滑时主视口页停留超过此窗口即加载原图；快速飞滑掠过的中间页在窗口内失活，不发冗余请求。 */
@@ -304,6 +295,17 @@ private val readerDecoder = Decoder.Factory { result, options, _ ->
 
 internal fun readerDecodeSize(width: Int, height: Int, maxPixels: Long = MaxReaderPixels): Size? =
     inkPlanDimensions(width, height, maxPixels)?.let { (w, h) -> Size(w, h) }
+
+/** 共享元素转场预览位图的像素尺寸：塞进目标框且不放大原图，避免每帧对超大原图做全屏缩放采样（issue #65）。 */
+internal fun transitionPreviewSize(srcW: Int, srcH: Int, maxW: Int, maxH: Int): IntSize {
+    if (srcW <= 0 || srcH <= 0) return IntSize.Zero
+    if (maxW <= 0 || maxH <= 0) return IntSize(srcW, srcH)
+    val ratio = minOf(maxW.toFloat() / srcW, maxH.toFloat() / srcH, 1f)
+    return IntSize(
+        (srcW * ratio).roundToInt().coerceIn(1, srcW),
+        (srcH * ratio).roundToInt().coerceIn(1, srcH),
+    )
+}
 
 internal fun letteringDecodeSize(width: Int, height: Int): Size? =
     readerDecodeSize(width, height, MaxLetteringPixels)
