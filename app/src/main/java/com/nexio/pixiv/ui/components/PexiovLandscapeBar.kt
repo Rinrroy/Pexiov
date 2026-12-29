@@ -78,8 +78,6 @@ fun PexiovLandscapeBar(
     dockScale: () -> Float = { 1f },
     /** 非空时把横屏胶囊与搜索圆钮的占位登记到 BottomDockBounds（一镜到底判断卡片是否压到底栏）。 */
     dockBoundsKey: String? = null,
-    /** 形变会话存续期间冻结胶囊与搜索圆钮快照，让位过渡只对静态层变换（issue #67）。 */
-    freezeDockContent: () -> Boolean = { false },
 ) {
     if (items.isEmpty()) return
     val searchBoundsKey = dockBoundsKey?.let { "${it}_search" }
@@ -103,7 +101,7 @@ fun PexiovLandscapeBar(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f, freezeContent = freezeDockContent),
+                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f),
                 ) {
                     PexiovBottomBar(
                         items = items,
@@ -124,7 +122,7 @@ fun PexiovLandscapeBar(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f, freezeContent = freezeDockContent)
+                        .dockFadeBlur(dockProgress, dockBlurPx, dockScale, originY = 1f)
                         .dockBoundsObserver(searchBoundsKey, fraction = 1f),
                 ) {
                     IconButton(
