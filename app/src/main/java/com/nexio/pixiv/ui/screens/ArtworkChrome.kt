@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -126,6 +127,7 @@ internal fun ArtworkTopBar(
     pastArtwork: Boolean,
     material: TopBarMaterialState,
     backdrop: GlassBackdrop,
+    actionsAlpha: () -> Float = { 1f },
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
     onReturnToTop: () -> Unit,
@@ -139,16 +141,18 @@ internal fun ArtworkTopBar(
             .padding(start = 16.dp, end = 16.dp, bottom = (16f - 12f * solid).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ImmersiveTopBarAction(
-            icon = NexioIcons.ChevronBackward,
-            description = t(R.string.back),
-            onClick = onBack,
-            backdrop = backdrop,
-            solid = solid,
-            iconSize = 25.dp,
-            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-            performHapticFeedback = false,
-        )
+        Box(Modifier.graphicsLayer { alpha = actionsAlpha() }) {
+            ImmersiveTopBarAction(
+                icon = NexioIcons.ChevronBackward,
+                description = t(R.string.back),
+                onClick = onBack,
+                backdrop = backdrop,
+                solid = solid,
+                iconSize = 25.dp,
+                iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                performHapticFeedback = false,
+            )
+        }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Crossfade(
                 targetState = pastArtwork,
@@ -182,6 +186,7 @@ internal fun ArtworkTopBar(
             }
         }
         Row(
+            modifier = Modifier.graphicsLayer { alpha = actionsAlpha() },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

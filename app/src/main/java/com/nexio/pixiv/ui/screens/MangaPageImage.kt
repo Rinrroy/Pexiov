@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.RectF
 import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,8 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
@@ -44,6 +48,7 @@ import com.nexio.pixiv.data.MaxInkPlanPixels
 import com.nexio.pixiv.data.PixivOriginal
 import com.nexio.pixiv.data.cleanPlacedTiles
 import com.nexio.pixiv.data.inkPlanDimensions
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -82,13 +87,6 @@ private object PageBitmapCache {
     fun peek(key: PageKey): PageImage? =
         if (key.lettering != null) typeset.get(key) else plain.get(key)
 
-    /** 按页面 URL 找缓存里的任意位图（看图器共享元素转场需要同步拿当前显示的那一帧）。 */
-    fun peekByUrl(url: String): Bitmap? {
-        plain.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        typeset.snapshot().entries.firstOrNull { it.key.url == url }?.value?.let { return it.bitmap }
-        return null
-    }
-
     suspend fun load(key: PageKey, decode: suspend () -> PageImage?): PageImage? {
         val lock = if (key.lettering != null) {
             letteringLock
@@ -104,14 +102,10 @@ private object PageBitmapCache {
     }
 }
 
-/** 看图器共享元素转场用：同步取当前页已解码的位图（优先当前语言嵌字结果，没有则退回任意缓存 / 异步加载）。 */
+/** 与阅读器使用同一缓存键，避免命中其他语言的嵌字或在原文模式显示译文。 */
 internal fun peekViewerPageBitmap(url: String, lettering: String? = null): Bitmap? {
     if (url.isBlank()) return null
-    if (lettering != null) {
-        PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.let { return it.bitmap }
-    }
-    PageBitmapCache.peek(PageKey(url, emptyList(), null))?.let { return it.bitmap }
-    return PageBitmapCache.peekByUrl(url)
+    return PageBitmapCache.peek(PageKey(url, emptyList(), lettering))?.bitmap
 }
 
 /** 竖读连续慢滑时主视口页停留超过此窗口即加载原图；快速飞滑掠过的中间页在窗口内失活，不发冗余请求。 */
@@ -181,24 +175,73 @@ internal fun MangaPageImage(
     }
 
     val bitmap = result?.bitmap
-    if (bitmap != null) {
-        Image(
-            remember(bitmap) { bitmap.asImageBitmap() },
-            contentDescription = description,
-            contentScale = scale,
-            modifier = modifier,
-            filterQuality = FilterQuality.Medium,
-        )
-    } else {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            // 原图（或嵌字结果）还没好时，先显示已经加载过的低分辨率缩略图，不空白等原图。
-            val placeholderUrl = thumbUrl?.takeIf { it.isNotBlank() && it != url }
-            val placeholder = remember(context, placeholderUrl) {
-                placeholderUrl?.let {
-                    context.imageLoader.memoryCache?.get(MemoryCache.Key(it))?.bitmap
-                        ?.takeIf { bmp -> maxOf(bmp.width, bmp.height) >= 540 }
+    // 低分辨率缩略图作为最底层稳定垫图；原图 / 预览图依次叠在上面淡入，淡入完成前不撤垫图，避免切图闪一下。
+    val placeholderUrl = thumbUrl?.takeIf { it.isNotBlank() && it != url }
+    val placeholder = remember(context, placeholderUrl) {
+        placeholderUrl?.let {
+            context.imageLoader.memoryCache?.get(MemoryCache.Key(it))?.bitmap
+                ?.takeIf { bmp -> maxOf(bmp.width, bmp.height) >= 540 }
+        }
+    }
+    // 低清图比例就是该页真实比例：先上报给页面占位，避免沿用上一页/作品默认比例把垫图压扁，也避免高图加载后高度跳变。
+    val currentResult by rememberUpdatedState(result)
+    LaunchedEffect(placeholder) {
+        val bmp = placeholder ?: return@LaunchedEffect
+        if (currentResult == null && bmp.width > 0 && bmp.height > 0) {
+            reportSize?.invoke(bmp.width, bmp.height)
+        }
+    }
+    // 直连原图等滚动停下后再发起，期间只显示已缓存低清图。
+    var directReady by remember(key) { mutableStateOf(!direct) }
+    if (direct && !directReady) {
+        LaunchedEffect(key) {
+            awaitPageReady(active, scrolling)
+            directReady = true
+        }
+    }
+    val bitmapReveal = remember(key) { Animatable(if (result != null) 1f else 0f) }
+    var bitmapFullyShown by remember(key) { mutableStateOf(result != null) }
+    // 快速滑动时只显示 540 缩略图，停下后再开始拉 1200 预览图，避免飞滑过程中每页并发两路大图解码拖慢列表。
+    // 只在 effect 里读滚动状态：预览已放行的页面不再订阅 isScrollInProgress，横滑起止不会重组预组合邻页。
+    var previewAllowed by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        if (scrolling()) snapshotFlow { scrolling() }.first { !it }
+        previewAllowed = true
+    }
+    // 非直连场景先加载 1200 预览图垫着，且原图完全淡入前不撤预览图；直连场景等滚动停下后直接解码原图。
+    val showPreviewAsync = previewAllowed && !direct && (!singleSource || failed) && !bitmapFullyShown
+    val showDirectAsync = bitmap == null && direct && directReady
+    val showAsync = showPreviewAsync || showDirectAsync
+    val request = remember(context, url, direct, directReady) {
+        ImageRequest.Builder(context)
+            .data(url)
+            // 关闭 Coil 自带淡入：草稿层自己控制 alpha，才能和底部垫图严格叠着淡入，不出现空白帧。
+            .crossfade(false)
+            .apply {
+                if (direct && directReady) {
+                    size(Size.ORIGINAL).decoderFactory(readerDecoder)
                 }
             }
+            .build()
+    }
+    var asyncLoaded by remember(request) { mutableStateOf(false) }
+    val asyncReveal = remember(request) { Animatable(0f) }
+    var asyncFullyShown by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(request, asyncLoaded) {
+        if (asyncLoaded) {
+            asyncReveal.animateTo(1f, tween(durationMillis = 160))
+            asyncFullyShown = true
+        }
+    }
+    LaunchedEffect(key, bitmap) {
+        if (bitmap != null) {
+            bitmapReveal.animateTo(1f, tween(durationMillis = 200))
+            bitmapFullyShown = true
+        }
+    }
+    val showPlaceholder = !(bitmapFullyShown || asyncFullyShown)
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (showPlaceholder) {
             if (placeholder != null) {
                 Image(
                     bitmap = remember(placeholder) { placeholder.asImageBitmap() },
@@ -219,41 +262,48 @@ internal fun MangaPageImage(
                     contentDescription = null,
                     contentScale = scale,
                     modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (!singleSource || direct || failed) {
-                // 无法推导独立原图地址时，由单节点负责预览与原尺寸升级，协程内监听激活态避免滚动期每帧触发重组。
-                var directReady by remember(key) { mutableStateOf(!direct) }
-                if (direct && !directReady) {
-                    LaunchedEffect(key) {
-                        awaitPageReady(active, scrolling)
-                        directReady = true
-                    }
-                }
-                val request = remember(context, url, direct, directReady) {
-                    ImageRequest.Builder(context)
-                        .data(url)
-                        .placeholderMemoryCacheKey(url)
-                        .apply {
-                            if (direct && directReady) {
-                                size(Size.ORIGINAL).decoderFactory(readerDecoder)
-                            }
-                        }
-                        .build()
-                }
-                AsyncImage(
-                    model = request,
-                    contentDescription = description,
-                    contentScale = scale,
-                    modifier = Modifier.fillMaxSize(),
                     onSuccess = { state ->
                         val drawable = state.result.drawable
                         val w = drawable.intrinsicWidth
                         val h = drawable.intrinsicHeight
-                        if (w > 0 && h > 0) reportSize?.invoke(w, h)
+                        if (currentResult == null && w > 0 && h > 0) reportSize?.invoke(w, h)
                     },
                 )
             }
+        }
+        if (showAsync && !bitmapFullyShown) {
+            AsyncImage(
+                model = request,
+                contentDescription = description,
+                contentScale = scale,
+                // 淡入完成后撤掉图层，横滑时每页少一层 RenderNode；底色仍是透明背景不闪。
+                modifier = if (asyncFullyShown) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().graphicsLayer { alpha = asyncReveal.value }
+                },
+                onSuccess = { state ->
+                    asyncLoaded = true
+                    val drawable = state.result.drawable
+                    val w = drawable.intrinsicWidth
+                    val h = drawable.intrinsicHeight
+                    if (w > 0 && h > 0) reportSize?.invoke(w, h)
+                },
+            )
+        }
+        if (bitmap != null) {
+            Image(
+                remember(bitmap) { bitmap.asImageBitmap() },
+                contentDescription = description,
+                contentScale = scale,
+                // 淡入完成后撤掉图层，横滑时每页少一层 RenderNode；底色仍是透明背景不闪。
+                modifier = if (bitmapFullyShown) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().graphicsLayer { alpha = bitmapReveal.value }
+                },
+                filterQuality = FilterQuality.Medium,
+            )
         }
     }
 }
@@ -304,6 +354,17 @@ private val readerDecoder = Decoder.Factory { result, options, _ ->
 
 internal fun readerDecodeSize(width: Int, height: Int, maxPixels: Long = MaxReaderPixels): Size? =
     inkPlanDimensions(width, height, maxPixels)?.let { (w, h) -> Size(w, h) }
+
+/** 共享元素转场预览位图的像素尺寸：塞进目标框且不放大原图，避免每帧对超大原图做全屏缩放采样（issue #65）。 */
+internal fun transitionPreviewSize(srcW: Int, srcH: Int, maxW: Int, maxH: Int): IntSize {
+    if (srcW <= 0 || srcH <= 0) return IntSize.Zero
+    if (maxW <= 0 || maxH <= 0) return IntSize(srcW, srcH)
+    val ratio = minOf(maxW.toFloat() / srcW, maxH.toFloat() / srcH, 1f)
+    return IntSize(
+        (srcW * ratio).roundToInt().coerceIn(1, srcW),
+        (srcH * ratio).roundToInt().coerceIn(1, srcH),
+    )
+}
 
 internal fun letteringDecodeSize(width: Int, height: Int): Size? =
     readerDecodeSize(width, height, MaxLetteringPixels)

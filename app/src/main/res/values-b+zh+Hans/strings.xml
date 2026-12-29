@@ -1275,4 +1275,5 @@
     <string name="feed_kind_order">关注者分类顺序</string>
     <string name="feed_kind_order_default">插画 · 漫画 · 小说</string>
     <string name="feed_kind_order_novel_first">小说 · 插画 · 漫画</string>
+    <string name="viewer_end_of_pages">已是最后一页了喵～</string>
 </resources>

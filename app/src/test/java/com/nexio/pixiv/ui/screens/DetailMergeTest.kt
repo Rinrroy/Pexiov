@@ -73,4 +73,31 @@ class DetailMergeTest {
         assertEquals("连载", merged.seriesTitle)
         assertEquals(3, merged.seriesOrder)
     }
+
+    @Test
+    fun convertsBreaksAndStripsTags() {
+        assertEquals("第一行\n第二行", stripHtml("第一行<br />第二行"))
+        assertEquals("第一行\n第二行", stripHtml("第一行<BR/>第二行"))
+        assertEquals("加粗文字", stripHtml("<p><b>加粗文字</b></p>"))
+    }
+
+    @Test
+    fun decodesBasicHtmlEntities() {
+        assertEquals("a b & < > \"", stripHtml("a&nbsp;b &amp; &lt; &gt; &quot;"))
+    }
+
+    @Test
+    fun collapsesExcessBlankLinesAndTrims() {
+        assertEquals("甲\n\n乙", stripHtml("  甲\n\n\n\n乙  "))
+        assertEquals("", stripHtml("   <br />  "))
+    }
+
+    @Test
+    fun fallbackRatioHandlesMissingOrInvalidDimensions() {
+        assertEquals(0.7f, fallbackArtworkRatio(0, 0))
+        assertEquals(0.7f, fallbackArtworkRatio(100, 0))
+        assertEquals(0.7f, fallbackArtworkRatio(0, -5))
+        assertEquals(0.5f, fallbackArtworkRatio(500, 1000))
+        assertEquals(1.5f, fallbackArtworkRatio(1500, 1000))
+    }
 }

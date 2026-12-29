@@ -1301,4 +1301,5 @@
     <string name="feed_kind_order">Following category order</string>
     <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
     <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
+    <string name="viewer_end_of_pages">You’ve reached the last page, nya~</string>
 </resources>
