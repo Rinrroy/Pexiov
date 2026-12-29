@@ -46,8 +46,8 @@ import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.ui.Page
 import com.nexio.pixiv.ui.PageViewModelScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private const val NovelEnterMillis = 540
 private const val NovelExitMillis = 380

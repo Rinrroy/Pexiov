@@ -5,8 +5,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -1408,61 +1408,67 @@ internal fun NovelReaderScreen(
                                     }
                         }
                         Box(modifier = pageModifier) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    start = horizontalPad,
-                                    end = horizontalPad,
-                                    top = topInset,
-                                    bottom = bottomInset,
-                                ),
-                        ) {
-                            if (page != null) {
-                                val chapterTitle = chapters.lastOrNull { it.blockIndex <= page.blockIndex }?.title.orEmpty()
-                                val chapterFirstPage = page.slices.any { it is ReaderSlice.Chapter && !it.original }
-                                ReaderRunningHeader(
-                                    title = if (chapterFirstPage) headingTitle.primary else chapterTitle.ifBlank { headingTitle.primary },
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = horizontalPad,
+                                        end = horizontalPad,
+                                        top = topInset,
+                                        bottom = bottomInset,
+                                    ),
+                            ) {
+                                if (page != null) {
+                                    val chapterTitle = chapters.lastOrNull { it.blockIndex <= page.blockIndex }?.title.orEmpty()
+                                    val chapterFirstPage = page.slices.any { it is ReaderSlice.Chapter && !it.original }
+                                    ReaderRunningHeader(
+                                        title = if (chapterFirstPage) headingTitle.primary else chapterTitle.ifBlank {
+                                            headingTitle.primary
+                                        },
+                                        palette = palette,
+                                    )
+                                    Spacer(Modifier.height(ReaderRunningHeaderGap))
+                                    ReaderPageBody(
+                                        page = page,
+                                        bodyStyle = bodyStyle,
+                                        pairedBodyStyle = pairedBodyStyle,
+                                        sourceStyle = sourceStyle,
+                                        chapterStyle = chapterStyle,
+                                        sourceChapterStyle = sourceChapterStyle,
+                                        headingStyle = headingStyle,
+                                        palette = palette,
+                                        paragraphSpacing = paragraphGap,
+                                        pageIndex = pageIndex,
+                                        pagerState = pagerState,
+                                        pageAnimation = pageAnim,
+                                        waveDirection = { pagedTurn.waveDirection.value },
+                                        fullPageWidthPx = fullPageWidthPx,
+                                        isRtl = isRtlPager,
+                                        highlightQuery = activeHighlightQuery,
+                                        highlightColor = if (activeHighlightQuery.isNotBlank()) {
+                                            ReaderSearchHighlight
+                                        } else {
+                                            Color.Unspecified
+                                        },
+                                        imageBounds = imageBounds,
+                                        onOpenImage = ::openImage,
+                                        onImageLoaded = { recordTick++ },
+                                        seriesEnd = seriesEnd,
+                                    )
+                                }
+                            }
+                            if (page != null && LocalPageVisible.current) {
+                                ReaderPageFooterOverlay(
+                                    page = pageIndex + 1,
+                                    total = pages.size,
                                     palette = palette,
-                                )
-                                Spacer(Modifier.height(ReaderRunningHeaderGap))
-                                ReaderPageBody(
-                                    page = page,
-                                    bodyStyle = bodyStyle,
-                                    pairedBodyStyle = pairedBodyStyle,
-                                    sourceStyle = sourceStyle,
-                                    chapterStyle = chapterStyle,
-                                    sourceChapterStyle = sourceChapterStyle,
-                                    headingStyle = headingStyle,
-                                    palette = palette,
-                                    paragraphSpacing = paragraphGap,
-                                    pageIndex = pageIndex,
-                                    pagerState = pagerState,
-                                    pageAnimation = pageAnim,
-                                    waveDirection = { pagedTurn.waveDirection.value },
-                                    fullPageWidthPx = fullPageWidthPx,
-                                    isRtl = isRtlPager,
-                                    highlightQuery = activeHighlightQuery,
-                                    highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
-                                    imageBounds = imageBounds,
-                                    onOpenImage = ::openImage,
-                                    onImageLoaded = { recordTick++ },
-                                    seriesEnd = seriesEnd,
+                                    horizontalPad = horizontalPad,
+                                    rowHeight = footerHeight,
+                                    status = footerStatus,
+                                    visible = { !chrome },
+                                    modifier = Modifier.align(Alignment.BottomCenter),
                                 )
                             }
-                        }
-                        if (page != null && LocalPageVisible.current) {
-                            ReaderPageFooterOverlay(
-                                page = pageIndex + 1,
-                                total = pages.size,
-                                palette = palette,
-                                horizontalPad = horizontalPad,
-                                rowHeight = footerHeight,
-                                status = footerStatus,
-                                visible = { !chrome },
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                            )
-                        }
                         }
                     }
                     if (pages.isEmpty() && paginating) {
