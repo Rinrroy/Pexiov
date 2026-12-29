@@ -27,7 +27,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
+import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT_CARD
+import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
 import com.haooz.nexioui.motion.MorphOverlayPage
 import com.haooz.nexioui.motion.MorphSourceKey
 import com.haooz.nexioui.motion.ParallelMorphCoordinator
@@ -177,6 +179,32 @@ fun ProvideDetailMorphHosts(
     )
 }
 
+/** 主页和小说详情的下一层共用相同的背景缩放、模糊与暗幕。 */
+@Composable
+internal fun DetailMorphBackdrop(
+    novelSessions: NovelCoverSessions?,
+    covered: () -> Boolean,
+    coordinator: ParallelMorphCoordinator<DetailMorphPayload>? = null,
+    content: @Composable () -> Unit,
+) {
+    val isDark = NexioTheme.isDark
+    val blurPx = with(LocalDensity.current) { 12.dp.toPx() }
+    LiveMirroredMorphBackdrop(
+        shrink = {
+            minOf(coordinator?.backdropScale() ?: 1f, 1f - (1f - MORPH_BACKGROUND_SHRINK) * (novelSessions?.progress ?: 0f))
+        },
+        blurRadiusPx = { maxOf(coordinator?.backdropBlur() ?: 0f, novelSessions?.progress ?: 0f) * blurPx },
+        backgroundColor = NexioTheme.colorScheme.surface,
+        dimAlpha = {
+            maxOf(coordinator?.backdropDim() ?: 0f, MORPH_BACKGROUND_DIM * (novelSessions?.progress ?: 0f))
+                .morphDimAlpha(isDark, MorphBackdropDimLightMax)
+        },
+        dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black,
+        covered = covered,
+        content = content,
+    )
+}
+
 /**
  * 某层的形变宿主：包裹本层内容并提供实时镜像背景（库原重载 + 协调器聚合回调）
  * 与形变浮层。
@@ -185,8 +213,9 @@ fun ProvideDetailMorphHosts(
  * @param onForwardBack 下层的形变浮层收到返回但上层还有页面时，转发为页面栈出栈
  */
 @Composable
-fun DetailMorphLayerHost(
+internal fun DetailMorphLayerHost(
     host: DetailMorphHostState,
+    novelSessions: NovelCoverSessions? = null,
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
@@ -212,20 +241,15 @@ fun DetailMorphLayerHost(
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
-    val density = LocalDensity.current
     val layerPageVisible = LocalPageVisible.current
-    val isDark = NexioTheme.isDark
-    val surface = NexioTheme.colorScheme.surface
-    val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
-    val blurPx = with(density) { 12.dp.toPx() }
     val coordinator = host.coordinator
     val sessions = coordinator.sessions
     // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
     val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
     // 本层背景（主界面 / 路由页）是否被某个已落定的不透明形变页完全盖住。
     // 被盖住时跳过背景绘制、停掉实时背景录制与页内动效，露出来时自动恢复。
-    val backgroundCovered = remember(coordinator) {
-        derivedStateOf { coordinator.sessions.any { it.coversScreenOpaque() } }
+    val backgroundCovered = remember(coordinator, novelSessions) {
+        derivedStateOf { novelSessions?.covered == true || coordinator.sessions.any { it.coversScreenOpaque() } }
     }
     // 形变浮层之上的玻璃件（主界面底栏）在形变期间采样 overlayBackdrop：
     // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层，主内容采样层 contentBackdrop
@@ -258,14 +282,7 @@ fun DetailMorphLayerHost(
     }
     val layerBody: @Composable () -> Unit = {
         // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
-        LiveMirroredMorphBackdrop(
-            shrink = { coordinator.backdropScale() },
-            blurRadiusPx = { coordinator.backdropBlur() * blurPx },
-            backgroundColor = surface,
-            dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MorphBackdropDimLightMax) },
-            dimColor = dimColor,
-            covered = { backgroundCovered.value },
-        ) {
+        DetailMorphBackdrop(novelSessions, { backgroundCovered.value }, coordinator) {
             // 被上层不透明详情页盖住时整层背景不再绘制（与 NexioNavStack 被盖住的栈层同款）。
             Box(Modifier.fillMaxSize().skipDrawWhen(paused = { backgroundCovered.value })) {
                 // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：

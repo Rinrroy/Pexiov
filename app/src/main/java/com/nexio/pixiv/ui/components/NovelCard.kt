@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -32,12 +35,17 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.morph.LocalNovelCoverClick
+import com.nexio.pixiv.ui.morph.NovelCardRadius
+import com.nexio.pixiv.ui.morph.NovelCoverSource
 
 /** 小说列表项：封面 + 标题 + 作者 + 突出的字数/收藏徽标 + 喜欢按钮 + 标签。 */
 @Composable
@@ -48,13 +56,29 @@ fun NovelCard(
 ) {
     val scheme = NexioTheme.colorScheme
     val art = remember(novel.coverUrl) { WorkArt(novel.coverUrl) }
-    Card(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+    val coverShape = remember { ContinuousRoundedRectangle(NovelCardRadius) }
+    val coverBorder = if (NexioTheme.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    val open = LocalNovelCoverClick.current
+    val source = remember(novel.id, art) { NovelCoverSource() }
+    DisposableEffect(source) { onDispose { source.update(null) } }
+    Card(modifier = modifier.fillMaxWidth(), onClick = { open?.invoke(source, onClick) ?: onClick() }) {
         Row(
-            modifier = Modifier.fillMaxWidth().coverWash(art, scheme.surfaceContainer).padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (novel.coverUrl.isNotEmpty()) {
-                WorkCover(art, novel.title, Modifier.width(82.dp).height(114.dp).continuousClip(12.dp))
+                WorkCover(
+                    art,
+                    novel.title,
+                    Modifier
+                        .width(90.dp)
+                        .height(124.dp)
+                        .onGloballyPositioned(source::update)
+                        .drawWithContent { if (!source.hidden) drawContent() }
+                        .continuousClip(NovelCardRadius)
+                        .continuousBorder(0.8.dp, coverBorder, coverShape),
+                    onBitmap = { source.bitmap = it },
+                )
             } else {
                 Box(
                     modifier = Modifier

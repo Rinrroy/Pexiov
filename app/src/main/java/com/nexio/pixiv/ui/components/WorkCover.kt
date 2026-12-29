@@ -154,6 +154,7 @@ internal fun WorkCover(
     gridState: LazyStaggeredGridState? = null,
     scale: ContentScale = ContentScale.Crop,
     allowRetry: Boolean = true,
+    onBitmap: ((ImageBitmap) -> Unit)? = null,
     onReady: () -> Unit = {},
     onSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
@@ -185,6 +186,7 @@ internal fun WorkCover(
                 failed = false
                 val bitmap = (state.result.drawable as? BitmapDrawable)?.bitmap
                 if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+                    onBitmap?.invoke(bitmap.asImageBitmap())
                     onSize?.invoke(bitmap.width, bitmap.height)
                 }
                 if (bitmap == null || art.strip != null) {
