@@ -133,12 +133,13 @@ internal fun UgoiraPlayer(illust: Illust, modifier: Modifier = Modifier) {
 }
 
 /**
- * 滑动窗口预解码未来 4 个帧边界（后台 Default 线程并行解码，zip 用位置读线程安全）；
+ * 滑动窗口预解码未来最多 4 个帧边界（后台 Default 线程并行解码，zip 用位置读线程安全）；
  * 到点只 await 已解码结果，落后时跳过已过期的边界直接追帧，绝不在同一拍串行二次解码。
  */
 private suspend fun UgoiraDecoder.loop(timeline: UgoiraTimeline, start: Long, display: (Bitmap) -> Unit) {
     coroutineScope {
-        val lookahead = 4
+        // 短循环不跨整轮预取，防止首轮多个任务同时解码同一帧。
+        val lookahead = minOf(4, frames.size - 1)
         val targetTimes = ArrayDeque<Long>()
         val jobs = LinkedHashMap<Long, Deferred<Bitmap>>()
         try {

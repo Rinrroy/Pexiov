@@ -120,6 +120,47 @@ class UgoiraTest {
         return bytes.toByteArray()
     }
 
+    private fun UgoiraArchive.read(name: String) = read(name) { bytes, length -> bytes.copyOf(length) }
+
+    @Test
+    fun cyclicPlaybackKeepsHitsWhenOneLoopExceedsBudget() {
+        val cache = UgoiraFrameCache<Int>(48) { it }
+        var misses = 0
+        repeat(3) {
+            repeat(12) { index ->
+                val name = "$index.jpg"
+                if (cache.get(name) == null) {
+                    cache.put(name, 6)
+                    misses++
+                }
+            }
+        }
+        assertEquals(12 + 4 + 4, misses)
+        cache.clear()
+        assertNull(cache.get("0.jpg"))
+        cache.put("too large", 49)
+        assertNull(cache.get("too large"))
+        cache.put("first", 24)
+        cache.put("first", 24)
+        cache.put("second", 24)
+        assertEquals(24, cache.get("second"))
+    }
+
+    @Test
+    fun borrowingBuffersKeepsOverlappingReadsIndependentAndLimitsShorterFrames() = runBlocking {
+        UgoiraArchive.use(folder.root) { file ->
+            val archive = UgoiraArchive.unpack(zip(first, second).inputStream(), UgoiraMetadata.parse(app), file)
+            archive.read(first.first) { bytes, length ->
+                assertArrayEquals(second.second, archive.read(second.first))
+                assertArrayEquals(first.second, bytes.copyOf(length))
+            }
+            assertThrows(IllegalStateException::class.java) {
+                archive.read(first.first) { _, _ -> error("停止") }
+            }
+            assertArrayEquals(second.second, archive.read(second.first))
+        }
+    }
+
     private val first = "000000.jpg" to byteArrayOf(1, 2, 3)
     private val second = "000001.jpg" to byteArrayOf(4, 5)
 
