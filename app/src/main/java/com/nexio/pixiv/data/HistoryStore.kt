@@ -5,8 +5,9 @@ import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -125,7 +126,7 @@ object HistoryStore {
     private val writer = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pending: Job? = null
     private var entries = emptyList<HistoryEntry>()
-    var version by mutableStateOf(0)
+    var version by mutableIntStateOf(0)
         private set
 
     fun init(context: Context) {
@@ -144,12 +145,12 @@ object HistoryStore {
         // 历史最多 200 条。后台序列化不可变快照，回到主线程才提交，清空或更新会废弃旧写入。
         pending?.cancel()
         pending = if (next.isEmpty()) {
-            prefs.edit().remove(PrefsKeys.HISTORY_ENTRIES).apply()
+            prefs.edit { remove(PrefsKeys.HISTORY_ENTRIES) }
             null
         } else {
             writer.launch {
                 val json = withContext(Dispatchers.Default) { HistoryRecords.encode(next) }
-                if (entries === next) prefs.edit().putString(PrefsKeys.HISTORY_ENTRIES, json).apply()
+                if (entries === next) prefs.edit { putString(PrefsKeys.HISTORY_ENTRIES, json) }
             }
         }
         version++

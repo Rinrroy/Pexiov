@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import com.nexio.pixiv.BuildConfig
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
@@ -201,12 +202,12 @@ object FeatureLog {
                 ?.filter { it.isFile && it.name.startsWith("recording_") && it.absolutePath != file.absolutePath }
                 ?.forEach { it.delete() }
         }
-        prefs(app).edit()
-            .putBoolean(PrefsKeys.FEATURE_RECORDING_ACTIVE, true)
-            .putString(PrefsKeys.FEATURE_RECORDING_FILE, file.absolutePath)
-            .putLong(PrefsKeys.FEATURE_RECORDING_STARTED, started)
-            .remove(PrefsKeys.FEATURE_READY_FILE)
-            .apply()
+        prefs(app).edit {
+            putBoolean(PrefsKeys.FEATURE_RECORDING_ACTIVE, true)
+            putString(PrefsKeys.FEATURE_RECORDING_FILE, file.absolutePath)
+            putLong(PrefsKeys.FEATURE_RECORDING_STARTED, started)
+            remove(PrefsKeys.FEATURE_READY_FILE)
+        }
         readyRecordingPath = file.absolutePath
         hasReadyRecording = false
         readyReason = "recording"
@@ -228,12 +229,17 @@ object FeatureLog {
         hasReadyRecording = true
         readyReason = reason
         readyRecordingPath = path
-        prefs(app).edit().apply {
+        prefs(app).edit {
             putBoolean(PrefsKeys.FEATURE_RECORDING_ACTIVE, false)
             if (path != null) putString(PrefsKeys.FEATURE_READY_FILE, path) else remove(PrefsKeys.FEATURE_READY_FILE)
             putString(PrefsKeys.FEATURE_READY_REASON, reason)
-        }.apply()
+        }
         return path != null && File(path).exists()
+    }
+
+    fun recordingCountdown(seconds: Long): String {
+        val duration = String.format(I18n.locale, "%d:%02d", seconds / 60, seconds % 60)
+        return I18n.t(R.string.recording_left, duration)
     }
 
     fun recordingElapsedMs(): Long {
@@ -336,11 +342,11 @@ object FeatureLog {
             hasReadyRecording = true
             readyRecordingPath = path
             readyReason = "process_killed"
-            prefs.edit()
-                .putBoolean(PrefsKeys.FEATURE_RECORDING_ACTIVE, false)
-                .putString(PrefsKeys.FEATURE_READY_FILE, path)
-                .putString(PrefsKeys.FEATURE_READY_REASON, "process_killed")
-                .apply()
+            prefs.edit {
+                putBoolean(PrefsKeys.FEATURE_RECORDING_ACTIVE, false)
+                putString(PrefsKeys.FEATURE_READY_FILE, path)
+                putString(PrefsKeys.FEATURE_READY_REASON, "process_killed")
+            }
         }
     }
 
@@ -431,10 +437,10 @@ object FeatureLog {
         readyReason = "crash"
         readyRecordingPath = crashFile.absolutePath
         runCatching {
-            prefs(context).edit()
-                .putString(PrefsKeys.FEATURE_READY_REASON, readyReason)
-                .putString(PrefsKeys.FEATURE_READY_FILE, crashFile.absolutePath)
-                .apply()
+            prefs(context).edit {
+                putString(PrefsKeys.FEATURE_READY_REASON, readyReason)
+                putString(PrefsKeys.FEATURE_READY_FILE, crashFile.absolutePath)
+            }
         }
     }
 

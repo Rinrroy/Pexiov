@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.nexio.pixiv.R
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.animation.Crossfade
@@ -28,8 +27,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -79,6 +78,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.haooz.softglass.shape.continuousSurface
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ArticleContent
 import com.nexio.pixiv.data.ArticleHtml
 import com.nexio.pixiv.data.ArticleNode
@@ -115,11 +115,11 @@ fun PixivisionDetailScreen(
     item: PixivisionItem,
     onBack: () -> Unit,
     onOpenIllust: (Long) -> Unit,
+    modifier: Modifier = Modifier,
     /** 作品卡片点击：额外带上已加载的封面信息与真实宽高，供详情页复用封面并提前加载主图。 */
     onOpenWork: ((Long, ArticleNode.Work, Int, Int) -> Unit)? = null,
     onOpenLink: (String) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val url = item.url.ifBlank { "https://www.pixivision.net/zh/a/${item.id}" }
     val context = LocalContext.current

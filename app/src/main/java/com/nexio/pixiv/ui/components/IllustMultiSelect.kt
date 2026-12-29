@@ -1,8 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import com.haooz.softglass.shape.ContinuousCapsule
-import com.haooz.softglass.shape.continuousBorder
-import com.nexio.pixiv.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -48,7 +45,10 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
@@ -56,7 +56,6 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.screens.homePadding
-import kotlin.math.roundToInt
 
 /*
  * 列表多选编辑态（星标 / 排行 / 推荐 / 动态 / 搜索 / 作者主页共用）：
@@ -343,7 +342,7 @@ fun IllustEditHeader(
             modifier = Modifier.weight(1f),
         )
         FlatTextButton(
-            text = t(if (allSelected) "取消全选" else "全选"),
+            text = t(if (allSelected) R.string.deselect_all else R.string.select_all),
             onClick = onToggleAll,
             enabled = !busy,
         )
@@ -420,7 +419,7 @@ fun IllustSelectionCheck(
         if (selected) {
             Icon(
                 imageVector = NexioIcons.Basic.Check,
-                contentDescription = t(R.string.selected),
+                contentDescription = t(R.string.selection_selected),
                 tint = NexioTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(iconSize),
             )

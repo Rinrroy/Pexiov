@@ -1,7 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.haooz.softglass.shape.continuousBorder
-import com.nexio.pixiv.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +51,8 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelChapterEntry
@@ -74,7 +75,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 private fun readerSheetMaxHeight(portraitFraction: Float, landscapeFraction: Float): Dp {
-    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val screenHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.roundToInt() }
     val fraction = if (rememberIsPhoneLandscape()) landscapeFraction else portraitFraction
     return (screenHeight * fraction).dp
 }

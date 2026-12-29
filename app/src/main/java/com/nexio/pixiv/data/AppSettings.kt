@@ -3,8 +3,10 @@ package com.nexio.pixiv.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /** 主题模式：跟随系统 / 固定浅色 / 固定深色。 */
 enum class ThemeMode(val id: String) {
@@ -46,10 +48,10 @@ object AppSettings {
     }
 
     internal fun completeGuide() {
-        prefs.edit()
-            .putString(PrefsKeys.GUIDE_STATE, GuideState.COMPLETE.name)
-            .putInt(PrefsKeys.GUIDE_VERSION, GuideState.CURRENT_GUIDE_VERSION)
-            .apply()
+        prefs.edit {
+            putString(PrefsKeys.GUIDE_STATE, GuideState.COMPLETE.name)
+            putInt(PrefsKeys.GUIDE_VERSION, GuideState.CURRENT_GUIDE_VERSION)
+        }
         guideState = GuideState.COMPLETE
     }
 
@@ -107,21 +109,21 @@ object AppSettings {
 
     /** 写入一次成功检查的结果：有新版本落缓存，没有则清掉旧缓存。 */
     internal fun storeUpdateCheckResult(info: UpdateInfo?) {
-        val edit = prefs.edit()
-        if (info == null) {
-            edit.remove(PrefsKeys.UPDATE_LATEST_TAG)
-                .remove(PrefsKeys.UPDATE_LATEST_NOTES)
-                .remove(PrefsKeys.UPDATE_LATEST_ASSET_URL)
-                .remove(PrefsKeys.UPDATE_LATEST_ASSET_SIZE)
-                .remove(PrefsKeys.UPDATE_LATEST_ASSET_SHA)
-        } else {
-            edit.putString(PrefsKeys.UPDATE_LATEST_TAG, info.tag)
-                .putString(PrefsKeys.UPDATE_LATEST_NOTES, info.notes)
-                .putString(PrefsKeys.UPDATE_LATEST_ASSET_URL, info.asset?.url.orEmpty())
-                .putLong(PrefsKeys.UPDATE_LATEST_ASSET_SIZE, info.asset?.size ?: 0L)
-                .putString(PrefsKeys.UPDATE_LATEST_ASSET_SHA, info.asset?.sha256.orEmpty())
+        prefs.edit {
+            if (info == null) {
+                remove(PrefsKeys.UPDATE_LATEST_TAG)
+                remove(PrefsKeys.UPDATE_LATEST_NOTES)
+                remove(PrefsKeys.UPDATE_LATEST_ASSET_URL)
+                remove(PrefsKeys.UPDATE_LATEST_ASSET_SIZE)
+                remove(PrefsKeys.UPDATE_LATEST_ASSET_SHA)
+            } else {
+                putString(PrefsKeys.UPDATE_LATEST_TAG, info.tag)
+                putString(PrefsKeys.UPDATE_LATEST_NOTES, info.notes)
+                putString(PrefsKeys.UPDATE_LATEST_ASSET_URL, info.asset?.url.orEmpty())
+                putLong(PrefsKeys.UPDATE_LATEST_ASSET_SIZE, info.asset?.size ?: 0L)
+                putString(PrefsKeys.UPDATE_LATEST_ASSET_SHA, info.asset?.sha256.orEmpty())
+            }
         }
-        edit.apply()
     }
 
     var masterImage by mutableStateOf(false)
@@ -131,13 +133,13 @@ object AppSettings {
     var r18gEnabled by mutableStateOf(false)
     var showAi by mutableStateOf(true)
     /** 点按收藏按钮的快捷动作：见 [BookmarkQuick]。长按仍进编辑弹层。 */
-    var bookmarkQuickAction by mutableStateOf(BookmarkQuick.DEFAULT)
+    var bookmarkQuickAction by mutableIntStateOf(BookmarkQuick.DEFAULT)
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
-    var gridColumns by mutableStateOf(2)
+    var gridColumns by mutableIntStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
-    var gridRowScale by mutableStateOf(1)
+    var gridRowScale by mutableIntStateOf(1)
     /** 动态页自己的列数：1 = 单列，2–4 = 多列（与排列列数分开）。 */
-    var feedColumns by mutableStateOf(1)
+    var feedColumns by mutableIntStateOf(1)
     /** 动态页是否显示「好P友」标签。 */
     var feedShowUsers by mutableStateOf(true)
         private set
@@ -151,17 +153,17 @@ object AppSettings {
     var feedNovelFirst by mutableStateOf(false)
         private set
     /** 搜索时的最低收藏数筛选，0 = 不限。 */
-    var minBookmarks by mutableStateOf(0)
+    var minBookmarks by mutableIntStateOf(0)
     /** 搜索时的最低浏览量筛选，0 = 不限。 */
-    var minViews by mutableStateOf(0)
+    var minViews by mutableIntStateOf(0)
     /** 搜索排序：0 = 热门（服务端收藏序前 30），1 = 日期递减（最新），2 = 日期递增（最早）。 */
-    var searchSort by mutableStateOf(0)
+    var searchSort by mutableIntStateOf(0)
     /** 搜索时间范围：0 = 全部，1 = 最近一周，2 = 最近一月，3 = 最近一年。 */
-    var searchPeriod by mutableStateOf(0)
+    var searchPeriod by mutableIntStateOf(0)
     /** 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。 */
     var renameOnSave by mutableStateOf(true)
     /** 保存到相册后的页序：见 [GallerySaveOrder]。只影响之后新入队的页，已经排队的任务不改。 */
-    internal var saveOrder by mutableStateOf(GallerySaveOrder.PAGE_ORDER)
+    internal var saveOrder by mutableIntStateOf(GallerySaveOrder.PAGE_ORDER)
         private set
 
     /** 保存时按类型分目录：插画 \/ 漫画 \/ 动图 \/ 小说。 */
@@ -173,7 +175,7 @@ object AppSettings {
 
     var saveByType by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
-    var readMode by mutableStateOf(0)
+    var readMode by mutableIntStateOf(0)
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
     var monetColor by mutableStateOf(false)
 
@@ -227,15 +229,15 @@ object AppSettings {
     fun prefs(): SharedPreferences = prefs
 
     fun persistString(key: String, value: String) {
-        prefs.edit().putString(key, value).apply()
+        prefs.edit { putString(key, value) }
     }
 
     fun persistBoolean(key: String, value: Boolean) {
-        prefs.edit().putBoolean(key, value).apply()
+        prefs.edit { putBoolean(key, value) }
     }
 
     fun persistInt(key: String, value: Int) {
-        prefs.edit().putInt(key, value).apply()
+        prefs.edit { putInt(key, value) }
     }
 
     fun init(context: Context) {
@@ -260,11 +262,11 @@ object AppSettings {
         )
         val guideVersion = maxOf(previousGuideVersion, GuideState.CURRENT_GUIDE_VERSION)
         if (previous != guideState.name || install != info.firstInstallTime || previousGuideVersion != guideVersion) {
-            prefs.edit()
-                .putString(PrefsKeys.GUIDE_STATE, guideState.name)
-                .putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime)
-                .putInt(PrefsKeys.GUIDE_VERSION, guideVersion)
-                .apply()
+            prefs.edit {
+                putString(PrefsKeys.GUIDE_STATE, guideState.name)
+                putLong(PrefsKeys.GUIDE_INSTALL, info.firstInstallTime)
+                putInt(PrefsKeys.GUIDE_VERSION, guideVersion)
+            }
         }
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)
@@ -308,131 +310,131 @@ object AppSettings {
 
     fun updateMasterImage(value: Boolean) {
         masterImage = value
-        prefs.edit().putBoolean(PrefsKeys.MASTER_IMAGE, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.MASTER_IMAGE, value) }
     }
 
     fun updateHaptic(value: Boolean) {
         haptic = value
-        prefs.edit().putBoolean(PrefsKeys.HAPTIC, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.HAPTIC, value) }
     }
 
     fun updateGridColumns(value: Int) {
         gridColumns = value.coerceIn(1, 5)
-        prefs.edit().putInt(PrefsKeys.GRID_COLUMNS, gridColumns).apply()
+        prefs.edit { putInt(PrefsKeys.GRID_COLUMNS, gridColumns) }
     }
 
     fun updateFeedColumns(value: Int) {
         feedColumns = value.coerceIn(1, 4)
-        prefs.edit().putInt(PrefsKeys.FEED_COLUMNS, feedColumns).apply()
+        prefs.edit { putInt(PrefsKeys.FEED_COLUMNS, feedColumns) }
     }
 
     fun updateFeedShowUsers(value: Boolean) {
         feedShowUsers = value
-        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_USERS, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.FEED_SHOW_USERS, value) }
     }
 
     fun updateFeedShowNew(value: Boolean) {
         feedShowNew = value
-        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_NEW, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.FEED_SHOW_NEW, value) }
     }
 
     fun updateFeedShowShelf(value: Boolean) {
         feedShowShelf = value
-        prefs.edit().putBoolean(PrefsKeys.FEED_SHOW_SHELF, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.FEED_SHOW_SHELF, value) }
     }
 
     fun updateFeedNovelFirst(value: Boolean) {
         feedNovelFirst = value
-        prefs.edit().putBoolean(PrefsKeys.FEED_NOVEL_FIRST, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.FEED_NOVEL_FIRST, value) }
     }
 
     fun updateGridRowScale(value: Int) {
         gridRowScale = value.coerceIn(0, 2)
-        prefs.edit().putInt(PrefsKeys.GRID_ROW_SCALE, gridRowScale).apply()
+        prefs.edit { putInt(PrefsKeys.GRID_ROW_SCALE, gridRowScale) }
     }
 
     fun updateMonetColor(value: Boolean) {
         monetColor = value
-        prefs.edit().putBoolean(PrefsKeys.MONET_COLOR, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.MONET_COLOR, value) }
     }
 
     fun updateReadMode(value: Int) {
         readMode = value.coerceIn(0, 1)
-        prefs.edit().putInt(PrefsKeys.READ_MODE, readMode).apply()
+        prefs.edit { putInt(PrefsKeys.READ_MODE, readMode) }
     }
 
     fun updateSearchSort(value: Int) {
         searchSort = value.coerceIn(0, 2)
-        prefs.edit().putInt(PrefsKeys.SEARCH_SORT, searchSort).apply()
+        prefs.edit { putInt(PrefsKeys.SEARCH_SORT, searchSort) }
     }
 
     fun updateRenameOnSave(value: Boolean) {
         renameOnSave = value
-        prefs.edit().putBoolean(PrefsKeys.RENAME_ON_SAVE, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.RENAME_ON_SAVE, value) }
     }
 
     fun updateSaveOrder(value: Int) {
         saveOrder = GallerySaveOrder.normalize(value)
-        prefs.edit().putInt(PrefsKeys.SAVE_ORDER, saveOrder).apply()
+        prefs.edit { putInt(PrefsKeys.SAVE_ORDER, saveOrder) }
     }
 
     fun updateLinkHandleExternal(value: Boolean) {
         linkHandleExternal = value
-        prefs.edit().putBoolean(PrefsKeys.LINK_HANDLE, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.LINK_HANDLE, value) }
     }
 
     fun updateLinkProcessText(value: Boolean) {
         linkProcessText = value
-        prefs.edit().putBoolean(PrefsKeys.LINK_PROCESS_TEXT, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.LINK_PROCESS_TEXT, value) }
     }
 
     fun updateSaveByType(value: Boolean) {
         saveByType = value
-        prefs.edit().putBoolean(PrefsKeys.SAVE_BY_TYPE, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.SAVE_BY_TYPE, value) }
     }
 
     fun updateSearchPeriod(value: Int) {
         searchPeriod = value.coerceIn(0, 3)
-        prefs.edit().putInt(PrefsKeys.SEARCH_PERIOD, searchPeriod).apply()
+        prefs.edit { putInt(PrefsKeys.SEARCH_PERIOD, searchPeriod) }
     }
 
     fun updateMinBookmarks(value: Int) {
         minBookmarks = value.coerceAtLeast(0)
-        prefs.edit().putInt(PrefsKeys.MIN_BOOKMARKS, minBookmarks).apply()
+        prefs.edit { putInt(PrefsKeys.MIN_BOOKMARKS, minBookmarks) }
     }
 
     fun updateMinViews(value: Int) {
         minViews = value.coerceAtLeast(0)
-        prefs.edit().putInt(PrefsKeys.MIN_VIEWS, minViews).apply()
+        prefs.edit { putInt(PrefsKeys.MIN_VIEWS, minViews) }
     }
 
     /** 关掉 R-18 时连带关掉 R-18G，避免出现「只开 G 不开 R」的错位状态。 */
     fun updateR18Enabled(value: Boolean) {
         r18Enabled = value
         if (!value) r18gEnabled = false
-        prefs.edit()
-            .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
-            .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
-            .apply()
+        prefs.edit {
+            putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
+            putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
+        }
     }
 
     /** 开 R-18G 时默认把 R-18 一起打开。 */
     fun updateR18GEnabled(value: Boolean) {
         r18gEnabled = value
         if (value) r18Enabled = true
-        prefs.edit()
-            .putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
-            .putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
-            .apply()
+        prefs.edit {
+            putBoolean(PrefsKeys.R18_ENABLED, r18Enabled)
+            putBoolean(PrefsKeys.R18G_ENABLED, r18gEnabled)
+        }
     }
 
     fun updateBookmarkQuickAction(value: Int) {
         bookmarkQuickAction = BookmarkQuick.normalize(value)
-        prefs.edit().putInt(PrefsKeys.BOOKMARK_QUICK_ACTION, bookmarkQuickAction).apply()
+        prefs.edit { putInt(PrefsKeys.BOOKMARK_QUICK_ACTION, bookmarkQuickAction) }
     }
 
     fun updateShowAi(value: Boolean) {
         showAi = value
-        prefs.edit().putBoolean(PrefsKeys.SHOW_AI, value).apply()
+        prefs.edit { putBoolean(PrefsKeys.SHOW_AI, value) }
     }
 }

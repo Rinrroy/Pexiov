@@ -94,7 +94,7 @@ internal fun MainTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 // 大屏横屏：标题区避让左侧栏，中轴线跟随右侧内容区
-                .then(if (isTablet && windowForm.isWideUi) Modifier.then(tabletNavRailStartPadding()) else Modifier),
+                .then(if (isTablet && windowForm.isWideUi) Modifier.tabletNavRailStartPadding() else Modifier),
         ) {
             CollapsibleTopAppBar(
                 title = controls?.compactTitle() ?: title,
@@ -102,7 +102,9 @@ internal fun MainTopBar(
                 titleTrailing = if (filterControls != null) {
                     { Icon(NexioIcons.ChevronForward, null, Modifier.size(14.dp).rotate(90f), tint = NexioTheme.colorScheme.onSurface) }
                 } else null,
-                onTitleClick = if (filterControls != null && collapsed) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
+                onTitleClick = if (filterControls != null &&
+                    collapsed
+                ) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
                 largeTitle = title,
                 showLargeTitle = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -126,7 +128,7 @@ internal fun MainTopBar(
                     if (editingHost != null) {
                         TopBarEditIconButton(
                             icon = EditSelectAllIcon,
-                            contentDescription = t(if (editingHost.allSelected) "取消全选" else "全选"),
+                            contentDescription = t(if (editingHost.allSelected) R.string.deselect_all else R.string.select_all),
                             onClick = editingHost.onToggleAll,
                             backdrop = contentBackdrop,
                             enabled = !editingHost.busy,

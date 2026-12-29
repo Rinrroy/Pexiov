@@ -107,7 +107,7 @@ internal fun UgoiraPlayer(illust: Illust, modifier: Modifier = Modifier) {
             when {
                 failed -> RetryNote(I18n.t(R.string.local_ui_0021)) { attempt++ }
                 frame != null -> {
-                    val action = I18n.t(if (paused) "播放" else "暂停")
+                    val action = I18n.t(if (paused) R.string.play else R.string.pause)
                     val currentFrame = checkNotNull(frame)
                     val imageBitmap = remember(currentFrame) { currentFrame.asImageBitmap() }
                     Image(

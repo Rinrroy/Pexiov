@@ -29,9 +29,9 @@
 ## 约定
 
 - 新增文案时先写英文（`values/strings.xml`），再补其余三语；Weblate 同步后新 key 会作为未翻译条目出现。
-- 这些 key 有意不翻译（各语言保持与英文一致即可）：`app_name`、`language_english`、`language_japanese`、`language_simplified_chinese`、`language_traditional_chinese`、`million_unit`。
+- 这些 key 有意不翻译（各语言保持与英文一致即可）：`app_name`、`language_english`、`language_japanese`、`language_simplified_chinese`、`language_traditional_chinese`。
 - 文案里保留 `%1$s` / `%d` 这类格式占位符顺序，必要时在译文里调整 `%1$s` 的编号；字符串文案里用 `’` 或转义 `\'`，不要直接写裸单引号。
-- 合并翻译 PR 前跑一次：`bash tools/check_rules.sh`、`./gradlew :app:ktlintCheck :app:testDebugUnitTest`。
+- 合并翻译 PR 前跑一次 `./gradlew :app:lintDebug :app:ktlintCheck :app:testDebugUnitTest`。
 
 ## 已建好的 Weblate 项目
 

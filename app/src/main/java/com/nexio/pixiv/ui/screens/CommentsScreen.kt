@@ -42,6 +42,7 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
 import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.WorkComment
 import com.nexio.pixiv.ui.components.CommentActions
@@ -266,8 +267,8 @@ internal fun CommentsScreen(
                         NexioText(
                             text = when {
                                 closed -> t(R.string.comments_closed)
-                                hasNext -> t(R.string.loaded_comments_count).format(items.size)
-                                else -> t(R.string.comments_write_comment_or_reply).format(items.size)
+                                hasNext -> I18n.quantity(R.plurals.loaded_comments_count, items.size)
+                                else -> I18n.quantity(R.plurals.comments_write_comment_or_reply, items.size)
                             },
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -372,7 +373,7 @@ private fun CommentThread(
         }
         if (comment.hasReplies && !replyExpanded) {
             when {
-                replyBusy -> LoadingMoreNote(text = "正在加载回复…")
+                replyBusy -> LoadingMoreNote(text = I18n.t(R.string.legacy_loading_replies))
                 replyFailed -> RetryNote(t(R.string.failed_load), onLoadReplies)
                 else -> Box(Modifier.fillMaxWidth().padding(start = 38.dp, bottom = 2.dp)) {
                     CommentThreadLink(text = t(R.string.view_replies), onClick = onLoadReplies)
@@ -398,7 +399,7 @@ private fun CommentThread(
                     }
                 }
                 if (replyBusy) {
-                    LoadingMoreNote(text = "正在加载回复…")
+                    LoadingMoreNote(text = I18n.t(R.string.legacy_loading_replies))
                 } else if (replyFailed) {
                     RetryNote(onRetry = if (replies.isEmpty()) onLoadReplies else onLoadMoreReplies)
                 } else if (replyHasNext) {

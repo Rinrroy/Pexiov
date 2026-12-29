@@ -10,6 +10,7 @@ import android.net.ProxyInfo
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
@@ -58,7 +59,7 @@ object AppHttp {
     @Synchronized
     fun setDirect(enabled: Boolean) {
         val next = supported && enabled
-        settings.edit().putBoolean(PrefsKeys.DIRECT_ECH, next).apply()
+        settings.edit { putBoolean(PrefsKeys.DIRECT_ECH, next) }
         direct.value = next
     }
 

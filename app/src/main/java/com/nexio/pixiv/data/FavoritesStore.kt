@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -96,14 +97,14 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private fun writeDevice() {
         synchronized(deviceWriteLock) {
             val value = devicePending.getAndSet(null) ?: return
-            local.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+            local.edit { putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)) }
         }
     }
 
     private fun writeCopies() {
         synchronized(copyWriteLock) {
             val value = copyPending.getAndSet(null) ?: return
-            imports.edit().putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)).apply()
+            imports.edit { putString(PrefsKeys.ITEMS, AppJson.gson.toJson(value)) }
         }
     }
 
@@ -121,7 +122,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private fun rememberUnconfirmed(next: Map<String, BookmarkIntent>) {
         if (unconfirmed == next) return
         val rows = next.mapTo(hashSetOf()) { (key, intent) -> "$key:${intent.wire}" }
-        imports.edit().putStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, rows).apply()
+        imports.edit { putStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, rows) }
         unconfirmed = next
     }
 

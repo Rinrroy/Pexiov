@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -155,7 +155,7 @@ internal fun GuideTitle(title: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun GuideAnimation(@RawRes resource: Int, modifier: Modifier, elapsed: (() -> Float)? = null) {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val animation by rememberLottieComposition(resource) {
         LottieCompositionSpec.JsonString(resources.openRawResource(resource).bufferedReader().use { it.readText() })
     }
@@ -176,8 +176,8 @@ internal fun GuideAnimation(@RawRes resource: Int, modifier: Modifier, elapsed: 
 internal fun GuideChoice(
     text: String,
     selected: Boolean,
-    enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: ImageVector? = null,
     onSelect: () -> Unit,
 ) {

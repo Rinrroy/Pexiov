@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.google.services) apply false
@@ -109,6 +110,9 @@ android {
 
     testOptions.unitTests.isIncludeAndroidResources = true
 
+    // 应用内语言切换需要所有译文随安装包一起提供。
+    bundle.language.enableSplit = false
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -120,12 +124,17 @@ android {
 ktlint {
     // ktlint CLI 版本（独立于插件版本）
     version.set("1.8.0")
-    // 规则集见 .editorconfig 的 ktlint_code_style = android_studio
-    // 既有历史违规记录在基线里（CI 只拦新增）；改完代码后可执行 :app:ktlintGenerateBaseline 刷新
-    baseline = file("config/ktlint/baseline.xml")
+}
+
+// Git 索引和仓库根目录的文件不在 AGP 的输入中。仅重新运行报告阶段，复用源码分析结果。
+tasks.matching { it.name.startsWith("lintReport") }.configureEach {
+    outputs.upToDateWhen { false }
 }
 
 dependencies {
+    lintChecks(project(":lint-rules"))
+    baselineProfile(project(":baselineprofile"))
+    implementation(libs.androidx.profileinstaller)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.collection)

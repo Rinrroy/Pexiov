@@ -149,10 +149,8 @@ private fun FeatureLogRecordingCard(
     onShare: () -> Unit,
 ) {
     val remainSec = ((FeatureLog.MAX_RECORD_MS / 1000L) - elapsedSec).coerceAtLeast(0)
-    val mm = remainSec / 60
-    val ss = remainSec % 60
     val status = when {
-        recording -> t(R.string.recording_left, mm, ss) + "\n" + t(R.string.log_recording_hint)
+        recording -> FeatureLog.recordingCountdown(remainSec) + "\n" + t(R.string.log_recording_hint)
         canShare -> when (FeatureLog.readyReason) {
             "crash" -> t(R.string.crash_log_saved)
             "process_killed" -> t(R.string.app_was_killed_last_time)

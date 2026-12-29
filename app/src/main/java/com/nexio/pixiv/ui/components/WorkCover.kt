@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -106,7 +107,7 @@ private val strips = object : android.util.LruCache<String, ImageBitmap>(MaxStri
 private val stripDispatcher = Dispatchers.Default.limitedParallelism(2)
 
 private fun coverStrip(bitmap: Bitmap): ImageBitmap {
-    val sample = Bitmap.createBitmap(StripWidth, StripHeight, Bitmap.Config.ARGB_8888)
+    val sample = createBitmap(StripWidth, StripHeight)
     val canvas = Canvas(sample)
     val src = Rect(0, (bitmap.height - bitmap.width / 2).coerceAtLeast(0), bitmap.width, bitmap.height)
     canvas.scale(1f, -1f, 0f, StripHeight / 2f)
@@ -289,8 +290,8 @@ internal fun WorkHeart(
     }
     val pulse by animateFloatAsState(if (liked) 1.12f else 1f, label = "workHeart")
     val label = when {
-        retry -> t("同步未确认，长按爱心可重试")
-        syncing -> t("同步中…")
+        retry -> t(R.string.sync_retry_hint)
+        syncing -> t(R.string.syncing)
         liked -> t(R.string.liked)
         else -> t(R.string.like)
     }

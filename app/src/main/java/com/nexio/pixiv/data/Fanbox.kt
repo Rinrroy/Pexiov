@@ -19,7 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-/**
+/*
  * FANBOX（pixiv 的粉丝订阅站）原生页面的数据层：公开接口 `api.fanbox.cc`、
  * 纯解析函数（可 JVM 单测）与链接识别。接口结构与官网前端（fanbox.cc）一致。
  */
@@ -659,7 +659,12 @@ internal object FanboxApi {
         FanboxParsers.parseCreatorPostPages(get(FanboxUrls.creatorPostPages(creatorId, sort)))
     }
 
-    suspend fun creatorPosts(creatorId: String, limit: Int = 10, sort: String? = null, withPinned: Boolean = false): Result<FanboxPostPage> =
+    suspend fun creatorPosts(
+        creatorId: String,
+        limit: Int = 10,
+        sort: String? = null,
+        withPinned: Boolean = false,
+    ): Result<FanboxPostPage> =
         runCatching {
             FanboxParsers.parsePostList(get(FanboxUrls.creatorPosts(creatorId, limit, sort, withPinned)))
                 ?: error(t(R.string.couldnt_parse_fanbox_post_list))

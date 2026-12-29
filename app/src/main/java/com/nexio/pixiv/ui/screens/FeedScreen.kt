@@ -58,7 +58,6 @@ import com.nexio.pixiv.data.FeedEntry
 import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Illust
-import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesEntry
@@ -522,7 +521,7 @@ private fun feedItems(
                 loading = viewModel.followNovelsLoading && !viewModel.followNovelsRefreshing,
                 loadingMore = viewModel.followNovelsLoadingMore,
                 end = viewModel.followNovelsEnd,
-                emptyText = "暂时没有新小说喵",
+                emptyText = R.string.no_new_novels_from_artists,
                 onMore = viewModel::loadMoreFollowNovels,
             )
         } else {
@@ -651,7 +650,7 @@ private fun feedItems(
                 loading = mypixivLoading && !viewModel.mypixivRefreshing,
                 loadingMore = mypixivLoadingMore,
                 end = mypixivEnd,
-                emptyText = "好P友暂时没有新作喵",
+                emptyText = R.string.my_pixiv_friends_havent_posted,
                 onMore = viewModel::loadMoreMypixiv,
             )
         }
@@ -694,7 +693,7 @@ private fun feedItems(
                 loading = !viewModel.newRefreshing && loading,
                 loadingMore = if (!isNovel) viewModel.newWorksLoadingMore else viewModel.newNovelsLoadingMore,
                 end = if (!isNovel) viewModel.newWorksEnd else viewModel.newNovelsEnd,
-                emptyText = "暂时没有新作喵",
+                emptyText = R.string.local_ui_0061,
                 onMore = viewModel::loadMoreNew,
             )
         }
@@ -752,7 +751,7 @@ private fun SeriesShelfSummary(
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
             else -> FlatTextButton(
-                text = I18n.t(if (rows.any { it.key in issues }) "重试检查更新" else "检查更新"),
+                text = I18n.t(if (rows.any { it.key in issues }) R.string.check_again else R.string.check_updates),
                 onClick = { scope.launch { onCheckUpdates() } },
             )
         }
@@ -761,7 +760,7 @@ private fun SeriesShelfSummary(
 
 @Composable
 private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit) {
-    val kind = I18n.t(if (row.ref.novel) "小说" else "漫画")
+    val kind = I18n.t(if (row.ref.novel) R.string.novel else R.string.manga)
     val status = when {
         row.latest == null -> I18n.t(R.string.latest_chapter_unavailable)
         row.unread -> I18n.t(R.string.latest_chapter_unread)
@@ -865,7 +864,7 @@ private fun LazyEmit.feedTail(
     loading: Boolean,
     loadingMore: Boolean,
     end: Boolean,
-    emptyText: String,
+    emptyText: Int,
     onMore: () -> Unit,
 ) {
     if (empty) {

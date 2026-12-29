@@ -1,7 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import com.haooz.softglass.shape.continuousBorder
-import com.nexio.pixiv.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -27,22 +25,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -54,29 +52,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,15 +111,16 @@ import com.haooz.nexioui.motion.OobeQuartOutEasing
 import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
-import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
@@ -136,9 +133,9 @@ import com.nexio.pixiv.data.MangaPlan
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.ui.PexiovIcons
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -163,9 +160,9 @@ import kotlinx.coroutines.withContext
 fun ImageViewerScreen(
     urls: List<String>,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     /** 手势滑走退出：走同一套共享元素收回，但曲线用 Spring。 */
     onSwipeDismiss: () -> Unit = onDismiss,
-    modifier: Modifier = Modifier,
     startIndex: Int = 0,
     aspectRatio: Float = 0f,
     /** 每页缩略图（与 [urls] 等长）；缺省时退回原图。 */
@@ -339,7 +336,11 @@ fun ImageViewerScreen(
                         val persisted = keepOld || cache.save(snapshot, replacePage = only)
                         withContext(Dispatchers.Main.immediate) {
                             if (keepOld) {
-                                android.widget.Toast.makeText(context, t(R.string.translation_retry_failed), android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(
+                                    context,
+                                    t(R.string.translation_retry_failed),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
                             } else {
                                 if (only != null && previous.lines[only] != snapshot.lines[only]) missed.remove(only)
                                 progress = snapshot
@@ -499,284 +500,283 @@ fun ImageViewerScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { NexioPopupHost() },
     ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .layerBackdrop(dialogBackdrop)
-            .onSizeChanged { viewportSize = it },
-    ) {
-        // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放/平移。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    alpha = (1f - viewerDismissFraction(dismissOffset, vertical, viewportSize)).coerceIn(0f, 1f)
-                }
-                .background(Color.Black),
-        )
-        // 跟手退出：横向阅读上下滑、纵向阅读左右滑；释放后交给共享元素收回（Spring 曲线）
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val fraction = viewerDismissFraction(dismissOffset, vertical, viewportSize)
-                    val scale = 1f - ViewerDismissShrink * fraction
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = dismissOffset.x
-                    translationY = dismissOffset.y
-                }
-                .pointerInput(vertical, pages) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val blockedByZoom = if (vertical) {
-                            zoomOverlay != null
-                        } else {
-                            pagerZooms[current]?.zoomed == true
-                        }
-                        if (blockedByZoom) return@awaitEachGesture
-                        val slop = if (vertical) {
-                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                                change.consume()
-                            }
-                        } else {
-                            awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
-                                change.consume()
-                            }
-                        } ?: return@awaitEachGesture
-                        var offset = if (vertical) {
-                            Offset(slop.position.x - down.position.x, 0f)
-                        } else {
-                            Offset(0f, slop.position.y - down.position.y)
-                        }
-                        dismissOffset = offset
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == slop.id } ?: break
-                            if (!change.pressed) break
-                            val delta = change.positionChange()
-                            offset += if (vertical) Offset(delta.x, 0f) else Offset(0f, delta.y)
-                            dismissOffset = offset
-                            change.consume()
-                        }
-                        dismissSwipe()
-                    }
-                },
+                .layerBackdrop(dialogBackdrop)
+                .onSizeChanged { viewportSize = it },
         ) {
-            if (vertical) {
-                VerticalReader(
-                    pages = pages,
-                    thumbs = thumbsResolved,
-                    listState = listState,
-                    isPageActive = { index -> index == current },
-                    letters = letters,
-                    ratios = pageRatios,
-                    pageRatio = pageRatio,
-                    onRatio = onPageRatio,
-                    onMissed = { index, plan -> missed[index] = plan },
-                    onToggleChrome = { chromeVisible = !chromeVisible },
-                    onOpenZoom = { index, zoom ->
-                        overlayZoom = zoom
-                        zoomOverlay = index
-                    },
-                    onDismissZoom = closeZoom,
-                )
-            } else {
-                PagerReader(
-                    pages = pages,
-                    thumbs = thumbsResolved,
-                    pagerState = pagerState,
-                    letters = letters,
-                    ratios = pageRatios,
-                    pageRatio = pageRatio,
-                    pageZooms = pagerZooms,
-                    onRatio = onPageRatio,
-                    onMissed = { page, count -> missed[page] = count },
-                    onToggleChrome = { chromeVisible = !chromeVisible },
-                )
-            }
-        }
-
-        // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
-        zoomOverlay?.let { pageIndex ->
-            val overlayUrl = pages.getOrNull(pageIndex)
-            val zoom = overlayZoom
-            if (overlayUrl != null && zoom != null) {
-                ZoomOverlay(
-                    url = overlayUrl,
-                    thumbUrl = thumbsResolved.getOrNull(pageIndex),
-                    description = "${pageIndex + 1} / ${pages.size}",
-                    lettering = letters.getOrNull(pageIndex),
-                    ratio = pageRatios[pageIndex] ?: pageRatio,
-                    zoom = zoom,
-                    onMissed = { missed[pageIndex] = it },
-                    onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
-                    onDismiss = closeZoom,
-                    onTap = { chromeVisible = !chromeVisible },
-                )
-                BackHandler(onBack = closeZoom)
-            }
-        }
-
-        // 顶栏：排版、边距、圆钮直径与图标尺寸与详情页顶栏保持一致（42dp 圆钮 / 16dp 左右边距 / 右侧间距 8dp）
-        AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            Row(
+            // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放/平移。
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = (1f - viewerDismissFraction(dismissOffset, vertical, viewportSize)).coerceIn(0f, 1f)
+                    }
+                    .background(Color.Black),
+            )
+            // 跟手退出：横向阅读上下滑、纵向阅读左右滑；释放后交给共享元素收回（Spring 曲线）
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val fraction = viewerDismissFraction(dismissOffset, vertical, viewportSize)
+                        val scale = 1f - ViewerDismissShrink * fraction
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = dismissOffset.x
+                        translationY = dismissOffset.y
+                    }
+                    .pointerInput(vertical, pages) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val blockedByZoom = if (vertical) {
+                                zoomOverlay != null
+                            } else {
+                                pagerZooms[current]?.zoomed == true
+                            }
+                            if (blockedByZoom) return@awaitEachGesture
+                            val slop = if (vertical) {
+                                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                    change.consume()
+                                }
+                            } else {
+                                awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+                                    change.consume()
+                                }
+                            } ?: return@awaitEachGesture
+                            var offset = if (vertical) {
+                                Offset(slop.position.x - down.position.x, 0f)
+                            } else {
+                                Offset(0f, slop.position.y - down.position.y)
+                            }
+                            dismissOffset = offset
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == slop.id } ?: break
+                                if (!change.pressed) break
+                                val delta = change.positionChange()
+                                offset += if (vertical) Offset(delta.x, 0f) else Offset(0f, delta.y)
+                                dismissOffset = offset
+                                change.consume()
+                            }
+                            dismissSwipe()
+                        }
+                    },
             ) {
-                ViewerTopBarAction(
-                    icon = PexiovIcons.Close,
-                    description = t(R.string.close),
-                    onClick = { dismiss() },
-                    backdrop = topBarBackdrop,
-                    iconSize = 28.dp,
-                    performHapticFeedback = false,
-                )
-                Box(modifier = Modifier.weight(1f))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (manga) {
-                        ViewerTopBarAction(
-                            icon = PexiovIcons.Translate,
-                            description = t(R.string.manga_translation),
-                            onClick = {
-                                showThumbs = false
-                                showTranslation = !showTranslation
-                                if (showTranslation) paused = false
-                            },
-                            backdrop = topBarBackdrop,
-                            iconTint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
-                        )
-                    }
-                    ViewerTopBarAction(
-                        icon = PexiovIcons.Downloads,
-                        description = t(R.string.save),
-                        onClick = { savePages(listOf(current)) },
-                        backdrop = topBarBackdrop,
-                        onLongClick = if (pages.size > 1) {
-                            { choosePages = true }
-                        } else {
-                            null
+                if (vertical) {
+                    VerticalReader(
+                        pages = pages,
+                        thumbs = thumbsResolved,
+                        listState = listState,
+                        isPageActive = { index -> index == current },
+                        letters = letters,
+                        ratios = pageRatios,
+                        pageRatio = pageRatio,
+                        onRatio = onPageRatio,
+                        onMissed = { index, plan -> missed[index] = plan },
+                        onToggleChrome = { chromeVisible = !chromeVisible },
+                        onOpenZoom = { index, zoom ->
+                            overlayZoom = zoom
+                            zoomOverlay = index
                         },
+                        onDismissZoom = closeZoom,
                     )
-                    if (pages.size > 1) {
-                        ViewerTopBarAction(
-                            icon = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
-                            description = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
-                            onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
-                            backdrop = topBarBackdrop,
-                        )
-                    }
-                    if (pages.size > 1) {
-                        ViewerTopBarAction(
-                            icon = PexiovIcons.GridView,
-                            description = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
-                            onClick = { showThumbs = !showThumbs },
-                            backdrop = topBarBackdrop,
-                        )
-                    }
+                } else {
+                    PagerReader(
+                        pages = pages,
+                        thumbs = thumbsResolved,
+                        pagerState = pagerState,
+                        letters = letters,
+                        ratios = pageRatios,
+                        pageRatio = pageRatio,
+                        pageZooms = pagerZooms,
+                        onRatio = onPageRatio,
+                        onMissed = { page, count -> missed[page] = count },
+                        onToggleChrome = { chromeVisible = !chromeVisible },
+                    )
                 }
             }
-        }
 
-        // 缩略图条：点哪页跳哪页
-        AnimatedVisibility(
-            visible = chromeVisible && showThumbs && pages.size > 1,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            Column2 {
-                LazyRow(
+            // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
+            zoomOverlay?.let { pageIndex ->
+                val overlayUrl = pages.getOrNull(pageIndex)
+                val zoom = overlayZoom
+                if (overlayUrl != null && zoom != null) {
+                    ZoomOverlay(
+                        url = overlayUrl,
+                        thumbUrl = thumbsResolved.getOrNull(pageIndex),
+                        description = "${pageIndex + 1} / ${pages.size}",
+                        lettering = letters.getOrNull(pageIndex),
+                        ratio = pageRatios[pageIndex] ?: pageRatio,
+                        zoom = zoom,
+                        onMissed = { missed[pageIndex] = it },
+                        onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
+                        onDismiss = closeZoom,
+                        onTap = { chromeVisible = !chromeVisible },
+                    )
+                    BackHandler(onBack = closeZoom)
+                }
+            }
+
+            // 顶栏：排版、边距、圆钮直径与图标尺寸与详情页顶栏保持一致（42dp 圆钮 / 16dp 左右边距 / 右侧间距 8dp）
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .navigationBarsPadding()
-                        .padding(vertical = 8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .statusBarsPadding()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(thumbsResolved) { index, url ->
-                        val selected = index == current
-                        AsyncImage(
-                            model = url,
-                            contentDescription = t(R.string.page_number).format(index + 1),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(60.dp)
-                                .clip(ViewerThumbnailShape)
-                                .then(
-                                    if (selected) {
-                                        Modifier.continuousBorder(2.dp, Color.White, ViewerThumbnailShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .clickable {
-                                    goTo(index)
+                    ViewerTopBarAction(
+                        icon = PexiovIcons.Close,
+                        description = t(R.string.close),
+                        onClick = { dismiss() },
+                        backdrop = topBarBackdrop,
+                        iconSize = 28.dp,
+                        performHapticFeedback = false,
+                    )
+                    Box(modifier = Modifier.weight(1f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (manga) {
+                            ViewerTopBarAction(
+                                icon = PexiovIcons.Translate,
+                                description = t(R.string.manga_translation),
+                                onClick = {
                                     showThumbs = false
+                                    showTranslation = !showTranslation
+                                    if (showTranslation) paused = false
                                 },
+                                backdrop = topBarBackdrop,
+                                iconTint = if (showTranslation) Color(0xFF8AB4FF) else Color.White,
+                            )
+                        }
+                        ViewerTopBarAction(
+                            icon = PexiovIcons.Downloads,
+                            description = t(R.string.save),
+                            onClick = { savePages(listOf(current)) },
+                            backdrop = topBarBackdrop,
+                            onLongClick = if (pages.size > 1) {
+                                { choosePages = true }
+                            } else {
+                                null
+                            },
                         )
+                        if (pages.size > 1) {
+                            ViewerTopBarAction(
+                                icon = if (vertical) PexiovIcons.SwapHoriz else PexiovIcons.SwapVert,
+                                description = if (vertical) t(R.string.page_horizontally) else t(R.string.read_vertically),
+                                onClick = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+                                backdrop = topBarBackdrop,
+                            )
+                        }
+                        if (pages.size > 1) {
+                            ViewerTopBarAction(
+                                icon = PexiovIcons.GridView,
+                                description = if (showThumbs) t(R.string.hide_thumbnails) else t(R.string.show_thumbnails),
+                                onClick = { showThumbs = !showThumbs },
+                                backdrop = topBarBackdrop,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 译文跟随图片，轻点画面可单独隐藏工具栏。
-        if (manga && showTranslation && chromeVisible && !showThumbs && saveState == null) {
-            MangaToolbar(
-                current = current,
-                progress = progress,
-                ready = cacheReady,
-                available = store != null,
-                translating = translating,
-                saved = saved,
-                plan = missed[current],
-                rendering = current !in missed,
-                onTranslate = { translate(it) },
-                onRepair = { translate(current, missed[current]) },
-                onCancel = {
-                    paused = true
-                    translateJob?.cancel()
-                },
-                onOriginal = { showTranslation = false },
-                onOpenAi = onOpenAi,
+            // 缩略图条：点哪页跳哪页
+            AnimatedVisibility(
+                visible = chromeVisible && showThumbs && pages.size > 1,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
+            ) {
+                Column2 {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .navigationBarsPadding()
+                            .padding(vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        itemsIndexed(thumbsResolved) { index, url ->
+                            val selected = index == current
+                            AsyncImage(
+                                model = url,
+                                contentDescription = t(R.string.page_number).format(index + 1),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(60.dp)
+                                    .clip(ViewerThumbnailShape)
+                                    .then(
+                                        if (selected) {
+                                            Modifier.continuousBorder(2.dp, Color.White, ViewerThumbnailShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable {
+                                        goTo(index)
+                                        showThumbs = false
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
 
-        // 底部状态：保存进度优先，其次页码 + 方向
-        val bottomText = saveState ?: run {
-            if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(R.string.vertical) else t(R.string.swipe)
-        }
-        if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
-            Text(
-                text = bottomText,
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp)
-                    .clip(ContinuousCapsule)
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-        }
+            // 译文跟随图片，轻点画面可单独隐藏工具栏。
+            if (manga && showTranslation && chromeVisible && !showThumbs && saveState == null) {
+                MangaToolbar(
+                    current = current,
+                    progress = progress,
+                    ready = cacheReady,
+                    available = store != null,
+                    translating = translating,
+                    saved = saved,
+                    plan = missed[current],
+                    rendering = current !in missed,
+                    onTranslate = { translate(it) },
+                    onRepair = { translate(current, missed[current]) },
+                    onCancel = {
+                        paused = true
+                        translateJob?.cancel()
+                    },
+                    onOriginal = { showTranslation = false },
+                    onOpenAi = onOpenAi,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
 
-    }
+            // 底部状态：保存进度优先，其次页码 + 方向
+            val bottomText = saveState ?: run {
+                if (pages.size <= 1) null else "${current + 1} / ${pages.size}" + if (vertical) t(R.string.vertical) else t(R.string.swipe)
+            }
+            if (bottomText != null && ((chromeVisible && !showTranslation && !showThumbs) || saveState != null)) {
+                Text(
+                    text = bottomText,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp)
+                        .clip(ContinuousCapsule)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 
@@ -802,7 +802,7 @@ private fun DownloadPagePicker(
                     )
                     val all = selected.size == thumbs.size
                     FlatTextButton(
-                        text = t(if (all) "取消全选" else "全选"),
+                        text = t(if (all) R.string.deselect_all else R.string.select_all),
                         onClick = { selected = if (all) emptySet() else thumbs.indices.toSet() },
                     )
                 }
@@ -1296,8 +1296,10 @@ class ViewerOriginResolver {
     fun resolve(page: Int): ViewerOrigin? {
         val container = containers[page] ?: return null
         if (viewport.width > 0f && viewport.height > 0f &&
-            (container.right <= viewport.left || container.left >= viewport.right ||
-                container.bottom <= viewport.top || container.top >= viewport.bottom)
+            (
+                container.right <= viewport.left || container.left >= viewport.right ||
+                    container.bottom <= viewport.top || container.top >= viewport.bottom
+                )
         ) {
             return null
         }
@@ -1498,10 +1500,18 @@ internal fun ViewerOverlayHost(
     }
 
     val contentAlpha: () -> Float = when {
-        phase == ViewerPhase.Open -> { { 1f } }
-        fadeMode -> { { progress.value } }
-        contentVisible -> { { 1f } }
-        else -> { { 0f } }
+        phase == ViewerPhase.Open -> {
+            { 1f }
+        }
+        fadeMode -> {
+            { progress.value }
+        }
+        contentVisible -> {
+            { 1f }
+        }
+        else -> {
+            { 0f }
+        }
     }
 
     Box(

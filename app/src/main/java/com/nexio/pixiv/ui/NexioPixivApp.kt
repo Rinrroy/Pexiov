@@ -1,15 +1,10 @@
 package com.nexio.pixiv.ui
 
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.res.Configuration
-import android.os.Build
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -19,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -42,9 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,8 +56,6 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.nexioui.window.ScreenCornerRadiiPx
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -73,7 +64,6 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
-import com.nexio.pixiv.data.FollowFeed
 import com.nexio.pixiv.data.GuideState
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n
@@ -92,9 +82,9 @@ import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.PexiovBottomBar
 import com.nexio.pixiv.ui.components.PexiovEditBottomBar
 import com.nexio.pixiv.ui.components.PexiovLandscapeBar
-import com.nexio.pixiv.ui.components.bottomFloatingPadding
 import com.nexio.pixiv.ui.components.PexiovNavigationRail
 import com.nexio.pixiv.ui.components.TabletNavSideState
+import com.nexio.pixiv.ui.components.bottomFloatingPadding
 import com.nexio.pixiv.ui.components.dockFadeBlur
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
@@ -161,11 +151,9 @@ import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.XiaomiWidgetSettingsScreen
-import com.nexio.pixiv.widget.XiaomiWidgetPinning
-import com.nexio.pixiv.ui.screens.favoritesVisibilityOptions
-import com.nexio.pixiv.ui.screens.feedTabs
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
+import com.nexio.pixiv.widget.XiaomiWidgetPinning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -498,8 +486,9 @@ private fun NexioPixivAppContent(
     var loadedFavorites by remember(scope) { mutableStateOf<FavoritesStore?>(null) }
     val activity = LocalActivity.current
     // 初始化前 AppSettings 还没读偏好：冷启动遮罩 / 窗口底色的深浅直接按偏好的主题模式 + 系统夜间状态算。
-    val preInitDark = remember {
-        val night = context.resources.configuration.uiMode and
+    val uiMode = LocalConfiguration.current.uiMode
+    val preInitDark = remember(uiMode, context) {
+        val night = uiMode and
             Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         themeModeFromPrefs(context.applicationContext).isDark(night)
     }
@@ -512,9 +501,7 @@ private fun NexioPixivAppContent(
         val barStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { darkNow }
         host.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         window.setBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(
-                if (darkNow) android.graphics.Color.BLACK else android.graphics.Color.parseColor("#F4F4F4"),
-            ),
+            (if (darkNow) android.graphics.Color.BLACK else "#F4F4F4".toColorInt()).toDrawable(),
         )
     }
     LaunchedEffect(Unit) {
@@ -712,32 +699,7 @@ private fun NexioPixivAppContent(
             // 重建（旋转 / 深浅切换等）后页面栈是空的：清掉上一轮残留的源卡登记
             LaunchedEffect(Unit) { DetailHeroRegistry.clear() }
 
-            // 屏幕硬件圆角（px）：对齐 VibeMus HomeScreen 的识别方式 —— API 31+ 从
-            // WindowMetrics.windowInsets.getRoundedCorner(0) 读真实物理圆角（此前写死 28dp，
-            // 和机器实际圆角对不上，形变过渡态四角会露/被多裁）；拿不到时为 0（不裁）。
-            // 键里带上当前 Display：窗口被挪到别的屏（虚拟屏等）后重新读一次，别沿用旧值。
-            val detailConfig = LocalConfiguration.current
-            val displayId = LocalView.current.display?.displayId
-            val hardwareScreenCornerPx = remember(displayId, detailConfig.screenWidthDp, detailConfig.screenHeightDp) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    try {
-                        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
-                        @SuppressLint("WrongConstant")
-                        val radius = wm.currentWindowMetrics.windowInsets.getRoundedCorner(0)?.radius?.toFloat() ?: 0f
-                        radius
-                    } catch (_: Exception) {
-                        0f
-                    }
-                } else {
-                    0f
-                }
-            }
-            val fallbackCornerPx = with(LocalDensity.current) { 20.dp.toPx() }
-            val morphScreenCorner = remember(hardwareScreenCornerPx, fallbackCornerPx) {
-                // 读不到物理圆角（0）时与 NexioSchedule 同口径兜底 20dp，避免转场中裁成硬直角
-                ScreenCornerRadiiPx.uniform(if (hardwareScreenCornerPx > 0f) hardwareScreenCornerPx else fallbackCornerPx)
-            }
+            val morphScreenCorner = rememberScreenCornerRadiiPx()
 
             fun push(page: Page) {
                 // 同一个页面已在栈顶时不重复压栈（重复 routeKey 会把导航栈卡住）
@@ -1047,620 +1009,632 @@ private fun NexioPixivAppContent(
 
             Box(Modifier.fillMaxSize()) {
                 ProvideDetailMorphHosts(morphHosts) {
-                // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
-                MainLayerTransition(state = mainTransition) {
-                    val mainMorphHost = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY)
-                    // 排行 / 推荐 / 动态页编辑底栏宿主：各页长按多选上报到这里，按当前页签取用对应的编辑底栏
-                    val rankingEditBar = rememberEditBarHost()
-                    val recommendEditBar = rememberEditBarHost()
-                    val feedEditBar = rememberEditBarHost()
-                    // 原底栏 ↔ 编辑底栏 交替联动：时长与课程表切换课表底栏的进出场对齐
-                    // （编辑底栏进场 320ms / 退场 200ms）：
-                    // 让位时原底栏向底边中心缩小到 0.72 + 模糊 + 淡出（320ms）；退出后 200ms 恢复。
-                    val activeEditBar: EditBarHost? = when (activeTab) {
-                        HomeTab.RECOMMEND -> recommendEditBar
-                        HomeTab.RANKING -> rankingEditBar
-                        HomeTab.FEED -> feedEditBar
-                        else -> null
-                    }
-                    // 进出编辑态时补录主内容采样层（列表顶距 / 编辑头变了），编辑底栏玻璃采到的才是当前帧
-                    com.nexio.pixiv.ui.components.ResampleOnChange(
-                        topBarResampleEpoch,
-                        { activeEditBar?.visible == true },
-                    )
-                    val homeDockTarget = activeEditBar?.visible == true
-                    val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
-                    val homeDockProgress by homeDockTransition.animateFloat(
-                        transitionSpec = {
-                            // 与编辑底栏（抄课程表切换课表底栏）同步：让位 320ms；恢复放缓到 300ms
-                            tween(durationMillis = if (targetState) 320 else 300, easing = DockMotionEasing)
-                        },
-                        label = "homeDockProgress",
-                    ) { if (it) 1f else 0f }
-                    val homeDockBlur by homeDockTransition.animateFloat(
-                        transitionSpec = {
-                            tween(
-                                durationMillis = if (targetState) 300 else 250,
-                                // 让位立即起糊；退出恢复由糊到清，比整条恢复稍微快一点
-                                delayMillis = 0,
-                                easing = LinearEasing,
-                            )
-                        },
-                        label = "homeDockBlur",
-                    ) { if (it) 1f else 0f }
-                    // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
-                    val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
-                    // 底栏让位进度 / 缩放 / 模糊：只用于编辑底栏切换；morph 时底栏不再单独缩小 / 模糊。
-                    val dockProgress: () -> Float = { homeDockProgress.coerceIn(0f, 1f) }
-                    val dockBlurFactor: () -> Float = { homeDockBlur.coerceIn(0f, 1f) }
-                    val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
-                    // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
-                    val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
-                    val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
-                    val stableSelectTab: (Int) -> Unit = remember { { selectTabLatest.value(it) } }
-                    val openSearchLatest = rememberUpdatedState<() -> Unit>({ openSearch() })
-                    val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
-                    val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
-                    val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
-                    val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
-                    val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
-                    MainPageVisibilityGate(visible = { stack.isEmpty() }) {
-                    DetailMorphLayerHost(
-                        host = mainMorphHost,
-                        isTopLayer = { stack.isEmpty() },
-                        onForwardBack = { pop() },
-                        screenCornerRadius = morphScreenCorner,
-                        detailContent = detailPageContent,
-                        onMorphStalled = openStalledDetail,
-                    ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            containerColor = Color.Transparent,
-                            // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
-                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            popupHost = {
-                                // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
-                                // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
-                                if (isTablet) {
-                                    PexiovNavigationRail(
-                                        selectedTab = tab,
-                                        onTabSelected = stableSelectTab,
-                                        backdrop = contentBackdrop,
-                                    )
-                                }
-                                if (activeTab == HomeTab.RANKING) {
-                                    FeaturedMenu(featuredMenu, rankingViewModel, contentBackdrop)
-                                }
-                                // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
-                                com.haooz.nexioui.overlaydialog.NexioPopupHost()
+                    // 主界面：常驻底座，被二级页推开时做视差；同时是详情形变的宿主层
+                    MainLayerTransition(state = mainTransition) {
+                        val mainMorphHost = rememberDetailMorphHost(MAIN_MORPH_LAYER_KEY)
+                        // 排行 / 推荐 / 动态页编辑底栏宿主：各页长按多选上报到这里，按当前页签取用对应的编辑底栏
+                        val rankingEditBar = rememberEditBarHost()
+                        val recommendEditBar = rememberEditBarHost()
+                        val feedEditBar = rememberEditBarHost()
+                        // 原底栏 ↔ 编辑底栏 交替联动：时长与课程表切换课表底栏的进出场对齐
+                        // （编辑底栏进场 320ms / 退场 200ms）：
+                        // 让位时原底栏向底边中心缩小到 0.72 + 模糊 + 淡出（320ms）；退出后 200ms 恢复。
+                        val activeEditBar: EditBarHost? = when (activeTab) {
+                            HomeTab.RECOMMEND -> recommendEditBar
+                            HomeTab.RANKING -> rankingEditBar
+                            HomeTab.FEED -> feedEditBar
+                            else -> null
+                        }
+                        // 进出编辑态时补录主内容采样层（列表顶距 / 编辑头变了），编辑底栏玻璃采到的才是当前帧
+                        com.nexio.pixiv.ui.components.ResampleOnChange(
+                            topBarResampleEpoch,
+                            { activeEditBar?.visible == true },
+                        )
+                        val homeDockTarget = activeEditBar?.visible == true
+                        val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
+                        val homeDockProgress by homeDockTransition.animateFloat(
+                            transitionSpec = {
+                                // 与编辑底栏（抄课程表切换课表底栏）同步：让位 320ms；恢复放缓到 300ms
+                                tween(durationMillis = if (targetState) 320 else 300, easing = DockMotionEasing)
                             },
-                            bottomBar = {
-                                // 平板走侧栏，不再渲染底栏。
-                                // 底栏回到 Scaffold 原来的 bottomBar 层级（在形变浮层之下、弹层宿主之下）：
-                                // 形变卡片画在底栏之上；OverlayDialog / 底部弹层也由 popupHost 自然盖住底栏，不再额外避让。
-                                // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
-                                // 收藏 / 排行 / 动态页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起。
-                                // morph 时不单独做底栏缩小 / 模糊 / 隐藏：底栏留在原位，由上方形变浮层统一覆盖。
-                                if (!isTablet) {
-                                    val editBarUp = activeEditBar?.visible == true
-                                    val originalDockGone = homeDockAway && editBarUp
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentAlignment = Alignment.BottomCenter,
-                                    ) {
-                                        if (!originalDockGone) {
-                                            if (isPhoneLandscape) {
-                                                // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
-                                                PexiovLandscapeBar(
-                                                    items = homeNavItems,
-                                                    selectedIndex = tab,
-                                                    onSelect = stableSelectTab,
-                                                    onSearch = stableOpenSearch,
+                            label = "homeDockProgress",
+                        ) { if (it) 1f else 0f }
+                        val homeDockBlur by homeDockTransition.animateFloat(
+                            transitionSpec = {
+                                tween(
+                                    durationMillis = if (targetState) 300 else 250,
+                                    // 让位立即起糊；退出恢复由糊到清，比整条恢复稍微快一点
+                                    delayMillis = 0,
+                                    easing = LinearEasing,
+                                )
+                            },
+                            label = "homeDockBlur",
+                        ) { if (it) 1f else 0f }
+                        // 编辑底栏的过渡真正跑完才撤下原底栏（之前只透明、不再拦截触摸）
+                        val homeDockAway by remember { derivedStateOf { homeDockProgress >= 0.999f } }
+                        // 底栏让位进度 / 缩放 / 模糊：只用于编辑底栏切换；morph 时底栏不再单独缩小 / 模糊。
+                        val dockProgress: () -> Float = { homeDockProgress.coerceIn(0f, 1f) }
+                        val dockBlurFactor: () -> Float = { homeDockBlur.coerceIn(0f, 1f) }
+                        val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                        // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
+                        val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
+                        val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
+                        val stableSelectTab: (Int) -> Unit = remember { { selectTabLatest.value(it) } }
+                        val openSearchLatest = rememberUpdatedState<() -> Unit>({ openSearch() })
+                        val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
+                        val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
+                        val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
+                        val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
+                        val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
+                        MainPageVisibilityGate(visible = { stack.isEmpty() }) {
+                            DetailMorphLayerHost(
+                                host = mainMorphHost,
+                                isTopLayer = { stack.isEmpty() },
+                                onForwardBack = { pop() },
+                                screenCornerRadius = morphScreenCorner,
+                                detailContent = detailPageContent,
+                                onMorphStalled = openStalledDetail,
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Scaffold(
+                                        modifier = Modifier.fillMaxSize(),
+                                        containerColor = Color.Transparent,
+                                        // 内容一直铺到屏幕底边，手势条区域不盖底色，列表可滑到它后面
+                                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                        popupHost = {
+                                            // 平板：侧栏排在 NexioPopupHost 之前，弹窗及蒙层才能盖住它（Nexio 同款）
+                                            // 手机横屏走底栏，不挂载侧栏（挂载后 TabletNavigation 会按宽窗口自行展开）
+                                            if (isTablet) {
+                                                PexiovNavigationRail(
+                                                    selectedTab = tab,
+                                                    onTabSelected = stableSelectTab,
                                                     backdrop = contentBackdrop,
-                                                    dockProgress = dockProgress,
-                                                    dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                    dockScale = dockScale,
-                                                    dockBoundsKey = HomeDockBoundsKey,
                                                 )
-                                            } else {
+                                            }
+                                            if (activeTab == HomeTab.RANKING) {
+                                                FeaturedMenu(featuredMenu, rankingViewModel, contentBackdrop)
+                                            }
+                                            // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
+                                            com.haooz.nexioui.overlaydialog.NexioPopupHost()
+                                        },
+                                        bottomBar = {
+                                            // 平板走侧栏，不再渲染底栏。
+                                            // 底栏回到 Scaffold 原来的 bottomBar 层级（在形变浮层之下、弹层宿主之下）：
+                                            // 形变卡片画在底栏之上；OverlayDialog / 底部弹层也由 popupHost 自然盖住底栏，不再额外避让。
+                                            // 主页底栏与编辑底栏同处这个槽位、共用 contentBackdrop：
+                                            // 收藏 / 排行 / 动态页编辑态下原底栏播完退场（缩放 + 模糊 + 淡出）才撤下，编辑底栏同时升起。
+                                            // morph 时不单独做底栏缩小 / 模糊 / 隐藏：底栏留在原位，由上方形变浮层统一覆盖。
+                                            if (!isTablet) {
+                                                val editBarUp = activeEditBar?.visible == true
+                                                val originalDockGone = homeDockAway && editBarUp
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    contentAlignment = Alignment.BottomCenter,
+                                                ) {
+                                                    if (!originalDockGone) {
+                                                        if (isPhoneLandscape) {
+                                                            // 手机横屏：左下导航胶囊 + 右下搜索圆钮（参考 MGAide MgLandscapeBottomBar）
+                                                            PexiovLandscapeBar(
+                                                                items = homeNavItems,
+                                                                selectedIndex = tab,
+                                                                onSelect = stableSelectTab,
+                                                                onSearch = stableOpenSearch,
+                                                                backdrop = contentBackdrop,
+                                                                dockProgress = dockProgress,
+                                                                dockBlurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                                dockScale = dockScale,
+                                                                dockBoundsKey = HomeDockBoundsKey,
+                                                            )
+                                                        } else {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .dockFadeBlur(
+                                                                        progress = dockProgress,
+                                                                        blurPx = { DockBlurRadiusPx * dockBlurFactor() },
+                                                                        scale = dockScale,
+                                                                        originY = 1f,
+                                                                    )
+                                                                    // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
+                                                                    .padding(bottom = bottomFloatingPadding()),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                PexiovBottomBar(
+                                                                    items = homeNavItems,
+                                                                    selectedIndex = tab,
+                                                                    onSelect = stableSelectTab,
+                                                                    backdrop = contentBackdrop,
+                                                                    dockBoundsKey = HomeDockBoundsKey,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    if (activeEditBar != null) {
+                                                        PexiovEditBottomBar(
+                                                            visible = activeEditBar.visible,
+                                                            actions = activeEditBar.actions,
+                                                            onAction = { index -> activeEditBar.onAction(index) },
+                                                            backdrop = contentBackdrop,
+                                                            modifier = Modifier.align(Alignment.BottomCenter),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        topBar = {
+                                            // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
+                                            // 否则每次滑过页面中线都要销毁重建整条顶栏。
+                                            MainTopBar(
+                                                title = title,
+                                                isTablet = isTablet,
+                                                scrollBehavior = activeBehavior,
+                                                topBarMaterial = topBarMaterial,
+                                                contentBackdrop = contentBackdrop,
+                                                resampleEpoch = topBarResampleEpoch.intValue,
+                                                sampleTrack = tabletNavExpandSampleTrack,
+                                                onSearch = stableOpenSearch,
+                                                showActions = activeTab != HomeTab.PROFILE,
+                                                onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
+                                                // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
+                                                // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
+                                                hideSearchAction = isPhoneLandscape,
+                                                editBar = activeEditBar,
+                                                ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
+                                                rankingPanel = rankingPanel,
+                                                onRankingPanel = stableRankingPanel,
+                                            )
+                                        },
+                                    ) { _ ->
+                                        // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
+                                        // 页内卡片走 NexioUI 实色 Card，不自绘玻璃 → 不会采到自己。
+                                        // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
+                                        // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
+                                        // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
+                                        // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
+                                        val navMustRecord = rememberMainContentMustRecord(
+                                            scrollBehavior = activeBehavior,
+                                            listState = activeListState,
+                                            pageState = pagerState,
+                                            forceRecordFrames = railForceRecordFrames,
+                                            resampleEpoch = topBarResampleEpoch,
+                                        )
+                                        // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
+                                        // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
+                                        // 无材质档不挂采样层（同 NexioSchedule）：玻璃件已退实色，省掉整屏录制开销。
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .then(
+                                                    if (AppMaterialSettings.isNoneTier()) {
+                                                        Modifier
+                                                    } else {
+                                                        Modifier.layerBackdrop(contentBackdrop, mustRecord = navMustRecord)
+                                                    },
+                                                ),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(NexioTheme.colorScheme.surface),
+                                            ) {
+                                                // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）。
+                                                // 手机横屏 isTablet=false：tabletNavRailStartPadding 内部已按短边 ≥600dp 自行放行，
+                                                // 这里仍然调用以保持「竖屏平板也是宽窗口」的分支一致。
                                                 Box(
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .dockFadeBlur(
-                                                            progress = dockProgress,
-                                                            blurPx = { DockBlurRadiusPx * dockBlurFactor() },
-                                                            scale = dockScale,
-                                                            originY = 1f,
-                                                        )
-                                                        // 与课程表首页底栏 / 编辑底栏同一套底部间距算法
-                                                        .padding(bottom = bottomFloatingPadding()),
-                                                    contentAlignment = Alignment.Center,
+                                                        .fillMaxSize()
+                                                        .tabletNavRailStartPadding(),
                                                 ) {
-                                                    PexiovBottomBar(
-                                                        items = homeNavItems,
-                                                        selectedIndex = tab,
-                                                        onSelect = stableSelectTab,
-                                                        backdrop = contentBackdrop,
-                                                        dockBoundsKey = HomeDockBoundsKey,
-                                                    )
+                                                    CompositionLocalProvider(
+                                                        // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
+                                                        com.nexio.pixiv.ui.components.LocalHasBottomBar provides
+                                                            (!isTablet || isPhoneLandscape),
+                                                    ) {
+                                                        MainPagerContent(
+                                                            pageState = pagerState,
+                                                            recommendScroll = recommendScroll,
+                                                            recommendGrid = recommendGrid,
+                                                            rankingScroll = rankingScroll,
+                                                            feedViewModel = feedViewModel,
+                                                            updates = updates,
+                                                            scrollBehaviors = homeBehaviors,
+                                                            recommendViewModel = recommendViewModel,
+                                                            rankingViewModel = rankingViewModel,
+                                                            favorites = favorites,
+                                                            contentBackdrop = contentBackdrop,
+                                                            onPush = pagerOnPush,
+                                                            featuredMenu = featuredMenu,
+                                                            onUserDragStart = pagerOnDragStart,
+                                                            onUserDragEnd = pagerOnDragEnd,
+                                                            rankingEditBar = rankingEditBar,
+                                                            recommendEditBar = recommendEditBar,
+                                                            feedEditBar = feedEditBar,
+                                                            onLogout = pagerOnLogout,
+                                                            syncing = syncing,
+                                                            onSyncFavorites = pagerOnSyncFavorites,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
-                                        if (activeEditBar != null) {
-                                            PexiovEditBottomBar(
-                                                visible = activeEditBar.visible,
-                                                actions = activeEditBar.actions,
-                                                onAction = { index -> activeEditBar.onAction(index) },
-                                                backdrop = contentBackdrop,
-                                                modifier = Modifier.align(Alignment.BottomCenter),
-                                            )
-                                        }
                                     }
                                 }
-                            },
-                            topBar = {
-                                // 不按 activeBehavior 重建：折叠顶栏 / 渐进模糊层随 tab 变化原地切换滚动行为，
-                                // 否则每次滑过页面中线都要销毁重建整条顶栏。
-                                MainTopBar(
-                                    title = title,
-                                    isTablet = isTablet,
-                                    scrollBehavior = activeBehavior,
-                                    topBarMaterial = topBarMaterial,
-                                    contentBackdrop = contentBackdrop,
-                                    resampleEpoch = topBarResampleEpoch.intValue,
-                                    sampleTrack = tabletNavExpandSampleTrack,
-                                    onSearch = stableOpenSearch,
-                                    showActions = activeTab != HomeTab.PROFILE,
-                                    onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
-                                    // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
-                                    // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
-                                    hideSearchAction = isPhoneLandscape,
-                                    editBar = activeEditBar,
-                                    ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
-                                    rankingPanel = rankingPanel,
-                                    onRankingPanel = stableRankingPanel,
-                                )
-                            },
-                        ) { _ ->
-                            // 内容层：单份真实内容，录进 contentBackdrop 供顶栏 / 底栏 / 侧栏 / 页内下拉与弹层采样。
-                            // 页内卡片走 NexioUI 实色 Card，不自绘玻璃 → 不会采到自己。
-                            // 内容铺到屏幕底边（底栏是玻璃，要能透出底下的内容）；最后一项的留白由各页
-                            // contentPadding.bottom 按 [bottomBarContentPadding] 给，不再硬编码。
-                            // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）
-                            // 侧栏 morph / 折叠切换时内容在位移，纳入录制判据，胶囊栏才不会停在旧帧（错位残影）。
-                            val navMustRecord = rememberMainContentMustRecord(
-                                scrollBehavior = activeBehavior,
-                                listState = activeListState,
-                                pageState = pagerState,
-                                forceRecordFrames = railForceRecordFrames,
-                                resampleEpoch = topBarResampleEpoch,
-                            )
-                            // 采样层 + 页底色都铺满全屏（含侧栏底下），侧栏玻璃才采得到底色而不是透明（发黑）。
-                            // 采样层在页底色之前（Nexio 同款）：layerBackdrop 只录它内层的内容。
-                            // 无材质档不挂采样层（同 NexioSchedule）：玻璃件已退实色，省掉整屏录制开销。
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (AppMaterialSettings.isNoneTier()) {
-                                            Modifier
-                                        } else {
-                                            Modifier.layerBackdrop(contentBackdrop, mustRecord = navMustRecord)
-                                        },
-                                    ),
-                            ) {
+                            }
+                        }
+                    }
+
+                    // 二级页面栈：转场 / 预测性返回都由库接管
+                    NexioNavStack(
+                        routes = stack,
+                        current = stack.lastOrNull(),
+                        direction = direction,
+                        lastPopped = lastPopped,
+                        routeKey = { it.key },
+                        mainTransition = mainTransition,
+                        transitionState = pageTransition,
+                        // 屏幕物理圆角传实测值（读不到时 20dp 兜底，§12.2 不要传 Zero）
+                        screenCornerRadii = morphScreenCorner,
+                        // 路由切换动画用库默认标准（时长 / 曲线 / 视差 / 黑幕都取 NavTransitionConfig.Default）
+                        config = NavTransitionConfig.Default,
+                        // 预测性返回跟手转场（设置里可关）
+                        predictiveBackEnabled = { !AppSettings.disablePredictiveBack },
+                        onBack = { pop() },
+                    ) { layerKey, page ->
+                        // 每层页面都是形变宿主：详情形变浮层叠加在本层内容之上，
+                        // 从详情继续压栈的页面仍在本栈里，自然盖在浮层之上
+                        DetailMorphLayerHost(
+                            host = rememberDetailMorphHost(layerKey),
+                            isTopLayer = { stack.lastOrNull()?.key == layerKey },
+                            onForwardBack = { pop() },
+                            screenCornerRadius = morphScreenCorner,
+                            detailContent = detailPageContent,
+                            onMorphStalled = openStalledDetail,
+                        ) {
+                            PageViewModelScope(layerKey) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(NexioTheme.colorScheme.surface),
                                 ) {
-                                    // 平板侧栏模式下内容区左侧避让（竖屏恒按折叠轨、横屏随展开态让位）。
-                                    // 手机横屏 isTablet=false：tabletNavRailStartPadding 内部已按短边 ≥600dp 自行放行，
-                                    // 这里仍然调用以保持「竖屏平板也是宽窗口」的分支一致。
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .then(tabletNavRailStartPadding()),
-                                    ) {
-                                        CompositionLocalProvider(
-                                            // 手机横屏也有底栏（[PexiovLandscapeBar]），列表底部留白按有底栏算
-                                            com.nexio.pixiv.ui.components.LocalHasBottomBar provides (!isTablet || isPhoneLandscape),
+                                    when (page) {
+                                        is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
+                                        is Page.FanboxHome -> FanboxHomeScreen(
+                                            onBack = { pop() },
+                                            initialQuery = page.initialQuery,
+                                            onOpenTag = { push(Page.FanboxTag(it)) },
+                                            onOpenFollowing = { push(Page.FanboxFollowing) },
+                                            onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                            onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
+                                        Page.FanboxFollowing -> FanboxFollowingScreen(
+                                            onBack = { pop() },
+                                            onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
+                                        is Page.FanboxCreator -> FanboxCreatorScreen(
+                                            creatorId = page.creatorId,
+                                            onBack = { pop() },
+                                            onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                            onOpenTag = { push(Page.FanboxTag(it)) },
+                                        )
+                                        is Page.FanboxTag -> FanboxTagScreen(
+                                            tag = page.tag,
+                                            onBack = { pop() },
+                                            onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                        )
+                                        is Page.FanboxPost -> FanboxPostScreen(
+                                            postId = page.postId,
+                                            initialTitle = page.title,
+                                            onBack = { pop() },
+                                            onOpenCreator = { push(Page.FanboxCreator(it)) },
+                                            onOpenTag = { push(Page.FanboxTag(it)) },
+                                            onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
+                                        )
+                                        is Page.Comments -> CommentsScreen(
+                                            workId = page.id,
+                                            novel = page.novel,
+                                            title = page.title,
+                                            onBack = { pop() },
+                                            onOpenUser = { push(Page.User(it)) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
+                                        Page.Search -> SearchScreen(
+                                            onBack = { pop() },
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                            onOpenNovel = { push(Page.Novel(it)) },
+                                            onOpenUser = { push(Page.User(it)) },
+                                            favorites = favorites,
+                                        )
+                                        Page.Favorites -> FavoritesScreen(
+                                            favorites = favorites,
+                                            onBack = { pop() },
+                                            onOpenLogin = { push(Page.Login) },
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                            onOpenPrivate = { push(Page.Detail(it, recordHistory = false)) },
+                                            onOpenNovel = { push(Page.Novel(it)) },
+                                        )
+                                        Page.Downloads -> DownloadsScreen(onBack = { pop() })
+                                        Page.Mutes -> MuteScreen(onBack = { pop() })
+                                        Page.SeriesShelf -> SeriesShelfScreen(
+                                            onBack = { pop() },
+                                            onOpenSeries = { push(Page.Series(it)) },
+                                        )
+                                        is Page.Series -> SeriesScreen(
+                                            ref = page.ref,
+                                            onBack = { pop() },
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                            onOpenNovel = { push(Page.Novel(it)) },
+                                        )
+                                        Page.Network -> NetworkScreen(onBack = { pop() })
+                                        Page.Notify -> NotifyScreen(onBack = { pop() })
+                                        Page.Following -> FollowingScreen(
+                                            onBack = { pop() },
+                                            onOpenUser = { push(Page.User(it)) },
+                                            onOpenDetail = { push(Page.Detail(it)) },
+                                        )
+                                        Page.Account -> AccountScreen(
+                                            onBack = { pop() },
+                                            onExport = { push(Page.TokenExport) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
+                                        Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
+                                        Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })
+                                        Page.Login -> LoginScreen(
+                                            onDone = { pop() },
+                                            onClose = { pop() },
+                                            onTokenLogin = {
+                                                pop()
+                                                push(Page.TokenLogin)
+                                            },
+                                        )
+                                        is Page.Novel -> Scaffold(
+                                            modifier = Modifier.fillMaxSize(),
+                                            containerColor = Color.Transparent,
+                                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                            popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
                                         ) {
-                                            MainPagerContent(
-                                                pageState = pagerState,
-                                                recommendScroll = recommendScroll,
-                                                recommendGrid = recommendGrid,
-                                                rankingScroll = rankingScroll,
-                                                feedViewModel = feedViewModel,
-                                                updates = updates,
-                                                scrollBehaviors = homeBehaviors,
-                                                recommendViewModel = recommendViewModel,
-                                                rankingViewModel = rankingViewModel,
-                                                favorites = favorites,
-                                                contentBackdrop = contentBackdrop,
-                                                onPush = pagerOnPush,
-                                                featuredMenu = featuredMenu,
-                                                onUserDragStart = pagerOnDragStart,
-                                                onUserDragEnd = pagerOnDragEnd,
-                                                rankingEditBar = rankingEditBar,
-                                                recommendEditBar = recommendEditBar,
-                                                feedEditBar = feedEditBar,
-                                                onLogout = pagerOnLogout,
-                                                syncing = syncing,
-                                                onSyncFavorites = pagerOnSyncFavorites,
+                                            NovelScreen(
+                                                novel = page.novel,
+                                                onOpenSeries = { push(Page.Series(it)) },
+                                                onBack = { pop() },
+                                                onOpenUser = { push(Page.User(it)) },
+                                                onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
+                                                onStartReading = { push(Page.NovelReader(page.novel)) },
+                                                onOpenComments = {
+                                                    push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
+                                                },
+                                                onOpenLogin = { push(Page.Login) },
                                             )
                                         }
+                                        is Page.NovelReader -> Scaffold(
+                                            modifier = Modifier.fillMaxSize(),
+                                            containerColor = Color.Transparent,
+                                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                            popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
+                                        ) {
+                                            NovelReaderScreen(
+                                                novel = page.novel,
+                                                isTopLayer = { stack.lastOrNull()?.key == layerKey },
+                                                onBack = { pop() },
+                                                onOpenSeries = { push(Page.Series(it)) },
+                                                onOpenEpisode = { push(Page.NovelReader(it)) },
+                                                onOpenAi = { push(Page.AiSettingsPage) },
+                                            )
+                                        }
+                                        Page.AiSettingsPage -> AiScreen(onBack = { pop() })
+                                        is Page.WidgetSettings -> WidgetSettingsScreen(
+                                            onBack = { pop() },
+                                            autoPin = page.autoPin,
+                                        )
+                                        Page.XiaomiWidgetSettings -> XiaomiWidgetSettingsScreen(onBack = { pop() })
+                                        Page.Collections -> CollectionsScreen(
+                                            onBack = { pop() },
+                                            onOpenCollection = { item ->
+                                                push(Page.Collection(item.id, item.title, item.coverUrl))
+                                            },
+                                            onOpenWeb = {
+                                                com.nexio.pixiv.data.ExternalOpen.open(
+                                                    context,
+                                                    "https://www.pixiv.net/collections",
+                                                )
+                                            },
+                                        )
+                                        is Page.Pixivision -> PixivisionDetailScreen(
+                                            item = com.nexio.pixiv.data.PixivisionItem(
+                                                id = page.id,
+                                                title = page.title,
+                                                category = page.category,
+                                                coverUrl = page.cover,
+                                                url = "https://www.pixivision.net/zh/a/${page.id}",
+                                            ),
+                                            onBack = { pop() },
+                                            onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                            onOpenWork = { id, work, width, height ->
+                                                push(
+                                                    Page.Detail(
+                                                        previewIllust(
+                                                            id = id,
+                                                            thumbUrl = work.imageUrl,
+                                                            title = work.title,
+                                                            userName = work.author,
+                                                            width = width,
+                                                            height = height,
+                                                            previewCoverUrl = work.imageUrl,
+                                                        ),
+                                                    ),
+                                                )
+                                            },
+                                            onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
+                                            onOpenLink = { link ->
+                                                when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
+                                                    is com.nexio.pixiv.data.PixivLink.Artwork ->
+                                                        push(Page.Detail(previewIllust(parsed.id)))
+
+                                                    is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(parsed.id))
+
+                                                    is com.nexio.pixiv.data.PixivLink.Pixivision ->
+                                                        push(Page.Pixivision(parsed.id, "", ""))
+
+                                                    else -> com.nexio.pixiv.data.ExternalOpen.open(context, link)
+                                                }
+                                            },
+                                        )
+                                        is Page.Collection -> CollectionDetailScreen(
+                                            id = page.id,
+                                            title = page.title,
+                                            cover = page.cover,
+                                            onBack = { pop() },
+                                            onOpenIllust = { push(Page.Detail(previewIllust(it))) },
+                                            onOpenWeb = {
+                                                com.nexio.pixiv.data.ExternalOpen.open(
+                                                    context,
+                                                    "https://www.pixiv.net/collections/${page.id}",
+                                                )
+                                            },
+                                        )
+                                        Page.History -> HistoryScreen(
+                                            onBack = { pop() },
+                                            onOpen = { entry ->
+                                                when (entry.kind) {
+                                                    com.nexio.pixiv.data.HistoryKind.Artwork -> push(
+                                                        Page.Detail(
+                                                            previewIllust(entry.id.toLongOrNull() ?: 0L),
+                                                        ),
+                                                    )
+
+                                                    com.nexio.pixiv.data.HistoryKind.Novel -> entry.novelPreview()?.let {
+                                                        push(Page.Novel(it))
+                                                    }
+                                                    com.nexio.pixiv.data.HistoryKind.User -> push(
+                                                        Page.User(entry.id.toLongOrNull() ?: 0L),
+                                                    )
+
+                                                    com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
+                                                        Page.Pixivision(
+                                                            entry.id.toLongOrNull() ?: 0L,
+                                                            entry.title,
+                                                            entry.cover,
+                                                        ),
+                                                    )
+
+                                                    com.nexio.pixiv.data.HistoryKind.Collection -> push(
+                                                        Page.Collection(entry.id, entry.title, entry.cover),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                        Page.Guide -> OnboardingScreen(
+                                            onFinish = {
+                                                PrivacyConsent.setConsented()
+                                                AppSettings.completeGuide()
+                                                pop()
+                                            },
+                                            onExit = { pop() },
+                                        )
+                                        Page.Settings -> SettingsPage(
+                                            onOpenAppearance = { push(Page.AppearanceSettings) },
+                                            onOpenBrowse = { push(Page.BrowseSettings) },
+                                            onOpenDynamic = { push(Page.DynamicSettings) },
+                                            onOpenStorage = { push(Page.StorageSettings) },
+                                            onOpenLinks = { push(Page.LinkSettings) },
+                                            onOpenNetwork = { push(Page.Network) },
+                                            onOpenNotify = { push(Page.Notify) },
+                                            onOpenStartup = { push(Page.StartupSettings) },
+                                            onBack = { pop() },
+                                            onOpenAiTranslate = { push(Page.AiSettingsPage) },
+                                            onOpenWidget = { push(Page.WidgetSettings()) },
+                                            onOpenXiaomiWidget = { push(Page.XiaomiWidgetSettings) },
+                                            onOpenPrivacy = { push(Page.PrivacySettings) },
+                                            onOpenAbout = { push(Page.About) },
+                                        )
+                                        Page.AppearanceSettings -> AppearanceSettingsScreen(
+                                            onBack = { pop() },
+                                            onOpenMaterial = { push(Page.MaterialSettings) },
+                                        )
+                                        Page.StartupSettings -> StartupSettingsScreen(
+                                            onBack = { pop() },
+                                            onOpenGuide = { push(Page.Guide) },
+                                        )
+                                        Page.MaterialSettings -> MaterialSettingsScreen(onBack = { pop() })
+                                        Page.BrowseSettings -> BrowseSettingsScreen(onBack = { pop() })
+                                        Page.DynamicSettings -> DynamicSettingsScreen(onBack = { pop() })
+                                        Page.StorageSettings -> StorageSettingsScreen(onBack = { pop() })
+                                        Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
+                                        Page.PrivacySettings -> PrivacySettingsScreen(
+                                            onBack = { pop() },
+                                            onOpenPolicy = { push(Page.PrivacyPolicy) },
+                                        )
+                                        Page.PrivacyPolicy -> PrivacyPolicyScreen(onBack = { pop() })
+                                        is Page.User -> Scaffold(
+                                            modifier = Modifier.fillMaxSize(),
+                                            containerColor = Color.Transparent,
+                                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                        ) {
+                                            UserScreen(
+                                                userId = page.userId,
+                                                onBack = { pop() },
+                                                onOpenDetail = { push(Page.Detail(it)) },
+                                                onOpenNovel = { push(Page.Novel(it)) },
+                                                onOpenLogin = { push(Page.Login) },
+                                                favorites = favorites,
+                                            )
+                                        }
+                                        Page.Shiro -> ShiroScreen(onBack = { pop() })
+                                        Page.About -> AboutScreen(
+                                            onBack = { pop() },
+                                            onOpenDevelopers = { push(Page.Developers) },
+                                            onOpenSecret = { push(Page.Shiro) },
+                                        )
+                                        Page.Developers -> DevelopersScreen(onBack = { pop() })
+                                        Page.Donate -> DonateScreen(onBack = { pop() })
+                                        Page.FeedbackHub -> FeedbackHubScreen(
+                                            onBack = { pop() },
+                                            onOpenFeedback = { push(Page.FeedbackForm) },
+                                            onOpenRoadmap = { push(Page.FeedbackRoadmap) },
+                                            onOpenFeatureLog = { push(Page.FeatureLog) },
+                                        )
+                                        Page.FeatureLog -> FeatureLogScreen(onBack = { pop() })
+                                        Page.FeedbackForm -> FeedbackScreen(
+                                            onBack = { pop() },
+                                            onOpenHistory = { push(Page.FeedbackHistory) },
+                                            onOpenRoadmap = { push(Page.FeedbackRoadmap) },
+                                        )
+                                        Page.FeedbackHistory -> FeedbackHistoryScreen(
+                                            onBack = { pop() },
+                                            onWriteFeedback = { push(Page.FeedbackForm) },
+                                        )
+                                        Page.FeedbackRoadmap -> FeedbackRoadmapScreen(onBack = { pop() })
+                                        Page.Update -> UpdateScreen(
+                                            updates = updates,
+                                            onBack = { pop() },
+                                            onOpenSettings = { push(Page.UpdateSettings) },
+                                        )
+                                        Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
+                                        Page.Cache -> CacheScreen(onBack = { pop() })
                                     }
                                 }
                             }
                         }
                     }
-                    }
-                    }
-                }
-
-                // 二级页面栈：转场 / 预测性返回都由库接管
-                NexioNavStack(
-                    routes = stack,
-                    current = stack.lastOrNull(),
-                    direction = direction,
-                    lastPopped = lastPopped,
-                    routeKey = { it.key },
-                    mainTransition = mainTransition,
-                    transitionState = pageTransition,
-                    // 屏幕物理圆角传实测值（读不到时 20dp 兜底，§12.2 不要传 Zero）
-                    screenCornerRadii = morphScreenCorner,
-                    // 路由切换动画用库默认标准（时长 / 曲线 / 视差 / 黑幕都取 NavTransitionConfig.Default）
-                    config = NavTransitionConfig.Default,
-                    // 预测性返回跟手转场（设置里可关）
-                    predictiveBackEnabled = { !AppSettings.disablePredictiveBack },
-                    onBack = { pop() },
-                ) { layerKey, page ->
-                    // 每层页面都是形变宿主：详情形变浮层叠加在本层内容之上，
-                    // 从详情继续压栈的页面仍在本栈里，自然盖在浮层之上
-                    DetailMorphLayerHost(
-                        host = rememberDetailMorphHost(layerKey),
-                        isTopLayer = { stack.lastOrNull()?.key == layerKey },
-                        onForwardBack = { pop() },
-                        screenCornerRadius = morphScreenCorner,
-                        detailContent = detailPageContent,
-                        onMorphStalled = openStalledDetail,
-                    ) {
-                    PageViewModelScope(layerKey) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(NexioTheme.colorScheme.surface),
-                        ) {
-                            when (page) {
-                                is Page.Detail -> detailPageContent(page, { pop() }, { pageTransition.value >= 1f })
-                                is Page.FanboxHome -> FanboxHomeScreen(
-                                    onBack = { pop() },
-                                    initialQuery = page.initialQuery,
-                                    onOpenTag = { push(Page.FanboxTag(it)) },
-                                    onOpenFollowing = { push(Page.FanboxFollowing) },
-                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
-                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
-                                    onOpenLogin = { push(Page.Login) },
-                                )
-                                Page.FanboxFollowing -> FanboxFollowingScreen(
-                                    onBack = { pop() },
-                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
-                                    onOpenLogin = { push(Page.Login) },
-                                )
-                                is Page.FanboxCreator -> FanboxCreatorScreen(
-                                    creatorId = page.creatorId,
-                                    onBack = { pop() },
-                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
-                                    onOpenTag = { push(Page.FanboxTag(it)) },
-                                )
-                                is Page.FanboxTag -> FanboxTagScreen(
-                                    tag = page.tag,
-                                    onBack = { pop() },
-                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
-                                )
-                                is Page.FanboxPost -> FanboxPostScreen(
-                                    postId = page.postId,
-                                    initialTitle = page.title,
-                                    onBack = { pop() },
-                                    onOpenCreator = { push(Page.FanboxCreator(it)) },
-                                    onOpenTag = { push(Page.FanboxTag(it)) },
-                                    onOpenPost = { id, title -> push(Page.FanboxPost(id, title)) },
-                                )
-                                is Page.Comments -> CommentsScreen(
-                                    workId = page.id,
-                                    novel = page.novel,
-                                    title = page.title,
-                                    onBack = { pop() },
-                                    onOpenUser = { push(Page.User(it)) },
-                                    onOpenLogin = { push(Page.Login) },
-                                )
-                                Page.Search -> SearchScreen(
-                                    onBack = { pop() },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenNovel = { push(Page.Novel(it)) },
-                                    onOpenUser = { push(Page.User(it)) },
-                                    favorites = favorites,
-                                )
-                                Page.Favorites -> FavoritesScreen(
-                                    favorites = favorites,
-                                    onBack = { pop() },
-                                    onOpenLogin = { push(Page.Login) },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenPrivate = { push(Page.Detail(it, recordHistory = false)) },
-                                    onOpenNovel = { push(Page.Novel(it)) },
-                                )
-                                Page.Downloads -> DownloadsScreen(onBack = { pop() })
-                                Page.Mutes -> MuteScreen(onBack = { pop() })
-                                Page.SeriesShelf -> SeriesShelfScreen(
-                                    onBack = { pop() },
-                                    onOpenSeries = { push(Page.Series(it)) },
-                                )
-                                is Page.Series -> SeriesScreen(
-                                    ref = page.ref,
-                                    onBack = { pop() },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                    onOpenNovel = { push(Page.Novel(it)) },
-                                )
-                                Page.Network -> NetworkScreen(onBack = { pop() })
-                                Page.Notify -> NotifyScreen(onBack = { pop() })
-                                Page.Following -> FollowingScreen(
-                                    onBack = { pop() },
-                                    onOpenUser = { push(Page.User(it)) },
-                                    onOpenDetail = { push(Page.Detail(it)) },
-                                )
-                                Page.Account -> AccountScreen(
-                                    onBack = { pop() },
-                                    onExport = { push(Page.TokenExport) },
-                                    onOpenLogin = { push(Page.Login) },
-                                )
-                                Page.TokenLogin -> TokenScreen(export = false, onBack = { pop() })
-                                Page.TokenExport -> TokenScreen(export = true, onBack = { pop() })
-                                Page.Login -> LoginScreen(
-                                    onDone = { pop() },
-                                    onClose = { pop() },
-                                    onTokenLogin = {
-                                        pop()
-                                        push(Page.TokenLogin)
-                                    },
-                                )
-                                is Page.Novel -> Scaffold(
-                                    modifier = Modifier.fillMaxSize(),
-                                    containerColor = Color.Transparent,
-                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                                    popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-                                ) {
-                                    NovelScreen(
-                                        novel = page.novel,
-                                        onOpenSeries = { push(Page.Series(it)) },
-                                        onBack = { pop() },
-                                        onOpenUser = { push(Page.User(it)) },
-                                        onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
-                                        onStartReading = { push(Page.NovelReader(page.novel)) },
-                                        onOpenComments = {
-                                            push(Page.Comments(id = page.novel.id, novel = true, title = page.novel.title))
-                                        },
-                                        onOpenLogin = { push(Page.Login) },
-                                    )
-                                }
-                                is Page.NovelReader -> Scaffold(
-                                    modifier = Modifier.fillMaxSize(),
-                                    containerColor = Color.Transparent,
-                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                                    popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-                                ) {
-                                    NovelReaderScreen(
-                                        novel = page.novel,
-                                        isTopLayer = { stack.lastOrNull()?.key == layerKey },
-                                        onBack = { pop() },
-                                        onOpenSeries = { push(Page.Series(it)) },
-                                        onOpenEpisode = { push(Page.NovelReader(it)) },
-                                        onOpenAi = { push(Page.AiSettingsPage) },
-                                    )
-                                }
-                                Page.AiSettingsPage -> AiScreen(onBack = { pop() })
-                                is Page.WidgetSettings -> WidgetSettingsScreen(
-                                    onBack = { pop() },
-                                    autoPin = page.autoPin,
-                                )
-                                Page.XiaomiWidgetSettings -> XiaomiWidgetSettingsScreen(onBack = { pop() })
-                                Page.Collections -> CollectionsScreen(
-                                    onBack = { pop() },
-                                    onOpenCollection = { item ->
-                                        push(Page.Collection(item.id, item.title, item.coverUrl))
-                                    },
-                                    onOpenWeb = {
-                                        com.nexio.pixiv.data.ExternalOpen.open(
-                                            context,
-                                            "https://www.pixiv.net/collections",
-                                        )
-                                    },
-                                )
-                                is Page.Pixivision -> PixivisionDetailScreen(
-                                    item = com.nexio.pixiv.data.PixivisionItem(
-                                        id = page.id,
-                                        title = page.title,
-                                        category = page.category,
-                                        coverUrl = page.cover,
-                                        url = "https://www.pixivision.net/zh/a/${page.id}",
-                                    ),
-                                    onBack = { pop() },
-                                    onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                    onOpenWork = { id, work, width, height ->
-                                        push(
-                                            Page.Detail(
-                                                previewIllust(
-                                                    id = id,
-                                                    thumbUrl = work.imageUrl,
-                                                    title = work.title,
-                                                    userName = work.author,
-                                                    width = width,
-                                                    height = height,
-                                                    previewCoverUrl = work.imageUrl,
-                                                ),
-                                            ),
-                                        )
-                                    },
-                                    onOpenTag = { tag -> openSearch(com.nexio.pixiv.data.SearchQuery.tagToken(tag)) },
-                                    onOpenLink = { link ->
-                                        when (val parsed = com.nexio.pixiv.data.PixivLink.parse(link)) {
-                                            is com.nexio.pixiv.data.PixivLink.Artwork ->
-                                                push(Page.Detail(previewIllust(parsed.id)))
-
-                                            is com.nexio.pixiv.data.PixivLink.User -> push(Page.User(parsed.id))
-
-                                            is com.nexio.pixiv.data.PixivLink.Pixivision ->
-                                                push(Page.Pixivision(parsed.id, "", ""))
-
-                                            else -> com.nexio.pixiv.data.ExternalOpen.open(context, link)
-                                        }
-                                    },
-                                )
-                                is Page.Collection -> CollectionDetailScreen(
-                                    id = page.id,
-                                    title = page.title,
-                                    cover = page.cover,
-                                    onBack = { pop() },
-                                    onOpenIllust = { push(Page.Detail(previewIllust(it))) },
-                                    onOpenWeb = {
-                                        com.nexio.pixiv.data.ExternalOpen.open(
-                                            context,
-                                            "https://www.pixiv.net/collections/${page.id}",
-                                        )
-                                    },
-                                )
-                                Page.History -> HistoryScreen(
-                                    onBack = { pop() },
-                                    onOpen = { entry ->
-                                        when (entry.kind) {
-                                            com.nexio.pixiv.data.HistoryKind.Artwork -> push(
-                                                Page.Detail(
-                                                    previewIllust(entry.id.toLongOrNull() ?: 0L),
-                                                ),
-                                            )
-
-                                            com.nexio.pixiv.data.HistoryKind.Novel -> entry.novelPreview()?.let { push(Page.Novel(it)) }
-                                            com.nexio.pixiv.data.HistoryKind.User -> push(
-                                                Page.User(entry.id.toLongOrNull() ?: 0L),
-                                            )
-
-                                            com.nexio.pixiv.data.HistoryKind.Pixivision -> push(
-                                                Page.Pixivision(
-                                                    entry.id.toLongOrNull() ?: 0L,
-                                                    entry.title,
-                                                    entry.cover,
-                                                ),
-                                            )
-
-                                            com.nexio.pixiv.data.HistoryKind.Collection -> push(
-                                                Page.Collection(entry.id, entry.title, entry.cover),
-                                            )
-                                        }
-                                    },
-                                )
-                                Page.Guide -> OnboardingScreen(
-                                    onFinish = {
-                                        PrivacyConsent.setConsented()
-                                        AppSettings.completeGuide()
-                                        pop()
-                                    },
-                                    onExit = { pop() },
-                                )
-                                Page.Settings -> SettingsPage(
-                                    onOpenAppearance = { push(Page.AppearanceSettings) },
-                                    onOpenBrowse = { push(Page.BrowseSettings) },
-                                    onOpenDynamic = { push(Page.DynamicSettings) },
-                                    onOpenStorage = { push(Page.StorageSettings) },
-                                    onOpenLinks = { push(Page.LinkSettings) },
-                                    onOpenNetwork = { push(Page.Network) },
-                                    onOpenNotify = { push(Page.Notify) },
-                                    onOpenStartup = { push(Page.StartupSettings) },
-                                    onBack = { pop() },
-                                    onOpenAiTranslate = { push(Page.AiSettingsPage) },
-                                    onOpenWidget = { push(Page.WidgetSettings()) },
-                                    onOpenXiaomiWidget = { push(Page.XiaomiWidgetSettings) },
-                                    onOpenPrivacy = { push(Page.PrivacySettings) },
-                                    onOpenAbout = { push(Page.About) },
-                                )
-                                Page.AppearanceSettings -> AppearanceSettingsScreen(
-                                    onBack = { pop() },
-                                    onOpenMaterial = { push(Page.MaterialSettings) },
-                                )
-                                Page.StartupSettings -> StartupSettingsScreen(
-                                    onBack = { pop() },
-                                    onOpenGuide = { push(Page.Guide) },
-                                )
-                                Page.MaterialSettings -> MaterialSettingsScreen(onBack = { pop() })
-                                Page.BrowseSettings -> BrowseSettingsScreen(onBack = { pop() })
-                                Page.DynamicSettings -> DynamicSettingsScreen(onBack = { pop() })
-                                Page.StorageSettings -> StorageSettingsScreen(onBack = { pop() })
-                                Page.LinkSettings -> LinkSettingsScreen(onBack = { pop() })
-                                Page.PrivacySettings -> PrivacySettingsScreen(
-                                    onBack = { pop() },
-                                    onOpenPolicy = { push(Page.PrivacyPolicy) },
-                                )
-                                Page.PrivacyPolicy -> PrivacyPolicyScreen(onBack = { pop() })
-                                is Page.User -> Scaffold(
-                                    modifier = Modifier.fillMaxSize(),
-                                    containerColor = Color.Transparent,
-                                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                                ) {
-                                    UserScreen(
-                                        userId = page.userId,
-                                        onBack = { pop() },
-                                        onOpenDetail = { push(Page.Detail(it)) },
-                                        onOpenNovel = { push(Page.Novel(it)) },
-                                        onOpenLogin = { push(Page.Login) },
-                                        favorites = favorites,
-                                    )
-                                }
-                                Page.Shiro -> ShiroScreen(onBack = { pop() })
-                                Page.About -> AboutScreen(
-                                    onBack = { pop() },
-                                    onOpenDevelopers = { push(Page.Developers) },
-                                    onOpenSecret = { push(Page.Shiro) },
-                                )
-                                Page.Developers -> DevelopersScreen(onBack = { pop() })
-                                Page.Donate -> DonateScreen(onBack = { pop() })
-                                Page.FeedbackHub -> FeedbackHubScreen(
-                                    onBack = { pop() },
-                                    onOpenFeedback = { push(Page.FeedbackForm) },
-                                    onOpenRoadmap = { push(Page.FeedbackRoadmap) },
-                                    onOpenFeatureLog = { push(Page.FeatureLog) },
-                                )
-                                Page.FeatureLog -> FeatureLogScreen(onBack = { pop() })
-                                Page.FeedbackForm -> FeedbackScreen(
-                                    onBack = { pop() },
-                                    onOpenHistory = { push(Page.FeedbackHistory) },
-                                    onOpenRoadmap = { push(Page.FeedbackRoadmap) },
-                                )
-                                Page.FeedbackHistory -> FeedbackHistoryScreen(
-                                    onBack = { pop() },
-                                    onWriteFeedback = { push(Page.FeedbackForm) },
-                                )
-                                Page.FeedbackRoadmap -> FeedbackRoadmapScreen(onBack = { pop() })
-                                Page.Update -> UpdateScreen(
-                                    updates = updates,
-                                    onBack = { pop() },
-                                    onOpenSettings = { push(Page.UpdateSettings) },
-                                )
-                                Page.UpdateSettings -> UpdateSettingsScreen(onBack = { pop() })
-                                Page.Cache -> CacheScreen(onBack = { pop() })
-                            }
-                        }
-                    }
-                    }
-                }
-                BookmarkEditorHost(favorites)
-                val allowGlobalPrompt = favorites.editor == null && rankingPanel == null && !featuredMenu.expanded && stack.lastOrNull() !in
-                    listOf(Page.Guide, Page.Login, Page.TokenLogin, Page.TokenExport, Page.Update, Page.UpdateSettings, Page.FeedbackForm)
-                UpdateHost(
-                    updates = updates,
-                    allowPrompt = allowGlobalPrompt,
-                    onGoToUpdate = { push(Page.Update) },
-                )
-                AnnouncementHost(allowPrompt = allowGlobalPrompt && !updates.visible)
+                    BookmarkEditorHost(favorites)
+                    val allowGlobalPrompt =
+                        favorites.editor == null && rankingPanel == null && !featuredMenu.expanded && stack.lastOrNull() !in
+                            listOf(
+                                Page.Guide,
+                                Page.Login,
+                                Page.TokenLogin,
+                                Page.TokenExport,
+                                Page.Update,
+                                Page.UpdateSettings,
+                                Page.FeedbackForm,
+                            )
+                    UpdateHost(
+                        updates = updates,
+                        allowPrompt = allowGlobalPrompt,
+                        onGoToUpdate = { push(Page.Update) },
+                    )
+                    AnnouncementHost(allowPrompt = allowGlobalPrompt && !updates.visible)
                 }
             }
         }

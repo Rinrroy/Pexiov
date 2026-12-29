@@ -15,8 +15,8 @@ internal fun FeedbackHubScreen(
     onBack: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenRoadmap: () -> Unit,
-    onOpenFeatureLog: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenFeatureLog: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
     NexioSubPage(

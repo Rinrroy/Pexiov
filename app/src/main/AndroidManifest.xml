@@ -34,7 +34,6 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
-        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NexioPixiv">
 
         <!-- 告诉小米桌面：本应用提供 miuiWidget 版本 1 的组件（按 VibeMus 适配说明） -->
@@ -134,22 +133,21 @@
             </intent-filter>
 
             <!-- pixiv.net 站内链接：系统会让用户在浏览器与 Pexiov 之间选一个 -->
-            <intent-filter>
+            <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.pixiv.net" />
-                <data android:scheme="https" android:host="pixiv.net" />
-                <data android:scheme="https" android:host="touch.pixiv.net" />
-                <data android:scheme="https" android:host="www.pixivision.net" />
-                <data android:scheme="https" android:host="pixivision.net" />
-                <data android:scheme="https" android:host="www.pixiv.me" />
-                <data android:scheme="https" android:host="pixiv.me" />
-                <data android:scheme="http" android:host="pixiv.me" />
-                <data android:scheme="http" android:host="www.pixiv.me" />
-                <!-- FANBOX 链接走应用内的原生 FANBOX 页面 -->
-                <data android:scheme="https" android:host="www.fanbox.cc" />
-                <data android:scheme="https" android:host="fanbox.cc" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="www.pixiv.net" />
+                <data android:host="pixiv.net" />
+                <data android:host="touch.pixiv.net" />
+                <data android:host="www.pixivision.net" />
+                <data android:host="pixivision.net" />
+                <data android:host="www.pixiv.me" />
+                <data android:host="pixiv.me" />
+                <data android:host="www.fanbox.cc" />
+                <data android:host="fanbox.cc" />
             </intent-filter>
 
             <!-- pixiv 登录回调：浏览器登录完成后，pixiv://account/login?code=… 跳回本应用换令牌 -->
@@ -157,7 +155,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="pixiv" android:host="account" />
+                <data android:scheme="pixiv" />
+                <data android:host="account" />
             </intent-filter>
         </activity>
 

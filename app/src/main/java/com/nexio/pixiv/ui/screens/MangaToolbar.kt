@@ -46,7 +46,7 @@ internal fun MangaToolbar(
         !ready -> t(R.string.loading_translation)
         !available -> t(R.string.translation_cache_error)
         translating -> "${t(R.string.translating)} ${progress.done}/${progress.lines.size}"
-        issue != null -> t(issue.label)
+        issue != null -> issue.label
         line != null && rendering -> t(R.string.loading_translation)
         line != null && plan == null -> t(R.string.could_not_place_text_showing)
         line != null && plan?.incomplete == true -> t(R.string.some_text_left_unchanged)
@@ -73,9 +73,9 @@ internal fun MangaToolbar(
                 if (available && AiSettings.isReady()) {
                     if (line != null && plan?.incomplete == true) MangaAction(t(R.string.fill_gaps), onRepair)
                     val button = when {
-                        issue != null -> "重试此页"
-                        line != null -> "重译此页"
-                        else -> "翻译此页"
+                        issue != null -> R.string.retry_this_page
+                        line != null -> R.string.retranslate_page
+                        else -> R.string.translate_this_page
                     }
                     MangaAction(t(button)) { onTranslate(current) }
                     if (!progress.complete && progress.lines.size > 1) MangaAction(t(R.string.translate_all_pages)) { onTranslate(null) }

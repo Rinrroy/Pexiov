@@ -48,9 +48,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
@@ -105,7 +105,6 @@ import com.nexio.pixiv.ui.components.PagePullToRefresh
 import com.nexio.pixiv.ui.components.PexiovEditBottomBar
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
-import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.stateItem
@@ -627,7 +626,7 @@ private fun FavoritesTagFilterMenu(
         }
     }
     val tags = pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val screenHeightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.roundToInt() }
     // 菜单项高度约 41dp；按屏高限制直接展示的标签数，避免 MorphDropdownMenu 面板超出屏幕。
     val tagLimit = (((screenHeightDp - 140) / 46).coerceAtLeast(4) - 3).coerceIn(3, 12)
     val shownTags = tags.take(tagLimit)
