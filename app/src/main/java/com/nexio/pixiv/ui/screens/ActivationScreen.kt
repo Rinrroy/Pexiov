@@ -48,6 +48,8 @@ import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.glass.BrightLargeTone
 import com.haooz.softglass.glass.NoneFill
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.platform.isRuntimeShaderEffectSupported
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppLanguage
@@ -177,26 +179,28 @@ internal fun ActivationScreen(
             ActivationLanguage(motion, opened, reduced, backdrop, diameter, bottom, onBack, onContinue, onSelect)
         }
         if (!opened && motion.showButton) {
-            IconButton(
-                onClick = onOpen,
-                enabled = !motion.showPage,
-                backdrop = if (live) backdrop else rememberCanvasBackdrop { drawRect(ButtonTint) },
-                contentDescription = OnboardingText.next,
-                buttonHeight = diameter,
-                shadowAlpha = 0f,
-                containerColor = ButtonTint,
-                fill = NoneFill,
-                tone = BrightLargeTone,
-                performHapticFeedback = false,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom - diameter / 2)
-                    .graphicsLayer {
-                        translationY = motion.buttonDrop.toPx()
-                        alpha = motion.buttonAlpha
-                        scaleX = 0.8f + 0.2f * motion.buttonEnter
-                        scaleY = scaleX
-                    },
-            ) {
-                Box(Modifier.size(diameter).activationArrow { 1f })
+            GlassMeltGroup(config = GlassMeltConfig(enabled = false)) {
+                IconButton(
+                    onClick = onOpen,
+                    enabled = !motion.showPage,
+                    backdrop = if (live) backdrop else rememberCanvasBackdrop { drawRect(ButtonTint) },
+                    contentDescription = OnboardingText.next,
+                    buttonHeight = diameter,
+                    shadowAlpha = 0f,
+                    containerColor = ButtonTint,
+                    fill = NoneFill,
+                    tone = BrightLargeTone,
+                    performHapticFeedback = false,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom - diameter / 2)
+                        .graphicsLayer {
+                            translationY = motion.buttonDrop.toPx()
+                            alpha = motion.buttonAlpha
+                            scaleX = 0.8f + 0.2f * motion.buttonEnter
+                            scaleY = scaleX
+                        },
+                ) {
+                    Box(Modifier.size(diameter).activationArrow { 1f })
+                }
             }
         }
     }
