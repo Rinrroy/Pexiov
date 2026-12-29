@@ -12,7 +12,6 @@
     <string name="no_matching_apk_see_release">找不到匹配的安装包，请查看发布页</string>
     <string name="apk_verification_failed">安装包校验失败，已停止安装</string>
     <string name="update_download_failed">下载失败，请检查网络和可用空间</string>
-    <string name="install_permission_denied">未允许安装，安装包已保留</string>
     <string name="installer_unavailable">无法打开系统安装界面，可前往发布页下载</string>
     <string name="sync_retry_hint">同步未确认，长按爱心可重试</string>
     <string name="remove_local_sync_failed">pixiv 收藏没能取消，星标已移除</string>

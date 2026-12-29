@@ -57,8 +57,6 @@ internal class UpdateViewModel : ViewModel() {
         private set
     var installRequested by mutableStateOf(false)
         private set
-    var waitingForPermission by mutableStateOf(false)
-        private set
 
     init {
         // 缓存里的 tag 已不比当前版本新：清掉旧缓存，免得更新页继续显示旧结果
@@ -98,7 +96,7 @@ internal class UpdateViewModel : ViewModel() {
             visible = false
         }
         if (!AppSettings.autoUpdateCheck) return
-        if (checking || downloading || waitingForPermission) return
+        if (checking || downloading) return
         if (AppSettings.updateLastCheckDate() == LocalDate.now().toString()) return
         check(manual = false, prompt = prompt)
     }
@@ -110,7 +108,7 @@ internal class UpdateViewModel : ViewModel() {
      * @param prompt 发现新版本时是否弹出更新弹窗；更新页自己展示结果时传 false
      */
     fun check(manual: Boolean, prompt: Boolean = true) {
-        if (downloading || waitingForPermission) return
+        if (downloading) return
         if (prompt && visible) return
         if (!manual && !AppSettings.autoUpdateCheck) return
         if (checking) {
@@ -179,13 +177,12 @@ internal class UpdateViewModel : ViewModel() {
         visible = false
         downloading = false
         installRequested = false
-        waitingForPermission = false
         error = null
     }
 
     fun downloadOrInstall(context: Context) {
         val release = info ?: return
-        if (release.asset == null || downloading || waitingForPermission || installRequested) return
+        if (release.asset == null || downloading || installRequested) return
         error = null
         if (apk?.isFile == true) {
             installRequested = true
@@ -215,19 +212,11 @@ internal class UpdateViewModel : ViewModel() {
         }
     }
 
-    fun handOff(permission: Boolean) {
+    fun handOff() {
         installRequested = false
-        waitingForPermission = permission
-    }
-
-    fun permissionResult(granted: Boolean) {
-        if (!waitingForPermission) return
-        waitingForPermission = false
-        if (granted) installRequested = true else error = R.string.install_permission_denied
     }
 
     fun installerFailed() {
-        waitingForPermission = false
         installRequested = false
         if (apk?.isFile != true) apk = null
         error = R.string.installer_unavailable

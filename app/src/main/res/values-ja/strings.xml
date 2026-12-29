@@ -12,7 +12,6 @@
     <string name="no_matching_apk_see_release">対応する APK がありません。リリースページを確認してください。</string>
     <string name="apk_verification_failed">検証に失敗したため、インストールを中止しました。</string>
     <string name="update_download_failed">ダウンロード失敗。接続と空き容量を確認してください。</string>
-    <string name="install_permission_denied">インストールが許可されていません。APK は保存済みです。</string>
     <string name="installer_unavailable">インストーラを開けません。リリースページを確認してください。</string>
     <string name="sync_retry_hint">同期未確認。ハートを長押しして再試行</string>
     <string name="remove_local_sync_failed">端末のお気に入りから外しましたが、pixiv のブックマークを解除できませんでした。</string>

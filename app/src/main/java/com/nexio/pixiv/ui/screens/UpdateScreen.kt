@@ -1,10 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.AnimationVector1D
@@ -98,7 +94,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -371,27 +366,16 @@ internal fun UpdateScreen(
         updates.error?.let { Toast.makeText(context, t(it), Toast.LENGTH_LONG).show() }
     }
 
-    // ── 安装交接：权限申请 + 拉起系统安装器（与 UpdateHost 同一套流程，页面内直接走）──
+    // 更新页回到前台后，直接将安装请求交给系统安装器。
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val foreground = lifecycleState == Lifecycle.State.RESUMED
-    fun canInstall() = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        updates.permissionResult(canInstall())
-    }
     LaunchedEffect(updates.installRequested, foreground) {
         if (!foreground || !updates.installRequested) return@LaunchedEffect
         try {
             val file = checkNotNull(updates.apk)
-            if (canInstall()) {
-                updates.handOff(permission = false)
-                context.startActivity(UpdateInstaller.intent(context, file))
-            } else {
-                updates.handOff(permission = true)
-                permission.launch(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()),
-                )
-            }
+            updates.handOff()
+            context.startActivity(UpdateInstaller.intent(context, file))
         } catch (_: Exception) {
             updates.installerFailed()
         }

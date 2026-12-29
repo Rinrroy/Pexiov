@@ -17,7 +17,6 @@
     <string name="no_matching_apk_see_release">No matching APK. See the release page.</string>
     <string name="apk_verification_failed">Verification failed. Installation stopped.</string>
     <string name="update_download_failed">Download failed. Check your connection and free space.</string>
-    <string name="install_permission_denied">Installation not allowed. The APK is still available.</string>
     <string name="installer_unavailable">Couldn’t open the installer. Try the release page.</string>
     <string name="sync_retry_hint">Sync unconfirmed. Hold the heart to retry.</string>
     <string name="remove_local_sync_failed">Local star removed. Couldn’t remove the pixiv bookmark.</string>

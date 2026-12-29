@@ -12,7 +12,6 @@
     <string name="no_matching_apk_see_release">找不到相符的安裝檔，請查看發行頁</string>
     <string name="apk_verification_failed">安裝檔驗證失敗，已停止安裝</string>
     <string name="update_download_failed">下載失敗，請檢查網路和可用空間</string>
-    <string name="install_permission_denied">尚未允許安裝，已保留安裝檔</string>
     <string name="installer_unavailable">無法開啟系統安裝介面，可前往發行頁下載</string>
     <string name="sync_retry_hint">同步未確認，長按愛心可重試</string>
     <string name="remove_local_sync_failed">pixiv 收藏未能取消，本機星標已移除</string>
