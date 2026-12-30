@@ -657,6 +657,8 @@ private fun NexioPixivAppContent(
             // 菜单 / 排行面板状态保持同一实例（切页只重置状态），避免每次 tab 变化都让排行页重组。
             val featuredMenu = remember { FeaturedMenuState() }
             var rankingPanel by remember { mutableStateOf<RankingPanel?>(null) }
+            // 退出登录确认弹窗：状态提在这里，弹窗打开时主页底栏与排行弹层走同一套 dock 让位。
+            var confirmLogout by remember { mutableStateOf(false) }
             LaunchedEffect(activeTab) {
                 if (activeTab == HomeTab.RANKING) {
                     rankingViewModel.ensureLoaded()
@@ -664,6 +666,7 @@ private fun NexioPixivAppContent(
                     featuredMenu.expanded = false
                     rankingPanel = null
                 }
+                if (activeTab != HomeTab.PROFILE) confirmLogout = false
             }
             val activeBehavior = homeBehaviors.getValue(activeTab)
             val activeListState = when (activeTab) {
@@ -1138,8 +1141,8 @@ private fun NexioPixivAppContent(
                                 { activeEditBar?.visible == true },
                             )
                             val editBarUp = activeEditBar?.visible == true
-                            // 编辑底栏升起、排行选日期/筛选弹层打开时，主页底栏都走同一套 560ms/260ms dock 让位
-                            val homeDockTarget = editBarUp || rankingPanel != null
+                            // 编辑底栏升起、排行选日期/筛选弹层、退出登录确认弹窗打开时，主页底栏都走同一套 560ms/260ms dock 让位
+                            val homeDockTarget = editBarUp || rankingPanel != null || confirmLogout
                             val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                             val homeDockProgress by homeDockTransition.animateFloat(
                                 transitionSpec = {
@@ -1179,6 +1182,8 @@ private fun NexioPixivAppContent(
                             val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
                             val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
                             val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
+                            val confirmLogoutLatest = rememberUpdatedState<(Boolean) -> Unit>({ confirmLogout = it })
+                            val stableConfirmLogout: (Boolean) -> Unit = remember { { confirmLogoutLatest.value(it) } }
                             MainPageVisibilityGate(visible = { stack.isEmpty() && !novelSessions.covered }) {
                                 DetailMorphLayerHost(
                                     host = mainMorphHost,
@@ -1376,6 +1381,8 @@ private fun NexioPixivAppContent(
                                                                 onLogout = pagerOnLogout,
                                                                 syncing = syncing,
                                                                 onSyncFavorites = pagerOnSyncFavorites,
+                                                                confirmLogout = confirmLogout,
+                                                                onConfirmLogoutChange = stableConfirmLogout,
                                                             )
                                                         }
                                                     }

@@ -49,6 +49,9 @@ internal fun MainPagerContent(
     recommendEditBar: EditBarHost? = null,
     /** 动态页编辑底栏宿主：动态页长按多选上报这里，由主界面底栏槽位绘制。 */
     feedEditBar: EditBarHost? = null,
+    /** 退出登录确认弹窗是否打开（状态在主界面，打开时主页底栏让位收起）。 */
+    confirmLogout: Boolean = false,
+    onConfirmLogoutChange: (Boolean) -> Unit = {},
 ) {
     // 四个页面常驻后，父层任何重组都会重跑这里：固定跳转回调实例，避免页面参数每帧变化导致整页重组。
     val pushLatest = rememberUpdatedState(onPush)
@@ -145,6 +148,8 @@ internal fun MainPagerContent(
                 onOpenHistory = openHistory,
                 onOpenFanbox = openFanbox,
                 onOpenDetail = openDetail,
+                confirmLogout = confirmLogout,
+                onConfirmLogoutChange = onConfirmLogoutChange,
             )
         }
     }

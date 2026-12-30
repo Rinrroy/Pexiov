@@ -109,10 +109,12 @@ internal fun SettingsScreen(
     onOpenHistory: () -> Unit = {},
     onOpenFanbox: () -> Unit = {},
     onOpenDetail: (Illust) -> Unit = {},
+    /** 退出登录确认弹窗显隐：状态提到主界面，弹窗打开时主页底栏同样让位收起。 */
+    confirmLogout: Boolean = false,
+    onConfirmLogoutChange: (Boolean) -> Unit = {},
 ) {
     val userId = AuthManager.userId.takeIf { AuthManager.isLoggedIn }
     var expanded by remember(userId) { mutableStateOf(false) }
-    var confirmLogout by remember(userId) { mutableStateOf(false) }
     var profile by remember(userId) { mutableStateOf<MyProfile?>(null) }
     var loadedWorks by remember(userId) { mutableStateOf(emptyList<Illust>()) }
     // 预热挂载的屏外页不提前拉资料；首次真正进入视口后只请求一次，二级页返回不重复请求。
@@ -161,7 +163,7 @@ internal fun SettingsScreen(
                             enabled = !syncing,
                             onClick = onSyncFavorites,
                         )
-                        ArrowPreference(title = t(R.string.sign_out), onClick = { confirmLogout = true })
+                        ArrowPreference(title = t(R.string.sign_out), onClick = { onConfirmLogoutChange(true) })
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -229,7 +231,7 @@ internal fun SettingsScreen(
         title = t(R.string.confirm_sign_out),
         summary = t(R.string.sign_out_summary),
         liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
-        onDismissRequest = { confirmLogout = false },
+        onDismissRequest = { onConfirmLogoutChange(false) },
     ) {
         Row(
             modifier = Modifier
@@ -239,13 +241,13 @@ internal fun SettingsScreen(
         ) {
             FlatTextButton(
                 text = t(R.string.cancel),
-                onClick = { confirmLogout = false },
+                onClick = { onConfirmLogoutChange(false) },
                 modifier = Modifier.weight(1f),
             )
             FlatTextButton(
                 text = t(R.string.exit),
                 onClick = {
-                    confirmLogout = false
+                    onConfirmLogoutChange(false)
                     onLogout()
                 },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
