@@ -156,11 +156,15 @@ object AppHttp {
     }
 
     private val imageBase: OkHttpClient by lazy {
-        base.newBuilder().cache(null).dispatcher(imageDispatcher).build()
+        base.newBuilder().cache(null).dispatcher(imageDispatcher).addInterceptor(ShaftImg.interceptor).build()
     }
 
     private val imageEch: OkHttpClient by lazy {
-        if (supported) ech.newBuilder().cache(null).dispatcher(imageDispatcher).build() else imageBase
+        if (supported) {
+            ech.newBuilder().cache(null).dispatcher(imageDispatcher).addInterceptor(ShaftImg.interceptor).build()
+        } else {
+            imageBase
+        }
     }
 
     val client: OkHttpClient get() = if (echActive) ech else base

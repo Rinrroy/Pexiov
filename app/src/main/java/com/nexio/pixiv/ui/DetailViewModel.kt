@@ -34,6 +34,10 @@ internal class DetailViewModel(
 
     var detail by mutableStateOf(initial)
         private set
+
+    /** 详情接口还没返回（列表条目只有标题和封面）：简介区先出骨架占位。 */
+    var detailLoading by mutableStateOf(initial.comment.isBlank() && initial.tags.isEmpty())
+        private set
     var recommendations by mutableStateOf<List<Illust>>(emptyList())
         private set
     var relatedLoadingMore by mutableStateOf(false)
@@ -87,8 +91,11 @@ internal class DetailViewModel(
         // 网络请求可以先跑，但结果不能在看片/形变动画中途写进 Compose 状态：
         // detail 变化会重组整张详情页并重新布局，动画中提交会把连贯动画拖出掉帧。
         viewModelScope.launch {
-            repository.illustDetail(initial.id)?.takeIf { it.id == initial.id }?.let { d ->
-                val merged = mergeIllustDetail(initial, d)
+            val fetched = repository.illustDetail(initial.id)?.takeIf { it.id == initial.id }
+            if (fetched == null) {
+                detailLoading = false
+            } else {
+                val merged = mergeIllustDetail(initial, fetched)
                 if (settleCommitted) commitDetail(merged) else pendingDetail = merged
             }
         }
@@ -97,6 +104,7 @@ internal class DetailViewModel(
     private fun commitDetail(merged: Illust) {
         val authorChanged = merged.userId != detail.userId
         detail = if (liked) merged.copy(likeCount = maxOf(detail.likeCount, merged.likeCount)) else merged
+        detailLoading = false
         // 列表条目没带画师 id（如外链预览）时，等详情回来再拉其他作品。
         if (extrasStarted && authorChanged) loadOtherWorks(merged.userId)
     }

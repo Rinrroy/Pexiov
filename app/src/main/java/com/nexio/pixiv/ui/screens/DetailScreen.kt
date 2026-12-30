@@ -131,10 +131,12 @@ import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.InlineCommentsState
+import com.nexio.pixiv.ui.components.LinkedSelectableText
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
+import com.nexio.pixiv.ui.components.SkeletonParagraph
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
@@ -494,6 +496,7 @@ private fun DetailContent(
                         viewerHost = viewerHost,
                         maxArtworkHeight = maxArtworkHeight,
                         contentReady = contentReady,
+                        detailLoading = viewModel.detailLoading,
                         onArtworkLoaded = onArtworkLoaded,
                         onOpenViewer = openViewer,
                         titleExpanded = titleExpanded,
@@ -673,6 +676,7 @@ private fun DetailTopSection(
     viewerHost: ViewerOverlayState,
     maxArtworkHeight: Dp,
     contentReady: State<Boolean>,
+    detailLoading: Boolean,
     onArtworkLoaded: () -> Unit,
     onOpenViewer: (Illust, Int, Boolean) -> Unit,
     titleExpanded: MutableState<Boolean>,
@@ -716,7 +720,7 @@ private fun DetailTopSection(
                 )
             }
         }
-        DetailArtworkInfo(detail = detail, titleExpanded = titleExpanded, onOpenTag = onOpenTag)
+        DetailArtworkInfo(detail = detail, titleExpanded = titleExpanded, detailLoading = detailLoading, onOpenTag = onOpenTag)
     }
 }
 
@@ -728,6 +732,7 @@ private fun DetailTopSection(
 private fun DetailArtworkInfo(
     detail: Illust,
     titleExpanded: MutableState<Boolean>,
+    detailLoading: Boolean,
     onOpenTag: (String) -> Unit,
 ) {
     val expanded = titleExpanded.value
@@ -749,7 +754,7 @@ private fun DetailArtworkInfo(
             .padding(bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ArtworkSummary(detail, expanded, onOpenTag) { titleExpanded.value = !titleExpanded.value }
+        ArtworkSummary(detail, expanded, detailLoading, onOpenTag) { titleExpanded.value = !titleExpanded.value }
         ArtworkStats(detail)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             NexioText(
@@ -983,12 +988,23 @@ internal fun fallbackArtworkRatio(width: Int, height: Int): Float =
     if (width > 0 && height > 0) width.toFloat() / height.toFloat() else 0.7f
 
 @Composable
-private fun ArtworkSummary(detail: Illust, expanded: Boolean, onOpenTag: (String) -> Unit, onToggle: () -> Unit) {
+private fun ArtworkSummary(
+    detail: Illust,
+    expanded: Boolean,
+    loading: Boolean,
+    onOpenTag: (String) -> Unit,
+    onToggle: () -> Unit,
+) {
     val intro = remember(detail.comment) { stripHtml(detail.comment) }
     val hasContent = intro.isNotBlank() || detail.tags.isNotEmpty()
     Column(Modifier.fillMaxWidth()) {
-        ArtworkTitle(detail, expanded, onToggle.takeIf { hasContent })
-        if (!hasContent) return@Column
+        ArtworkTitle(detail, expanded, onToggle.takeIf { hasContent || loading })
+        if (!hasContent) {
+            if (loading && expanded) {
+                SkeletonParagraph(lines = 3, modifier = Modifier.padding(top = 8.dp))
+            }
+            return@Column
+        }
         val translated = if (intro.isNotBlank()) {
             val official = remember(detail.captionTranslation) { stripHtml(detail.captionTranslation) }
             rememberTranslatedText(intro, official)
@@ -998,7 +1014,7 @@ private fun ArtworkSummary(detail: Illust, expanded: Boolean, onOpenTag: (String
         AnimatedVisibility(visible = expanded) {
             Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (translated != null) {
-                    NexioText(
+                    LinkedSelectableText(
                         text = translated.text,
                         style = NexioTheme.textStyles.body2,
                         color = NexioTheme.colorScheme.onSurface,

@@ -1306,4 +1306,27 @@
     <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
     <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
     <string name="viewer_end_of_pages">You’ve reached the last page, nya~</string>
+    <string name="series_sync_cloud">Sync cloud follows</string>
+    <string name="series_syncing">Syncing cloud follows, nya~</string>
+    <string name="series_sync_done">Cloud follows synced: %1$d imported, %2$d uploaded, nya~</string>
+    <string name="series_sync_partial">Cloud sync partly failed: %1$d imported, %2$d uploaded, %3$d failed, nya~</string>
+    <string name="series_sync_need_web">Sign in to pixiv in-app first to sync cloud follows, nya~</string>
+    <string name="series_sync_failed">Couldn’t sync cloud follows, nya~</string>
+    <string name="detail_intro_loading">Loading the description, nya~</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_default">Default pink</string>
+    <string name="app_icon_old">Old teal</string>
+    <string name="app_icon_changed">Home icon switched; give the launcher a moment to refresh, nya~</string>
+    <string name="app_icon_failed">Couldn’t switch the app icon, nya~</string>
+    <string name="viewing_mode">Multi-page viewing</string>
+    <string name="viewing_mode_paged">Swipe pages</string>
+    <string name="viewing_mode_scroll">Vertical scroll</string>
+    <string name="novel_page_mode">Novel reading mode</string>
+    <string name="novel_page_paged">Swipe pages</string>
+    <string name="novel_page_scroll">Vertical scroll</string>
+    <string name="viewing_reading_group">Reading &amp; viewing</string>
+    <string name="series_sync_push_ok">Followed saved to your pixiv account, nya~</string>
+    <string name="series_sync_push_unfollowed">Removed from your pixiv follows, nya~</string>
+    <string name="series_sync_push_need_web">Saved locally only: sign in to pixiv web in-app to sync follows to your account, nya~</string>
+    <string name="series_sync_push_failed">Saved locally, but syncing to pixiv failed, nya~</string>
 </resources>

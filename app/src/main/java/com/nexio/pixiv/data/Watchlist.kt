@@ -73,6 +73,22 @@ internal object WatchlistApi {
         }
     }
 
+    /**
+     * 追更 / 取消追更：pixiv 网页接口（需要应用内网页登录 Cookie + csrf）。
+     * 小说系列走 `/ajax/novel/series/{id}/watch|unwatch`，漫画系列走 `/ajax/illust/series/{id}/watch|unwatch`。
+     */
+    suspend fun setWatched(ref: SeriesRef, watched: Boolean) {
+        require(ref.id > 0) { "invalid series id" }
+        val kind = if (ref.novel) "novel" else "illust"
+        val action = if (watched) "watch" else "unwatch"
+        val referer = if (ref.novel) "https://www.pixiv.net/novel/series/${ref.id}" else "https://www.pixiv.net/"
+        PixivWeb.postJson(
+            path = "/ajax/$kind/series/${ref.id}/$action",
+            referer = referer,
+            mapFailure = { code, message -> PixivWeb.webFailureMessage(code, message) },
+        ) { "{}" }
+    }
+
     /** 把追更的系列 id 补成可显示的条目（标题 + 最新篇）。单个系列失败不影响其它。 */
     suspend fun load(account: Long): List<WatchSeries> {
         val ids = watchedSeriesIds()

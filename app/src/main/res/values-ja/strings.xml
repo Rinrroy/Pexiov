@@ -1280,4 +1280,27 @@
     <string name="feed_kind_order_default">イラスト · 漫画 · 小説</string>
     <string name="feed_kind_order_novel_first">小説 · イラスト · 漫画</string>
     <string name="viewer_end_of_pages">これ以上ページはないにゃ～</string>
+    <string name="series_sync_cloud">クラウド追いかけを同期</string>
+    <string name="series_syncing">クラウドの追いかけを同期中にゃ…</string>
+    <string name="series_sync_done">クラウド追いかけを同期しました：%1$d件取り込み、%2$d件アップロードにゃ～</string>
+    <string name="series_sync_partial">クラウド同期が一部失敗：%1$d件取り込み、%2$d件アップロード、%3$d件失敗にゃ～</string>
+    <string name="series_sync_need_web">クラウド追いかけを同期するには、アプリ内でpixivにWebログインしてにゃ</string>
+    <string name="series_sync_failed">クラウド追いかけの同期に失敗したにゃ</string>
+    <string name="detail_intro_loading">説明を読み込み中にゃ…</string>
+    <string name="app_icon">アプリアイコン</string>
+    <string name="app_icon_default">デフォルトピンク</string>
+    <string name="app_icon_old">旧版ティール</string>
+    <string name="app_icon_changed">ホームアイコンを切り替えました。ランチャーの更新を少し待ってにゃ～</string>
+    <string name="app_icon_failed">アプリアイコンの切り替えに失敗したにゃ</string>
+    <string name="viewing_mode">複数ページの表示方式</string>
+    <string name="viewing_mode_paged">左右めくり</string>
+    <string name="viewing_mode_scroll">縦スクロール</string>
+    <string name="novel_page_mode">小説の読書方式</string>
+    <string name="novel_page_paged">左右めくり</string>
+    <string name="novel_page_scroll">縦スクロール</string>
+    <string name="viewing_reading_group">表示と読書</string>
+    <string name="series_sync_push_ok">アカウントの追いかけに同期しましたにゃ～</string>
+    <string name="series_sync_push_unfollowed">アカウントの追いかけから外しましたにゃ～</string>
+    <string name="series_sync_push_need_web">ローカルだけに保存しました：アカウントに同期するにはアプリ内でpixivにWebログインしてにゃ</string>
+    <string name="series_sync_push_failed">ローカルには保存しましたが、アカウントへの同期に失敗したにゃ</string>
 </resources>

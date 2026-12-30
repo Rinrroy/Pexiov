@@ -1280,4 +1280,27 @@
     <string name="feed_kind_order_default">插画 · 漫画 · 小说</string>
     <string name="feed_kind_order_novel_first">小说 · 插画 · 漫画</string>
     <string name="viewer_end_of_pages">已是最后一页了喵～</string>
+    <string name="series_sync_cloud">同步云端追更</string>
+    <string name="series_syncing">正在同步云端追更喵…</string>
+    <string name="series_sync_done">云端追更已同步：导入 %1$d 个，上传 %2$d 个喵～</string>
+    <string name="series_sync_partial">云端同步没全成：导入 %1$d 个，上传 %2$d 个，%3$d 个失败喵～</string>
+    <string name="series_sync_need_web">先在应用内网页登录 pixiv，才能同步云端追更喵</string>
+    <string name="series_sync_failed">云端追更同步失败喵</string>
+    <string name="detail_intro_loading">简介加载中喵…</string>
+    <string name="app_icon">应用图标</string>
+    <string name="app_icon_default">默认粉</string>
+    <string name="app_icon_old">旧版青</string>
+    <string name="app_icon_changed">桌面图标已切换，等桌面刷新一下喵～</string>
+    <string name="app_icon_failed">应用图标切换失败喵</string>
+    <string name="viewing_mode">多图查看方式</string>
+    <string name="viewing_mode_paged">左右翻页</string>
+    <string name="viewing_mode_scroll">上下滚动（卷轴）</string>
+    <string name="novel_page_mode">小说阅读方式</string>
+    <string name="novel_page_paged">左右翻页</string>
+    <string name="novel_page_scroll">上下滚动（卷轴）</string>
+    <string name="viewing_reading_group">查看与阅读</string>
+    <string name="series_sync_push_ok">已同步到账号的追更喵～</string>
+    <string name="series_sync_push_unfollowed">已从账号追更移除喵～</string>
+    <string name="series_sync_push_need_web">只存在本地：要先在应用内网页登录 pixiv 才能同步到账号喵</string>
+    <string name="series_sync_push_failed">已存在本地，但同步到账号失败喵</string>
 </resources>
