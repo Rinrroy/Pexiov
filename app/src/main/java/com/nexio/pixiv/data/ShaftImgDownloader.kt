@@ -14,7 +14,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -397,6 +399,7 @@ internal object ShaftImgDownloader {
         var next = start
         var attempt = 0
         while (next <= end) {
+            currentCoroutineContext().ensureActive()
             ensureNotPaused()
             val hostSecondary = if (attempt >= 2) false else secondary
             val url = ShaftImg.toCdn(original, hostSecondary) ?: throw IOException("not eligible")
