@@ -6,7 +6,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -16,10 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,12 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -45,6 +52,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import coil.compose.AsyncImage
+import coil.decode.DataSource
 import coil.fetch.Fetcher
 import coil.request.ImageRequest
 import com.haooz.nexioui.icon.NexioIcons
@@ -58,6 +66,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
 import java.util.concurrent.ArrayBlockingQueue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -149,11 +158,51 @@ internal class WorkArt(val url: String) {
     var strip by mutableStateOf(strips.get(url))
         private set
 
-    // 只在滚动停止后读取展示位图，避免为色带再次加载、解码和缓存同一 URL。
+    // 缓存命中只表示倒影可用。封面和倒影共用同一个显示进度，避免任意一侧抢先出现。
+    var progress by mutableFloatStateOf(0f)
+        private set
+    var pulse by mutableStateOf<State<Float>?>(null)
+    var failed by mutableStateOf(false)
+
     suspend fun prepare(bitmap: Bitmap) {
         if (strip != null || url.isBlank()) return
         strip = withContext(stripDispatcher) {
             strips.get(url) ?: coverStrip(bitmap).also { strips.put(url, it) }
+        }
+    }
+
+    suspend fun reveal(bitmap: Bitmap?, fromMemory: Boolean) {
+        if (progress == 1f) return
+        if (bitmap != null) {
+            try {
+                prepare(bitmap)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 取样失败时仍显示原图和可读的信息栏。
+            }
+        }
+        if (fromMemory) {
+            progress = 1f
+        } else {
+            animate(0f, 1f, animationSpec = tween(160)) { value, _ -> progress = value }
+        }
+    }
+}
+
+/** 封面和信息栏共用不透明占位色与脉冲，只在绘制时读取动画，避免逐帧重组卡片。 */
+@Composable
+internal fun Modifier.coverReveal(art: WorkArt): Modifier {
+    val colors = NexioTheme.colorScheme
+    val base = lerp(colors.surfaceContainer, colors.onSurface, 0.045f)
+    val highlight = colors.surfaceContainerHighest
+    val maxAlpha = if (NexioTheme.isDark) 0.55f else 0.75f
+    return drawWithContent {
+        val progress = if (art.failed) 1f else art.progress
+        if (progress > 0f) drawContent()
+        if (progress < 1f) {
+            val pulse = (art.pulse?.value ?: 0f) * maxAlpha
+            drawRect(lerp(base, highlight, pulse), alpha = 1f - progress)
         }
     }
 }
@@ -185,18 +234,19 @@ internal fun WorkCover(
     onBitmap: ((ImageBitmap) -> Unit)? = null,
     onReady: () -> Unit = {},
     onSize: ((width: Int, height: Int) -> Unit)? = null,
-) {
+) = key(art) {
     val context = LocalContext.current
-    val scope = key(art) { rememberCoroutineScope() }
-    var attempt by remember(art) { mutableIntStateOf(0) }
-    var failed by remember(art, attempt) { mutableStateOf(false) }
-    var loading by remember(art, attempt) { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember(attempt) { mutableStateOf(true) }
     // 软件位图仍由 Coil 预上传给 GPU。色带就绪后不重建请求，避免重复触发 onSuccess。
     val request = remember(context, art, attempt, needsStrip, gridState) {
         ImageRequest.Builder(context).data(art.url)
             .allowHardware(!needsStrip || art.strip != null)
             .setParameter("attempt", attempt, memoryCacheKey = null)
             .apply {
+                // 带倒影的卡片由 coverReveal 统一淡入，关闭 Coil 独立的封面动画。
+                if (needsStrip) crossfade(false)
                 // 只对滚动中刚进入的卡片安装，已显示的卡片不订阅滚动状态，手动重试也不等待。
                 if (attempt == 0 && gridState != null && Snapshot.withoutReadObservation { gridState.isScrollInProgress }) {
                     fetcherFactory<Uri> { _, _, _ -> scrollingCoverFetcher(isScrolling = { gridState.isScrollInProgress }) }
@@ -204,43 +254,34 @@ internal fun WorkCover(
             }
             .build()
     }
-    val dark = NexioTheme.isDark
     Box(modifier.background(NexioTheme.colorScheme.onSurface.copy(alpha = 0.045f)), contentAlignment = Alignment.Center) {
         AsyncImage(
             model = request,
             contentDescription = title,
             contentScale = scale,
             filterQuality = FilterQuality.Medium,
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (needsStrip) Modifier.fillMaxSize().coverReveal(art) else Modifier.fillMaxSize(),
             onError = {
                 loading = false
-                failed = true
+                art.failed = true
                 onReady()
             },
             onSuccess = { state ->
-                loading = false
-                failed = false
+                art.failed = false
                 val bitmap = (state.result.drawable as? BitmapDrawable)?.bitmap
                 if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
                     onBitmap?.invoke(bitmap.asImageBitmap())
                     onSize?.invoke(bitmap.width, bitmap.height)
                 }
-                if (!needsStrip || bitmap == null || art.strip != null) {
+                if (!needsStrip) {
+                    loading = false
                     onReady()
                 } else {
-                    scope.launch {
-                        try {
-                            if (gridState != null && gridState.isScrollInProgress) {
-                                snapshotFlow { gridState.isScrollInProgress }.first { !it }
-                            }
-                            art.prepare(bitmap)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            // 取样失败仍可打开原图，文字区域使用默认底色。
-                        } finally {
-                            onReady()
-                        }
+                    val fromMemory = state.result.dataSource == DataSource.MEMORY_CACHE
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        art.reveal(bitmap, fromMemory)
+                        loading = false
+                        onReady()
                     }
                 }
             },
@@ -249,15 +290,28 @@ internal fun WorkCover(
             var waiting by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 delay(160)
-                waiting = true
+                waiting = art.progress == 0f
             }
-            if (waiting) TilePulseOverlay(dark, rememberTilePulse(), Modifier.matchParentSize())
+            if (waiting) {
+                val pulse = rememberTilePulse()
+                if (needsStrip) {
+                    DisposableEffect(art, pulse) {
+                        art.pulse = pulse
+                        onDispose { art.pulse = null }
+                    }
+                } else {
+                    TilePulseOverlay(NexioTheme.isDark, pulse, Modifier.matchParentSize())
+                }
+            }
         }
-        if (failed && allowRetry) {
+        if (art.failed && allowRetry) {
             Icon(
                 NexioIcons.Refresh,
                 t(R.string.local_ui_0138),
-                Modifier.size(44.dp).clip(ContinuousCapsule).clickable(role = Role.Button) { attempt++ }.padding(12.dp),
+                Modifier.size(44.dp).clip(ContinuousCapsule).clickable(role = Role.Button) {
+                    art.failed = false
+                    attempt++
+                }.padding(12.dp),
                 tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             )
         }
@@ -265,7 +319,8 @@ internal fun WorkCover(
 }
 
 /** 封面保持原比例，底部纹理向信息区延伸，暗色渐变保证浅色作品上的白字对比度。 */
-internal fun Modifier.coverBand(art: WorkArt) = drawWithCache {
+@Composable
+internal fun Modifier.coverBand(art: WorkArt) = coverReveal(art).drawWithCache {
     val strip = art.strip
     val overlap = 16.dp.roundToPx()
     val dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
@@ -282,12 +337,13 @@ internal fun Modifier.coverBand(art: WorkArt) = drawWithCache {
         endY = size.height,
     )
     onDrawBehind {
-        if (strip != null) {
+        if (strip != null && !art.failed) {
             drawImage(strip, dstSize = dstSize, filterQuality = FilterQuality.Low)
+            // 上方 16dp 跨出了信息栏的占位遮罩，也要跟随封面淡入。
+            drawRect(fade, topLeft = fadeTopLeft, size = fadeSize, alpha = art.progress)
         } else {
-            drawRect(Color(0xFF727B8A))
+            drawRect(Color(0xFF606A78))
         }
-        drawRect(fade, topLeft = fadeTopLeft, size = fadeSize)
     }
 }
 
@@ -295,14 +351,14 @@ internal fun Modifier.coverWash(art: WorkArt, surface: Color) = drawWithCache {
     val strip = art.strip
     val mask = Brush.horizontalGradient(listOf(surface.copy(alpha = 0f), surface), endX = size.width * 0.9f)
     onDrawBehind {
-        if (strip != null) {
+        if (strip != null && art.progress > 0f) {
             drawImage(
                 strip,
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                alpha = 0.13f,
+                alpha = 0.13f * art.progress,
             )
-            drawRect(mask)
+            drawRect(mask, alpha = art.progress)
         }
     }
 }
