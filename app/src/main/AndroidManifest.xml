@@ -157,7 +157,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 可切换的应用图标入口：同一时间只启用一个 alias，由 AppIconManager 切换 -->
+        <!-- 可切换的应用图标入口：默认粉 / 旧版青；同一时间只启用一个 alias，由 AppIconManager 切换 -->
         <activity-alias
             android:name=".LauncherDefault"
             android:targetActivity=".MainActivity"
@@ -165,19 +165,6 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher"
-            android:label="@string/app_name">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".LauncherDark"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_alt_dark"
-            android:roundIcon="@mipmap/ic_launcher_alt_dark"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

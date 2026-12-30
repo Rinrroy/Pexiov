@@ -1289,7 +1289,6 @@
     <string name="detail_intro_loading">簡介載入中喵…</string>
     <string name="app_icon">應用圖示</string>
     <string name="app_icon_default">預設粉</string>
-    <string name="app_icon_dark">深色</string>
     <string name="app_icon_old">舊版青</string>
     <string name="app_icon_changed">桌面圖示已切換，等桌面刷新一下喵～</string>
     <string name="app_icon_failed">應用圖示切換失敗喵</string>
@@ -1300,4 +1299,8 @@
     <string name="novel_page_paged">左右翻頁</string>
     <string name="novel_page_scroll">上下捲動（捲軸）</string>
     <string name="viewing_reading_group">查看與閱讀</string>
+    <string name="series_sync_push_ok">已同步到帳號的追更喵～</string>
+    <string name="series_sync_push_unfollowed">已從帳號追更移除喵～</string>
+    <string name="series_sync_push_need_web">只存在本機：要先在應用內網頁登入 pixiv 才能同步到帳號喵</string>
+    <string name="series_sync_push_failed">已存在本機，但同步到帳號失敗喵</string>
 </resources>

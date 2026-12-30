@@ -75,6 +75,8 @@ internal fun SeriesScreen(
 ) {
     val owner = SeriesApi.owner
     val filter = SeriesFilter.current()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     key(owner, ref.key, filter) {
         val entries by SeriesStore.state.collectAsState()
         val entry = entries["$owner/${ref.key}"]
@@ -135,12 +137,21 @@ internal fun SeriesScreen(
                             FlatTextButton(
                                 text = t(if (followed) R.string.unfollow_series else R.string.follow_series),
                                 onClick = {
+                                    val watched = !followed
                                     if (followed) {
                                         SeriesStore.unfollow(owner, ref)
-                                        SeriesSync.pushAsync(ref, watched = false)
                                     } else if (data != null) {
                                         SeriesStore.follow(owner, data)
-                                        SeriesSync.pushAsync(ref, watched = true)
+                                    } else {
+                                        return@FlatTextButton
+                                    }
+                                    scope.launch {
+                                        val outcome = SeriesSync.push(ref, watched)
+                                        Toast.makeText(
+                                            context.applicationContext,
+                                            SeriesSync.pushMessage(outcome, watched),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 },
                                 modifier = Modifier.weight(1f),

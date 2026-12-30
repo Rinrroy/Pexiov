@@ -5,11 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.nexio.pixiv.R
 
-/** 桌面图标样式：对应 AndroidManifest 里三个同名 activity-alias。 */
+/** 桌面图标样式：对应 AndroidManifest 里两个 activity-alias。 */
 internal enum class AppIconStyle(val id: Int, val label: Int, val alias: String) {
     DEFAULT(0, R.string.app_icon_default, "LauncherDefault"),
-    DARK(1, R.string.app_icon_dark, "LauncherDark"),
-    OLD(2, R.string.app_icon_old, "LauncherOld"),
+    OLD(1, R.string.app_icon_old, "LauncherOld"),
     ;
 
     companion object {

@@ -22,14 +22,34 @@ internal object SeriesSync {
     private val _status = MutableStateFlow<String?>(null)
     val status = _status.asStateFlow()
 
+    /** 追更 \/ 取消追更写入账号（pixiv 云端追更）的结果，给界面弹 Toast 用。 */
+    enum class PushOutcome { SYNCED, NEED_WEB_LOGIN, FAILED }
+
     /**
-     * 追更 / 取消追更后尽力写云端；没有网页登录 Cookie 时静默跳过，本地照常生效。
+     * 把一次追更 \/ 取消追更同步到账号。
+     *
+     * pixiv 的追更写接口是网页接口，必须先在应用内网页登录（WebView Cookie + csrf）；
+     * 没有网页登录态时本地照常生效，返回 [PushOutcome.NEED_WEB_LOGIN]。
      */
-    fun pushAsync(ref: SeriesRef, watched: Boolean) {
-        if (ref.id <= 0 || !AuthManager.isLoggedIn || WatchlistApi.webCookie() == null) return
-        scope.launch {
-            runCatching { WatchlistApi.setWatched(ref, watched) }
+    suspend fun push(ref: SeriesRef, watched: Boolean): PushOutcome {
+        if (ref.id <= 0 || !AuthManager.isLoggedIn || WatchlistApi.webCookie() == null) {
+            return PushOutcome.NEED_WEB_LOGIN
         }
+        return try {
+            WatchlistApi.setWatched(ref, watched)
+            PushOutcome.SYNCED
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            PushOutcome.FAILED
+        }
+    }
+
+    /** 界面提示文案。 */
+    fun pushMessage(outcome: PushOutcome, watched: Boolean): String = when (outcome) {
+        PushOutcome.SYNCED -> t(if (watched) R.string.series_sync_push_ok else R.string.series_sync_push_unfollowed)
+        PushOutcome.NEED_WEB_LOGIN -> t(R.string.series_sync_push_need_web)
+        PushOutcome.FAILED -> t(R.string.series_sync_push_failed)
     }
 
     /**
