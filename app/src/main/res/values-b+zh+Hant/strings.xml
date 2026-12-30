@@ -1280,4 +1280,11 @@
     <string name="feed_kind_order_default">插畫 · 漫畫 · 小說</string>
     <string name="feed_kind_order_novel_first">小說 · 插畫 · 漫畫</string>
     <string name="viewer_end_of_pages">已是最後一頁了喵～</string>
+    <string name="series_sync_cloud">同步雲端追更</string>
+    <string name="series_syncing">正在同步雲端追更喵…</string>
+    <string name="series_sync_done">雲端追更已同步：匯入 %1$d 個，上傳 %2$d 個喵～</string>
+    <string name="series_sync_partial">雲端同步沒全成：匯入 %1$d 個，上傳 %2$d 個，%3$d 個失敗喵～</string>
+    <string name="series_sync_need_web">先在應用內網頁登入 pixiv，才能同步雲端追更喵</string>
+    <string name="series_sync_failed">雲端追更同步失敗喵</string>
+    <string name="detail_intro_loading">簡介載入中喵…</string>
 </resources>

@@ -1280,4 +1280,11 @@
     <string name="feed_kind_order_default">イラスト · 漫画 · 小説</string>
     <string name="feed_kind_order_novel_first">小説 · イラスト · 漫画</string>
     <string name="viewer_end_of_pages">これ以上ページはないにゃ～</string>
+    <string name="series_sync_cloud">クラウド追いかけを同期</string>
+    <string name="series_syncing">クラウドの追いかけを同期中にゃ…</string>
+    <string name="series_sync_done">クラウド追いかけを同期しました：%1$d件取り込み、%2$d件アップロードにゃ～</string>
+    <string name="series_sync_partial">クラウド同期が一部失敗：%1$d件取り込み、%2$d件アップロード、%3$d件失敗にゃ～</string>
+    <string name="series_sync_need_web">クラウド追いかけを同期するには、アプリ内でpixivにWebログインしてにゃ</string>
+    <string name="series_sync_failed">クラウド追いかけの同期に失敗したにゃ</string>
+    <string name="detail_intro_loading">説明を読み込み中にゃ…</string>
 </resources>
