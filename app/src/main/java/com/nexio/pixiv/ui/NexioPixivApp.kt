@@ -29,6 +29,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -168,6 +170,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -706,6 +709,39 @@ private fun NexioPixivAppContent(
             val pageTransition = rememberNavTransitionState(initialValue = 1f)
             // 形变详情页的宿主层：主界面（"main"）与每个页面栈层各一份（各层组合时由 rememberDetailMorphHost 创建）
             val morphHosts = remember { mutableMapOf<String, DetailMorphHostState>() }
+            // 二级页栈的宿主托管 ViewModel 仓与可保存状态仓：深层埋栈卸载 UI 树时保留业务数据与滚动位置，出栈时统一清理。
+            val stackViewModelStores = remember { RetainedViewModelStores() }
+            val stackSaveableStateHolder = rememberSaveableStateHolder()
+            var stackEpoch by remember { mutableIntStateOf(0) }
+            // 按页面实例身份记录 NexioNavStack 分配的 layerKey（同路由重复压栈时也能一一对应）。
+            val pageLayerKeys = remember { java.util.IdentityHashMap<Page, String>() }
+            DisposableEffect(stackViewModelStores, morphHosts) {
+                onDispose {
+                    stackViewModelStores.clearAll()
+                    morphHosts.values.forEach { it.clear() }
+                }
+            }
+            // 转场落定后按 LRU 裁剪超额埋层 ViewModel 仓（单页永久出栈的清理交由 NexioNavStack 层的
+            // DisposableEffect 在退场动画彻底结束时执行，避免 pop 首帧就把退场中的 ViewModel 提前销毁）。
+            LaunchedEffect(stack, pageTransition) {
+                snapshotFlow {
+                    val settled = pageTransition.value >= 1f
+                    Triple(settled, stackEpoch, stack.toList())
+                }
+                    .distinctUntilChanged()
+                    .collect { (settled, epoch, currentStack) ->
+                        if (!settled || currentStack.size <= RetainedViewModelStores.DefaultMaxRetainedStores) return@collect
+                        val pinned = buildSet {
+                            currentStack.takeLast(2).forEach { p ->
+                                pageLayerKeys[p]?.let { add("$epoch:$it") }
+                            }
+                            lastPopped?.let { p ->
+                                pageLayerKeys[p]?.let { add("$epoch:$it") }
+                            }
+                        }
+                        stackViewModelStores.trimBuried(pinned)
+                    }
+            }
             // 重建（旋转 / 深浅切换等）后页面栈是空的：清掉上一轮残留的源卡登记
             LaunchedEffect(Unit) { DetailHeroRegistry.clear() }
 
@@ -784,13 +820,21 @@ private fun NexioPixivAppContent(
                 com.nexio.pixiv.data.FeatureLog.trace("页面", "pop", removed.key)
                 // 只清会话、不从表里删宿主：rememberDetailMorphHost 把宿主对象记在记忆里，
                 // 表项被删掉后不会重新登记，之后所有详情都只能走滑动转场（一镜到底失效）。
-                morphHosts[removed.key]?.clear()
+                // 按该实例真实的 layerKey 清理，避免同路由重复压栈时误清下层宿主。
+                val removedLayerKey = pageLayerKeys[removed] ?: removed.key
+                morphHosts[removedLayerKey]?.clear()
                 lastPopped = removed
             }
 
             fun resetStack() {
                 novelSessions.clear()
+                val oldEpoch = stackEpoch
+                val oldLayerKeys = pageLayerKeys.values.toList()
+                pageLayerKeys.clear()
+                stackEpoch++
                 stack.clear()
+                oldLayerKeys.forEach { stackSaveableStateHolder.removeState("$oldEpoch:$it") }
+                stackViewModelStores.clearAll()
                 morphHosts.values.forEach { it.clear() }
                 direction = NavStackDirection.Push
             }
@@ -1062,7 +1106,7 @@ private fun NexioPixivAppContent(
                             val recommendEditBar = rememberEditBarHost()
                             val feedEditBar = rememberEditBarHost()
                             // 平板走侧栏，不启动手机底栏的形变动画。
-                            val morphDock = if (isTablet) null else rememberMorphDockMotion(mainMorphHost.coordinator)
+                            val morphDock = if (isTablet) null else rememberMorphDockMotion(mainMorphHost)
                             // 原底栏 ↔ 编辑底栏 交替联动（MGAide 的 dock 参数）：
                             // 让位时原底栏向底边中心缩小到 0.72 + 50px 模糊 + 淡出（560ms）；退出后 260ms 浮回。
                             val activeEditBar: EditBarHost? = when (activeTab) {
@@ -1344,17 +1388,65 @@ private fun NexioPixivAppContent(
                         predictiveBackEnabled = { !AppSettings.disablePredictiveBack },
                         onBack = { pop() },
                     ) { layerKey, page ->
+                        val epochAtLayer = stackEpoch
+                        val storeKey = "$epochAtLayer:$layerKey"
+                        // 挂在 isBuried 分支之外，与 NexioNavStack（routes + exiting 统一 key(layerKey)）同生共死：
+                        // - 埋层卸载时不触发 onDispose，保留 ViewModel / SaveableState / morphHost；
+                        // - 真正退场动画彻底结束被 NexioNavStack 销毁时精准释放三方资源（含重复路由后缀 key）。
+                        DisposableEffect(storeKey) {
+                            pageLayerKeys[page] = layerKey
+                            onDispose {
+                                if (pageLayerKeys[page] == layerKey) pageLayerKeys.remove(page)
+                                stackViewModelStores.remove(storeKey)
+                                stackSaveableStateHolder.removeState(storeKey)
+                                if (stackEpoch == epochAtLayer &&
+                                    layerKey != MAIN_MORPH_LAYER_KEY &&
+                                    layerKey !in pageLayerKeys.values
+                                ) {
+                                    morphHosts.remove(layerKey)?.clear()
+                                }
+                            }
+                        }
+                        // 仅挂载栈顶 2 层及正在退场的页：被 2 层以上盖住的深层路由在转场落定后进入埋层态，
+                        // 且在后续压栈/退场转场中持续保持埋层（不因 pageTransition < 1f 被全部重新挂载）；
+                        // 通过独立 stackSaveableStateHolder.SaveableStateProvider 包裹非埋层子树，
+                        // 埋层退出组合时真正触发 performSave 保存滚动位置，返回时无缝恢复。
+                        val inActiveWindow by remember(page) {
+                            derivedStateOf {
+                                val size = stack.size
+                                size <= 2 ||
+                                    page === stack[size - 1] ||
+                                    page === stack[size - 2] ||
+                                    page === lastPopped
+                            }
+                        }
+                        var buriedWhenInactive by remember(page) { mutableStateOf(false) }
+                        LaunchedEffect(page, inActiveWindow) {
+                            if (inActiveWindow) {
+                                buriedWhenInactive = false
+                            } else if (!buriedWhenInactive) {
+                                snapshotFlow { pageTransition.value >= 1f }.first { it }
+                                buriedWhenInactive = true
+                            }
+                        }
+                        val isBuried = isRouteBuried(inActiveWindow, buriedWhenInactive)
+                        if (isBuried) {
+                            Box(Modifier.fillMaxSize())
+                            return@NexioNavStack
+                        }
                         // 每层页面都是形变宿主：详情形变浮层叠加在本层内容之上，
                         // 从详情继续压栈的页面仍在本栈里，自然盖在浮层之上
-                        DetailMorphLayerHost(
-                            host = rememberDetailMorphHost(layerKey),
+                        SaveableRouteMorphHost(
+                            saveableStateHolder = stackSaveableStateHolder,
+                            storeKey = storeKey,
+                            layerKey = layerKey,
                             isTopLayer = { stack.lastOrNull()?.key == layerKey },
                             onForwardBack = { pop() },
                             screenCornerRadius = morphScreenCorner,
                             detailContent = detailPageContent,
                             onMorphStalled = openStalledDetail,
                         ) {
-                            PageViewModelScope(layerKey) {
+                            ScopedViewModelStoreProvider(stackViewModelStores, storeKey) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1699,6 +1791,42 @@ private fun NexioPixivAppContent(
                 }
             }
         }
+    }
+}
+
+/**
+ * 路由是否处于埋层卸载态：进入活跃窗口（栈顶 2 层或退场中）时立即同步恢复挂载，
+ * 离开活跃窗口且转场落定置位 [buriedWhenInactive] 后持续保持卸载，不随后续转场进度反复重挂。
+ */
+internal fun isRouteBuried(inActiveWindow: Boolean, buriedWhenInactive: Boolean): Boolean =
+    !inActiveWindow && buriedWhenInactive
+
+/**
+ * 路由层挂载容器：用独立 [SaveableStateHolder] 包裹非埋层子树与 [DetailMorphLayerHost]，
+ * 保证路由进入埋层离开组合时真正触发 `SaveableStateProvider.onDispose` 保存滚动与输入状态。
+ */
+@Composable
+private fun SaveableRouteMorphHost(
+    saveableStateHolder: SaveableStateHolder,
+    storeKey: String,
+    layerKey: String,
+    isTopLayer: () -> Boolean,
+    onForwardBack: () -> Unit,
+    screenCornerRadius: com.haooz.nexioui.window.ScreenCornerRadiiPx,
+    detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
+    onMorphStalled: (Page.Detail) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    saveableStateHolder.SaveableStateProvider(storeKey) {
+        DetailMorphLayerHost(
+            host = rememberDetailMorphHost(layerKey),
+            isTopLayer = isTopLayer,
+            onForwardBack = onForwardBack,
+            screenCornerRadius = screenCornerRadius,
+            detailContent = detailContent,
+            onMorphStalled = onMorphStalled,
+            content = content,
+        )
     }
 }
 

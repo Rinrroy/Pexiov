@@ -41,6 +41,7 @@ import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import com.haooz.nexioui.navigationback.rememberNavigationBack
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.NavTransitionConfig
+import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -187,11 +188,13 @@ internal fun NovelDetailLayer(
     val visible = LocalPageVisible.current
     Box(Modifier.fillMaxSize()) {
         DetailMorphBackdrop(sessions, { sessions.covered }) {
-            CompositionLocalProvider(
-                LocalRelatedNovelSessions provides sessions,
-                LocalPageVisible provides (visible && !covered),
-            ) {
-                content(page, back)
+            Box(Modifier.fillMaxSize().skipDrawWhen(paused = { covered })) {
+                CompositionLocalProvider(
+                    LocalRelatedNovelSessions provides sessions,
+                    LocalPageVisible provides (visible && !covered),
+                ) {
+                    content(page, back)
+                }
             }
         }
         NovelCoverStack(sessions, isTop, content)

@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import com.haooz.nexioui.motion.ParallelMorphCoordinator
 import com.nexio.pixiv.ui.components.DockMotionEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -72,24 +71,17 @@ internal class MorphDockMotion(
 }
 
 @Composable
-internal fun rememberMorphDockMotion(coordinator: ParallelMorphCoordinator<DetailMorphPayload>): MorphDockMotion {
-    val motion = remember(coordinator) {
+internal fun rememberMorphDockMotion(host: DetailMorphHostState): MorphDockMotion {
+    val motion = remember(host) {
         MorphDockMotion(
             phase = {
                 when {
-                    !coordinator.hasSessions -> DockPhase.Home
-                    coordinator.sessions.any { !it.exiting } -> DockPhase.Detail
+                    !host.hasSessions -> DockPhase.Home
+                    host.hasBlockingSession -> DockPhase.Detail
                     else -> DockPhase.Returning
                 }
             },
-            progress = {
-                val sessions = coordinator.sessions
-                var value = 0f
-                for (i in sessions.indices) {
-                    value = maxOf(value, sessions[i].morph?.state?.value?.progress ?: 0f)
-                }
-                value.coerceAtMost(1f)
-            },
+            progress = { host.dockProgress() },
         )
     }
     LaunchedEffect(motion) { motion.run() }

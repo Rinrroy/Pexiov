@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,8 +53,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +147,8 @@ import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import com.nexio.pixiv.ui.morph.DetailRestoreFullStage
+import com.nexio.pixiv.ui.morph.LocalDetailRestoreStage
 import kotlin.math.sqrt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -286,13 +291,23 @@ private fun DetailContent(
     val actionsAlpha = remember(topActionsAlpha) { { topActionsAlpha.value } }
     // 详情补齐、相关推荐、作者其他作品都在 ViewModel 里拉，页面出栈随 ViewModel 一起清掉
     val viewModel: DetailViewModel = viewModel(key = "detail-${illust.id}") { DetailViewModel(illust) }
-    val contentReady = remember(illust.id) { mutableStateOf(false) }
+    // 从埋层恢复挂载时 ViewModel 已落定，首帧即就绪，避免重复冻结底栏与 4 帧空等。
+    val initialReady = remember(viewModel) {
+        viewModel.isSettled || Snapshot.withoutReadObservation { isReady() }
+    }
+    val contentReady = remember(illust.id) { mutableStateOf(initialReady) }
     val currentReady = rememberUpdatedState(isReady)
     // 只观察「是否落定」这个布尔结果；转场进度逐帧变化时不会每帧唤醒协程。
     val readyState = remember { derivedStateOf { currentReady.value() } }
     // 转场/一镜到底落定前只提交初始列表数据：详情补齐与二屏列表都等动画结束，
     // 避免网络结果在动画中途改写整页状态、触发大范围重组与重新布局。
     LaunchedEffect(viewModel) {
+        if (viewModel.isSettled) {
+            contentReady.value = true
+            viewModel.commitPendingDetail()
+            viewModel.startLoadingExtras()
+            return@LaunchedEffect
+        }
         snapshotFlow { readyState.value }.first { it }
         // 落定那一帧还要把底栏从冻结图层切回实时玻璃、主图原图贴上来：详情补齐提交与二屏网络请求
         // 推迟两帧错开，避免全挤在同一帧里掉出一帧长帧（画面会顿一下）。
@@ -309,7 +324,7 @@ private fun DetailContent(
     val previewCoverUrl = remember(illust.id) { illust.previewCoverUrl }
     // 弹窗 / 标题展开状态用状态对象往下传，读写落在实际使用的小节点里，避免整页重组。
     val likeLoginPrompt = remember(illust.id) { mutableStateOf<String?>(null) }
-    val titleExpanded = remember(illust.id) { mutableStateOf(AppSettings.detailDefaultExpanded) }
+    val titleExpanded = rememberSaveable(illust.id) { mutableStateOf(AppSettings.detailDefaultExpanded) }
 
     if (MuteStore.hidden(detail.id, detail.userId, detail.tags)) {
         ScrollablePageState {
@@ -321,7 +336,7 @@ private fun DetailContent(
         return
     }
     // 埋点、历史和系列足迹都等转场/形变落定后再写，避免动画中途更新全局状态或做磁盘编码。
-    DetailLifecycleEffects(detail = detail, contentReady = contentReady, recordHistory = recordHistory)
+    DetailLifecycleEffects(detail = detail, viewModel = viewModel, contentReady = contentReady, recordHistory = recordHistory)
     val series = detail.seriesId.takeIf { it > 0 }?.let { SeriesRef(it, detail.seriesTitle, novel = false) }
     SeriesReadMarker(
         series = series,
@@ -348,7 +363,7 @@ private fun DetailContent(
     }
 
     // 详情页内嵌评论区（作者的其他作品下面、相关推荐上面，同官方布局）：转场落定后再拉前 3 条。
-    val inlineComments = rememberArtworkComments(detail.id, contentReady)
+    val inlineComments = rememberArtworkComments(detail.id, contentReady, viewModel.commentsState)
     // 写评论 / 回复 / 贴纸 / 删除 的弹层状态（弹层在 overlay 里画）
     val commentComposer = rememberCommentComposerState()
 
@@ -540,14 +555,33 @@ private fun DetailContent(
                     }
                     items(count = related.size, key = { index -> related[index].id }) { index ->
                         val item = related[index]
-                        // 一镜到底从整张卡片起手（与排行 / 推荐等列表同一套源），不再只从封面图起手
-                        IllustTile(
-                            illust = remember(item) { if (item.rank == 0) item else item.copy(rank = 0) },
-                            gridState = gridState,
-                            showRank = false,
-                            favorites = favorites,
-                            onClick = { onOpenDetail(item) },
-                        )
+                        // 埋层后台恢复时按 (index mod 4) 分 4 帧放行完整卡片，未轮到前保留精确宽高比占位，
+                        // 既零漂移恢复滚动位置，又消除 premeasure 单帧同步子组合 8 张卡片导致的 90ms 尖峰。
+                        val restoreStage = LocalDetailRestoreStage.current
+                        val tileReleased = if (restoreStage == null) {
+                            true
+                        } else {
+                            val bucket = index and 3
+                            val ready by remember(restoreStage, bucket) {
+                                derivedStateOf {
+                                    val stage = restoreStage.value
+                                    stage >= DetailRestoreFullStage || bucket < stage
+                                }
+                            }
+                            ready
+                        }
+                        if (tileReleased) {
+                            // 一镜到底从整张卡片起手（与排行 / 推荐等列表同一套源），不再只从封面图起手
+                            IllustTile(
+                                illust = remember(item) { if (item.rank == 0) item else item.copy(rank = 0) },
+                                gridState = gridState,
+                                showRank = false,
+                                favorites = favorites,
+                                onClick = { onOpenDetail(item) },
+                            )
+                        } else {
+                            RestoringIllustPlaceholder(item)
+                        }
                     }
                     item(key = "related-tail", span = StaggeredGridItemSpan.FullLine) {
                         DetailRelatedTail(viewModel)
@@ -635,8 +669,12 @@ private fun DetailBackdropHost(
  * 内嵌评论区状态：`enabled` 读取放在本节点里，落定翻转 [contentReady] 时只重组评论区而不是整张详情页。
  */
 @Composable
-private fun rememberArtworkComments(detailId: Long, contentReady: State<Boolean>): InlineCommentsState =
-    rememberInlineComments(novel = false, id = detailId, enabled = contentReady.value)
+private fun rememberArtworkComments(
+    detailId: Long,
+    contentReady: State<Boolean>,
+    existingState: InlineCommentsState,
+): InlineCommentsState =
+    rememberInlineComments(novel = false, id = detailId, enabled = contentReady.value, existingState = existingState)
 
 /**
  * 相关推荐滚动续拉：贴近列表底部时提前请求下一批。
@@ -804,6 +842,33 @@ private fun DetailAuthorSection(
                 modifier = Modifier.bleedArtwork(DetailHorizontalPadding),
             )
         }
+    }
+}
+
+/** 埋层恢复期间的轻量卡片占位：与 [IllustTile] 严格等高（同宽高比 + 同信息带高），确保网格滚动偏移零抖动。 */
+@Composable
+private fun RestoringIllustPlaceholder(illust: Illust) {
+    val ratio = remember(illust.id, illust.width, illust.height) {
+        if (illust.width > 0 && illust.height > 0) {
+            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.2f, 5f)
+        } else {
+            0.75f
+        }
+    }
+    val scale = when (AppSettings.gridRowScale) {
+        0 -> 0.85f
+        2 -> 1.2f
+        else -> 1.0f
+    }
+    val bandHeight = (if (AppSettings.gridColumns >= 4) 42.dp else 56.dp) * scale
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .continuousClip(20.dp)
+            .background(NexioTheme.colorScheme.surfaceContainer),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
+        Box(modifier = Modifier.fillMaxWidth().height(bandHeight))
     }
 }
 
@@ -1379,17 +1444,16 @@ private fun TransitionFrozenBar(
 @Composable
 private fun DetailLifecycleEffects(
     detail: Illust,
+    viewModel: DetailViewModel,
     contentReady: State<Boolean>,
     recordHistory: Boolean,
 ) {
     val ready = contentReady.value
-    // 普通数组而不是 State：只当一次性闸门用，写入不需要触发重组。
-    val analyticsLogged = remember(detail.id) { BooleanArray(1) }
 
-    // 只记作品类型，不记作品 id、标题与作者
+    // 只记作品类型，不记作品 id、标题与作者；记录存在 ViewModel 里，埋层重挂不重复统计。
     LaunchedEffect(detail.id, ready) {
-        if (ready && !analyticsLogged[0]) {
-            analyticsLogged[0] = true
+        if (ready && !viewModel.analyticsLogged) {
+            viewModel.analyticsLogged = true
             FeatureLog.trace("详情", "open", "type=${detail.type} id=${detail.id}")
             Analytics.log(
                 "detail_view",
@@ -1404,9 +1468,14 @@ private fun DetailLifecycleEffects(
         }
     }
     // 落定后写一次；若详情补齐后才拿到标题/作者/封面，字段变化时再更新一次（此时已不在动画期间）。
+    // 指纹存在 ViewModel 里：埋层后台预恢复时跳过重复写入，避免打乱浏览历史顺序并省去无谓写盘。
     LaunchedEffect(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags, ready, recordHistory) {
         if (ready && recordHistory && detail.title.isNotBlank()) {
-            HistoryStore.record(HistoryKind.Artwork, detail.id.toString(), detail.title, detail.thumbUrl, detail.userId, detail.tags)
+            val historyKey = listOf(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags)
+            if (viewModel.lastRecordedHistoryKey != historyKey) {
+                viewModel.lastRecordedHistoryKey = historyKey
+                HistoryStore.record(HistoryKind.Artwork, detail.id.toString(), detail.title, detail.thumbUrl, detail.userId, detail.tags)
+            }
         }
     }
 }

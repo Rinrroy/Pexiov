@@ -79,6 +79,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.StampSeries
 import com.nexio.pixiv.data.WorkComment
 import com.nexio.pixiv.ui.PexiovIcons
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** 详情页内嵌评论区的状态：只拉前几条，更多进评论页看。 */
@@ -116,23 +117,28 @@ internal fun rememberInlineComments(
     id: Long,
     enabled: Boolean,
     limit: Int = 3,
+    existingState: InlineCommentsState? = null,
 ): InlineCommentsState {
-    val state = remember(novel, id) { InlineCommentsState() }
+    val state = existingState ?: remember(novel, id) { InlineCommentsState() }
     val version = state.version
     LaunchedEffect(state, enabled, version) {
         if (!enabled || state.loaded || state.loading) return@LaunchedEffect
         state.loading = true
         state.error = null
         state.closed = false
-        runCatching { CommentsApi.roots(novel, id, 0, limit) }
-            .onSuccess { page ->
-                state.items = page.items
-                state.hasNext = page.hasNext
-                state.closed = page.closed
-                state.loaded = true
-            }
-            .onFailure { state.error = ErrorText.of(it) }
-        state.loading = false
+        try {
+            val page = CommentsApi.roots(novel, id, 0, limit)
+            state.items = page.items
+            state.hasNext = page.hasNext
+            state.closed = page.closed
+            state.loaded = true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            state.error = ErrorText.of(error)
+        } finally {
+            state.loading = false
+        }
     }
     return state
 }

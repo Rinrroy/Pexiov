@@ -13,6 +13,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivWeb
 import com.nexio.pixiv.data.RecommendBatch
+import com.nexio.pixiv.ui.components.InlineCommentsState
 import com.nexio.pixiv.ui.screens.mergeIllustDetail
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -61,6 +62,18 @@ internal class DetailViewModel(
         private set
     var liked by mutableStateOf(false)
         private set
+
+    /** 内嵌评论区状态随 ViewModel 保留：深层埋栈卸载后返回不再重新请求或闪现加载态。 */
+    val commentsState = InlineCommentsState()
+
+    /** 埋点是否已上报：埋层重新挂载时不重复计数。 */
+    var analyticsLogged = false
+
+    /** 最近一次已写入浏览历史的字段指纹：埋层后台预恢复时不重复写入，避免打乱浏览历史顺序或触发磁盘序列化。 */
+    var lastRecordedHistoryKey: Any? = null
+
+    /** 是否已过首次转场落定：埋层恢复挂载时立即可用，不再等待动画帧错开。 */
+    val isSettled: Boolean get() = settleCommitted
 
     suspend fun likeArtwork(): LikeNotice? {
         if (liked || liking) return null
