@@ -475,6 +475,7 @@
     <string name="official_site">项目官网</string>
     <string name="author_github">作者主页</string>
     <string name="telegram_group">Telegram 群组</string>
+    <string name="telegram_channel">Telegram 频道</string>
     <string name="feedback_ideas">反馈与建议</string>
     <string name="report_github">前往 GitHub 反馈</string>
     <string name="app_feedback">应用内反馈</string>
