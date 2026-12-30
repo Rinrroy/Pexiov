@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
@@ -25,6 +26,7 @@ fun BioText(
     text: String,
     modifier: Modifier = Modifier,
     maxLines: Int = 6,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val context = LocalContext.current
     val segments = remember(text) { BioLinks.parse(text) }
@@ -56,5 +58,6 @@ fun BioText(
         color = NexioTheme.colorScheme.onSurfaceVariant,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
+        onTextLayout = onTextLayout,
     )
 }

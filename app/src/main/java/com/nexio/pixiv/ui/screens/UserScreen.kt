@@ -1,5 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,69 +19,74 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scrolledge.scrollEdge
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
-import com.nexio.pixiv.data.UserProfile
+import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.data.UserRelationKind
 import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.UserTab
 import com.nexio.pixiv.ui.UserViewModel
-import com.nexio.pixiv.ui.components.AuthorIdentity
-import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.EmptyState
-import com.nexio.pixiv.ui.components.FollowButton
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
+import com.nexio.pixiv.ui.components.PagePullToRefresh
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
-import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
- * 画师主页：头像 / 名字 / UID / 简介 / 关注数 + 关注按钮，下面是 TA 的全部作品（一个页面）。
- * 结构与小说、详情页同构：DetailPageBackdrop + 固定高度顶栏（不显示折叠大标题）。
- * 作者发过小说（novelIds 非空）时，资料卡下面出现「插画 / 小说」分段：插画走两列瀑布流，小说用 NovelCard 单列；两边上滑触底都会续页。
+ * 画师主页：
+ * - 头部资料卡（封面图 / 高清头像 / 名字·@account·UID / 状态徽章 / 统计条 / 可展开完整简介与翻译 / 关注与屏蔽）；
+ * - 动态分类栏（插画 / 漫画 / 漫画系列 / 小说 / 小说系列 / 公开收藏 / 约稿 / 资料），仅展示该作者拥有的分类并按需懒加载；
+ * - 结构遵循 Pexiov 二级页规范：DetailPageBackdrop + 渐进模糊折叠顶栏 + 下拉刷新 + 多选编辑底栏 + 页面级弹层。
  */
 @Composable
 fun UserScreen(
@@ -86,217 +95,491 @@ fun UserScreen(
     onOpenDetail: (Illust) -> Unit,
     modifier: Modifier = Modifier,
     onOpenNovel: (Novel) -> Unit = {},
+    onOpenSeries: (SeriesRef) -> Unit = {},
+    onOpenUser: (Long) -> Unit = {},
+    onOpenUserRelations: (Long, String, UserRelationKind) -> Unit = { _, _, _ -> },
     onOpenLogin: () -> Unit = {},
     /** 收藏仓库：长按多选编辑底栏的「收藏」动作用；null 时收藏置灰。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     val viewModel: UserViewModel = viewModel(key = "user-$userId") { UserViewModel(userId) }
+
+    val loggedIn = AuthManager.isLoggedIn
+    val authUid = AuthManager.userId
+    LaunchedEffect(loggedIn, authUid) {
+        viewModel.onAuthChanged(loggedIn, authUid)
+    }
+
     val profile = viewModel.profile
-    val works = viewModel.works
-    val loading = viewModel.loading
-    val loadingMore = viewModel.loadingMore
-    val endReached = viewModel.endReached
-    val error = viewModel.error
-    val novels = viewModel.novels
-    val novelsLoading = viewModel.novelsLoading
-    val novelsLoadingMore = viewModel.novelsLoadingMore
-    val novelsEndReached = viewModel.novelsEndReached
-    val novelsLoaded = viewModel.novelsLoaded
-    // 作者发过小说才显示「插画 / 小说」分段
-    val hasNovels = viewModel.novelIds.isNotEmpty()
-    val tab = if (hasNovels) viewModel.tab else 0
+    val tabs = viewModel.visibleTabs
+    val tabCounts = viewModel.tabCounts
+    val activeTab = viewModel.activeTab
+    val bookmarkKind = viewModel.bookmarkKind
+
+    var showMore by remember(userId) { mutableStateOf(false) }
+    var imagePreview by remember(userId) { mutableStateOf<UserImagePreview?>(null) }
 
     val gridState = rememberLazyStaggeredGridState()
-    // 分段在列表里（资料卡下面，随列表滚动）：用一条空采样层当背景，实色胶囊，不会采到自己
-    val tabsBackdrop = rememberLayerBackdrop()
     val resampleEpoch = remember { mutableIntStateOf(0) }
+    val muted = MuteStore.hiddenUser(userId)
+
+    val shownIllusts = if (muted) emptyList() else rememberVisibleWorks(viewModel.illustFeed.items)
+    val shownManga = if (muted) emptyList() else rememberVisibleWorks(viewModel.mangaFeed.items)
+    val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(viewModel.novelFeed.items, userId)
+    val shownBookmarkIllusts = rememberVisibleWorks(viewModel.bookmarkIllustFeed.items)
+    val shownBookmarkNovels = remember(
+        viewModel.bookmarkNovelFeed.items,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.showAi,
+    ) {
+        ContentFilter.visibleNovels(viewModel.bookmarkNovelFeed.items)
+    }
+    val shownMangaSeries = if (muted) emptyList() else viewModel.mangaSeriesFeed.items
+    val shownNovelSeries = if (muted) emptyList() else viewModel.novelSeriesFeed.items
+    val shownRequests = if (muted) emptyList() else viewModel.requestPlans
+    val shownRelated = remember(viewModel.relatedArtists, MuteStore.version) {
+        viewModel.relatedArtists.filterNot { MuteStore.hiddenUser(it.userId) }
+    }
+
+    // 多选编辑态：支持插画、漫画、收藏（插画·漫画）三类瀑布流卡片长按批量操作
+    val editableWorks = when {
+        activeTab == UserTab.ILLUST -> shownIllusts
+        activeTab == UserTab.MANGA -> shownManga
+        activeTab == UserTab.BOOKMARKS && bookmarkKind == 0 -> shownBookmarkIllusts
+        else -> emptyList()
+    }
+    val selection = rememberIllustMultiSelectState()
+    LaunchedEffect(activeTab, bookmarkKind) {
+        if (selection.editing) selection.exit()
+        if (gridState.firstVisibleItemIndex > 1) gridState.scrollToItem(1)
+    }
+    val selectedWorks = remember(selection.selectedIds, editableWorks) { selection.selectedFrom(editableWorks) }
+    val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
+
     ResampleOnChange(
         resampleEpoch,
         { gridState.isScrollInProgress },
-        { works.size },
-        { novels.size },
-        { tab },
+        { activeTab },
+        { bookmarkKind },
+        { shownIllusts.size },
+        { shownManga.size },
+        { shownNovels.size },
+        { shownMangaSeries.size },
+        { shownNovelSeries.size },
+        { shownBookmarkIllusts.size },
+        { shownBookmarkNovels.size },
+        { shownRequests.size },
+        { shownRelated.size },
         { MuteStore.version },
     )
 
-    val muted = MuteStore.hiddenUser(userId)
-    val shownWorks = if (muted) emptyList() else rememberVisibleWorks(works)
-    val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(novels, userId)
-    val anyLoading = if (tab == 1) novelsLoading else loading
-    val anyMore = if (tab == 1) novelsLoadingMore else loadingMore
-    val failed = if (tab == 1) viewModel.novelsMoreFailed else viewModel.moreFailed
-    val allEnd = if (tab == 1) novelsEndReached && novelsLoaded else endReached
-    val itemCount = if (tab == 1) shownNovels.size else shownWorks.size
-
-    // 多选编辑态（与星标 / 排行同一套编辑底栏）：长按插画·漫画卡片进入，点按切换选中；页面内自绘编辑底栏。
-    val selection = rememberIllustMultiSelectState()
-    // 切「插画 / 小说」分段时退出编辑，避免选中集混到另一份列表里
-    LaunchedEffect(tab) { if (selection.editing) selection.exit() }
-    val selectedWorks = remember(selection.selectedIds, shownWorks) { selection.selectedFrom(shownWorks) }
-    val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
-
-    // 切分页回到顶部
-    LaunchedEffect(tab) {
-        gridState.scrollToItem(0)
+    fun copyText(label: String, value: String, toastMessage: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value)))
+            Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+        }
     }
 
-    // 触底续页：当前分页自己按游标接着拉
-    LaunchedEffect(gridState, viewModel, tab) {
+    fun shareArtist() {
+        val name = profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist_with_id).format(userId)
+        val text = "$name (UID $userId)\nhttps://www.pixiv.net/users/$userId"
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        try {
+            context.startActivity(Intent.createChooser(send, t(R.string.user_profile_share)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, t(R.string.local_ui_0048), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 触底续页：按当前分页状态自动追加下一页
+    LaunchedEffect(gridState, viewModel, activeTab, bookmarkKind) {
         snapshotFlow {
             val info = gridState.layoutInfo
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             if (total > 0 && last >= total - 5) {
-                if (tab == 1) {
-                    if (!viewModel.novelsMoreFailed) viewModel.loadMoreNovels()
-                } else if (!viewModel.moreFailed) {
-                    viewModel.loadMore()
-                }
+                viewModel.loadMoreActiveTab()
             }
         }
+    }
+
+    val worksCount = if (viewModel.totalWorks > 0) {
+        viewModel.totalWorks
+    } else {
+        viewModel.illustFeed.items.size + viewModel.mangaFeed.items.size + viewModel.novelFeed.items.size
     }
 
     DetailPageBackdrop(
         modifier = modifier,
         recordKey = listOf(
-            tab,
-            shownWorks.size,
+            activeTab,
+            bookmarkKind,
+            tabs.size,
+            shownIllusts.size,
+            shownManga.size,
             shownNovels.size,
-            loadingMore,
-            novelsLoadingMore,
+            shownMangaSeries.size,
+            shownNovelSeries.size,
+            shownBookmarkIllusts.size,
+            shownBookmarkNovels.size,
+            shownRequests.size,
+            shownRelated.size,
+            viewModel.illustFeed.loadingMore,
+            viewModel.mangaFeed.loadingMore,
+            viewModel.novelFeed.loadingMore,
+            viewModel.bookmarkIllustFeed.loadingMore,
+            viewModel.bookmarkNovelFeed.loadingMore,
             selection.editing,
             selection.selectedIds.size,
+            showMore,
+            imagePreview != null,
         ),
         content = { scrollBehavior, _ ->
             val topPadding = subPageTopPadding(hasSmallTitle = false)
-            // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
             val columns = if (rememberIsPhoneLandscape()) 4 else 2
-            Column(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(columns),
-                    state = gridState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .scrollEdge(gridState, scrollBehavior)
-                        .collapsibleTopInset(scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = topPadding,
-                        bottom = SubPageBottomPadding,
-                    ),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "author", span = StaggeredGridItemSpan.FullLine) {
-                        UserProfileCard(
-                            userId = userId,
-                            profile = profile,
-                            worksCount = if (viewModel.totalWorks > 0) viewModel.totalWorks else works.size + novels.size,
-                            onOpenLogin = onOpenLogin,
-                        )
-                    }
+            PagePullToRefresh(
+                isRefreshing = viewModel.refreshing,
+                onRefresh = viewModel::refresh,
+                contentPadding = PaddingValues(top = topPadding),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(columns),
+                        state = gridState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .scrollEdge(gridState, scrollBehavior)
+                            .collapsibleTopInset(scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = topPadding,
+                            bottom = SubPageBottomPadding,
+                        ),
+                        verticalItemSpacing = 10.dp,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "author", span = StaggeredGridItemSpan.FullLine) {
+                            UserProfileHeaderCard(
+                                userId = userId,
+                                profile = profile,
+                                worksCount = worksCount,
+                                onCopyUid = {
+                                    copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
+                                },
+                                onPreviewImage = { imagePreview = it },
+                                onOpenBookmarks = { viewModel.selectTab(UserTab.BOOKMARKS) },
+                                onOpenRequests = { viewModel.selectTab(UserTab.REQUESTS) },
+                                onOpenRelation = { kind ->
+                                    onOpenUserRelations(
+                                        userId,
+                                        profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist_with_id).format(userId),
+                                        kind,
+                                    )
+                                },
+                            )
+                        }
 
-                    // 「插画 / 小说」分段：资料卡下面，跟着列表一起滚（同排行页日期行）
-                    if (hasNovels) {
                         item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                            GlassMeltGroup(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                config = GlassMeltConfig(enabled = false),
-                            ) {
-                                SegmentedControl(
-                                    options = listOf(t(R.string.illustration), t(R.string.novel)),
-                                    selectedIndex = tab.coerceIn(0, 1),
-                                    onSelect = { viewModel.selectTab(it) },
-                                    backdrop = tabsBackdrop,
-                                    surfaceAlpha = 0f,
-                                    selectOnPress = true,
-                                    modifier = Modifier.fillMaxWidth(),
+                            UserTabBar(
+                                tabs = tabs,
+                                selected = activeTab,
+                                counts = tabCounts,
+                                onSelect = { viewModel.selectTab(it) },
+                            )
+                        }
+
+                        if (activeTab == UserTab.BOOKMARKS) {
+                            item(key = "bookmark-kind", span = StaggeredGridItemSpan.FullLine) {
+                                KindSegmentedControl(
+                                    selectedIndex = bookmarkKind,
+                                    onSelect = viewModel::selectBookmarkKind,
+                                    options = listOf(
+                                        t(R.string.user_profile_bookmark_illust_manga),
+                                        t(R.string.novel),
+                                    ),
+                                    modifier = Modifier.padding(bottom = 2.dp),
                                 )
                             }
                         }
-                    }
 
-                    // 首批 ID 请求失败时尚无小说分段，重试入口放在资料卡下方。
-                    if (!novelsLoaded && viewModel.novelsMoreFailed && (itemCount > 0 || !failed)) {
-                        item(key = "novels-retry", span = StaggeredGridItemSpan.FullLine) {
-                            RetryNote(t(R.string.local_ui_0068), viewModel::ensureNovelsLoaded)
-                        }
-                    }
+                        when (activeTab) {
+                            UserTab.ILLUST -> emitIllustTab(
+                                works = shownIllusts,
+                                rawNotEmpty = viewModel.illustFeed.items.isNotEmpty(),
+                                loading = viewModel.profileLoading || viewModel.illustFeed.loading,
+                                loadingMore = viewModel.illustFeed.loadingMore,
+                                failed = viewModel.illustFeed.failed,
+                                endReached = viewModel.illustFeed.endReached && viewModel.illustFeed.loaded,
+                                error = viewModel.error,
+                                muted = muted,
+                                emptyText = t(R.string.local_ui_0123),
+                                gridState = gridState,
+                                selection = selection,
+                                favorites = favorites,
+                                onOpenDetail = onOpenDetail,
+                                onOpenLogin = onOpenLogin,
+                                onRetry = viewModel::retryActiveTab,
+                                keyPrefix = "i",
+                            )
 
-                    if (itemCount == 0) {
-                        stateItem(gridState) {
-                            if (anyLoading || anyMore) {
-                                LoadingNote()
-                            } else if (failed || error != null) {
-                                LoadFailure(error, onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::load)
-                            } else {
-                                EmptyState(
-                                    text = when {
-                                        muted -> t(R.string.this_artist_muted_this_device)
-                                        (if (tab == 1) novels.isNotEmpty() else works.isNotEmpty()) -> t(R.string.local_ui_0133)
-                                        AuthManager.isLoggedIn -> if (tab == 1) t(R.string.local_ui_0121) else t(R.string.local_ui_0123)
-                                        else -> t(R.string.local_ui_0097)
-                                    },
-                                ) {
-                                    if (!muted && !AuthManager.isLoggedIn) {
-                                        FlatTextButton(
-                                            text = t(R.string.sign_in),
-                                            onClick = onOpenLogin,
-                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            UserTab.MANGA -> emitIllustTab(
+                                works = shownManga,
+                                rawNotEmpty = viewModel.mangaFeed.items.isNotEmpty(),
+                                loading = viewModel.mangaFeed.loading,
+                                loadingMore = viewModel.mangaFeed.loadingMore,
+                                failed = viewModel.mangaFeed.failed,
+                                endReached = viewModel.mangaFeed.endReached && viewModel.mangaFeed.loaded,
+                                error = viewModel.error,
+                                muted = muted,
+                                emptyText = t(R.string.user_profile_empty_manga),
+                                gridState = gridState,
+                                selection = selection,
+                                favorites = favorites,
+                                onOpenDetail = onOpenDetail,
+                                onOpenLogin = onOpenLogin,
+                                onRetry = viewModel::retryActiveTab,
+                                keyPrefix = "m",
+                            )
+
+                            UserTab.MANGA_SERIES -> {
+                                if (shownMangaSeries.isEmpty()) {
+                                    stateItem(gridState, "state-ms") {
+                                        when {
+                                            viewModel.mangaSeriesFeed.loading -> LoadingNote()
+                                            viewModel.mangaSeriesFeed.failed -> LoadFailure(
+                                                viewModel.error,
+                                                onRetry = viewModel::retryActiveTab,
+                                            )
+                                            else -> EmptyState(
+                                                text = if (muted) {
+                                                    t(R.string.this_artist_muted_this_device)
+                                                } else {
+                                                    t(R.string.user_profile_empty_series)
+                                                },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    items(
+                                        count = shownMangaSeries.size,
+                                        key = { index -> "ms-${shownMangaSeries[index].id}" },
+                                        span = { StaggeredGridItemSpan.FullLine },
+                                    ) { index ->
+                                        val series = shownMangaSeries[index]
+                                        UserMangaSeriesCard(
+                                            series = series,
+                                            onClick = { onOpenSeries(series.ref) },
+                                        )
+                                    }
+                                    item(key = "tail-ms", span = StaggeredGridItemSpan.FullLine) {
+                                        UserListTail(
+                                            loadingMore = viewModel.mangaSeriesFeed.loadingMore,
+                                            failed = viewModel.mangaSeriesFeed.failed,
+                                            onRetry = viewModel::retryActiveTab,
+                                            endReached = viewModel.mangaSeriesFeed.endReached && viewModel.mangaSeriesFeed.loaded,
+                                            endText = t(R.string.local_ui_0031),
+                                            moreText = t(R.string.local_ui_0011),
                                         )
                                     }
                                 }
                             }
-                        }
-                    } else if (error != null) {
-                        item(key = "error", span = StaggeredGridItemSpan.FullLine) {
-                            RetryNote(error, viewModel::load)
-                        }
-                    }
 
-                    if (tab == 1) {
-                        // 小说：NovelCard 占满整行
-                        items(
-                            count = shownNovels.size,
-                            key = { index -> "n-${shownNovels[index].id}" },
-                            span = { StaggeredGridItemSpan.FullLine },
-                        ) { index ->
-                            val novel = shownNovels[index]
-                            NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-                        }
-                    } else {
-                        // 插画 / 漫画：两列瀑布流
-                        items(
-                            count = shownWorks.size,
-                            key = { index -> "i-${shownWorks[index].id}" },
-                        ) { index ->
-                            val illust = shownWorks[index]
-                            IllustTile(
-                                illust = illust,
+                            UserTab.NOVEL -> emitNovelTab(
+                                novels = shownNovels,
+                                rawNotEmpty = viewModel.novelFeed.items.isNotEmpty(),
+                                loading = viewModel.novelFeed.loading,
+                                loadingMore = viewModel.novelFeed.loadingMore,
+                                failed = viewModel.novelFeed.failed,
+                                endReached = viewModel.novelFeed.endReached && viewModel.novelFeed.loaded,
+                                error = viewModel.error,
+                                muted = muted,
+                                emptyText = t(R.string.local_ui_0121),
+                                requireLogin = false,
                                 gridState = gridState,
-                                onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
-                                selectionMode = selection.editing,
-                                selected = illust.id in selection.selectedIds,
-                                onLongClick = { selection.onLongPress(illust) },
-                                modifier = Modifier.fillMaxWidth(),
+                                onOpenNovel = onOpenNovel,
+                                onOpenLogin = onOpenLogin,
+                                onRetry = viewModel::retryActiveTab,
+                                keyPrefix = "n",
                             )
-                        }
-                    }
 
-                    if (itemCount > 0) {
-                        item(key = "works-tail-$tab", span = StaggeredGridItemSpan.FullLine) {
-                            UserListTail(
-                                loadingMore = anyMore,
-                                failed = failed,
-                                onRetry = if (tab == 1) viewModel::loadMoreNovels else viewModel::loadMore,
-                                endReached = allEnd,
-                                endText = t(R.string.local_ui_0031),
-                                moreText = t(R.string.local_ui_0011),
-                            )
+                            UserTab.NOVEL_SERIES -> {
+                                if (shownNovelSeries.isEmpty()) {
+                                    stateItem(gridState, "state-ns") {
+                                        when {
+                                            viewModel.novelSeriesFeed.loading -> LoadingNote()
+                                            viewModel.novelSeriesFeed.failed -> LoadFailure(
+                                                viewModel.error,
+                                                onRetry = viewModel::retryActiveTab,
+                                            )
+                                            else -> EmptyState(
+                                                text = if (muted) {
+                                                    t(R.string.this_artist_muted_this_device)
+                                                } else {
+                                                    t(R.string.user_profile_empty_series)
+                                                },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    items(
+                                        count = shownNovelSeries.size,
+                                        key = { index -> "ns-${shownNovelSeries[index].id}" },
+                                        span = { StaggeredGridItemSpan.FullLine },
+                                    ) { index ->
+                                        val series = shownNovelSeries[index]
+                                        UserNovelSeriesCard(
+                                            series = series,
+                                            onClick = { onOpenSeries(series.ref) },
+                                        )
+                                    }
+                                    item(key = "tail-ns", span = StaggeredGridItemSpan.FullLine) {
+                                        UserListTail(
+                                            loadingMore = viewModel.novelSeriesFeed.loadingMore,
+                                            failed = viewModel.novelSeriesFeed.failed,
+                                            onRetry = viewModel::retryActiveTab,
+                                            endReached = viewModel.novelSeriesFeed.endReached && viewModel.novelSeriesFeed.loaded,
+                                            endText = t(R.string.local_ui_0031),
+                                            moreText = t(R.string.local_ui_0011),
+                                        )
+                                    }
+                                }
+                            }
+
+                            UserTab.BOOKMARKS -> {
+                                if (!AuthManager.isLoggedIn) {
+                                    stateItem(gridState, "state-bm-login") {
+                                        EmptyState(text = t(R.string.user_profile_sign_in_bookmarks)) {
+                                            FlatTextButton(
+                                                text = t(R.string.sign_in),
+                                                onClick = onOpenLogin,
+                                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                            )
+                                        }
+                                    }
+                                } else if (bookmarkKind == 0) {
+                                    emitIllustTab(
+                                        works = shownBookmarkIllusts,
+                                        rawNotEmpty = viewModel.bookmarkIllustFeed.items.isNotEmpty(),
+                                        loading = viewModel.bookmarkIllustFeed.loading,
+                                        loadingMore = viewModel.bookmarkIllustFeed.loadingMore,
+                                        failed = viewModel.bookmarkIllustFeed.failed,
+                                        endReached = viewModel.bookmarkIllustFeed.endReached && viewModel.bookmarkIllustFeed.loaded,
+                                        error = null,
+                                        muted = false,
+                                        emptyText = t(R.string.user_profile_empty_bookmarks),
+                                        gridState = gridState,
+                                        selection = selection,
+                                        favorites = favorites,
+                                        onOpenDetail = onOpenDetail,
+                                        onOpenLogin = onOpenLogin,
+                                        onRetry = viewModel::retryActiveTab,
+                                        keyPrefix = "bi",
+                                    )
+                                } else {
+                                    emitNovelTab(
+                                        novels = shownBookmarkNovels,
+                                        rawNotEmpty = viewModel.bookmarkNovelFeed.items.isNotEmpty(),
+                                        loading = viewModel.bookmarkNovelFeed.loading,
+                                        loadingMore = viewModel.bookmarkNovelFeed.loadingMore,
+                                        failed = viewModel.bookmarkNovelFeed.failed,
+                                        endReached = viewModel.bookmarkNovelFeed.endReached && viewModel.bookmarkNovelFeed.loaded,
+                                        error = null,
+                                        muted = false,
+                                        emptyText = t(R.string.user_profile_empty_bookmarks),
+                                        requireLogin = true,
+                                        gridState = gridState,
+                                        onOpenNovel = onOpenNovel,
+                                        onOpenLogin = onOpenLogin,
+                                        onRetry = viewModel::retryActiveTab,
+                                        keyPrefix = "bn",
+                                    )
+                                }
+                            }
+
+                            UserTab.REQUESTS -> {
+                                if (!AuthManager.isLoggedIn) {
+                                    stateItem(gridState, "state-req-login") {
+                                        EmptyState(text = t(R.string.user_profile_sign_in_requests)) {
+                                            FlatTextButton(
+                                                text = t(R.string.sign_in),
+                                                onClick = onOpenLogin,
+                                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                            )
+                                        }
+                                    }
+                                } else if (shownRequests.isEmpty()) {
+                                    stateItem(gridState, "state-req") {
+                                        when {
+                                            viewModel.requestsLoading -> LoadingNote()
+                                            viewModel.requestsFailed -> LoadFailure(null, onRetry = viewModel::retryActiveTab)
+                                            else -> EmptyState(
+                                                text = if (muted) {
+                                                    t(R.string.this_artist_muted_this_device)
+                                                } else {
+                                                    t(R.string.user_profile_empty_requests)
+                                                },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    items(
+                                        count = shownRequests.size,
+                                        key = { index -> "req-${shownRequests[index].id}" },
+                                        span = { StaggeredGridItemSpan.FullLine },
+                                    ) { index ->
+                                        val plan = shownRequests[index]
+                                        UserRequestPlanCard(
+                                            plan = plan,
+                                            onClick = {
+                                                ExternalOpen.open(
+                                                    context,
+                                                    "https://www.pixiv.net/request/plans/${plan.id}",
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            UserTab.PROFILE -> when {
+                                profile == null && viewModel.profileLoading -> {
+                                    stateItem(gridState, "state-profile") { LoadingNote() }
+                                }
+                                profile == null && viewModel.error != null -> {
+                                    stateItem(gridState, "state-profile") {
+                                        LoadFailure(viewModel.error, onRetry = viewModel::load)
+                                    }
+                                }
+                                else -> userProfileInfoItems(
+                                    userId = userId,
+                                    profile = profile,
+                                    relatedArtists = shownRelated,
+                                    relatedLoading = viewModel.relatedLoading,
+                                    relatedFailed = viewModel.relatedFailed,
+                                    onRetryRelated = viewModel::retryActiveTab,
+                                    onCopyText = ::copyText,
+                                    onPreviewImage = { imagePreview = it },
+                                    onOpenUser = onOpenUser,
+                                    onOpenRelation = { kind ->
+                                        onOpenUserRelations(
+                                            userId,
+                                            profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist_with_id).format(userId),
+                                            kind,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -316,10 +599,9 @@ fun UserScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 CollapsibleTopAppBar(
-                    title = profile?.name ?: t(R.string.artist),
-                    largeTitle = profile?.name ?: t(R.string.artist),
+                    title = profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist),
+                    largeTitle = profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist),
                     showLargeTitle = true,
-                    // 编辑态左右也是标准 42dp 图标按钮，标题避让与常态一致
                     titleModifier = Modifier.padding(horizontal = 56.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
@@ -352,24 +634,19 @@ fun UserScreen(
                             TopBarEditIconButton(
                                 icon = EditSelectAllIcon,
                                 contentDescription = t(
-                                    if (selection.allSelected(shownWorks)) R.string.deselect_all else R.string.select_all,
+                                    if (selection.allSelected(editableWorks)) R.string.deselect_all else R.string.select_all,
                                 ),
-                                onClick = { selection.toggleAll(shownWorks) },
+                                onClick = { selection.toggleAll(editableWorks) },
                                 backdrop = backdrop,
                                 backdropAlpha = backdropAlpha,
                                 shadowAlpha = shadowAlpha,
                             )
                         } else {
                             IconButton(
-                                onClick = {
-                                    com.nexio.pixiv.data.ExternalOpen.open(
-                                        context,
-                                        "https://www.pixiv.net/users/$userId",
-                                    )
-                                },
+                                onClick = { showMore = true },
                                 backdrop = backdrop,
-                                icon = PexiovIcons.Links,
-                                contentDescription = t(R.string.open_browser),
+                                icon = NexioIcons.More,
+                                contentDescription = t(R.string.more),
                                 backdropAlpha = backdropAlpha,
                                 shadowAlpha = shadowAlpha,
                             )
@@ -377,50 +654,178 @@ fun UserScreen(
                     },
                 )
             }
-            // 多选编辑底栏：画在内容采样层之外，采页面内容层；返回键由 IllustEditBottomBar 接管先退出编辑
             IllustEditBottomBar(
                 selection = selection,
                 actionSet = actionSet,
                 backdrop = backdrop,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+            UserMoreDialog(
+                show = showMore,
+                backdrop = backdrop,
+                onDismiss = { showMore = false },
+                onShare = {
+                    showMore = false
+                    shareArtist()
+                },
+                onCopyUid = {
+                    showMore = false
+                    copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
+                },
+                onCopyLink = {
+                    showMore = false
+                    copyText("url", "https://www.pixiv.net/users/$userId", t(R.string.link_copied))
+                },
+                onOpenBrowser = {
+                    showMore = false
+                    ExternalOpen.open(context, "https://www.pixiv.net/users/$userId")
+                },
+                onRefresh = {
+                    showMore = false
+                    viewModel.refresh()
+                },
+            )
+            UserImagePreviewDialog(
+                preview = imagePreview,
+                backdrop = backdrop,
+                onDismiss = { imagePreview = null },
+                onOpenBrowser = { url ->
+                    imagePreview = null
+                    ExternalOpen.open(context, url)
+                },
+            )
         },
     )
 }
 
-/** 作者资料卡：头像 / 名字 / UID·关注·作品 / 关注按钮 / 屏蔽入口 / 简介（可翻译）。 */
-@Composable
-private fun UserProfileCard(
-    userId: Long,
-    profile: UserProfile?,
-    worksCount: Int,
+private fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.emitIllustTab(
+    works: List<Illust>,
+    rawNotEmpty: Boolean,
+    loading: Boolean,
+    loadingMore: Boolean,
+    failed: Boolean,
+    endReached: Boolean,
+    error: String?,
+    muted: Boolean,
+    emptyText: String,
+    gridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    selection: com.nexio.pixiv.ui.components.IllustMultiSelectState,
+    favorites: com.nexio.pixiv.data.FavoritesStore?,
+    onOpenDetail: (Illust) -> Unit,
     onOpenLogin: () -> Unit,
+    onRetry: () -> Unit,
+    keyPrefix: String,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AuthorIdentity(
-                name = profile?.name ?: t(R.string.artist_with_id).format(userId),
-                avatarUrl = profile?.avatarUrl.orEmpty(),
-                avatarSize = 56.dp,
-                subtitle = buildString {
-                    append("UID $userId")
-                    profile?.let { append(t(R.string.following_count).format(it.following)) }
-                    if (worksCount > 0) append(I18n.quantity(R.plurals.works_count, worksCount))
-                },
-                subtitleLines = 3,
-            ) {
-                FollowButton(userId = userId)
-            }
-            MuteActions(null, userId, profile?.name.orEmpty(), emptyList())
-            profile?.comment?.takeIf { it.isNotBlank() }?.let { text ->
-                val bio = rememberTranslatedText(text)
-                BioText(text = bio.text)
-                TranslatePill(state = bio)
+    if (works.isEmpty()) {
+        stateItem(gridState, "state-$keyPrefix") {
+            when {
+                loading || loadingMore -> LoadingNote()
+                failed || error != null -> LoadFailure(error, onRetry = onRetry)
+                else -> EmptyState(
+                    text = when {
+                        muted -> t(R.string.this_artist_muted_this_device)
+                        rawNotEmpty -> t(R.string.local_ui_0133)
+                        else -> emptyText
+                    },
+                ) {
+                    if (!muted && !AuthManager.isLoggedIn && !rawNotEmpty) {
+                        FlatTextButton(
+                            text = t(R.string.sign_in),
+                            onClick = onOpenLogin,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
             }
         }
+        return
+    }
+    items(
+        count = works.size,
+        key = { index -> "$keyPrefix-${works[index].id}" },
+    ) { index ->
+        val illust = works[index]
+        IllustTile(
+            illust = illust,
+            favorites = favorites,
+            gridState = gridState,
+            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+            selectionMode = selection.editing,
+            selected = illust.id in selection.selectedIds,
+            onLongClick = { selection.onLongPress(illust) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    item(key = "tail-$keyPrefix", span = StaggeredGridItemSpan.FullLine) {
+        UserListTail(
+            loadingMore = loadingMore,
+            failed = failed,
+            onRetry = onRetry,
+            endReached = endReached,
+            endText = t(R.string.local_ui_0031),
+            moreText = t(R.string.local_ui_0011),
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.emitNovelTab(
+    novels: List<Novel>,
+    rawNotEmpty: Boolean,
+    loading: Boolean,
+    loadingMore: Boolean,
+    failed: Boolean,
+    endReached: Boolean,
+    error: String?,
+    muted: Boolean,
+    emptyText: String,
+    requireLogin: Boolean,
+    gridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    onOpenNovel: (Novel) -> Unit,
+    onOpenLogin: () -> Unit,
+    onRetry: () -> Unit,
+    keyPrefix: String,
+) {
+    if (novels.isEmpty()) {
+        stateItem(gridState, "state-$keyPrefix") {
+            when {
+                loading || loadingMore -> LoadingNote()
+                failed || error != null -> LoadFailure(error, onRetry = onRetry)
+                else -> EmptyState(
+                    text = when {
+                        muted -> t(R.string.this_artist_muted_this_device)
+                        rawNotEmpty -> t(R.string.local_ui_0133)
+                        else -> emptyText
+                    },
+                ) {
+                    if (requireLogin && !AuthManager.isLoggedIn) {
+                        FlatTextButton(
+                            text = t(R.string.sign_in),
+                            onClick = onOpenLogin,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+    items(
+        count = novels.size,
+        key = { index -> "$keyPrefix-${novels[index].id}" },
+        span = { StaggeredGridItemSpan.FullLine },
+    ) { index ->
+        val novel = novels[index]
+        NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+    }
+    item(key = "tail-$keyPrefix", span = StaggeredGridItemSpan.FullLine) {
+        UserListTail(
+            loadingMore = loadingMore,
+            failed = failed,
+            onRetry = onRetry,
+            endReached = endReached,
+            endText = t(R.string.local_ui_0031),
+            moreText = t(R.string.local_ui_0011),
+        )
     }
 }
 

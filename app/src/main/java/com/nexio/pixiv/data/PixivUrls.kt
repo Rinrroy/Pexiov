@@ -321,14 +321,64 @@ internal object PixivUrls {
     fun userWorkIds(userId: Long): String = "$WEB_BASE/ajax/user/$userId/profile/all"
 
     /** 按 id 批量拉作品详情（`ajax/illust/{id}` 的批量版）。 */
-    fun userWorks(userId: Long, ids: String): String =
-        "$WEB_BASE/ajax/user/$userId/profile/illusts?$ids&work_category=illustManga&is_first_page=1"
+    fun userWorks(userId: Long, ids: String, workCategory: String = "illustManga"): String =
+        "$WEB_BASE/ajax/user/$userId/profile/illusts?$ids&work_category=$workCategory&is_first_page=1"
 
     /** 按 id 批量拉小说详情（`ajax/user/{id}/profile/novels?ids[]=…`）。 */
     fun userNovels(userId: Long, ids: String): String =
         "$WEB_BASE/ajax/user/$userId/profile/novels?$ids"
 
-    fun userInfo(userId: Long): String = "$WEB_BASE/ajax/user/$userId?full=1&lang=zh"
+    fun userInfo(userId: Long, lang: String = "zh"): String = "$WEB_BASE/ajax/user/$userId?full=1&lang=$lang"
+
+    /** 画师详情（app-api v2，含作品数 / 系列数 / 约稿开关 / 工作环境，需登录）。 */
+    fun appUserDetail(userId: Long): String =
+        "$APP_API_BASE/v2/user/detail?user_id=$userId&filter=for_ios"
+
+    /** 画师插画或漫画列表（app-api，支持 `type=illust` / `manga` 拆分与 `next_url` 游标）。 */
+    fun userIllusts(userId: Long, type: String? = null, nextUrl: String? = null): String {
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/illusts?") }?.let { return it }
+        val typePart = if (!type.isNullOrBlank()) "&type=$type" else ""
+        return "$APP_API_BASE/v1/user/illusts?user_id=$userId$typePart&filter=for_android"
+    }
+
+    /** 画师漫画系列列表（app-api，支持 `next_url` 游标）。 */
+    fun userMangaSeries(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/illust-series?") }
+            ?: "$APP_API_BASE/v1/user/illust-series?user_id=$userId&filter=for_android"
+
+    /** 画师小说系列列表（app-api，支持 `next_url` 游标）。 */
+    fun userNovelSeries(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/novel-series?") }
+            ?: "$APP_API_BASE/v1/user/novel-series?user_id=$userId&filter=for_android"
+
+    /** 画师公开插画/漫画收藏（app-api，支持 `next_url` 游标）。 */
+    fun userBookmarksIllust(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/bookmarks/illust?") }
+            ?: "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
+
+    /** 画师公开小说收藏（app-api，支持 `next_url` 游标）。 */
+    fun userBookmarksNovel(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/bookmarks/novel?") }
+            ?: "$APP_API_BASE/v1/user/bookmarks/novel?user_id=$userId&restrict=public"
+
+    /** 画师约稿方案（app-api，单页无翻页）。 */
+    fun userRequestPlans(userId: Long): String =
+        "$APP_API_BASE/v1/user/request-plans?user_id=$userId"
+
+    /** 画师公开关注列表（app-api，支持 `next_url` 游标）。 */
+    fun userFollowing(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/following?") }
+            ?: "$APP_API_BASE/v1/user/following?user_id=$userId&restrict=public&filter=for_android"
+
+    /** 画师的好P友列表（app-api，支持 `next_url` 游标）。 */
+    fun userMypixiv(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/mypixiv?") }
+            ?: "$APP_API_BASE/v1/user/mypixiv?user_id=$userId&filter=for_android"
+
+    /** 相关画师推荐（app-api，支持 `next_url` 游标）。 */
+    fun userRelated(userId: Long, nextUrl: String? = null): String =
+        nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/related?") }
+            ?: "$APP_API_BASE/v1/user/related?seed_user_id=$userId&filter=for_android"
 
     /**
      * 登录态搜索接口。

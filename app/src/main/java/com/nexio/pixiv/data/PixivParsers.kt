@@ -430,6 +430,7 @@ internal object PixivParsers {
                 isFollowed = user.get("is_followed")
                     ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
                     ?.asBoolean,
+                account = user.stringOrEmpty("account"),
             )
         } ?: emptyList()
     }
@@ -465,20 +466,7 @@ internal object PixivParsers {
     }
 
     /** 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。 */
-    fun parseUserProfile(body: String): UserProfile? {
-        val root = parseObject(body)?.obj("body") ?: return null
-        val id = root.stringOrEmpty("userId").toLongOrNull() ?: return null
-        if (id == 0L) return null
-        return UserProfile(
-            userId = id,
-            name = root.stringOrEmpty("name"),
-            avatarUrl = root.stringOrEmpty("image"),
-            comment = root.stringOrEmpty("comment").replace("\r\n", "\n").trim(),
-            isFollowed = root.get("isFollowed")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
-            following = root.intOrZero("following"),
-            illustCount = root.intOrZero("illusts"),
-        )
-    }
+    fun parseUserProfile(body: String): UserProfile? = UserProfileParsers.parseWebUserDetail(body)
 
     /** 网页用户信息 `ajax/user/{id}?full=1` 的头像：优先 `imageBig`（原图），再退回 `image`（缩略图）。 */
     fun parseUserAvatar(body: String): String {
