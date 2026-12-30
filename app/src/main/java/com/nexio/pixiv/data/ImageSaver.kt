@@ -154,7 +154,10 @@ object ImageSaver {
                 ensureActive()
                 if (ShaftImg.eligibleUrl(url)) {
                     when (tryShaftSave(context, url, subDir, name(url), onCall, onPending, onProgress)) {
-                        ShaftDownloadResult.DONE -> return@withContext Result.success(Unit)
+                        ShaftDownloadResult.DONE -> {
+                            PixivOriginal.recordHit(url)
+                            return@withContext Result.success(Unit)
+                        }
                         ShaftDownloadResult.NOT_FOUND -> {
                             reason = "HTTP 404"
                             continue
@@ -211,6 +214,7 @@ object ImageSaver {
                         runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
                         throw failure
                     }
+                    PixivOriginal.recordHit(url)
                     return@withContext Result.success(Unit)
                 }
             }
@@ -225,8 +229,8 @@ object ImageSaver {
     /**
      * 走 ShaftImg 双 CDN 保存一张原图。
      *
-     * 404 表示该扩展名原图不存在（继续试下一个候选）；其它失败返回 UNAVAILABLE，
-     * 由调用方退回 `i.pximg.net` 原通道再试一次。
+     * 先把原图完整下进临时文件并校验魔数，成功后再建 MediaStore 行发布，避免 404 猜扩展名
+     * 或 CDN 回退时反复插删相册行与落盘队列，也避免本地写盘失败被误判成 CDN 故障。
      */
     private suspend fun tryShaftSave(
         context: Context,
@@ -237,6 +241,27 @@ object ImageSaver {
         onPending: suspend (String) -> Unit,
         onProgress: (Long, Long) -> Unit,
     ): ShaftDownloadResult {
+        val job = currentCoroutineContext()
+        return ShaftImgDownloader.download(
+            url = url,
+            tempDir = context.cacheDir,
+            onCall = onCall,
+            onProgress = onProgress,
+            checkActive = { job.ensureActive() },
+            publish = { temp ->
+                publishFileToGallery(context, temp, subDir, fileName, onPending)
+            },
+        )
+    }
+
+    /** 把已校验完整的本地临时文件写入并公开到系统相册；失败时清理未公开的 MediaStore 行。 */
+    private suspend fun publishFileToGallery(
+        context: Context,
+        file: File,
+        subDir: String,
+        fileName: String,
+        onPending: suspend (String) -> Unit,
+    ) {
         val resolver = context.contentResolver
         val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
             "png" -> "image/png"
@@ -254,31 +279,28 @@ object ImageSaver {
         try {
             onPending(uri.toString())
             val job = currentCoroutineContext()
-            val result = resolver.openOutputStream(uri).use { output ->
-                requireNotNull(output) { downloadKey(R.string.couldnt_write_gallery) }
-                ShaftImgDownloader.download(
-                    url = url,
-                    output = output,
-                    tempDir = context.cacheDir,
-                    onCall = onCall,
-                    onProgress = onProgress,
-                    checkActive = { job.ensureActive() },
-                )
-            }
-            if (result != ShaftDownloadResult.DONE) {
-                runCatching { resolver.delete(uri, null, null) }
-                return result
+            val total = file.length()
+            val output = resolver.openOutputStream(uri) ?: error(downloadKey(R.string.couldnt_write_gallery))
+            output.use { out ->
+                FileInputStream(file).use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        job.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                        copied += count
+                    }
+                    check(copied == total) { downloadKey(R.string.gallery_write_incomplete) }
+                }
             }
             job.ensureActive()
             val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
             check(resolver.update(uri, publish, null, null) == 1) { downloadKey(R.string.gallery_publish_failed) }
-            return ShaftDownloadResult.DONE
-        } catch (cancel: CancellationException) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw cancel
-        } catch (failure: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            return ShaftDownloadResult.UNAVAILABLE
+        } catch (failure: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
         }
     }
 
