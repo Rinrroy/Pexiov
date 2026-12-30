@@ -659,8 +659,6 @@
     <string name="progressive_blur_style">段階ブラーのスタイル</string>
     <string name="log_recording_instructions">録画を開始してから問題を再現し、終了後に共有をタップしてください。</string>
     <string name="bookmark_quick_action">タップ時の動作</string>
-    <string name="long_press_bookmark">長押しでタグを編集</string>
-    <string name="long_press_bookmark_summary">オフにすると、ブックマークボタンの長押しで何も起こりません</string>
     <string name="remove_bookmark">好きから削除</string>
     <string name="bookmark_publicly">公開で保存</string>
     <string name="bookmark_privately">非公開で保存</string>
@@ -1385,6 +1383,6 @@
     <string name="user_profile_banner_preview">ヘッダー画像</string>
     <string name="user_profile_workspace_photo">作業環境の写真</string>
     <string name="user_profile_no_bio">自己紹介はまだありません</string>
+    <string name="open_image">Open</string>
 </resources>
 
-    <string name="open_image">開く</string>

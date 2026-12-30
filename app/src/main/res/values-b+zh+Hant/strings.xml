@@ -659,8 +659,6 @@
     <string name="progressive_blur_style">漸進模糊樣式</string>
     <string name="log_recording_instructions">點選開始錄製後請復現問題，結束後點分享。</string>
     <string name="bookmark_quick_action">輕點愛心時</string>
-    
-    <string name="long_press_bookmark_summary">關閉後，收藏按鈕長按無動作</string>
     <string name="remove_bookmark">取消喜歡</string>
     <string name="bookmark_publicly">公開喜歡</string>
     <string name="bookmark_privately">私密喜歡</string>
@@ -1385,6 +1383,6 @@
     <string name="user_profile_banner_preview">封面圖</string>
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">這位繪師還沒有寫簡介</string>
+    <string name="open_image">Open</string>
 </resources>
 
-    <string name="open_image">打開</string>

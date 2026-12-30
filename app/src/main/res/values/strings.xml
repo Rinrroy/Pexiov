@@ -1411,6 +1411,6 @@
     <string name="user_profile_banner_preview">Header image</string>
     <string name="user_profile_workspace_photo">Workspace photo</string>
     <string name="user_profile_no_bio">No bio yet</string>
+    <string name="open_image">Open</string>
 </resources>
 
-    <string name="open_image">Open</string>

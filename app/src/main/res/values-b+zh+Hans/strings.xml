@@ -1383,6 +1383,6 @@
     <string name="user_profile_banner_preview">封面图</string>
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">这位画师还没有写简介</string>
+    <string name="open_image">Open</string>
 </resources>
 
-    <string name="open_image">打开</string>

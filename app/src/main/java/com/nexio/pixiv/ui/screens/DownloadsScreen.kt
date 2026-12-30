@@ -150,6 +150,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadProgress?) {
+    val uriHandler = LocalUriHandler.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
