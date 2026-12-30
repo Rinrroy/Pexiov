@@ -131,8 +131,8 @@ import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.InlineCommentsState
-import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LinkedSelectableText
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
