@@ -700,6 +700,45 @@ private fun NexioPixivAppContent(
             val pageTransition = rememberNavTransitionState(initialValue = 1f)
             // 形变详情页的宿主层：主界面（"main"）与每个页面栈层各一份（各层组合时由 rememberDetailMorphHost 创建）
             val morphHosts = remember { mutableMapOf<String, DetailMorphHostState>() }
+            // 二级页栈的宿主托管 ViewModel 仓与可保存状态仓：深层埋栈卸载 UI 树时保留业务数据与滚动位置，出栈时统一清理。
+            val stackViewModelStores = remember { RetainedViewModelStores() }
+            val stackSaveableStateHolder = rememberSaveableStateHolder()
+            var stackEpoch by remember { mutableIntStateOf(0) }
+            // 按页面实例身份记录 NexioNavStack 分配的 layerKey（同路由重复压栈时也能一一对应）。
+            val pageLayerKeys = remember { java.util.IdentityHashMap<Page, String>() }
+            DisposableEffect(stackViewModelStores, morphHosts) {
+                onDispose {
+                    stackViewModelStores.clearAll()
+                    morphHosts.values.forEach { it.clear() }
+                }
+            }
+            // 转场落定后按 LRU 裁剪超额埋层 ViewModel 仓（单页永久出栈的清理交由 NexioNavStack 层的
+            // DisposableEffect 在退场动画彻底结束时执行，避免 pop 首帧就把退场中的 ViewModel 提前销毁）。
+            LaunchedEffect(stack, pageTransition) {
+                snapshotFlow {
+                    val settled = pageTransition.value >= 1f
+                    Triple(settled, stackEpoch, stack.toList())
+                }
+                    .distinctUntilChanged()
+                    .collect { (settled, epoch, currentStack) ->
+                        // 转场落稳后清空 lastPopped，避免刚弹出的页面在退场动画结束后仍被当作“活跃窗口”
+                        // 保留住页面实例，导致下次压栈/返回时短暂闪出之前页面（闪烁问题）。
+                        if (settled && lastPopped != null) {
+                            lastPopped = null
+                            return@collect
+                        }
+                        if (!settled || currentStack.size <= RetainedViewModelStores.DefaultMaxRetainedStores) return@collect
+                        val pinned = buildSet {
+                            currentStack.takeLast(2).forEach { p ->
+                                pageLayerKeys[p]?.let { add("$epoch:$it") }
+                            }
+                            lastPopped?.let { p ->
+                                pageLayerKeys[p]?.let { add("$epoch:$it") }
+                            }
+                        }
+                        stackViewModelStores.trimBuried(pinned)
+                    }
+            }
             // 重建（旋转 / 深浅切换等）后页面栈是空的：清掉上一轮残留的源卡登记
             LaunchedEffect(Unit) { DetailHeroRegistry.clear() }
 
