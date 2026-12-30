@@ -18,6 +18,7 @@ internal data class DownloadPage(
     val saved: Boolean = false,
     val failure: String? = null,
     val pendingUri: String? = null,
+    val galleryUri: String? = null,
 ) {
     val key = when {
         url.startsWith(UgoiraGifUrlPrefix) -> if (id > 0) "${id}_gif" else "${url}_gif"
@@ -120,6 +121,7 @@ internal class DownloadStore(private val file: File) {
                 saved = row.get("saved").asBoolean,
                 failure = row.get("failure")?.asString,
                 pendingUri = row.get("pending")?.asString,
+                galleryUri = row.get("galleryUri")?.asString,
             )
         }
         return DownloadState(paused = root.get("paused").asBoolean).enqueue(pages)
@@ -145,6 +147,7 @@ internal class DownloadStore(private val file: File) {
                     json.name("saved").value(page.saved)
                     page.failure?.let { json.name("failure").value(it) }
                     page.pendingUri?.let { json.name("pending").value(it) }
+                    page.galleryUri?.let { json.name("galleryUri").value(it) }
                     json.endObject()
                 }
                 json.endArray().endObject()

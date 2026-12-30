@@ -264,7 +264,7 @@ object DownloadQueue {
             }
             synchronized(this@DownloadQueue) {
                 val finished = when {
-                    result.isSuccess -> page.copy(saved = true, pendingUri = null)
+                    result.isSuccess -> page.copy(saved = true, pendingUri = null, galleryUri = page.pendingUri)
                     interrupted -> active
                     // 失败时 ImageSaver 已把没发布的相册行删掉了，别把旧 pendingUri 留给下次重试
                     else -> active.copy(failure = failureLabel(result.exceptionOrNull()), pendingUri = null)

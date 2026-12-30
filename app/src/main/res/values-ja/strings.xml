@@ -1386,3 +1386,5 @@
     <string name="user_profile_workspace_photo">作業環境の写真</string>
     <string name="user_profile_no_bio">自己紹介はまだありません</string>
 </resources>
+
+    <string name="open_image">開く</string>

@@ -659,8 +659,6 @@
     <string name="progressive_blur_style">渐进模糊样式</string>
     <string name="log_recording_instructions">点击开始录制后请复现问题，结束后点分享。</string>
     <string name="bookmark_quick_action">轻点爱心时</string>
-    <string name="long_press_bookmark">长按编辑标签</string>
-    <string name="long_press_bookmark_summary">关闭后，收藏按钮长按无动作</string>
     <string name="remove_bookmark">取消喜欢</string>
     <string name="bookmark_publicly">公开喜欢</string>
     <string name="bookmark_privately">私密喜欢</string>
@@ -1386,3 +1384,5 @@
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">这位画师还没有写简介</string>
 </resources>
+
+    <string name="open_image">打开</string>

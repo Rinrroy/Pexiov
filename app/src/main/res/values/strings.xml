@@ -664,8 +664,6 @@
     <string name="progressive_blur_style">Progressive blur style</string>
     <string name="log_recording_instructions">Tap Start recording, reproduce the issue, then tap Share.</string>
     <string name="bookmark_quick_action">On tap</string>
-    <string name="long_press_bookmark">Long-press to edit tags</string>
-    <string name="long_press_bookmark_summary">When off, long-press on the bookmark button does nothing</string>
     <string name="remove_bookmark">Remove like</string>
     <string name="bookmark_publicly">Save publicly</string>
     <string name="bookmark_privately">Save privately</string>
@@ -1414,3 +1412,5 @@
     <string name="user_profile_workspace_photo">Workspace photo</string>
     <string name="user_profile_no_bio">No bio yet</string>
 </resources>
+
+    <string name="open_image">Open</string>
