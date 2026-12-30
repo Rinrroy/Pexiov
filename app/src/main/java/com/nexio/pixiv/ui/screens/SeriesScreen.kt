@@ -51,6 +51,7 @@ import com.nexio.pixiv.data.SeriesLibrary
 import com.nexio.pixiv.data.SeriesPage
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
+import com.nexio.pixiv.data.SeriesSync
 import com.nexio.pixiv.data.seriesError
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
@@ -58,6 +59,8 @@ import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.SkeletonBlock
+import com.nexio.pixiv.ui.components.SkeletonParagraph
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -131,8 +134,13 @@ internal fun SeriesScreen(
                             FlatTextButton(
                                 text = t(if (followed) R.string.unfollow_series else R.string.follow_series),
                                 onClick = {
-                                    if (followed) SeriesStore.unfollow(owner, ref)
-                                    else if (data != null) SeriesStore.follow(owner, data)
+                                    if (followed) {
+                                        SeriesStore.unfollow(owner, ref)
+                                        SeriesSync.pushAsync(ref, watched = false)
+                                    } else if (data != null) {
+                                        SeriesStore.follow(owner, data)
+                                        SeriesSync.pushAsync(ref, watched = true)
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -186,6 +194,8 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     val entries by SeriesStore.state.collectAsState()
     val busy by SeriesStore.busy.collectAsState()
     val issues by SeriesStore.issues.collectAsState()
+    val syncing by SeriesSync.syncing.collectAsState()
+    val syncStatus by SeriesSync.status.collectAsState()
     val rows = remember(owner, filter, entries) { SeriesLibrary.shelf(entries.values, owner, filter) }
     // 仅在进入追更架或切换账号、过滤规则时检查，避免新快照触发重复请求。
     LaunchedEffect(owner, filter) {
@@ -195,6 +205,15 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
         val scope = rememberCoroutineScope()
         SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues)) { list ->
             if (owner <= 0) return@SeriesList
+            if (rows.isEmpty() && (busy || syncing)) {
+                item(key = "shelf-skeleton") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SeriesCaption(t(R.string.let_me_check_new_chapters))
+                        repeat(3) { SeriesSkeletonRow() }
+                    }
+                }
+                return@SeriesList
+            }
             if (rows.isEmpty()) {
                 stateItem(list) { EmptyState(t(R.string.local_ui_0131), detail = t(R.string.local_ui_0029)) }
                 return@SeriesList
@@ -210,6 +229,15 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    when {
+                        syncing -> SeriesCaption(t(R.string.series_syncing))
+                        else -> FlatTextButton(
+                            text = t(R.string.series_sync_cloud),
+                            onClick = { scope.launch { SeriesSync.sync(owner) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    syncStatus?.takeIf { it.isNotBlank() && !syncing }?.let { SeriesCaption(it) }
                 }
             }
             items(rows, key = { it.key }) { row ->
@@ -233,6 +261,20 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SeriesSkeletonRow() {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .continuousClip(20.dp)
+            .background(NexioTheme.colorScheme.surfaceContainer)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SkeletonBlock(width = 190.dp, height = 16.dp)
+        SkeletonParagraph(lines = 2, lineHeight = 12.dp)
     }
 }
 
