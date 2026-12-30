@@ -475,6 +475,7 @@
     <string name="official_site">專案官網</string>
     <string name="author_github">作者主頁</string>
     <string name="telegram_group">Telegram 群組</string>
+    <string name="telegram_channel">Telegram 頻道</string>
     <string name="feedback_ideas">反饋與建議</string>
     <string name="report_github">前往 GitHub 反饋</string>
     <string name="app_feedback">應用內反饋</string>
