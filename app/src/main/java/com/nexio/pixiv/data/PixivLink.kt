@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.net.Uri
+import androidx.core.net.toUri
 
 /**
  * pixiv 站内链接 → 应用内页面。
@@ -36,7 +37,7 @@ sealed interface PixivLink {
 
         fun parse(raw: String?): PixivLink {
             if (raw.isNullOrBlank()) return Unknown
-            val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return Unknown
+            val uri = runCatching { raw.toUri() }.getOrNull() ?: return Unknown
             val scheme = uri.scheme?.lowercase().orEmpty()
             if (scheme != "https" && scheme != "http") return Unknown
             val host = uri.host?.lowercase().orEmpty()

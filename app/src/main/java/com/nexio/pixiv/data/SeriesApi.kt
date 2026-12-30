@@ -2,6 +2,8 @@ package com.nexio.pixiv.data
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivParsers.obj
 import java.time.OffsetDateTime
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +116,7 @@ internal data class SeriesPage(
 
 internal object SeriesApi {
     private const val BASE = "https://app-api.pixiv.net"
+    private val htmlTagRegex = Regex("<[^>]+>")
     private val SeriesRef.path get() = if (novel) "/v2/novel/series" else "/v1/illust/series"
     private val SeriesRef.parameter get() = if (novel) "series_id" else "illust_series_id"
     val owner get() = if (AuthManager.isLoggedIn) AuthManager.userId else 0L
@@ -212,7 +215,7 @@ internal object SeriesApi {
             if (ref.novel) {
                 val novel = Novel(
                     id = id, title = summary.title, userName = user?.text("name").orEmpty(), userId = userId,
-                    description = item.text("caption").replace(Regex("<[^>]+>"), " ").trim(),
+                    description = item.text("caption").replace(htmlTagRegex, " ").trim(),
                     tags = tags, textCount = item.number("text_length"), bookmarkCount = item.number("total_bookmarks"),
                     coverUrl = cover, createDate = summary.date, isOriginal = item.flag("is_original"),
                     seriesId = ref.id, seriesTitle = resolved.title, seriesOrder = order, viewCount = item.number("total_view"),
@@ -289,4 +292,4 @@ internal object SeriesApi {
 internal class SeriesLoginError : IllegalStateException()
 
 internal fun seriesError(error: Exception): String =
-    if (error is SeriesLoginError) "无法验证登录状态，请检查网络或重新登录" else ErrorText.of(error)
+    if (error is SeriesLoginError) t(R.string.session_check_failed) else ErrorText.of(error)

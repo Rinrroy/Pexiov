@@ -7,32 +7,35 @@ import org.junit.Test
 
 class AiSettingsTest {
     @Test
-    fun legacySettingsUsePrimarySlotAndOriginalKeys() {
-        assertEquals(EngineSlot.PRIMARY, EngineSlot.fromId(null))
-        assertEquals(EngineSlot.PRIMARY, EngineSlot.fromId("unknown"))
-        val primary = EngineSlot.PRIMARY
-        assertEquals("ai_translate_endpoint", primary.endpointKey)
-        assertEquals("ai_translate_key", primary.apiKeyKey)
-        assertEquals("ai_translate_model", primary.modelKey)
+    fun defaultProfileUsesPrefilledPreset() {
+        val profile = defaultEngineProfile()
+        assertEquals(AiProviders.DEFAULT_ID, profile.providerId)
+        assertEquals(AiSettings.DEFAULT_ENDPOINT, profile.endpoint)
+        assertEquals(AiSettings.DEFAULT_MODEL, profile.model)
+        assertEquals(profile.provider.baseUrl, profile.endpoint)
+        assertEquals(profile.provider.defaultModel, profile.model)
         assertEquals("ai_translate_enabled", PrefsKeys.AI_ENABLED)
         assertEquals("ai_translate_target", PrefsKeys.AI_TARGET)
         assertEquals("ai_translate_no_thinking", PrefsKeys.AI_NO_THINKING)
-        assertEquals(AiSettings.DEFAULT_MODEL, EngineProfile(primary).model)
-        assertEquals(AiSettings.DEFAULT_ENDPOINT, EngineProfile(primary).endpoint)
     }
 
     @Test
-    fun slotsRoundTripWithDistinctPreferences() {
-        val keys = EngineSlot.entries.flatMap { slot ->
-            assertEquals(slot, EngineSlot.fromId(slot.id))
-            listOf(slot.endpointKey, slot.apiKeyKey, slot.modelKey)
+    fun presetsProvideAddressAndModels() {
+        val presetProviders = AiProviders.presets.filterNot { AiProviders.isCustom(it.id) }
+        assertTrue(presetProviders.isNotEmpty())
+        presetProviders.forEach { preset ->
+            assertTrue(preset.baseUrl.startsWith("https://"))
+            assertTrue(preset.models.isNotEmpty())
+            assertTrue(preset.defaultModel.isNotBlank())
+            assertEquals(preset, AiProviders.byId(preset.id))
         }
-        assertEquals(9, keys.toSet().size)
+        assertTrue(AiProviders.isCustom(AiProviders.byId(AiProviders.CUSTOM).id))
+        assertFalse(AiProviders.presets.any { it.label.contains("Ollama", ignoreCase = true) })
     }
 
     @Test
     fun changingAnAddressKeepsTheDraftKey() {
-        val saved = EngineProfile(EngineSlot.PRIMARY, "https://first.example/v1", "private-key", "original")
+        val saved = EngineProfile(AiProviders.CUSTOM, "https://first.example/v1", "private-key", "original")
         val draft = saved.editEndpoint("https://second.example/v1")
         assertEquals("private-key", draft.engine(noThinking = false).key)
         assertEquals("https://second.example/v1", draft.endpoint)
@@ -44,21 +47,15 @@ class AiSettingsTest {
     }
 
     @Test
-    fun onlyOllamaCanRunWithoutAKey() {
-        val local = EngineProfile(EngineSlot.OLLAMA, model = "local-model").engine(noThinking = true)
-        assertEquals("http://127.0.0.1:11434", local.endpoint)
-        assertEquals("", local.key)
-        assertTrue(local.ollama)
-        assertTrue(local.ready)
-        assertTrue(local.noThinking)
-        val secondary = EngineProfile(EngineSlot.SECONDARY, "https://second.example/v1", model = "other")
-        assertFalse(secondary.engine(noThinking = false).ready)
-        val custom = secondary.copy(apiKey = "another-key").engine(noThinking = false)
-        assertFalse(custom.ollama)
-        assertFalse(custom.noThinking)
-        assertTrue(custom.ready)
-        assertEquals("another-key", custom.key)
-        assertEquals("other", custom.model)
+    fun presetsNeedKeyAndModelToBeReady() {
+        val profile = defaultEngineProfile()
+        assertFalse(profile.engine(noThinking = true).ready)
+        val keyed = profile.copy(apiKey = "another-key").engine(noThinking = false)
+        assertFalse(keyed.ollama)
+        assertFalse(keyed.noThinking)
+        assertTrue(keyed.ready)
+        assertEquals("another-key", keyed.key)
+        assertEquals(profile.model, keyed.model)
     }
 
     @Test

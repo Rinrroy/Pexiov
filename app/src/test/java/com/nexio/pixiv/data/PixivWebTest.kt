@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 网页登录态工具与账号浏览设置（user_x_restrict）解析的纯 JVM 单测。 */
-class PixivWebTest {
+class PixivWebTest : LocalizedTest() {
 
     @Test
     fun parseViewingRestrict_reads_self_settings() {
@@ -26,6 +26,21 @@ class PixivWebTest {
                 )
             }.isFailure,
         )
+    }
+
+    @Test
+    fun onlyExplicitSignOutRequiresLogin() {
+        val guest = """{"error":false,"body":{"user_status":{"is_logged_in":false}}}"""
+        assertEquals(PixivWeb.WebLoginState.Expired, PixivWeb.parseLoginState(guest, 42L))
+        assertTrue(PixivWeb.webFailureMessage(401, "").second)
+        val unavailable = listOf(
+            "",
+            "<html>busy</html>",
+            """{"error":true,"body":[]}""",
+            """{"error":false,"body":{"user_status":{"is_logged_in":true}}}""",
+            """{"error":false,"body":{"user_status":{"user_id":"bad"}}}""",
+        )
+        unavailable.forEach { assertEquals(PixivWeb.WebLoginState.Unavailable, PixivWeb.parseLoginState(it, 42L)) }
     }
 
     @Test

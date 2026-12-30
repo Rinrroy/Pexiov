@@ -54,7 +54,8 @@ internal object EchTransport {
     }.socketFactory
 
     fun build(base: OkHttpClient, network: Network? = null): OkHttpClient {
-        val builder = base.newBuilder().proxy(Proxy.NO_PROXY).connectionPool(okhttp3.ConnectionPool())
+        // 连接池与 AppHttp.base 同规格（20 条空闲、5 分钟）：ECH 客户端也要让图片并发连接能复用。
+        val builder = base.newBuilder().proxy(Proxy.NO_PROXY).connectionPool(okhttp3.ConnectionPool(20, 5, TimeUnit.MINUTES))
         if (network != null) {
             val connectivity = checkNotNull(AppHttp.connectivity)
             builder.socketFactory(network.socketFactory)

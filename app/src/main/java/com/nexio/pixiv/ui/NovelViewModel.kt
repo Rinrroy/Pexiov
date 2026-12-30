@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Novel
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 /** 刚读过的正文留一份在内存里：详情页点「阅读」进阅读器不用再等一次网络。 */
 internal object NovelDetailCache {
     private const val LIMIT = 4
+    private const val MAX_CHARS = 2_000_000
     private val entries = LinkedHashMap<Long, Novel>()
 
     fun get(id: Long): Novel? = synchronized(entries) { entries[id] }
@@ -22,8 +24,11 @@ internal object NovelDetailCache {
         if (novel.content.isBlank()) return
         synchronized(entries) {
             entries.remove(novel.id)
+            if (novel.content.length > MAX_CHARS) return
             entries[novel.id] = novel
-            while (entries.size > LIMIT) entries.remove(entries.keys.first())
+            while (entries.size > LIMIT || entries.values.sumOf { it.content.length } > MAX_CHARS) {
+                entries.remove(entries.keys.first())
+            }
         }
     }
 }
@@ -38,9 +43,13 @@ internal class NovelViewModel(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** 作者的其他小说（详情页顶部作者行下方横排展示）。 */
+    var otherNovels by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    private var otherRequested = false
 
     init {
-        if (detail == null) load()
+        if (detail == null) load() else loadOtherNovels(detail?.userId ?: novel.userId)
     }
 
     fun load() {
@@ -48,16 +57,35 @@ internal class NovelViewModel(
             error = null
             val loaded = repository.novelDetail(novel.id)
             when {
-                loaded == null || loaded.id != novel.id -> error = I18n.t("正文加载失败，请检查网络或访问权限")
-                loaded.content.isBlank() -> error = I18n.t(
-                    if (AuthManager.isLoggedIn) "暂时没有可阅读的正文" else "这是登录后才能看的作品，登录后再试喵",
-                )
+                loaded == null || loaded.id != novel.id -> {
+                    error = I18n.t(R.string.reader_load_failed)
+                    loadOtherNovels(novel.userId)
+                }
+                loaded.content.isBlank() -> {
+                    error = I18n.t(
+                        if (AuthManager.isLoggedIn) R.string.no_text_available_read_yet else R.string.this_work_can_only_be,
+                    )
+                    loadOtherNovels(loaded.userId.takeIf { it > 0 } ?: novel.userId)
+                }
                 else -> {
                     val merged = loaded.withPreview(novel)
                     detail = merged
                     NovelDetailCache.put(merged)
+                    loadOtherNovels(merged.userId)
                 }
             }
+        }
+    }
+
+    private fun loadOtherNovels(authorId: Long) {
+        if (authorId <= 0 || otherRequested) return
+        otherRequested = true
+        viewModelScope.launch {
+            val works = runCatching {
+                val ids = repository.userNovelIds(authorId).filter { it != novel.id }.take(12)
+                repository.userNovels(authorId, ids)
+            }.getOrDefault(emptyList())
+            otherNovels = works.filter { it.id != novel.id }
         }
     }
 }

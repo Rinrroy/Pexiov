@@ -1,15 +1,18 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
+import com.nexio.pixiv.R
 import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,16 +23,22 @@ internal data class DownloadProgress(val key: String, val bytes: Long = 0, val t
 /** 进程内单消费者。所有磁盘写入串行执行，网络、文件和相册 I/O 均不占用界面线程。 */
 object DownloadQueue {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // 通知同步含通知栏/渠道 Binder IPC：放到独立 FIFO 单线程执行，既不在主线程/业务锁内卡 IPC，也不丢中间完成事件。
+    private val notifyExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Pexiov-DownloadNotify").apply { isDaemon = true }
+    }
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val writes = Mutex()
     private lateinit var store: DownloadStore
     private lateinit var appContext: Context
     private var persisted: DownloadState? = null
     private var currentCall: Call? = null
+    private var currentJob: Job? = null
+    private var removed = false
     private var interrupted = false
     private val stateFlow = MutableStateFlow(DownloadState())
     private val progressFlow = MutableStateFlow<DownloadProgress?>(null)
-    private val errorFlow = MutableStateFlow<String?>(null)
+    private val errorFlow = MutableStateFlow<Int?>(null)
     internal val state = stateFlow.asStateFlow()
     internal val progress = progressFlow.asStateFlow()
     internal val errorMessage = errorFlow.asStateFlow()
@@ -48,14 +57,14 @@ object DownloadQueue {
                         synchronized(this@DownloadQueue) {
                             persisted = loaded
                             stateFlow.value = loaded.enqueue(state.value.pages)
-                            DownloadNotify.sync(app, stateFlow.value)
+                            refreshNotification()
                         }
                     }
                     checkpoint()
                     errorFlow.value = null
                     startNext(app)
                 } catch (_: Exception) {
-                    errorFlow.value = if (persisted == null) "无法读取下载记录" else "无法写入下载记录，请检查剩余空间"
+                    errorFlow.value = if (persisted == null) R.string.download_read_error else R.string.download_write_error
                 }
             }
         }
@@ -79,7 +88,8 @@ object DownloadQueue {
     internal fun enqueue(id: Long, title: String, userName: String, type: Int, urls: List<String>, indices: List<Int>): Int {
         val dir = SaveFileName.imageSubDir(type, AppSettings.saveByType)
         val rename = AppSettings.renameOnSave
-        val requests = indices.distinct().mapNotNull { index ->
+        // 印上提交时的相册页序：正序从最后一页往回写，相册按保存时间最新在前时，第一页就在最上面。
+        val requests = GallerySaveOrder.writeOrder(indices, AppSettings.saveOrder).mapNotNull { index ->
             val url = urls.getOrNull(index) ?: return@mapNotNull null
             val base = SaveFileName.base(title, userName, id, index, rename)
             DownloadPage(id, index, title, url, base, dir)
@@ -116,10 +126,13 @@ object DownloadQueue {
     @Synchronized
     internal fun setPaused(paused: Boolean) {
         update(state.value.copy(paused = paused))
-        if (paused) {
-            interrupted = true
-            currentCall?.cancel()
-        }
+        if (paused) interruptActive()
+    }
+
+    private fun interruptActive() {
+        interrupted = true
+        currentCall?.cancel()
+        currentJob?.cancel()
     }
 
     @Synchronized
@@ -138,9 +151,8 @@ object DownloadQueue {
         val target = before.pages.firstOrNull { it.key == key } ?: return
         val active = progressFlow.value?.key == key
         if (active) {
-            // 先记中断再取消 Call：在跑的协程收尾走 interrupted 分支，不会把已移除的页再写回队列
-            interrupted = true
-            currentCall?.cancel()
+            removed = true
+            interruptActive()
         }
         update(before.remove(key))
         val leftover = target.pendingUri
@@ -157,8 +169,15 @@ object DownloadQueue {
     private fun update(next: DownloadState) {
         stateFlow.value = next
         // 通知栏跟着队列走：有等待页就挂进度条，队列清空后补一条完成 / 失败
-        if (::appContext.isInitialized) DownloadNotify.sync(appContext, next)
+        refreshNotification()
         wake()
+    }
+
+    @Synchronized
+    internal fun refreshNotification() {
+        if (!::appContext.isInitialized) return
+        val snapshot = state.value
+        notifyExecutor.execute { runCatching { DownloadNotify.sync(appContext, snapshot) } }
     }
 
     // 仅在取得写锁后取快照，避免相册回调与用户操作互相覆盖。字节进度不落盘。
@@ -176,8 +195,15 @@ object DownloadQueue {
         if (progress.value != null || snapshot.paused || persisted !== snapshot) return
         val page = snapshot.nextRunnable() ?: return
         interrupted = false
+        removed = false
         progressFlow.value = DownloadProgress(page.key)
         scope.launch {
+            // 在协程启动后登记，确保入队即暂停时也一定会执行收尾。
+            val job = currentCoroutineContext().job
+            synchronized(this@DownloadQueue) {
+                currentJob = job
+                if (interrupted) job.cancel()
+            }
             var active = page
             var lastUpdate = 0L
             val result = try {
@@ -192,7 +218,7 @@ object DownloadQueue {
                         onPending = { uri ->
                             active = page.copy(pendingUri = uri)
                             synchronized(this@DownloadQueue) {
-                                stateFlow.value = state.value.replace(active)
+                                if (!removed) stateFlow.value = state.value.replace(active)
                             }
                             checkpoint()
                         },
@@ -220,7 +246,7 @@ object DownloadQueue {
                             // 先记住 MediaStore 行，再写图片。崩溃重开时核对是否已公开。
                             active = page.copy(pendingUri = uri)
                             synchronized(this@DownloadQueue) {
-                                stateFlow.value = state.value.replace(active)
+                                if (!removed) stateFlow.value = state.value.replace(active)
                             }
                             checkpoint()
                         },
@@ -233,8 +259,6 @@ object DownloadQueue {
                         },
                     )
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
             } catch (failure: Exception) {
                 Result.failure(failure)
             }
@@ -245,18 +269,20 @@ object DownloadQueue {
                     // 失败时 ImageSaver 已把没发布的相册行删掉了，别把旧 pendingUri 留给下次重试
                     else -> active.copy(failure = failureLabel(result.exceptionOrNull()), pendingUri = null)
                 }
+                currentJob = null
                 currentCall = null
                 progressFlow.value = null
-                update(state.value.replace(finished))
+                // 同一页移除又入队时，旧请求不能覆盖新任务。
+                if (removed) wake() else update(state.value.replace(finished))
             }
         }
     }
 
     private fun failureLabel(cause: Throwable?): String = when (cause) {
-        is java.net.UnknownHostException -> "无法连接图片服务器"
-        is java.net.SocketTimeoutException -> "连接超时"
-        is IOException -> "传输中断，请检查网络和剩余空间"
-        is IllegalStateException -> cause.message?.take(100) ?: "图片保存失败"
-        else -> "图片保存失败"
+        is java.net.UnknownHostException -> downloadKey(R.string.couldnt_connect_image_server)
+        is java.net.SocketTimeoutException -> downloadKey(R.string.connection_timed_out)
+        is IOException -> downloadKey(R.string.download_interrupted)
+        is IllegalStateException -> cause.message?.take(100) ?: downloadKey(R.string.couldnt_save_image)
+        else -> downloadKey(R.string.couldnt_save_image)
     }
 }

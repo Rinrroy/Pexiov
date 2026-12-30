@@ -1,122 +1,175 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.BuildConfig
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.widget.XiaomiWidgetPinning
 
-/**
- * 设置（一级页）：只留分类入口，具体开关都收进各自的二级页。
- *
- * - 外观 → 主题模式、语言、材质与排列、启动与操作
- * - 浏览与内容 → 内容过滤、加载大图、详情页默认展开
- * - 保存与缓存 → 文件命名、分类文件夹、缓存管理
- * - 外部链接与跳转 → 划词菜单、外链响应、默认打开
- * - 网络 / 通知管理 / 更新设置 / AI 翻译：各自独立二级页
- */
+/** 「我的」和「设置」共用入口图标色，独立于正文和控件的主题色。 */
+internal class SettingsIconColors private constructor(dark: Boolean) {
+    val purple = if (dark) Color(0xFFC3A3FF) else Color(0xFF8958F6)
+    val teal = if (dark) Color(0xFF4CE9C0) else Color(0xFF009B78)
+    val blue = if (dark) Color(0xFF70B8FF) else Color(0xFF227DFF)
+    val orange = if (dark) Color(0xFFFFC253) else Color(0xFFDD7200)
+    val pink = if (dark) Color(0xFFFF89AA) else Color(0xFFF83668)
+
+    companion object {
+        private val light = SettingsIconColors(false)
+        private val dark = SettingsIconColors(true)
+        val current: SettingsIconColors
+            @Composable get() = if (NexioTheme.isDark) dark else light
+    }
+}
+
 @Composable
 fun SettingsPage(
     onBack: () -> Unit,
-    onOpenAppearance: () -> Unit = {},
-    onOpenBrowse: () -> Unit = {},
-    onOpenDynamic: () -> Unit = {},
-    onOpenStorage: () -> Unit = {},
-    onOpenLinks: () -> Unit = {},
-    onOpenNetwork: () -> Unit = {},
-    onOpenNotify: () -> Unit = {},
-    onOpenUpdateSettings: () -> Unit = {},
-    onOpenAiTranslate: () -> Unit = {},
-    onOpenWidget: () -> Unit = {},
-    onOpenPrivacy: () -> Unit = {},
+    onOpenAppearance: () -> Unit,
+    onOpenBrowse: () -> Unit,
+    onOpenDynamic: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenLinks: () -> Unit,
+    onOpenNetwork: () -> Unit,
+    onOpenNotify: () -> Unit,
+    onOpenStartup: () -> Unit,
+    onOpenAiTranslate: () -> Unit,
+    onOpenWidget: () -> Unit,
+    onOpenXiaomiWidget: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NexioSubPage(title = t("设置"), onBack = onBack, modifier = modifier) { behavior, _, _ ->
-        PreferenceBody(behavior) {
-            SettingsGroup(title = t("外观与内容")) {
-                ArrowPreference(
-                    title = t("外观"),
-                    summary = t("主题、语言、材质与排列都在这喵"),
-                    onClick = onOpenAppearance,
-                    modifier = Modifier.preferenceClip(RowPosition.First),
+    val xiaomiPhone = XiaomiWidgetPinning.isMiuiLauncher(LocalContext.current)
+    NexioSubPage(title = t(R.string.settings), onBack = onBack, modifier = modifier) { behavior, _, _ ->
+        PreferenceBody(behavior, bottomPadding = 60.dp) {
+            val icons = SettingsIconColors.current
+            SettingsGroup(title = t(R.string.settings_interface)) {
+                val tint = icons.purple
+                SettingsLink(
+                    t(R.string.appearance),
+                    PexiovIcons.Appearance,
+                    RowPosition.First,
+                    onOpenAppearance,
+                    themeModeLabel(AppSettings.themeMode),
+                    iconTint = tint,
                 )
-                ArrowPreference(
-                    title = t("浏览与内容"),
-                    summary = t("图片加载、R-18 与 AI 过滤都在这喵"),
-                    onClick = onOpenBrowse,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                SettingsLink(
+                    t(R.string.startup_controls),
+                    PexiovIcons.Startup,
+                    RowPosition.Middle,
+                    onOpenStartup,
+                    t(AppSettings.startTab.label),
+                    iconTint = tint,
                 )
-                ArrowPreference(
-                    title = t("动态"),
-                    summary = t("动态页显示哪些标签、单列还是多列都在这喵"),
-                    onClick = onOpenDynamic,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                ArrowPreference(
-                    title = t("保存与缓存"),
-                    summary = t("命名、分类文件夹与缓存清理都在这喵"),
-                    onClick = onOpenStorage,
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                if (xiaomiPhone) {
+                    SettingsLink(
+                        t(R.string.xiaomi_widgets),
+                        PexiovIcons.Widgets,
+                        RowPosition.Last,
+                        onOpenXiaomiWidget,
+                        iconTint = tint,
+                    )
+                } else {
+                    SettingsLink(t(R.string.home_screen_widget), PexiovIcons.Widgets, RowPosition.Last, onOpenWidget, iconTint = tint)
+                }
+            }
+            SettingsGroup(title = t(R.string.settings_content)) {
+                val tint = icons.teal
+                SettingsLink(t(R.string.browsing_content), PexiovIcons.Browse, RowPosition.First, onOpenBrowse, iconTint = tint)
+                SettingsLink(t(R.string.feed), PexiovIcons.FeedSettings, RowPosition.Middle, onOpenDynamic, iconTint = tint)
+                SettingsLink(
+                    t(R.string.ai_translate),
+                    PexiovIcons.Translate,
+                    RowPosition.Last,
+                    onOpenAiTranslate,
+                    detail = when {
+                        !AiSettings.enabled -> t(R.string.settings_off)
+                        !AiSettings.isReady() -> t(R.string.not_set_up)
+                        else -> AiSettings.engineLabel
+                    },
+                    iconTint = tint,
                 )
             }
-            SettingsGroup(title = t("连接与通知")) {
-                ArrowPreference(
-                    title = t("网络"),
-                    summary = t(if (AppHttp.directEnabled) "ECH 直连已开启 · 代理/VPN 下自动让路" else "免代理直连与网络自检"),
-                    onClick = onOpenNetwork,
-                    modifier = Modifier.preferenceClip(RowPosition.First),
+            SettingsGroup(title = t(R.string.network_notifications)) {
+                val tint = icons.blue
+                SettingsLink(
+                    t(R.string.network),
+                    PexiovIcons.Network,
+                    RowPosition.First,
+                    onOpenNetwork,
+                    if (AppHttp.directEnabled) "ECH" else null,
+                    iconTint = tint,
                 )
-                ArrowPreference(
-                    title = t("通知管理"),
-                    summary = t("关注新作、追更、特辑和下载提醒都在这喵"),
-                    onClick = onOpenNotify,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                ArrowPreference(
-                    title = t("更新设置"),
-                    summary = when {
-                        !AppSettings.autoUpdateCheck -> t("自动检查更新已关闭")
-                        !AppSettings.updateReminder -> t("自动检查更新 · 更新提醒已关闭")
-                        else -> t("自动检查更新 · 更新提醒")
-                    },
-                    onClick = onOpenUpdateSettings,
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
-                )
+                SettingsLink(t(R.string.links_opening), PexiovIcons.Links, RowPosition.Middle, onOpenLinks, iconTint = tint)
+                SettingsLink(t(R.string.notifications), PexiovIcons.Notifications, RowPosition.Last, onOpenNotify, iconTint = tint)
             }
-            SettingsGroup(title = t("其他")) {
-                ArrowPreference(
-                    title = t("外部链接与跳转"),
-                    summary = t("划词菜单、外链跳转和默认打开都在这喵"),
-                    onClick = onOpenLinks,
-                    modifier = Modifier.preferenceClip(RowPosition.First),
-                )
-                ArrowPreference(
-                    title = t("AI 翻译"),
-                    summary = when {
-                        !AiSettings.enabled -> "未启用 · ${AiSettings.engineLabel}"
-                        !AiSettings.isReady() -> "${AiSettings.engineLabel} · 配置未完成"
-                        else -> "${AiSettings.engineLabel} · ${AiSettings.model}"
-                    },
-                    onClick = onOpenAiTranslate,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                ArrowPreference(
-                    title = t("桌面小组件"),
-                    summary = t("预览并添加到桌面喵"),
-                    onClick = onOpenWidget,
-                    modifier = Modifier.preferenceClip(RowPosition.Middle),
-                )
-                ArrowPreference(
-                    title = t("隐私与统计"),
-                    summary = t(if (AppSettings.analyticsEnabled) "匿名使用统计已开启" else "匿名使用统计已关闭"),
-                    onClick = onOpenPrivacy,
-                    modifier = Modifier.preferenceClip(RowPosition.Last),
+            SettingsGroup(title = t(R.string.settings_data)) {
+                val tint = icons.orange
+                SettingsLink(t(R.string.local_ui_0014), PexiovIcons.Storage, RowPosition.First, onOpenStorage, iconTint = tint)
+                SettingsLink(t(R.string.privacy_analytics), PexiovIcons.Privacy, RowPosition.Middle, onOpenPrivacy, iconTint = tint)
+                SettingsLink(
+                    t(R.string.about_pexiov),
+                    PexiovIcons.About,
+                    RowPosition.Last,
+                    onOpenAbout,
+                    "v${BuildConfig.VERSION_NAME}",
+                    iconTint = tint,
                 )
             }
         }
     }
+}
+
+@Composable
+internal fun SettingsLink(
+    title: String,
+    icon: ImageVector? = null,
+    position: RowPosition,
+    onClick: () -> Unit,
+    detail: String? = null,
+    highlight: Boolean = false,
+    iconTint: Color? = null,
+) {
+    ArrowPreference(
+        title = title,
+        modifier = Modifier.preferenceClip(position),
+        startAction = if (icon != null) {
+            {
+                Icon(icon, null, Modifier.padding(end = 10.dp).size(22.dp), tint = iconTint ?: Color.Unspecified)
+            }
+        } else null,
+        endActions = {
+            if (detail != null) {
+                NexioText(
+                    text = detail,
+                    modifier = Modifier.widthIn(max = 112.dp),
+                    color = if (highlight) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                    style = NexioTheme.textStyles.footnote1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        onClick = onClick,
+    )
 }

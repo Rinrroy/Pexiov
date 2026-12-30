@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore.Images.Media
+import androidx.core.net.toUri
+import com.nexio.pixiv.R
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -57,7 +59,6 @@ object ImageSaver {
         onPending: suspend (String) -> Unit = {},
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        var inserted: Uri? = null
         try {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -66,16 +67,17 @@ object ImageSaver {
                 put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
                 put(Media.IS_PENDING, 1)
             }
-            val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
-            inserted = uri
+            val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))
             try {
                 onPending(uri.toString())
                 val temp = File(context.cacheDir, "ugoira-gif-$illustId-${System.nanoTime()}.tmp")
                 val total: Long
                 try {
+                    // 逐像素改 alpha、调色板量化和 LZW 是纯 CPU 活：限并发跑在 Default 上，不再挤占 IO/网络线程池。
+                    val encodeContext = Dispatchers.Default.limitedParallelism(2)
                     withUgoira(context, illustId) { decoder ->
-                        require(decoder.frames.isNotEmpty()) { "动图没有可用的帧" }
-                        val first = decoder.decode(0)
+                        require(decoder.frames.isNotEmpty()) { downloadKey(R.string.ugoira_has_no_usable_frames) }
+                        val first = decoder.decode(0, cacheFrame = false)
                         val width = first.width
                         val height = first.height
                         val pixels = IntArray(width * height)
@@ -83,20 +85,27 @@ object ImageSaver {
                             GifEncoder(width, height, fileOut).use { encoder ->
                                 for (index in decoder.frames.indices) {
                                     currentCoroutineContext().ensureActive()
-                                    val frame = decoder.decode(index)
-                                    check(frame.width == width && frame.height == height) { "动图帧尺寸不一致" }
-                                    frame.getPixels(pixels, 0, width, 0, 0, width, height)
-                                    // GIF 没有透明度：Alpha 一律铺满
-                                    for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
-                                    encoder.addFrame(pixels, decoder.frames[index].delayMs)
+                                    // 导出顺序读一次，像素复制后立即释放这张专用位图。
+                                    val frame = if (index == 0) first else decoder.decode(index, cacheFrame = false)
+                                    try {
+                                        check(frame.width == width && frame.height == height) { downloadKey(R.string.ugoira_frame_size) }
+                                        frame.getPixels(pixels, 0, width, 0, 0, width, height)
+                                    } finally {
+                                        frame.recycle()
+                                    }
+                                    withContext(encodeContext) {
+                                        // GIF 没有透明度：Alpha 一律铺满
+                                        for (i in pixels.indices) pixels[i] = pixels[i] or 0xFF000000.toInt()
+                                        encoder.addFrame(pixels, decoder.frames[index].delayMs)
+                                    }
                                     onProgress(temp.length(), -1L)
                                 }
                             }
                         }
                     }
                     total = temp.length()
-                    check(total > 0L) { "动图编码结果为空" }
-                    val output = resolver.openOutputStream(uri) ?: error("无法写入相册")
+                    check(total > 0L) { downloadKey(R.string.ugoira_encoding_empty) }
+                    val output = resolver.openOutputStream(uri) ?: error(downloadKey(R.string.couldnt_write_gallery))
                     output.use { out ->
                         FileInputStream(temp).use { input ->
                             val buffer = ByteArray(64 * 1024)
@@ -109,14 +118,15 @@ object ImageSaver {
                                 written += count
                                 onProgress(written, total)
                             }
-                            check(written == total) { "写入相册不完整" }
+                            check(written == total) { downloadKey(R.string.gallery_write_incomplete) }
                         }
                     }
                 } finally {
                     if (temp.exists()) temp.delete()
                 }
+                currentCoroutineContext().ensureActive()
                 val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
-                check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
+                check(resolver.update(uri, publish, null, null) == 1) { downloadKey(R.string.gallery_publish_failed) }
             } catch (failure: Throwable) {
                 runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
                 throw failure
@@ -139,9 +149,19 @@ object ImageSaver {
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            var reason = "没有可用的原图地址"
+            var reason = downloadKey(R.string.no_original_image_url_available)
             for (url in candidates) {
                 ensureActive()
+                if (ShaftImg.eligibleUrl(url)) {
+                    when (tryShaftSave(context, url, subDir, name(url), onCall, onPending, onProgress)) {
+                        ShaftDownloadResult.DONE -> return@withContext Result.success(Unit)
+                        ShaftDownloadResult.NOT_FOUND -> {
+                            reason = "HTTP 404"
+                            continue
+                        }
+                        ShaftDownloadResult.UNAVAILABLE -> Unit
+                    }
+                }
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", PixivRepository.UA)
@@ -156,7 +176,7 @@ object ImageSaver {
                         if (response.code == 403 || response.code == 404) return@use
                         error(reason)
                     }
-                    val body = response.body ?: error("空响应")
+                    val body = response.body ?: error(downloadKey(R.string.empty_response))
                     val fileName = name(url)
                     val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
                         "png" -> "image/png"
@@ -171,22 +191,22 @@ object ImageSaver {
                         put(Media.IS_PENDING, 1)
                     }
                     val resolver = context.contentResolver
-                    val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error("相册创建失败")
+                    val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))
                     try {
                         onPending(uri.toString())
                         val job = currentCoroutineContext()
-                        val output = resolver.openOutputStream(uri) ?: error("无法写入相册")
+                        val output = resolver.openOutputStream(uri) ?: error(downloadKey(R.string.couldnt_write_gallery))
                         output.use {
                             copyImage(body.byteStream(), it, body.contentLength()) { bytes, total ->
                                 job.ensureActive()
-                                check(!call.isCanceled()) { "已暂停" }
+                                check(!call.isCanceled()) { downloadKey(R.string.paused) }
                                 onProgress(bytes, total)
                             }
                         }
                         job.ensureActive()
-                        check(!call.isCanceled()) { "已暂停" }
+                        check(!call.isCanceled()) { downloadKey(R.string.paused) }
                         val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
-                        check(resolver.update(uri, publish, null, null) == 1) { "相册发布失败" }
+                        check(resolver.update(uri, publish, null, null) == 1) { downloadKey(R.string.gallery_publish_failed) }
                     } catch (failure: Throwable) {
                         runCatching { resolver.delete(uri, null, null) }.exceptionOrNull()?.let(failure::addSuppressed)
                         throw failure
@@ -202,19 +222,79 @@ object ImageSaver {
         }
     }
 
+    /**
+     * 走 ShaftImg 双 CDN 保存一张原图。
+     *
+     * 404 表示该扩展名原图不存在（继续试下一个候选）；其它失败返回 UNAVAILABLE，
+     * 由调用方退回 `i.pximg.net` 原通道再试一次。
+     */
+    private suspend fun tryShaftSave(
+        context: Context,
+        url: String,
+        subDir: String,
+        fileName: String,
+        onCall: (Call) -> Unit,
+        onPending: suspend (String) -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ): ShaftDownloadResult {
+        val resolver = context.contentResolver
+        val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            else -> "image/jpeg"
+        }
+        val values = ContentValues().apply {
+            put(Media.DISPLAY_NAME, fileName)
+            put(Media.MIME_TYPE, mime)
+            put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+            put(Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))
+        try {
+            onPending(uri.toString())
+            val job = currentCoroutineContext()
+            val result = resolver.openOutputStream(uri).use { output ->
+                requireNotNull(output) { downloadKey(R.string.couldnt_write_gallery) }
+                ShaftImgDownloader.download(
+                    url = url,
+                    output = output,
+                    tempDir = context.cacheDir,
+                    onCall = onCall,
+                    onProgress = onProgress,
+                    checkActive = { job.ensureActive() },
+                )
+            }
+            if (result != ShaftDownloadResult.DONE) {
+                runCatching { resolver.delete(uri, null, null) }
+                return result
+            }
+            job.ensureActive()
+            val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
+            check(resolver.update(uri, publish, null, null) == 1) { downloadKey(R.string.gallery_publish_failed) }
+            return ShaftDownloadResult.DONE
+        } catch (cancel: CancellationException) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw cancel
+        } catch (failure: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            return ShaftDownloadResult.UNAVAILABLE
+        }
+    }
+
     /** 在相册发布后、队列落盘前被杀进程时，识别已发布项。只清理自己未完成的记录。 */
     internal fun recover(context: Context, pendingUri: String): Boolean {
-        val uri = Uri.parse(pendingUri)
+        val uri = pendingUri.toUri()
         val id = requireNotNull(uri.lastPathSegment?.toLongOrNull())
         require(uri == Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString()))
         val resolver = context.contentResolver
         val columns = arrayOf(Media.IS_PENDING, Media.OWNER_PACKAGE_NAME)
-        val cursor = resolver.query(uri, columns, null, null, null) ?: error("无法读取相册")
+        val cursor = resolver.query(uri, columns, null, null, null) ?: error(downloadKey(R.string.couldnt_read_gallery))
         cursor.use {
             if (!it.moveToFirst() || it.getString(1) != context.packageName) return false
             if (it.getInt(0) == 0) return true
         }
-        check(resolver.delete(uri, null, null) == 1) { "未能清理未完成的图片" }
+        check(resolver.delete(uri, null, null) == 1) { downloadKey(R.string.couldnt_remove_partial_image) }
         return false
     }
 
@@ -223,7 +303,7 @@ object ImageSaver {
      * 只删自己还没发布的（IS_PENDING = 1）；已经发布的图不动，没有这一行也不管。
      */
     internal fun cancelPending(context: Context, pendingUri: String) {
-        val uri = Uri.parse(pendingUri)
+        val uri = pendingUri.toUri()
         val id = uri.lastPathSegment?.toLongOrNull() ?: return
         if (uri != Uri.withAppendedPath(Media.EXTERNAL_CONTENT_URI, id.toString())) return
         val resolver = context.contentResolver
@@ -244,7 +324,7 @@ internal fun copyImage(input: InputStream, output: OutputStream, length: Long, p
     var offset = 0
     while (offset < head.size) {
         val count = source.read(head, offset, head.size - offset)
-        check(count > 0) { "图片不完整" }
+        check(count > 0) { downloadKey(R.string.incomplete_image) }
         offset += count
     }
     source.reset()
@@ -253,7 +333,7 @@ internal fun copyImage(input: InputStream, output: OutputStream, length: Long, p
         signature.startsWith("\u00ff\u00d8\u00ff") || signature.startsWith("\u0089PNG\r\n\u001a\n") ||
             signature.startsWith("GIF87a") || signature.startsWith("GIF89a") ||
             (signature.startsWith("RIFF") && signature.endsWith("WEBP")),
-    ) { "响应不是图片" }
+    ) { downloadKey(R.string.server_didnt_return_image) }
     val buffer = ByteArray(64 * 1024)
     var bytes = 0L
     while (true) {
@@ -263,5 +343,5 @@ internal fun copyImage(input: InputStream, output: OutputStream, length: Long, p
         bytes += count
         progress(bytes, length)
     }
-    check(length < 0L || bytes == length) { "图片不完整" }
+    check(length < 0L || bytes == length) { downloadKey(R.string.incomplete_image) }
 }

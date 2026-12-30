@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.LocalizedTest
 import com.nexio.pixiv.data.PixShaftArtistRank
 import java.util.Locale
 import org.junit.After
@@ -9,7 +10,7 @@ import org.junit.Before
 import org.junit.Test
 
 /** 无废片画师卡第二行文案的纯规则单测。 */
-class ArtistRankStatsTest {
+class ArtistRankStatsTest : LocalizedTest() {
 
     private val originalLocale = Locale.getDefault()
 

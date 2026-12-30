@@ -10,6 +10,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -44,13 +45,24 @@ internal class UgoiraArchive private constructor(
 ) {
     private data class Location(val offset: Long, val length: Int)
 
-    fun read(name: String): ByteArray {
+    // 最多四路预取。只回收普通帧的缓冲区，偶发大帧不长期占用堆。
+    private val buffers = ArrayBlockingQueue<ByteBuffer>(4)
+
+    fun clearBuffers() = buffers.clear()
+
+    /** 仅在回调期间借用数组，有效数据为前 length 字节。 */
+    fun <T> read(name: String, consume: (bytes: ByteArray, length: Int) -> T): T {
         val location = locations.getValue(name)
-        val data = ByteBuffer.allocate(location.length)
-        while (data.hasRemaining()) {
-            if (file.read(data, location.offset + data.position()) < 0) throw EOFException()
+        val data = buffers.poll()?.takeIf { it.capacity() >= location.length } ?: ByteBuffer.allocate(location.length)
+        try {
+            data.clear().limit(location.length)
+            while (data.hasRemaining()) {
+                if (file.read(data, location.offset + data.position()) < 0) throw EOFException()
+            }
+            return consume(data.array(), location.length)
+        } finally {
+            if (data.capacity() <= 1024 * 1024) buffers.offer(data)
         }
-        return data.array()
     }
 
     companion object {

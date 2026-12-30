@@ -8,16 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -33,10 +34,11 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.skipDrawWhen
 import kotlin.math.abs
 
@@ -73,6 +75,8 @@ fun HorizontalPageSwitch(
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
     beyondPageCount: Int = 1,
+    /** 首帧之后用空闲帧把其余页逐页预热并常驻：切页只做位移，不再现挂现组。 */
+    preloadAllPages: Boolean = false,
     /**
      * 组合窗口的锚点；null = 跟随当前页。
      *
@@ -102,26 +106,26 @@ fun HorizontalPageSwitch(
 
     val switchCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     BoxWithConstraints(
-        modifier.clipToBounds().onGloballyPositioned { switchCoords[0] = it }
+        modifier.clipToBounds().onGloballyPositioned { switchCoords[0] = it },
     ) {
         val pageWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val pos: () -> Float = { state.visual }
         // 回调每帧取最新：pointerInput 的 key 只有 state / pageWidthPx，不能把 lambda 塞进 key
         val latestVerticalScroll = rememberUpdatedState(onVerticalScroll)
         val dragModifier = if (!swipeEnabled) {
-        Modifier
-    } else {
-        Modifier.horizontalPageDragGesture(
-            state = state,
-            pageWidthPx = pageWidthPx,
-            blockedPointerId = blockedPointerId,
-            nestedBounds = nestedBounds,
-            switchCoords = switchCoords,
-            verticalScrollSink = latestVerticalScroll,
-            onGestureStart = onGestureStart,
-            onGestureEnd = onGestureEnd,
-        )
-    }
+            Modifier
+        } else {
+            Modifier.horizontalPageDragGesture(
+                state = state,
+                pageWidthPx = pageWidthPx,
+                blockedPointerId = blockedPointerId,
+                nestedBounds = nestedBounds,
+                switchCoords = switchCoords,
+                verticalScrollSink = latestVerticalScroll,
+                onGestureStart = onGestureStart,
+                onGestureEnd = onGestureEnd,
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -134,6 +138,7 @@ fun HorizontalPageSwitch(
                 pageCount = pageCount.coerceAtLeast(1),
                 beyond = beyondPageCount.coerceAtLeast(0),
                 windowAnchor = windowAnchor,
+                preloadAllPages = preloadAllPages,
                 content = content,
             )
         }
@@ -374,6 +379,7 @@ private fun Pages(
     pageCount: Int,
     beyond: Int,
     windowAnchor: (() -> Int)?,
+    preloadAllPages: Boolean,
     content: @Composable (Int) -> Unit,
 ) {
     val lastPage = (pageCount - 1).coerceAtLeast(0)
@@ -393,9 +399,32 @@ private fun Pages(
     }
     val first = (anchor - beyond).coerceAtLeast(0)
     val lastVisible = (anchor + beyond).coerceAtMost(lastPage)
+    // 已经挂载过的页常驻：切页只做位移，不再在翻页途中销毁旧页 / 现组新页。
+    // 否则每次跨过半页边界都要整页组合 + 释放，卡顿正好落在动画中段。
+    val retained = remember(state, lastPage) { mutableStateMapOf<Int, Boolean>() }
+    val indices = buildList {
+        for (index in first..lastVisible) add(index)
+        for (index in retained.keys) if (index in 0..lastPage) add(index)
+    }.distinct().sorted()
+    // 窗口页登记为常驻；在组合外写状态，避免渲染中改状态。
+    LaunchedEffect(first, lastVisible, lastPage) {
+        for (index in first..lastVisible) retained[index] = true
+    }
+    // 预热其余页：首帧先保证当前页出图，之后每页独占一帧余量；
+    // 四页全部常驻后切页零组合开销（屏外页由 PageSlot 跳过绘制与页面时钟）。
+    LaunchedEffect(state, pageCount, preloadAllPages) {
+        if (!preloadAllPages) return@LaunchedEffect
+        // 先让当前页出图、首屏绘制稳定几帧后再开始预热
+        repeat(6) { withFrameNanos { } }
+        for (index in 0..lastPage) {
+            if (retained[index] == true) continue
+            retained[index] = true
+            repeat(2) { withFrameNanos { } }
+        }
+    }
     Layout(
         content = {
-            for (index in first..lastVisible) {
+            for (index in indices) {
                 // key 用绝对页号
                 key(index) {
                     // 独立 composable：锚点移位时已挂着的页参数不变，可跳过、不跟着重组
@@ -421,7 +450,7 @@ private fun Pages(
         }
         layout(pageWidth, h) {
             placeables.forEachIndexed { i, placeable ->
-                placeable.place((first + i) * pageWidth, 0)
+                placeable.place(indices[i] * pageWidth, 0)
             }
         }
     }
@@ -434,6 +463,8 @@ private fun PageSlot(
     index: Int,
     content: @Composable (Int) -> Unit,
 ) {
+    // 外层被页面栈/形变详情盖住时也是不可见；这里只能取与，不能把外层 false 覆盖回 true。
+    val outerVisible = LocalPageVisible.current
     // 首次入窗且在屏外（含锚点移位补挂的邻页）：分帧组合，避免整页挤进一帧；
     // 不观察 state.visual，避免订阅位置导致每帧重组
     val staged = remember {
@@ -445,7 +476,11 @@ private fun PageSlot(
     }
     // 一页 = 一个 measurable
     Box(Modifier.fillMaxSize().skipDrawWhen { offscreen }) {
-        if (staged) StagedPageMount { content(index) } else content(index)
+        // 屏外整页同步标记不可见：子树（如 morph 预热轮询、UgoiraPlayer、页面脉冲动画）自动停转，
+        // 只让当前可见页占用主线程预热与帧时钟，材质与视觉零差异。
+        CompositionLocalProvider(LocalPageVisible provides (outerVisible && !offscreen)) {
+            if (staged) StagedPageMount { content(index) } else content(index)
+        }
     }
 }
 
@@ -460,6 +495,26 @@ internal fun PageMountGate(threshold: Int, content: @Composable () -> Unit) {
         if (!released) return
     }
     content()
+}
+
+/**
+ * 页面可见性副作用：可见时执行 [onVisible]，转不可见时执行 [onHidden]。
+ *
+ * 可见性读数收在独立重组域里，只重组这个空壳，不带动整页跟着重组。
+ * [visibleKeys] 变化时，可见状态下会重新执行 [onVisible]。
+ */
+@Composable
+internal fun OnPageVisibility(
+    visibleKeys: Any? = null,
+    onHidden: () -> Unit = {},
+    onVisible: suspend () -> Unit = {},
+) {
+    val visible = LocalPageVisible.current
+    val latestVisible = rememberUpdatedState(onVisible)
+    val latestHidden = rememberUpdatedState(onHidden)
+    LaunchedEffect(visible, visibleKeys) {
+        if (visible) latestVisible.value() else latestHidden.value()
+    }
 }
 
 /**

@@ -32,14 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -65,9 +63,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.internal.drawBlurredPathShadow
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.Continuity
 import com.haooz.softglass.shape.ContinuousCapsule
-import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * COUI 开关：44×24 轨道、18dp thumb，跟手拖拽 + 甩动吸附 + thumb 拉伸形变。
@@ -197,7 +196,7 @@ fun Switch(
     }
 
     val shape = ContinuousCapsule
-    val thumbShadow = remember { ThumbShadowPath() }
+    val thumbPath = remember { ThumbPath() }
     Box(
         modifier
             .then(semanticsInput)
@@ -237,22 +236,17 @@ fun Switch(
             val stretched = thumbPx * state.stretch
             val x = paddingPx + state.translation
             val y = (size.height - thumbPx) / 2f
-            val radius = CornerRadius(thumbPx / 2f)
+            val path = thumbPath.path(Size(stretched, thumbPx))
             if (enabled) {
                 translate(x, y + ThumbShadowOffsetPx) {
                     drawBlurredPathShadow(
-                        thumbShadow.path(Size(stretched, thumbPx)),
+                        path,
                         ThumbShadowColor,
                         ThumbShadowBlurPx,
                     )
                 }
             }
-            drawRoundRect(
-                color = thumbColor,
-                topLeft = Offset(x, y),
-                size = Size(stretched, thumbPx),
-                cornerRadius = radius,
-            )
+            translate(x, y) { drawPath(path, thumbColor) }
         }
     }
 }
@@ -310,16 +304,14 @@ private const val ThumbShadowBlurPx = 8f
 private const val ThumbShadowOffsetPx = 4f
 
 /** 静止时复用同一条 Path，只有 thumb 尺寸变化才重建。 */
-private class ThumbShadowPath {
+private class ThumbPath {
     private var previous = Size.Zero
     private var cached = Path()
 
     fun path(size: Size): Path {
         if (size != previous) {
             previous = size
-            cached = Path().apply {
-                addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
-            }
+            cached = Path().apply { addOutline(Continuity.Default.createCapsuleOutline(size)) }
         }
         return cached
     }

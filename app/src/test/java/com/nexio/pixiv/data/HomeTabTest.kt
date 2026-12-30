@@ -6,8 +6,9 @@ import org.junit.Test
 class HomeTabTest {
     @Test
     fun allNavigationTargetsRoundTripById() {
-        assertEquals(listOf("recommend", "ranking", "feed", "favorites", "profile"), HomeTab.entries.map { it.id })
+        assertEquals(listOf("recommend", "ranking", "feed", "profile"), HomeTab.entries.map { it.id })
         HomeTab.entries.forEach { assertEquals(it, HomeTab.fromId(it.id)) }
+        assertEquals(HomeTab.PROFILE, HomeTab.fromId("favorites"))
         assertEquals(HomeTab.RECOMMEND, HomeTab.fromId(null))
         assertEquals(HomeTab.RECOMMEND, HomeTab.fromId("removed"))
     }
@@ -24,6 +25,18 @@ class HomeTabTest {
     fun existingProfilesDoNotAcquireConsentByUpgrading() {
         assertEquals(GuideState.EXISTING, GuideState.resolve(null, true))
         assertEquals(GuideState.EXISTING, GuideState.resolve("EXISTING", false))
+    }
+
+    @Test
+    fun upgradingToCurrentGuideVersionRequiresOnboardingAgain() {
+        val current = GuideState.CURRENT_GUIDE_VERSION
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("COMPLETE", 0, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("EXISTING", 0, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch(null, 0, 20, 20, 30, true))
+        assertEquals(GuideState.COMPLETE, GuideState.forLaunch("COMPLETE", current, 20, 20, 30, true))
+        assertEquals(GuideState.EXISTING, GuideState.forLaunch("EXISTING", current, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch("PENDING", current, 20, 20, 30, true))
+        assertEquals(GuideState.PENDING, GuideState.forLaunch(null, current, 0, 20, 20, true))
     }
 
     @Test

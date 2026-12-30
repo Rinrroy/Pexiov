@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -25,8 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,26 +50,34 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.slider.SliderColors
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
+import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.ReaderPageAnimation
+import com.nexio.pixiv.ui.PexiovIcons
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
@@ -172,7 +179,7 @@ internal fun NovelImageViewerOverlay(
                     translationY = targetTransY
                     transformOrigin = TransformOrigin.Center
                     clip = activeAnchor != null && p < 0.999f
-                    shape = RoundedCornerShape((10f * (1f - p)).coerceAtLeast(0f).dp)
+                    shape = ContinuousRoundedRectangle((10f * (1f - p)).coerceAtLeast(0f).dp)
                     alpha = if (activeAnchor != null) 1f else p
                 },
         ) {
@@ -191,7 +198,7 @@ internal fun NovelImageViewerOverlay(
                     // 先用正文里已经缓存的小图顶住，再叠加载原图（大图加载不黑屏）。
                     AsyncImage(
                         model = page.displayUrl,
-                        contentDescription = t("插图"),
+                        contentDescription = t(R.string.illustration_image),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -218,8 +225,8 @@ internal fun NovelImageViewerOverlay(
             IconButton(
                 onClick = { close() },
                 backdrop = backdrop,
-                icon = NexioIcons.Basic.Close,
-                contentDescription = t("关闭"),
+                icon = PexiovIcons.Close,
+                contentDescription = t(R.string.close),
                 performHapticFeedback = false,
                 iconSize = 22.dp,
                 buttonHeight = 40.dp,
@@ -230,7 +237,7 @@ internal fun NovelImageViewerOverlay(
                 fontSize = 13.sp,
                 color = Color.White,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(ContinuousCapsule)
                     .background(Color.Black.copy(alpha = 0.45f))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
@@ -286,11 +293,17 @@ internal fun ReaderPageBody(
             frac
         }
     }
+    val density = LocalDensity.current
     Column {
         page.slices.forEachIndexed { position, slice ->
             if (position > 0) {
                 val previous = page.slices.getOrNull(position - 1)
-                val gap = if (slice.isPairedAfter(previous)) BilingualPairGap else paragraphSpacing
+                val gap = when {
+                    slice.isPairedAfter(previous) -> BilingualPairGap
+                    slice is ReaderSlice.Paragraph && slice.gapBeforePx >= 0 ->
+                        with(density) { slice.gapBeforePx.toDp() }
+                    else -> paragraphSpacing
+                }
                 Spacer(Modifier.height(gap))
             }
             val waveModifier = if (pageAnimation == ReaderPageAnimation.PARAGRAPH_WAVE && pagerState != null) {
@@ -335,9 +348,9 @@ internal fun ReaderPageBody(
                             else -> chapterStyle
                         }
                         val inset = when {
-                            slice.original -> Modifier.readerOriginalRule(palette.subtle)
-                            slice.paired -> Modifier.absolutePadding(left = OriginalRuleInset)
-                            else -> Modifier
+                            slice.original -> Modifier.readerOriginalRule(palette.subtle).padding(top = 8.dp, bottom = 4.dp)
+                            slice.paired -> Modifier.absolutePadding(left = OriginalRuleInset).padding(top = 8.dp, bottom = 4.dp)
+                            else -> Modifier.padding(top = 8.dp, bottom = 4.dp)
                         }
                         if (highlightQuery.isNotBlank() && highlightColor != Color.Unspecified) {
                             val highlighted = remember(slice.title, highlightQuery, highlightColor) {
@@ -367,12 +380,30 @@ internal fun ReaderPageBody(
                         CompositionLocalProvider(
                             LocalReaderInk provides if (slice.original) palette.subtle else palette.ink,
                         ) {
-                            BasicText(
-                                text = slice.text,
-                                inlineContent = slice.inline,
-                                style = style,
-                                modifier = inset,
-                            )
+                            if (slice.lines.isNotEmpty()) {
+                                Column(modifier = inset.fillMaxWidth()) {
+                                    slice.lines.forEach { line ->
+                                        BasicText(
+                                            text = line.text,
+                                            inlineContent = slice.inline,
+                                            style = if (line.letterSpacingSp > 0f) {
+                                                style.copy(letterSpacing = line.letterSpacingSp.sp)
+                                            } else {
+                                                style
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            } else {
+                                JustifiedReaderText(
+                                    text = slice.text,
+                                    inlineContent = slice.inline,
+                                    style = style,
+                                    modifier = inset.fillMaxWidth(),
+                                    justifyLastLine = slice.chunkStart + slice.text.length < slice.totalChars,
+                                )
+                            }
                         }
                     }
                     is ReaderSlice.Notice -> NexioText(
@@ -389,7 +420,7 @@ internal fun ReaderPageBody(
                                 .fillMaxWidth()
                                 .height(heightDp)
                                 .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .continuousClip(10.dp)
                                 .clickable { onOpenImage?.invoke(slice.imageId) }
                                 .onGloballyPositioned {
                                     imageBounds?.put(slice.imageId, it.boundsInRoot())
@@ -398,7 +429,7 @@ internal fun ReaderPageBody(
                         ) {
                             AsyncImage(
                                 model = slice.url,
-                                contentDescription = t("插图"),
+                                contentDescription = t(R.string.illustration_image),
                                 contentScale = ContentScale.Fit,
                                 onSuccess = { onImageLoaded() },
                                 modifier = Modifier.fillMaxSize(),
@@ -424,8 +455,8 @@ internal fun SeriesEndCard(
     onOpenSeries: () -> Unit,
 ) {
     val accent = NexioTheme.colorScheme.primary
-    val cardShape = RoundedCornerShape(20.dp)
-    val coverShape = RoundedCornerShape(12.dp)
+    val cardShape = ContinuousRoundedRectangle(20.dp)
+    val coverShape = ContinuousRoundedRectangle(12.dp)
     val surface = if (palette.dark) Color.White.copy(alpha = 0.06f) else palette.ink.copy(alpha = 0.04f)
     val borderColor = palette.ink.copy(alpha = if (palette.dark) 0.12f else 0.08f)
 
@@ -452,7 +483,7 @@ internal fun SeriesEndCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(surface)
-                    .border(0.8.dp, borderColor, cardShape)
+                    .continuousBorder(0.8.dp, borderColor, cardShape)
                     .clickable { onOpenEpisode(episode) },
             ) {
                 Row(
@@ -466,7 +497,7 @@ internal fun SeriesEndCard(
                             .height(94.dp)
                             .clip(coverShape)
                             .background(palette.ink.copy(alpha = 0.06f))
-                            .border(0.6.dp, borderColor, coverShape),
+                            .continuousBorder(0.6.dp, borderColor, coverShape),
                     ) {
                         if (coverUrl.isNotBlank()) {
                             AsyncImage(
@@ -487,12 +518,12 @@ internal fun SeriesEndCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(ContinuousCapsule)
                                     .background(accent.copy(alpha = 0.14f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 NexioText(
-                                    text = t("下一话"),
+                                    text = t(R.string.next_chapter),
                                     fontSize = 11.sp,
                                     color = accent,
                                     fontWeight = FontWeight.SemiBold,
@@ -501,7 +532,7 @@ internal fun SeriesEndCard(
                             }
                             next.order?.let { order ->
                                 NexioText(
-                                    text = t("第") + " $order " + t("话"),
+                                    text = t(R.string.episode_number, order),
                                     fontSize = 11.sp,
                                     color = palette.subtle,
                                     maxLines = 1,
@@ -539,7 +570,7 @@ internal fun SeriesEndCard(
                                 modifier = Modifier.weight(1f),
                             )
                             NexioText(
-                                text = t("继续阅读") + " ›",
+                                text = t(R.string.continue_reading) + " ›",
                                 fontSize = 12.sp,
                                 color = accent,
                                 fontWeight = FontWeight.Medium,
@@ -556,7 +587,7 @@ internal fun SeriesEndCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(surface)
-                    .border(0.8.dp, borderColor, cardShape)
+                    .continuousBorder(0.8.dp, borderColor, cardShape)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -566,12 +597,12 @@ internal fun SeriesEndCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(accent.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         NexioText(
-                            text = t("本话为系列最新"),
+                            text = t(R.string.latest_chapter_this_series),
                             fontSize = 11.sp,
                             color = accent,
                             fontWeight = FontWeight.SemiBold,
@@ -602,11 +633,11 @@ internal fun SeriesEndCard(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .clip(ContinuousCapsule)
                 .clickable { onOpenSeries() }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
-            NexioText(text = t("查看系列全部话数"), fontSize = 12.sp, color = palette.subtle)
+            NexioText(text = t(R.string.view_all_series), fontSize = 12.sp, color = palette.subtle)
         }
     }
 }
@@ -683,4 +714,75 @@ internal fun computeCoverShadowStartX(
 ): Float {
     val edgeX = if (isRtl) (1f - pageOffset) * pageWidthPx else pageOffset * pageWidthPx
     return if (isRtl) edgeX - shadowWidthPx else edgeX
+}
+
+private const val InlineContentTag = "androidx.compose.foundation.text.inlineContent"
+
+/**
+ * 正文排版：逐行做两端对齐。
+ *
+ * 非末行按测量出的行宽补字距，让左侧贴页面左边距、右侧贴页面右边距；
+ * 段落最后一行（[justifyLastLine] = false）保持自然左对齐，不强拉字距。
+ */
+@Composable
+internal fun JustifiedReaderText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    justifyLastLine: Boolean = false,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = with(density) { maxWidth.toPx().roundToInt().coerceAtLeast(1) }
+        val layout = remember(text, style, widthPx, inlineContent) {
+            measurer.measure(
+                text = text,
+                style = style,
+                placeholders = inlinePlaceholders(text, inlineContent),
+                constraints = Constraints(maxWidth = widthPx),
+            )
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (line in 0 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                val end = layout.getLineEnd(line, visibleEnd = true).coerceAtLeast(start)
+                val lineText = text.subSequence(start, end)
+                val isLastLine = line == layout.lineCount - 1
+                val justify = !isLastLine || justifyLastLine
+                val lineStyle = if (justify && lineText.text.length > 1) {
+                    val lineWidth = layout.getLineRight(line) - layout.getLineLeft(line)
+                    val extraPx = widthPx - lineWidth - 0.5f
+                    if (extraPx > 0.5f) {
+                        style.copy(letterSpacing = with(density) { (extraPx / lineText.text.length).toSp() })
+                    } else {
+                        style
+                    }
+                } else {
+                    style
+                }
+                BasicText(
+                    text = lineText,
+                    inlineContent = inlineContent,
+                    style = lineStyle,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+private fun inlinePlaceholders(
+    text: AnnotatedString,
+    inlineContent: Map<String, InlineTextContent>,
+): List<AnnotatedString.Range<Placeholder>> {
+    if (inlineContent.isEmpty()) return emptyList()
+    val annotations = text.getStringAnnotations(InlineContentTag, 0, text.length)
+    if (annotations.isEmpty()) return emptyList()
+    return annotations.mapNotNull { annotation ->
+        inlineContent[annotation.item]?.let { content ->
+            AnnotatedString.Range(content.placeholder, annotation.start, annotation.end)
+        }
+    }
 }

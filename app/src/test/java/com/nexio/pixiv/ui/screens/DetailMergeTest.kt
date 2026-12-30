@@ -58,6 +58,13 @@ class DetailMergeTest {
     }
 
     @Test
+    fun keepsKnownLikeCountUntilDetailProvidesAnUpdatedCount() {
+        val list = illust().copy(likeCount = 19)
+        assertEquals(19, mergeIllustDetail(list, illust()).likeCount)
+        assertEquals(21, mergeIllustDetail(list, illust().copy(likeCount = 21)).likeCount)
+    }
+
+    @Test
     fun keepsSeriesInfoFromListWhenDetailOmitsIt() {
         val list = illust("https://i.pximg.net/a_p0_master1200.jpg").copy(seriesId = 77L, seriesTitle = "连载", seriesOrder = 3)
         val detail = illust("https://i.pximg.net/a_p0_master1200.jpg")
@@ -65,5 +72,32 @@ class DetailMergeTest {
         assertEquals(77L, merged.seriesId)
         assertEquals("连载", merged.seriesTitle)
         assertEquals(3, merged.seriesOrder)
+    }
+
+    @Test
+    fun convertsBreaksAndStripsTags() {
+        assertEquals("第一行\n第二行", stripHtml("第一行<br />第二行"))
+        assertEquals("第一行\n第二行", stripHtml("第一行<BR/>第二行"))
+        assertEquals("加粗文字", stripHtml("<p><b>加粗文字</b></p>"))
+    }
+
+    @Test
+    fun decodesBasicHtmlEntities() {
+        assertEquals("a b & < > \"", stripHtml("a&nbsp;b &amp; &lt; &gt; &quot;"))
+    }
+
+    @Test
+    fun collapsesExcessBlankLinesAndTrims() {
+        assertEquals("甲\n\n乙", stripHtml("  甲\n\n\n\n乙  "))
+        assertEquals("", stripHtml("   <br />  "))
+    }
+
+    @Test
+    fun fallbackRatioHandlesMissingOrInvalidDimensions() {
+        assertEquals(0.7f, fallbackArtworkRatio(0, 0))
+        assertEquals(0.7f, fallbackArtworkRatio(100, 0))
+        assertEquals(0.7f, fallbackArtworkRatio(0, -5))
+        assertEquals(0.5f, fallbackArtworkRatio(500, 1000))
+        assertEquals(1.5f, fallbackArtworkRatio(1500, 1000))
     }
 }

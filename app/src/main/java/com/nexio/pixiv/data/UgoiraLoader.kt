@@ -3,8 +3,8 @@ package com.nexio.pixiv.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -78,26 +78,56 @@ private suspend fun <T> OkHttpClient.read(request: Request, limit: Long, block: 
     }
 
 internal class UgoiraDecoder(val frames: List<UgoiraFrame>, private val archive: UgoiraArchive) {
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
-    }
+    private val cache = UgoiraFrameCache<Bitmap>(48 * 1024 * 1024) { it.allocationByteCount }
+    private val samples = ConcurrentHashMap<String, Int>()
 
-    fun decode(index: Int): Bitmap {
+    fun decode(index: Int, cacheFrame: Boolean = true): Bitmap {
         val name = frames[index].file
-        cache.get(name)?.let { return it }
-        val bytes = archive.read(name)
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        require(options.outMimeType in listOf("image/jpeg", "image/png", "image/webp"))
-        options.inSampleSize = ugoiraSampleSize(options.outWidth, options.outHeight)
-        options.inJustDecodeBounds = false
-        options.inPreferredConfig = Bitmap.Config.ARGB_8888
-        val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+        if (cacheFrame) cache.get(name)?.let { return it }
+        val bitmap = archive.read(name) { bytes, length ->
+            // 同名帧在匿名归档中的内容固定，首次校验格式和尺寸后可复用采样参数。
+            val sample = samples.computeIfAbsent(name) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
+                require(bounds.outMimeType in FrameFormats)
+                ugoiraSampleSize(bounds.outWidth, bounds.outHeight)
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, length, options))
+        }
         require(bitmap.allocationByteCount <= 6 * 1024 * 1024)
-        cache.put(name, bitmap)
+        if (cacheFrame) cache.put(name, bitmap)
         return bitmap
     }
 
     // 渲染线程可能仍在使用上一帧，不能强行 recycle。
-    fun clear() = cache.evictAll()
+    fun clear() {
+        cache.clear()
+        archive.clearBuffers()
+    }
+}
+
+private val FrameFormats = setOf("image/jpeg", "image/png", "image/webp")
+
+/** 循环顺序扫描一旦超过 LRU 容量，每一帧都会在复用前被逐出。固定保留能放下的帧，余下的按需解码。 */
+internal class UgoiraFrameCache<T : Any>(private val maxBytes: Int, private val sizeOf: (T) -> Int) {
+    private val frames = HashMap<String, T>()
+    private var bytes = 0
+
+    @Synchronized
+    fun get(name: String): T? = frames[name]
+
+    @Synchronized
+    fun put(name: String, frame: T) {
+        val size = sizeOf(frame)
+        if (size > maxBytes - bytes || name in frames) return
+        frames[name] = frame
+        bytes += size
+    }
+
+    @Synchronized
+    fun clear() {
+        frames.clear()
+        bytes = 0
+    }
 }

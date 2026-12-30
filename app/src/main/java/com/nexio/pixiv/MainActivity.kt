@@ -3,8 +3,8 @@ package com.nexio.pixiv
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -12,6 +12,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
+import com.nexio.pixiv.data.NovelBookmarks
+import com.nexio.pixiv.data.NovelFavorites
+import com.nexio.pixiv.data.NovelReaderSettings
+import com.nexio.pixiv.data.ReaderVolumeKeys
 import com.nexio.pixiv.data.themeModeFromPrefs
 import com.nexio.pixiv.ui.NexioPixivApp
 
@@ -19,6 +25,26 @@ class MainActivity : ComponentActivity() {
 
     /** 待处理的站内链接（通知点击 / 浏览器跳转），交给 Compose 层路由。 */
     private var pendingLink by mutableStateOf<String?>(null)
+
+    internal val readerVolumeKeys = ReaderVolumeKeys()
+
+    private fun pageDelta(keyCode: Int): Int? = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+        KeyEvent.KEYCODE_VOLUME_UP -> -1
+        else -> null
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val delta = pageDelta(keyCode)
+        if (delta != null && readerVolumeKeys.down(delta, event.repeatCount, NovelReaderSettings.style)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val delta = pageDelta(keyCode)
+        if (delta != null && readerVolumeKeys.up(delta)) return true
+        return super.onKeyUp(keyCode, event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 手势条不要底色遮罩，只保留系统给的留白高度
@@ -38,6 +64,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 返回前把最后一份快照交给 SharedPreferences，磁盘写入仍由 apply 异步完成。
+        NovelFavorites.flush()
+        NovelBookmarks.flush()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyWindowBackground()
@@ -49,7 +82,7 @@ class MainActivity : ComponentActivity() {
             Configuration.UI_MODE_NIGHT_YES
         val mode = themeModeFromPrefs(this)
         window.setBackgroundDrawable(
-            ColorDrawable(if (mode.isDark(night)) Color.BLACK else Color.parseColor("#F4F4F4")),
+            (if (mode.isDark(night)) Color.BLACK else "#F4F4F4".toColorInt()).toDrawable(),
         )
     }
 

@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 
 /**
- * PixShaft 返回的一条作品（一眼沦陷榜、壁纸榜、单图 / 多图榜共用）。
+ * PixShaft 返回的一条作品（高收藏率榜、壁纸榜、单图 / 多图榜共用）。
  *
  * 字段全部可空：Gson 走反射赋值，缺字段时不会走 Kotlin 默认值。
  */
@@ -143,7 +143,7 @@ internal object PixShaftApi {
     const val MAX_TAGS = 12
     const val MAX_TAG_LENGTH = 64
 
-    /** 一眼沦陷榜地址；[scope] 为 all（全部）或 gem（小众佳作）。 */
+    /** 高收藏率榜地址；[scope] 为 all（全部）或 gem（小众佳作）。 */
     fun conversionUrl(scope: String = "all", cursor: String? = null, limit: Int = PAGE_SIZE): String =
         url(
             "v1/rankings/conversion-works",
@@ -206,7 +206,7 @@ internal object PixShaftApi {
     }
 
     suspend fun conversionWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(conversionUrl(scope, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(conversionUrl(scope, cursor))) }
 
     suspend fun consistentArtists(
         sort: String = "p50",
@@ -214,19 +214,21 @@ internal object PixShaftApi {
         minWorks: String = "20",
         cursor: String? = null,
     ): PixShaftArtistRankFeed =
-        PixShaftParsers.parseArtistRanks(request(consistentArtistsUrl(sort, type, minWorks, cursor)))
+        withContext(Dispatchers.Default) {
+            PixShaftParsers.parseArtistRanks(request(consistentArtistsUrl(sort, type, minWorks, cursor)))
+        }
 
     suspend fun wallpapers(screen: String = "phone", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(wallpapersUrl(screen, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(wallpapersUrl(screen, cursor))) }
 
     suspend fun singleWorks(scope: String = "all", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(singleWorksUrl(scope, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(singleWorksUrl(scope, cursor))) }
 
     suspend fun galleryWorks(tier: String = "8p", cursor: String? = null): PixShaftFeed =
-        PixShaftParsers.parseFeed(request(galleryWorksUrl(tier, cursor)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseFeed(request(galleryWorksUrl(tier, cursor))) }
 
     suspend fun topicAuthors(tag: String): PixShaftArtists =
-        PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag)))
+        withContext(Dispatchers.Default) { PixShaftParsers.parseArtists(request(topicAuthorsUrl(tag))) }
 
     /** 短时缓存（60 秒、最多 64 条）：切筛选来回看同一榜单不再重复打上游。 */
     private val cache = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {

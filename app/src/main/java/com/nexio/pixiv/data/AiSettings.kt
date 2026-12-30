@@ -5,48 +5,18 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
-internal enum class EngineSlot(
-    val id: String,
-    val label: String,
-    val endpointKey: String,
-    val apiKeyKey: String,
-    val modelKey: String,
-    val defaultEndpoint: String = "",
-    val defaultModel: String = "",
-) {
-    PRIMARY(
-        "primary",
-        "兼容服务 1",
-        PrefsKeys.AI_ENDPOINT,
-        PrefsKeys.AI_KEY,
-        PrefsKeys.AI_MODEL,
-        AiSettings.DEFAULT_ENDPOINT,
-        AiSettings.DEFAULT_MODEL,
-    ),
-    SECONDARY("secondary", "兼容服务 2", PrefsKeys.AI_SECOND_ENDPOINT, PrefsKeys.AI_SECOND_KEY, PrefsKeys.AI_SECOND_MODEL),
-    OLLAMA(
-        "ollama",
-        "Ollama 本地服务",
-        PrefsKeys.AI_OLLAMA_ENDPOINT,
-        PrefsKeys.AI_OLLAMA_KEY,
-        PrefsKeys.AI_OLLAMA_MODEL,
-        "http://127.0.0.1:11434",
-    ),
-    ;
-
-    companion object {
-        fun fromId(id: String?): EngineSlot = entries.firstOrNull { it.id == id } ?: PRIMARY
-    }
-}
-
-/** 草稿和已保存的连接都按整组传递，切换时不逐项覆盖地址、密钥和模型。 */
+/** 草稿和已保存的连接都按整组传递，切换服务商时地址、模型随预设走，密钥保留在本机。 */
 internal data class EngineProfile(
-    val slot: EngineSlot,
-    val endpoint: String = slot.defaultEndpoint,
+    val providerId: String = AiProviders.DEFAULT_ID,
+    val endpoint: String = "",
     val apiKey: String = "",
-    val model: String = slot.defaultModel,
+    val model: String = "",
 ) {
+    val provider: AiProviderPreset get() = AiProviders.byId(providerId)
+    val providerLabel: String get() = AiProviders.label(provider)
+
     /** 改地址只改地址：密钥留在草稿里，不因手滑改一下链接就神秘消失。 */
     fun editEndpoint(value: String): EngineProfile = copy(endpoint = value)
 
@@ -55,15 +25,24 @@ internal data class EngineProfile(
         apiKey.trim(),
         model.trim(),
         noThinking,
-        slot == EngineSlot.OLLAMA,
+        false,
     )
 
-    override fun toString(): String = "EngineProfile($slot)"
+    override fun toString(): String = "EngineProfile($providerId)"
+}
+
+internal fun defaultEngineProfile(): EngineProfile {
+    val preset = AiProviders.defaultPreset
+    return EngineProfile(
+        providerId = preset.id,
+        endpoint = preset.baseUrl,
+        model = preset.defaultModel,
+    )
 }
 
 object AiSettings {
-    const val DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
-    const val DEFAULT_MODEL = "gpt-4o-mini"
+    val DEFAULT_ENDPOINT: String get() = AiProviders.defaultPreset.baseUrl
+    val DEFAULT_MODEL: String get() = AiProviders.defaultPreset.defaultModel
 
     /** 目标语言里表示「跟随系统语言」的占位值（存储用）；实际翻译前由 [resolvedTargetLang] 解析。 */
     const val TARGET_FOLLOW_SYSTEM = "跟随系统"
@@ -84,9 +63,9 @@ object AiSettings {
     }
 
     private lateinit var prefs: SharedPreferences
-    internal var profile by mutableStateOf(EngineProfile(EngineSlot.PRIMARY))
+    internal var profile by mutableStateOf(defaultEngineProfile())
         private set
-    val engineLabel: String get() = profile.slot.label
+    val engineLabel: String get() = profile.providerLabel
     val model: String get() = profile.model
 
     var enabled by mutableStateOf(false)
@@ -107,34 +86,78 @@ object AiSettings {
         require(normalized.length <= TranslationRules.MAX_CHARS)
         rules = normalized
         rulesEnabled = enabled && rules.isNotBlank()
-        prefs.edit()
-            .putBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, rulesEnabled)
-            .putString(PrefsKeys.TRANSLATION_RULES, rules)
-            .apply()
+        prefs.edit {
+            putBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, rulesEnabled)
+            putString(PrefsKeys.TRANSLATION_RULES, rules)
+        }
     }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
         enabled = prefs.getBoolean(PrefsKeys.AI_ENABLED, false)
-        profile = loadProfile(EngineSlot.fromId(prefs.getString(PrefsKeys.AI_ENGINE, null)))
+        profile = loadProfile()
         targetLang = prefs.getString(PrefsKeys.AI_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
         noThinking = prefs.getBoolean(PrefsKeys.AI_NO_THINKING, true)
         rules = prefs.getString(PrefsKeys.TRANSLATION_RULES, "").orEmpty()
         rulesEnabled = prefs.getBoolean(PrefsKeys.TRANSLATION_RULES_ENABLED, false) && rules.isNotBlank()
     }
 
-    internal fun loadProfile(slot: EngineSlot): EngineProfile {
-        val storedKey = prefs.getString(slot.apiKeyKey, "").orEmpty()
+    private fun readSecret(key: String): String {
+        val stored = prefs.getString(key, "").orEmpty()
         // 旧版明文 Key 仍在原键上迁移，不复制到其他服务。
-        if (storedKey.isNotEmpty() && !SecurePrefs.isEncrypted(storedKey)) {
-            prefs.edit().putString(slot.apiKeyKey, SecurePrefs.encrypt(storedKey)).apply()
+        if (stored.isNotEmpty() && !SecurePrefs.isEncrypted(stored)) {
+            prefs.edit { putString(key, SecurePrefs.encrypt(stored)) }
         }
-        return EngineProfile(
-            slot,
-            endpoint = prefs.getString(slot.endpointKey, slot.defaultEndpoint).orEmpty(),
-            apiKey = SecurePrefs.decrypt(storedKey),
-            model = prefs.getString(slot.modelKey, slot.defaultModel).orEmpty(),
-        )
+        return SecurePrefs.decrypt(stored)
+    }
+
+    private fun readLegacyProfile(endpointKey: String, apiKeyKey: String, modelKey: String): EngineProfile? {
+        if (!prefs.contains(endpointKey) && !prefs.contains(apiKeyKey) && !prefs.contains(modelKey)) return null
+        val endpoint = prefs.getString(endpointKey, "").orEmpty().trim()
+        val model = prefs.getString(modelKey, "").orEmpty().trim()
+        val apiKey = readSecret(apiKeyKey)
+        val matched = AiProviders.matchEndpoint(endpoint)
+        return if (matched != null) {
+            EngineProfile(
+                providerId = matched.id,
+                endpoint = matched.baseUrl,
+                apiKey = apiKey,
+                model = model.ifBlank { matched.defaultModel },
+            )
+        } else {
+            EngineProfile(
+                providerId = AiProviders.CUSTOM,
+                endpoint = endpoint,
+                apiKey = apiKey,
+                model = model,
+            )
+        }
+    }
+
+    private fun loadProfile(): EngineProfile {
+        if (prefs.contains(PrefsKeys.AI_PROVIDER)) {
+            val preset = AiProviders.byId(prefs.getString(PrefsKeys.AI_PROVIDER, null))
+            return EngineProfile(
+                providerId = preset.id,
+                endpoint = prefs.getString(PrefsKeys.AI_ENDPOINT, preset.baseUrl).orEmpty()
+                    .ifBlank { preset.baseUrl },
+                apiKey = readSecret(PrefsKeys.AI_KEY),
+                model = prefs.getString(PrefsKeys.AI_MODEL, preset.defaultModel).orEmpty()
+                    .ifBlank { preset.defaultModel },
+            )
+        }
+        val legacyEngine = prefs.getString(PrefsKeys.AI_ENGINE, "primary")
+        val legacy = when (legacyEngine) {
+            "secondary" -> readLegacyProfile(
+                PrefsKeys.AI_SECOND_ENDPOINT,
+                PrefsKeys.AI_SECOND_KEY,
+                PrefsKeys.AI_SECOND_MODEL,
+            )
+            "primary" -> readLegacyProfile(PrefsKeys.AI_ENDPOINT, PrefsKeys.AI_KEY, PrefsKeys.AI_MODEL)
+            // 本地 Ollama 选项已移除，不再沿用旧本地配置。
+            else -> null
+        }
+        return legacy ?: defaultEngineProfile()
     }
 
     internal fun snapshot(): TranslationEngine = profile.engine(noThinking)
@@ -142,19 +165,24 @@ object AiSettings {
     fun isReady(): Boolean = enabled && snapshot().ready
 
     internal fun update(draft: EngineProfile, enabled: Boolean, targetLang: String, noThinking: Boolean) {
-        val slot = draft.slot
-        profile = draft.copy(endpoint = draft.endpoint.trim(), apiKey = draft.apiKey.trim(), model = draft.model.trim())
+        val preset = AiProviders.byId(draft.providerId)
+        profile = draft.copy(
+            providerId = preset.id,
+            endpoint = draft.endpoint.trim().ifBlank { preset.baseUrl },
+            apiKey = draft.apiKey.trim(),
+            model = draft.model.trim().ifBlank { preset.defaultModel },
+        )
         this.enabled = enabled
         this.targetLang = targetLang.ifBlank { "简体中文" }
         this.noThinking = noThinking
-        prefs.edit()
-            .putString(PrefsKeys.AI_ENGINE, slot.id)
-            .putString(slot.endpointKey, profile.endpoint)
-            .putString(slot.apiKeyKey, SecurePrefs.encrypt(profile.apiKey))
-            .putString(slot.modelKey, profile.model)
-            .putBoolean(PrefsKeys.AI_ENABLED, this.enabled)
-            .putString(PrefsKeys.AI_TARGET, this.targetLang)
-            .putBoolean(PrefsKeys.AI_NO_THINKING, this.noThinking)
-            .apply()
+        prefs.edit {
+            putString(PrefsKeys.AI_PROVIDER, profile.providerId)
+            putString(PrefsKeys.AI_ENDPOINT, profile.endpoint)
+            putString(PrefsKeys.AI_KEY, SecurePrefs.encrypt(profile.apiKey))
+            putString(PrefsKeys.AI_MODEL, profile.model)
+            putBoolean(PrefsKeys.AI_ENABLED, this@AiSettings.enabled)
+            putString(PrefsKeys.AI_TARGET, this@AiSettings.targetLang)
+            putBoolean(PrefsKeys.AI_NO_THINKING, this@AiSettings.noThinking)
+        }
     }
 }

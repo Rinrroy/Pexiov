@@ -3,6 +3,8 @@ package com.nexio.pixiv.data
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -17,7 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-/**
+/*
  * FANBOX（pixiv 的粉丝订阅站）原生页面的数据层：公开接口 `api.fanbox.cc`、
  * 纯解析函数（可 JVM 单测）与链接识别。接口结构与官网前端（fanbox.cc）一致。
  */
@@ -278,7 +280,13 @@ sealed interface FanboxLink {
         }
 
         private val nonCreatorSubdomains = setOf(
-            "www", "api", "downloads", "uploads", "static", "assets", "pixiv",
+            "www",
+            "api",
+            "downloads",
+            "uploads",
+            "static",
+            "assets",
+            "pixiv",
         )
     }
 }
@@ -400,7 +408,7 @@ internal object FanboxParsers {
             val id = o.str("id").ifBlank { o.str("planId") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             FanboxPlan(
                 id = id,
-                title = o.str("title").ifBlank { "方案 #$id" },
+                title = o.str("title").ifBlank { t(R.string.plan, id) },
                 fee = o.int("fee"),
                 description = o.str("description"),
                 coverImageUrl = o.str("coverImageUrl"),
@@ -423,7 +431,7 @@ internal object FanboxParsers {
         return FanboxPost(
             id = id,
             creatorId = o.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() },
-            title = o.str("title").ifBlank { "（无标题）" },
+            title = o.str("title").ifBlank { t(R.string.untitled) },
             coverImageUrl = cover,
             excerpt = o.str("excerpt"),
             publishedAt = o.str("publishedDatetime").ifBlank { o.str("publishedAt") },
@@ -523,7 +531,7 @@ internal object FanboxParsers {
         return FanboxPostDetail(
             id = id,
             creatorId = o.str("creatorId").ifBlank { user?.str("creatorId").orEmpty() },
-            title = o.str("title").ifBlank { "（无标题）" },
+            title = o.str("title").ifBlank { t(R.string.untitled) },
             coverImageUrl = o.str("coverImageUrl").ifBlank { o.obj("cover")?.str("url").orEmpty() },
             publishedAt = o.str("publishedDatetime"),
             updatedAt = o.str("updatedDatetime"),
@@ -573,21 +581,21 @@ internal object FanboxErrors {
         val message = error?.message.orEmpty()
         httpPattern.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { code ->
             return when {
-                code == 403 -> "FANBOX 拦了这次请求喵（HTTP 403），换个代理节点试试？"
-                code == 404 -> "FANBOX 上找不到这个内容喵（HTTP 404）"
-                code == 429 -> "请求太快被 FANBOX 限流了喵（HTTP 429），歇一会儿再来"
-                code in 500..599 -> "FANBOX 那边打喷嚏了喵（HTTP $code），等会儿再试"
-                code == 400 -> "FANBOX 上找不到这个内容喵（HTTP 400），检查下 ID 或链接？"
-                else -> "FANBOX 接口没成功喵（HTTP $code），等会儿再试"
+                code == 403 -> t(R.string.fanbox_blocked_request_http_403)
+                code == 404 -> t(R.string.fanbox_not_found)
+                code == 429 -> t(R.string.fanbox_rate_limited_request_http)
+                code in 500..599 -> t(R.string.fanbox_hiccuped_http_try_again, code)
+                code == 400 -> t(R.string.couldnt_find_that_fanbox_http)
+                else -> t(R.string.fanbox_request_failed, code)
             }
         }
         return when (error) {
-            is UnknownHostException -> "找不到 FANBOX 的地址喵…检查下网络或代理？"
-            is ConnectException -> "连不上 FANBOX 喵，代理是不是没启动？"
-            is SocketTimeoutException -> "等太久啦喵…代理有点慢，换一个试试？"
-            is SSLException -> "握手失败喵，这个节点好像不太行"
-            is IOException -> "网络出小差喵，检查下代理和网络"
-            else -> message.takeIf { it.isNotBlank() } ?: "出了点小状况喵，待会儿再试试"
+            is UnknownHostException -> t(R.string.cant_reach_fanbox_check_network)
+            is ConnectException -> t(R.string.fanbox_connect_error)
+            is SocketTimeoutException -> t(R.string.connection_timed_out_try_another)
+            is SSLException -> t(R.string.proxy_handshake_error)
+            is IOException -> t(R.string.proxy_connection_error)
+            else -> message.takeIf { it.isNotBlank() } ?: t(R.string.something_went_wrong_try_again)
         }
     }
 }
@@ -614,7 +622,7 @@ internal object FanboxApi {
 
     suspend fun creator(creatorId: String): Result<FanboxCreator> = runCatching {
         FanboxParsers.parseCreator(get(FanboxUrls.creator(creatorId)))
-            ?: error("找不到这个 FANBOX 创作者喵")
+            ?: error(t(R.string.fanbox_creator_not_found))
     }
 
     suspend fun recommendedCreators(limit: Int = 12): Result<List<FanboxCreator>> = runCatching {
@@ -627,7 +635,7 @@ internal object FanboxApi {
 
     suspend fun searchCreators(query: String, page: Int = 1): Result<FanboxCreatorPage> = runCatching {
         FanboxParsers.parseCreatorSearch(get(FanboxUrls.searchCreators(query, page)))
-            ?: error("FANBOX 创作者搜索解析失败喵")
+            ?: error(t(R.string.fanbox_creator_parse_error))
     }
 
     suspend fun creatorsByIds(userIds: List<Long>): Result<List<FanboxCreator>> = runCatching {
@@ -651,29 +659,34 @@ internal object FanboxApi {
         FanboxParsers.parseCreatorPostPages(get(FanboxUrls.creatorPostPages(creatorId, sort)))
     }
 
-    suspend fun creatorPosts(creatorId: String, limit: Int = 10, sort: String? = null, withPinned: Boolean = false): Result<FanboxPostPage> =
+    suspend fun creatorPosts(
+        creatorId: String,
+        limit: Int = 10,
+        sort: String? = null,
+        withPinned: Boolean = false,
+    ): Result<FanboxPostPage> =
         runCatching {
             FanboxParsers.parsePostList(get(FanboxUrls.creatorPosts(creatorId, limit, sort, withPinned)))
-                ?: error("FANBOX 投稿列表解析失败喵")
+                ?: error(t(R.string.couldnt_parse_fanbox_post_list))
         }
 
     suspend fun postsByUrl(url: String): Result<FanboxPostPage> = runCatching {
-        val safe = FanboxUrls.nextCreatorPage(url) ?: error("FANBOX 投稿列表解析失败喵")
-        FanboxParsers.parsePostList(get(safe)) ?: error("FANBOX 投稿列表解析失败喵")
+        val safe = FanboxUrls.nextCreatorPage(url) ?: error(t(R.string.couldnt_parse_fanbox_post_list))
+        FanboxParsers.parsePostList(get(safe)) ?: error(t(R.string.couldnt_parse_fanbox_post_list))
     }
 
     suspend fun taggedPosts(tag: String): Result<FanboxPostPage> = runCatching {
-        FanboxParsers.parsePostList(get(FanboxUrls.taggedPosts(tag))) ?: error("FANBOX 投稿列表解析失败喵")
+        FanboxParsers.parsePostList(get(FanboxUrls.taggedPosts(tag))) ?: error(t(R.string.couldnt_parse_fanbox_post_list))
     }
 
     suspend fun taggedNext(nextUrl: String): Result<FanboxPostPage> = runCatching {
-        val safe = FanboxUrls.nextTagged(nextUrl) ?: error("FANBOX 投稿列表解析失败喵")
-        FanboxParsers.parsePostList(get(safe)) ?: error("FANBOX 投稿列表解析失败喵")
+        val safe = FanboxUrls.nextTagged(nextUrl) ?: error(t(R.string.couldnt_parse_fanbox_post_list))
+        FanboxParsers.parsePostList(get(safe)) ?: error(t(R.string.couldnt_parse_fanbox_post_list))
     }
 
     suspend fun post(postId: String): Result<FanboxPostDetail> = runCatching {
         FanboxParsers.parsePostDetail(get(FanboxUrls.post(postId)))
-            ?: error("FANBOX 投稿解析失败喵")
+            ?: error(t(R.string.couldnt_parse_fanbox_post))
     }
 }
 
@@ -725,6 +738,18 @@ internal object FanboxFollowing {
     }
 
     /** 关注作者的最新投稿（每位取最新 4 条，按发布时间倒序）。 */
+    // 关注流按 id 保留首次出现，按发布时间倒序；每条的发布时间只解析一次。
+    internal fun sortFeed(posts: List<FanboxPost>): List<FanboxPost> = posts
+        .distinctBy { it.id }
+        .map { post ->
+            val published = runCatching {
+                java.time.OffsetDateTime.parse(post.publishedAt).toInstant().toEpochMilli()
+            }.getOrDefault(0L)
+            post to published
+        }
+        .sortedByDescending { it.second }
+        .map { it.first }
+
     suspend fun feed(force: Boolean = false): List<FanboxPost> = withContext(Dispatchers.IO) {
         val uid = AuthManager.userId
         if (!AuthManager.isLoggedIn || uid <= 0L) return@withContext emptyList()
@@ -743,9 +768,7 @@ internal object FanboxFollowing {
             }
             pages.forEach { out.addAll(it) }
         }
-        val sorted = out.distinctBy { it.id }.sortedByDescending { post ->
-            runCatching { java.time.OffsetDateTime.parse(post.publishedAt).toInstant().toEpochMilli() }.getOrDefault(0L)
-        }
+        val sorted = sortFeed(out)
         feedCache = sorted
         feedOwner = uid
         feedAt = now

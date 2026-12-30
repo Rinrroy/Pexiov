@@ -1,17 +1,19 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
@@ -29,11 +33,18 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DownloadPage
 import com.nexio.pixiv.data.DownloadProgress
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.downloadLabel
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.RetryButton
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 
 @Composable
 internal fun DownloadsScreen(onBack: () -> Unit) {
@@ -47,12 +58,11 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     val saved = remember(pages) { pages.count { it.saved } }
     val failed = remember(pages) { pages.count { it.failure != null } }
     val pending = pages.size - saved - failed
-    NexioSubPage(title = t("下载队列"), onBack = onBack, recordKey = state) { behavior, _, _ ->
+    NexioSubPage(title = t(R.string.download_queue), onBack = onBack, recordKey = state) { behavior, _, _ ->
         LazyColumn(
             state = list,
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
                 .scrollEdge(list, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
@@ -60,43 +70,58 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false),
-                bottom = 32.dp,
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             error?.let { message ->
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NexioText(text = t(message), modifier = Modifier.weight(1f))
-                        FlatTextButton(text = t("重试"), onClick = DownloadQueue::wake)
-                    }
+                    RetryNote(t(message), DownloadQueue::wake)
                 }
             }
             if (pages.isEmpty() && error == null) {
-                item { DownloadCaption(t("队列还空着喵。在详情页或看图时点保存，原图就会排队下载")) }
+                stateItem(list) { EmptyState(t(R.string.local_ui_0119), detail = t(R.string.local_ui_0028)) }
             }
             if (pages.isNotEmpty()) {
                 item(key = "summary") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NexioText(
-                            text = "${t("已保存")} $saved / ${pages.size}    ${t("待下载")} $pending    ${t("失败")} $failed",
-                            style = NexioTheme.textStyles.footnote1,
-                        )
+                    Column(
+                        Modifier.fillMaxWidth().continuousClip(20.dp)
+                            .background(NexioTheme.colorScheme.surfaceContainer).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf(R.string.pending_download to pending, R.string.saved to saved, R.string.failed to failed)
+                                .forEach { (label, count) ->
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        NexioText(
+                                            text = count.toString(),
+                                            style = NexioTheme.textStyles.title3,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (label == R.string.failed && count > 0) {
+                                                NexioTheme.colorScheme.error
+                                            } else {
+                                                NexioTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                        DownloadCaption(t(label))
+                                    }
+                                }
+                        }
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
-                        DownloadCaption("Pictures/NexioPixiv · ${t("放心清理记录，相册里的图还在喵")}")
-                        if (state.paused) DownloadCaption(t("先歇一会儿，继续时会重新下载当前页喵"))
+                        DownloadCaption("Pictures/NexioPixiv · ${t(R.string.download_clear_summary)}")
+                        if (state.paused) DownloadCaption(t(R.string.taking_little_break_ill_restart))
                         if (pending > 0 || state.paused || failed > 0) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (pending > 0 || state.paused) {
                                     FlatTextButton(
-                                        text = t(if (state.paused) "继续下载" else "暂停下载"),
+                                        text = t(if (state.paused) R.string.resume_downloads else R.string.pause_downloads),
                                         onClick = { DownloadQueue.setPaused(!state.paused) },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
                                 if (failed > 0) {
                                     FlatTextButton(
-                                        text = t("重试全部失败项"),
+                                        text = t(R.string.retry_all_failed_downloads),
                                         onClick = { DownloadQueue.retry() },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         modifier = Modifier.weight(1f),
@@ -106,7 +131,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                         }
                         if (saved > 0) {
                             FlatTextButton(
-                                text = t("清理已完成记录"),
+                                text = t(R.string.clear_completed_entries),
                                 onClick = DownloadQueue::clearCompleted,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -126,8 +151,8 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .continuousClip(14.dp)
-            .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .continuousClip(20.dp)
+            .background(NexioTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -135,23 +160,24 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             NexioText(
                 text = page.title.ifBlank { page.base },
-                style = NexioTheme.textStyles.footnote1,
-                maxLines = 1,
+                color = NexioTheme.colorScheme.onSurface,
+                style = NexioTheme.textStyles.body1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             val label = when {
-                page.saved -> t("已保存") + page.dir.takeIf { it.isNotBlank() }?.let { " · ${t(it)}" }.orEmpty()
-                page.failure != null -> "${t("失败")} · ${t(page.failure)}"
-                paused -> t("已暂停")
-                progress == null -> t("等待下载")
-                progress.bytes == 0L -> t("连接中…")
-                progress.total > 0L -> "${t("下载中")} ${progress.bytes * 100 / progress.total}%"
-                else -> "${t("下载中")} ${progress.bytes / 1024} KiB"
+                page.saved -> t(R.string.saved) + page.dir.takeIf { it.isNotBlank() }?.let { " · ${downloadLabel(it)}" }.orEmpty()
+                page.failure != null -> "${t(R.string.failed)} · ${downloadLabel(page.failure)}"
+                paused -> t(R.string.paused)
+                progress == null -> t(R.string.queued)
+                progress.bytes == 0L -> t(R.string.connecting)
+                progress.total > 0L -> t(R.string.download_percent, progress.bytes * 100 / progress.total)
+                else -> "${t(R.string.downloading)} ${progress.bytes / 1024} KiB"
             }
             val caption = if (page.url.startsWith(com.nexio.pixiv.data.UgoiraGifUrlPrefix)) {
-                "#${page.id} · ${t("动图 GIF")} · $label"
+                "#${page.id} · ${t(R.string.animated_gif)} · $label"
             } else {
-                "#${page.id} · ${t("第")} ${page.index + 1} ${t("页")} · $label"
+                "#${page.id} · ${t(R.string.page_number, page.index + 1)} · $label"
             }
             DownloadCaption(caption)
             if (!paused && progress != null && progress.total > 0) {
@@ -159,20 +185,24 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
             }
         }
         if (page.failure != null) {
-            FlatTextButton(text = t("重试"), onClick = { DownloadQueue.retry(page.key) })
+            RetryButton(onClick = { DownloadQueue.retry(page.key) })
         }
-        FlatTextButton(
-            text = when {
-                page.saved -> t("移除记录")
-                page.failure != null -> t("移除")
-                else -> t("取消下载")
+        Icon(
+            imageVector = PexiovIcons.Close,
+            contentDescription = when {
+                page.saved -> t(R.string.remove_record)
+                page.failure != null -> t(R.string.remove)
+                else -> t(R.string.cancel_download)
             },
-            onClick = { DownloadQueue.remove(page.key) },
+            tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+            modifier = Modifier.size(40.dp).continuousClip(14.dp)
+                .clickable(role = Role.Button) { DownloadQueue.remove(page.key) }
+                .padding(10.dp),
         )
     }
 }
 
 @Composable
 private fun DownloadCaption(text: String) {
-    NexioText(text = text, color = NexioTheme.colorScheme.onSurfaceVariant, style = NexioTheme.textStyles.footnote2)
+    NexioText(text = text, color = NexioTheme.colorScheme.onSurface.copy(alpha = 0.64f), style = NexioTheme.textStyles.footnote1)
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.FeedbackAttachments
@@ -15,10 +16,12 @@ import com.nexio.pixiv.data.FeedbackClient
 import com.nexio.pixiv.data.FeedbackDraftAttachment
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.FeedbackRecord
-import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RoadmapRecord
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,12 +67,12 @@ internal class FeedbackFormViewModel : ViewModel() {
             val mime = resolver.getType(uri).orEmpty()
             if (displayName.isBlank()) displayName = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
             val kind = FeedbackAttachments.kindOf(mime, displayName)
-                ?: throw IllegalArgumentException("读取不到这个文件的类型喵，换一张图片或其他文件试试")
+                ?: throw IllegalArgumentException(t(R.string.unknown_file_type_try_different))
             val maxBytes = FeedbackAttachments.maxBytes(kind)
-            val tooBig = if (kind == FeedbackAttachments.KIND_IMAGE) "图片太大了喵，单张最多 6MB" else "文件太大了喵，单个最多 15MB"
+            val tooBig = if (kind == FeedbackAttachments.KIND_IMAGE) t(R.string.image_too_large) else t(R.string.file_too_large)
             if (sizeHint > maxBytes) throw IllegalArgumentException(tooBig)
             FeedbackAttachments.validate(attachments, 1, sizeHint.coerceAtLeast(0))?.let { throw IllegalArgumentException(it) }
-            val stream = resolver.openInputStream(uri) ?: throw IllegalStateException("读取附件失败喵")
+            val stream = resolver.openInputStream(uri) ?: throw IllegalStateException(t(R.string.couldnt_read_attachment))
             val bytes = stream.use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(64 * 1024)
@@ -83,7 +86,7 @@ internal class FeedbackFormViewModel : ViewModel() {
                 }
                 out.toByteArray()
             }
-            if (bytes.isEmpty()) throw IllegalArgumentException("附件是空的喵")
+            if (bytes.isEmpty()) throw IllegalArgumentException(t(R.string.empty_attachment))
             FeedbackAttachments.validate(attachments, 1, bytes.size.toLong())?.let { throw IllegalArgumentException(it) }
             val attachment = FeedbackDraftAttachment(
                 name = displayName.ifBlank { if (kind == FeedbackAttachments.KIND_IMAGE) "image" else "file" },
@@ -96,7 +99,7 @@ internal class FeedbackFormViewModel : ViewModel() {
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() } ?: "读取附件失败喵"
+            e.message?.takeIf { it.isNotBlank() } ?: t(R.string.couldnt_read_attachment)
         }
     }
 
@@ -112,7 +115,7 @@ internal class FeedbackFormViewModel : ViewModel() {
     }
 
     suspend fun submit(): Result<String> {
-        if (!canSubmit) return Result.failure(IllegalArgumentException(I18n.t("反馈内容太短了喵，至少写 5 个字")))
+        if (!canSubmit) return Result.failure(IllegalArgumentException(t(R.string.please_write_at_least_5)))
         submitting = true
         val sent = attachments
         FeatureLog.trace("反馈", "submit", "kind=${kind.wire} attachments=${sent.size}")
@@ -165,7 +168,7 @@ internal class FeedbackHistoryViewModel : ViewModel() {
                     records = list
                     error = null
                 },
-                onFailure = { error = it.message ?: I18n.t("加载失败喵") },
+                onFailure = { error = it.message ?: t(R.string.load_failed_message) },
             )
             loading = false
         }
@@ -209,20 +212,25 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
         loadFirst()
     }
 
+    private var request: Job? = null
+
     fun loadFirst() {
-        viewModelScope.launch {
+        request?.cancel()
+        request = viewModelScope.launch {
             loading = true
             loadingMore = false
             error = null
             records = emptyList()
             hasMore = false
-            FeedbackClient.fetchRoadmap(offset = 0, kind = filter).fold(
+            val result = FeedbackClient.fetchRoadmap(offset = 0, kind = filter)
+            ensureActive()
+            result.fold(
                 onSuccess = { page ->
                     records = page.records
                     hasMore = page.hasMore
                     error = null
                 },
-                onFailure = { error = it.message ?: I18n.t("加载失败喵") },
+                onFailure = { error = it.message ?: t(R.string.load_failed_message) },
             )
             loading = false
         }
@@ -231,13 +239,16 @@ internal class FeedbackRoadmapViewModel : ViewModel() {
     fun loadMore() {
         if (loading || loadingMore || !hasMore) return
         loadingMore = true
-        viewModelScope.launch {
-            FeedbackClient.fetchRoadmap(offset = records.size, kind = filter).fold(
+        error = null
+        request = viewModelScope.launch {
+            val result = FeedbackClient.fetchRoadmap(offset = records.size, kind = filter)
+            ensureActive()
+            result.fold(
                 onSuccess = { page ->
                     records = records + page.records
                     hasMore = page.hasMore
                 },
-                onFailure = { /* 留在底部，滚动再触发重试 */ },
+                onFailure = { error = it.message ?: t(R.string.failed_load) },
             )
             loadingMore = false
         }

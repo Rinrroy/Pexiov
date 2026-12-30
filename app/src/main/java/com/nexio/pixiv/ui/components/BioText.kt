@@ -2,6 +2,7 @@ package com.nexio.pixiv.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -22,7 +23,7 @@ import com.nexio.pixiv.data.ExternalOpen
 @Composable
 fun BioText(
     text: String,
-    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    modifier: Modifier = Modifier,
     maxLines: Int = 6,
 ) {
     val context = LocalContext.current

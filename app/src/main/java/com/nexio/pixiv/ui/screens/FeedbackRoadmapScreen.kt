@@ -28,22 +28,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.RoadmapRecord
 import com.nexio.pixiv.ui.FeedbackRoadmapViewModel
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 开发进度：公开的功能 / 修复条目，每条一张带五段进度条的卡。 */
@@ -73,15 +79,15 @@ internal fun FeedbackRoadmapScreen(
         snapshotFlow { listState.canScrollForward to vm.records.size }
             .distinctUntilChanged()
             .collect { (canScroll, _) ->
-                if (vm.records.isNotEmpty() && !canScroll) vm.loadMore()
+                if (vm.records.isNotEmpty() && !canScroll && vm.error == null) vm.loadMore()
             }
     }
 
     NexioSubPage(
-        title = t("开发进度"),
+        title = t(R.string.development_progress),
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore),
+        recordKey = listOf(vm.loading, vm.error, vm.filter, vm.records.size, vm.hasMore, headerHeightPx),
         headerOverlay = { _, backdrop ->
             Box(
                 modifier = Modifier
@@ -89,7 +95,7 @@ internal fun FeedbackRoadmapScreen(
                     .onSizeChanged { headerHeightPx = it.height },
             ) {
                 SegmentedControl(
-                    options = listOf(t("全部"), t("新功能"), t("Bug 修复")),
+                    options = listOf(t(R.string.all), t(R.string.new_features), t(R.string.bug_fixes)),
                     selectedIndex = when (vm.filter) {
                         null -> 0
                         FeedbackKind.Feature -> 1
@@ -125,27 +131,17 @@ internal fun FeedbackRoadmapScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = subPageTopPadding(hasSmallTitle = false, extra = with(density) { headerHeightPx.toDp() }),
-                bottom = 32.dp,
+                bottom = SubPageBottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
-                vm.loading && vm.records.isEmpty() -> item(key = "loading") {
-                    FeedbackPlaceholder(text = rememberLoadingNote())
-                }
-
-                vm.error != null && vm.records.isEmpty() -> item(key = "error") {
-                    FeedbackPlaceholder(
-                        text = vm.error.orEmpty(),
-                        actionText = t("重试"),
-                        onAction = vm::loadFirst,
-                    )
-                }
-
-                visible.isEmpty() -> item(key = "empty") {
-                    FeedbackPlaceholder(
-                        text = if (vm.filter == null) t("暂无公开进度喵") else t("没有符合筛选的条目喵"),
-                    )
+                visible.isEmpty() -> stateItem(listState) {
+                    when {
+                        vm.loading || vm.loadingMore -> LoadingNote()
+                        vm.error != null -> LoadFailure(vm.error.orEmpty(), onRetry = vm::loadFirst)
+                        else -> EmptyState(if (vm.filter == null) t(R.string.local_ui_0056) else t(R.string.local_ui_0087))
+                    }
                 }
 
                 else -> {
@@ -154,8 +150,10 @@ internal fun FeedbackRoadmapScreen(
                     }
                     if (vm.loadingMore) {
                         item(key = "more") {
-                            FeedbackPlaceholder(text = rememberLoadingNote())
+                            LoadingMoreNote()
                         }
+                    } else if (vm.error != null) {
+                        item(key = "retry-more") { RetryNote(onRetry = vm::loadMore) }
                     }
                 }
             }
@@ -184,7 +182,7 @@ private fun RoadmapCard(record: RoadmapRecord) {
             val day = remember(record.updatedAt) { feedbackFormatDay(record.updatedAt) }
             val meta = remember(record.version, day) {
                 buildString {
-                    if (record.version.isNotBlank()) append("${t("版本")} ${record.version}")
+                    if (record.version.isNotBlank()) append("${t(R.string.version)} ${record.version}")
                     if (day.isNotBlank()) {
                         if (isNotEmpty()) append(" · ")
                         append(day)

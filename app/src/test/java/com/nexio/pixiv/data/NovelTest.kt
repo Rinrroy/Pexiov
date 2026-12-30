@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [NovelParsers] 的纯 JVM 单测：字段口径、`<br />` 清洗、正文取 `content`。 */
-class NovelTest {
+class NovelTest : LocalizedTest() {
 
     @Test
     fun parseSearch_reads_list_fields() {
@@ -78,6 +78,15 @@ class NovelTest {
         assertEquals(listOf(29923377L, 29865840L), NovelParsers.parseUserNovelIds(body))
         assertTrue(NovelParsers.parseUserNovelIds("{}").isEmpty())
         assertTrue(NovelParsers.parseUserNovelIds("oops").isEmpty())
+    }
+
+    @Test
+    fun author_novel_ids_distinguish_empty_profiles_from_failed_requests() {
+        assertEquals(emptyList<Long>(), NovelParsers.userNovelIdsOrNull("""{"body":{"novels":[]}}"""))
+        assertEquals(emptyList<Long>(), NovelParsers.userNovelIdsOrNull("""{"body":{"novels":{}}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("""{"error":true,"body":{"novels":[]}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("""{"body":{}}"""))
+        assertNull(NovelParsers.userNovelIdsOrNull("oops"))
     }
 
     @Test

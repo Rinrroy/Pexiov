@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -52,6 +50,10 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackClient
 import com.nexio.pixiv.data.FeedbackDraftAttachment
@@ -99,10 +101,10 @@ internal fun FeedbackScreen(
     }
 
     NexioSubPage(
-        title = t("应用内反馈"),
+        title = t(R.string.app_feedback),
         onBack = onBack,
         modifier = modifier,
-        recordKey = listOf(vm.kind, submitted, vm.emailError),
+        recordKey = listOf(vm.kind, submitted, vm.emailError, headerHeightPx),
         headerOverlay = { _, backdrop ->
             if (!submitted) {
                 Box(
@@ -111,7 +113,7 @@ internal fun FeedbackScreen(
                         .onSizeChanged { headerHeightPx = it.height },
                 ) {
                     SegmentedControl(
-                        options = listOf(t("Bug 反馈"), t("功能建议")),
+                        options = listOf(t(R.string.bug_report), t(R.string.feature_request)),
                         selectedIndex = vm.kind.ordinal,
                         selectOnPress = true,
                         onSelect = { index -> vm.kind = if (index == 0) FeedbackKind.Bug else FeedbackKind.Feature },
@@ -131,7 +133,7 @@ internal fun FeedbackScreen(
                         if (vm.validateEmail()) {
                             scope.launch {
                                 vm.submit().onFailure { error ->
-                                    Toast.makeText(context, error.message ?: t("提交失败喵"), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, error.message ?: t(R.string.submit_failed), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -148,7 +150,7 @@ internal fun FeedbackScreen(
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     NexioText(
-                        text = if (vm.submitting) t("提交中…") else t("提交"),
+                        text = if (vm.submitting) t(R.string.submitting) else t(R.string.submit),
                         style = NexioTheme.textStyles.button,
                         fontWeight = FontWeight.Medium,
                     )
@@ -204,17 +206,17 @@ private fun FeedbackForm(
 ) {
     val theme = NexioTheme.colorScheme
     val placeholder = remember {
-        t("请详细描述您遇到的问题：") + "\n" +
-            "1. " + t("打开了某个页面或功能") + "\n" +
-            "2. " + t("执行某个操作遇到了什么问题") + "\n" +
-            "3. " + t("其他附加描述")
+        t(R.string.please_describe_issue) + "\n" +
+            "1. " + t(R.string.which_page_or_function_opened) + "\n" +
+            "2. " + t(R.string.what_did_what_went_wrong) + "\n" +
+            "3. " + t(R.string.anything_else_worth_mentioning)
     }
     val deviceSummary = remember { FeedbackClient.deviceSummary() }
 
     TextField(
         value = vm.title,
         onValueChange = { vm.title = it },
-        label = t("标题（可选）"),
+        label = t(R.string.title_optional),
         useLabelAsPlaceholder = true,
         singleLine = true,
         maxLength = FeedbackClient.MAX_TITLE_LENGTH,
@@ -248,7 +250,7 @@ private fun FeedbackForm(
             vm.email = it
             if (vm.emailError) vm.validateEmail()
         },
-        label = if (vm.emailError) t("邮箱格式看起来不对喵") else t("邮箱（可选）"),
+        label = if (vm.emailError) t(R.string.that_email_doesnt_look_right) else t(R.string.email_optional),
         useLabelAsPlaceholder = true,
         singleLine = true,
         maxLength = FeedbackClient.MAX_EMAIL_LENGTH,
@@ -259,11 +261,11 @@ private fun FeedbackForm(
         horizontalArrangement = Arrangement.End,
     ) {
         NexioText(
-            text = t("查看我的反馈") + " ›",
+            text = t(R.string.view_my_feedback) + " ›",
             style = NexioTheme.textStyles.footnote1,
             color = theme.primary,
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .clickable { onOpenHistory() }
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
@@ -292,19 +294,19 @@ private fun FeedbackAttachmentSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NexioText(
-                text = t("附件") + " ${vm.attachments.size}/${FeedbackClient.MAX_ATTACHMENTS}",
+                text = t(R.string.attachments) + " ${vm.attachments.size}/${FeedbackClient.MAX_ATTACHMENTS}",
                 style = NexioTheme.textStyles.footnote1,
                 color = theme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
             FlatTextButton(
-                text = t("添加图片"),
+                text = t(R.string.add_image),
                 onClick = onPickImages,
                 enabled = !full && !vm.submitting,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
             FlatTextButton(
-                text = t("添加文件"),
+                text = t(R.string.add_file),
                 onClick = onPickArchive,
                 enabled = !full && !vm.submitting,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -314,7 +316,7 @@ private fun FeedbackAttachmentSection(
             AttachmentRow(item = item, onRemove = { vm.removeAttachment(index) })
         }
         NexioText(
-            text = t("图片最多 6MB，其他文件最多 15MB，合计最多 20MB 喵"),
+            text = t(R.string.images_up_6_mb_other),
             style = NexioTheme.textStyles.footnote2,
             color = theme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
@@ -326,9 +328,9 @@ private fun FeedbackAttachmentSection(
 private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
     val theme = NexioTheme.colorScheme
     val kindLabel = when (item.kind) {
-        FeedbackAttachments.KIND_IMAGE -> t("图片")
-        FeedbackAttachments.KIND_ARCHIVE -> t("压缩包")
-        else -> t("文件")
+        FeedbackAttachments.KIND_IMAGE -> t(R.string.image)
+        FeedbackAttachments.KIND_ARCHIVE -> t(R.string.archive)
+        else -> t(R.string.file)
     }
     val sizeLabel = if (item.bytes.size >= 1024 * 1024) {
         "%.1f MB".format(java.util.Locale.ROOT, item.bytes.size / (1024f * 1024f))
@@ -338,7 +340,7 @@ private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .continuousClip(12.dp)
             .background(theme.secondaryContainer)
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -353,7 +355,7 @@ private fun AttachmentRow(item: FeedbackDraftAttachment, onRemove: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         FlatTextButton(
-            text = t("移除"),
+            text = t(R.string.remove),
             onClick = onRemove,
             colors = ButtonDefaults.textButtonColors(textColor = theme.error),
         )
@@ -379,7 +381,7 @@ private fun SubmittedCard(
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(theme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -392,7 +394,7 @@ private fun SubmittedCard(
             }
             Spacer(Modifier.height(16.dp))
             NexioText(
-                text = t("已收到你的反馈喵"),
+                text = t(R.string.feedback_received),
                 style = NexioTheme.textStyles.title2,
                 fontWeight = FontWeight.Medium,
                 color = theme.onSurface,
@@ -400,14 +402,14 @@ private fun SubmittedCard(
             )
             Spacer(Modifier.height(6.dp))
             NexioText(
-                text = t("处理进展会同步到开发进度页喵"),
+                text = t(R.string.progress_shows_up_roadmap_page),
                 style = NexioTheme.textStyles.body2,
                 color = theme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(10.dp))
             NexioText(
-                text = "${t("单号")} $requestId",
+                text = "${t(R.string.ticket_id)} $requestId",
                 style = NexioTheme.textStyles.body2,
                 color = theme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -418,13 +420,13 @@ private fun SubmittedCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FlatTextButton(
-                    text = t("查看我的反馈"),
+                    text = t(R.string.view_my_feedback),
                     onClick = onOpenHistory,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                 )
                 FlatTextButton(
-                    text = t("查看开发进度"),
+                    text = t(R.string.view_development_progress),
                     onClick = onOpenRoadmap,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
@@ -432,7 +434,7 @@ private fun SubmittedCard(
             }
             Spacer(Modifier.height(12.dp))
             FlatTextButton(
-                text = t("再写一条"),
+                text = t(R.string.write_another),
                 onClick = onWriteAnother,
                 modifier = Modifier.fillMaxWidth(),
             )

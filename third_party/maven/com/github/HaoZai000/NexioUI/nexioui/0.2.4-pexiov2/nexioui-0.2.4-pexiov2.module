@@ -1,0 +1,197 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.github.HaoZai000.NexioUI",
+    "module": "nexioui",
+    "version": "0.2.4-pexiov2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.material3",
+          "module": "material3",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "com.github.HaoZai000.SoftGlass",
+          "module": "softglass",
+          "version": {
+            "requires": "0.1.13"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "nexioui-metadata-0.2.4-pexiov2.jar",
+          "url": "nexioui-0.2.4-pexiov2.jar",
+          "size": 261536,
+          "sha512": "7700faebe5dd74554175c14ede82cbcfed086d43be4e01c3681196a4ed0c23dbc28c7a5e170f620fb3a9e8e2946117eee483056b2013674e966ea4a960c0d3a4",
+          "sha256": "6bab0f56d1bfc6c7bbdef49dc67e21da19ddbe5954d352150df6f5f73924df27",
+          "sha1": "1c977b395c4bc1e49b25286b5f2eb61c9243653b",
+          "md5": "ed64a08ec68d986a44fb25f55cbc990b"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "nexioui-kotlin-0.2.4-pexiov2-sources.jar",
+          "url": "nexioui-0.2.4-pexiov2-sources.jar",
+          "size": 1134137,
+          "sha512": "c1cfbcfded25c5f7de586bd164f91282ae9f621b2d2e64cfdc1018aaedc5fad8e69e5eb70b85e7a2b579f2f7ba786624143bc7d492c2df7d0d917d7a3c4033e8",
+          "sha256": "d9ee9c7944e91a843db4082f0f9498203a25c1a08676ff882b2ccf8dcf33943b",
+          "sha1": "e2d058b6b897e24aaf43134bd2528709988086bb",
+          "md5": "dfb4b928f7e0196b264004f1b38f3177"
+        }
+      ]
+    },
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-android",
+        "version": "0.2.4-pexiov2"
+      }
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-android",
+        "version": "0.2.4-pexiov2"
+      }
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-android",
+        "version": "0.2.4-pexiov2"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-jvm",
+        "version": "0.2.4-pexiov2"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-jvm",
+        "version": "0.2.4-pexiov2"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "group": "com.github.HaoZai000.NexioUI",
+        "module": "nexioui-jvm",
+        "version": "0.2.4-pexiov2"
+      }
+    }
+  ]
+}

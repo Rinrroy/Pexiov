@@ -10,17 +10,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
@@ -44,7 +39,7 @@ import com.nexio.pixiv.ui.glass.AppMaterialSettings
  * - 页内卡片走 NexioUI 实色 Card（与 Nexio 无壁纸时一致），不再自绘透明玻璃；
  * - 无材质档不挂采样层。
  *
- * 采样层录制判据（[rememberDocumentMustRecord]）与上游一致：只在折叠位移、内容滚动、过滚动
+ * 采样层录制判据（[rememberDocumentMustRecord]）：只在顶栏高度、折叠位移、内容滚动、过滚动
  * 或调用方 [recordKey] 变化时重录一帧，静止时不录，转场与预测性返回手势期间不会被整屏 blit 拖慢。
  *
  * @param recordKey 采样层结构指纹；变化时补录一帧（列表增删、弹层开关等）。
@@ -86,13 +81,13 @@ fun DetailPageBackdrop(
         LocalTopBarMaterial provides topBarMaterial,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
-            // 采样层在页底色之前（与主页/Nexio 同款）：layerBackdrop 只录它内层的内容，
-            // 页底色必须包在录制层里，否则顶栏 / 玻璃控件采到的透明处发黑。
+            // Box 最后测量 matchParentSize 子项，让顶栏先写入 currentHeightPx。
+            // 内容仍然最先绘制，首次录制时可直接使用正确的展开高度。
             Box(
                 modifier = if (noneTier) {
-                    Modifier.fillMaxSize()
+                    Modifier.matchParentSize()
                 } else {
-                    Modifier.fillMaxSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
+                    Modifier.matchParentSize().layerBackdrop(contentBackdrop, recordKey = recordKey, mustRecord = mustRecord)
                 },
             ) {
                 Box(modifier = Modifier.fillMaxSize().background(NexioTheme.colorScheme.surface)) {
@@ -107,7 +102,7 @@ fun DetailPageBackdrop(
             }
             // 固定头部：层外，顶栏之下，随滚动折叠（PageHeaderContent 同款）
             if (headerOverlay != null) {
-                val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
                 val showTopBar = overlayTopBar
                 Column(
                     modifier = Modifier
@@ -116,10 +111,10 @@ fun DetailPageBackdrop(
                             // 没有折叠顶栏的页面（如搜索页）：头部直接顶到状态栏，不参与折叠
                             if (showTopBar) {
                                 Modifier
-                                    .padding(top = statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight)
+                                    .padding(top = topInset + CollapsibleTopAppBarDefaults.CollapsedHeight)
                                     .collapsibleTopInset(scrollBehavior)
                             } else {
-                                Modifier.padding(top = statusBar)
+                                Modifier.padding(top = topInset)
                             },
                         ),
                 ) {
@@ -133,7 +128,7 @@ fun DetailPageBackdrop(
 
 /**
  * 二级页采样层的录制判据（移植自 Nexio `DocumentPageScaffold.docMustRecord`）：
- * 折叠位移、滚动位移、过滚动或 [extraMustRecord] 任一变化才重录；闭包自带上一帧比较，
+ * 顶栏实测高度、折叠位移、滚动位移、过滚动或 [extraMustRecord] 任一变化才重录；闭包自带上一帧比较，
  * 绘制期求值不触发重组。
  */
 @Composable
@@ -141,20 +136,23 @@ fun rememberDocumentMustRecord(
     scrollBehavior: SharedScrollBehavior,
     extraMustRecord: (() -> Boolean)? = null,
 ): () -> Boolean {
-    val latestKey = rememberUpdatedState(scrollBehavior)
     val latestExtra = rememberUpdatedState(extraMustRecord)
     return remember(scrollBehavior) {
+        var lastBarHeight = Float.NaN
         var lastHeightOffset = Float.NaN
         var lastScrolled = Float.NaN
         var lastOverScroll = Float.NaN
         {
-            val edge = latestKey.value.edge
-            val heightOffset = latestKey.value.state.heightOffset
+            val edge = scrollBehavior.edge
+            val barHeight = scrollBehavior.currentHeightPx
+            val heightOffset = scrollBehavior.state.heightOffset
             val scrolled = edge.scrolledPx
             val overScroll = edge.overScrollPx
-            val moved = heightOffset != lastHeightOffset ||
+            val moved = barHeight != lastBarHeight ||
+                heightOffset != lastHeightOffset ||
                 scrolled != lastScrolled ||
                 overScroll != lastOverScroll
+            lastBarHeight = barHeight
             lastHeightOffset = heightOffset
             lastScrolled = scrolled
             lastOverScroll = overScroll
@@ -165,16 +163,25 @@ fun rememberDocumentMustRecord(
     }
 }
 
+/** 顶部糊带基准高度（不含系统栏 inset，Nexio `DocumentPageScaffold` 同款）。 */
+private val PageBlurBaseHeight: Dp = 72.dp
+
+/** 存在头部组件（搜索框、分段控件等）时，顶部糊带的额外高度（Nexio `DocumentPageScaffold` 同款）。 */
+val HeaderComponentBlurExtra: Dp = 72.dp
+
 /**
  * 渐进模糊顶栏高度（与 Nexio `DocumentPageScaffold` 同口径）：
- * 有状态栏 = 折叠高 + 12dp + 状态栏；无状态栏（虚拟屏）交给库默认。
+ * - 有固定头部组件（搜索框、分段控件）：基准 72dp + 额外 72dp + 顶部 inset；
+ * - 普通二级页：折叠高 + 30dp + 顶部 inset（与主界面顶栏同一可视高度，COUI 分支由库再收 8dp）；
+ *   无 inset（虚拟屏）交给库默认。
+ * 顶部 inset 取 systemBars 顶边，全屏为状态栏、分屏/自由窗口为窗口顶部 inset。
  */
 @Composable
-fun documentTopBarBlurHeight(): Dp {
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return if (statusBar > 0.dp) {
-        CollapsibleTopAppBarDefaults.CollapsedHeight + 12.dp + statusBar
-    } else {
-        Dp.Unspecified
+fun documentTopBarBlurHeight(headerOverlay: Boolean = false): Dp {
+    val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    return when {
+        headerOverlay -> PageBlurBaseHeight + HeaderComponentBlurExtra + topInset
+        topInset > 0.dp -> CollapsibleTopAppBarDefaults.CollapsedHeight + 30.dp + topInset
+        else -> Dp.Unspecified
     }
 }

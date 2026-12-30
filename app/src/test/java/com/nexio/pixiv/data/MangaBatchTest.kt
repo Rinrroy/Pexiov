@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MangaBatchTest {
+class MangaBatchTest : LocalizedTest() {
     private fun png(): ByteArray {
         val img = BufferedImage(24, 24, BufferedImage.TYPE_INT_RGB)
         for (y in 0 until 24) for (x in 0 until 24) img.setRGB(x, y, 0xffffff)

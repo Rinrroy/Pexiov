@@ -13,10 +13,14 @@ internal object PixivUrls {
 
     private fun encode(query: String): String = URLEncoder.encode(query, "UTF-8")
 
-    /** 网页排行：date 为 YYYYMMDD，可翻历史。 */
+    /**
+     * 网页排行：date 为 YYYYMMDD，可翻历史。
+     * 原创榜（mode=original）只接受 content=all，带 content=illust 会 404。
+     */
     fun ranking(mode: RankingMode, page: Int, date: String?): String {
         val datePart = if (date != null) "&date=$date" else ""
-        return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=illust&p=$page$datePart&format=json"
+        val content = if (mode == RankingMode.ORIGINAL) "all" else "illust"
+        return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=$content&p=$page$datePart&format=json"
     }
 
     /** R18 排行对应的 app-api 合法档位：day_r18 / week_r18 / day_male_r18 / day_female_r18。 */
@@ -122,16 +126,20 @@ internal object PixivUrls {
 
     /**
      * 插画搜索的 `word` 与 `search_target`：
-     * - `#标签` 走 `exact_match_for_tags`；
-     * - 普通关键词返回 `null`（不传 `search_target`，配合 merge_plain_keyword_results=true，
-     *   与跨客户端共享搜索缓存的默认 Key 对齐）。
+     * - `#标签` 走 `exact_match_for_tags`（显式 `#` 语法不受 [searchTarget] 影响）；
+     * - [SearchTarget.KEYWORD] 档（标签、标题、说明文字）返回 `null`（不传 `search_target`，
+     *   配合 merge_plain_keyword_results=true，与跨客户端共享搜索缓存的默认 Key 对齐）；
+     * - 显式选择标签部分一致 / 完全一致 / 标题简介时按 [SearchTarget.illustTarget] 原样传 `search_target`。
      */
-    internal fun illustSearchParams(query: String): Pair<String, String?> {
+    internal fun illustSearchParams(
+        query: String,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
+    ): Pair<String, String?> {
         val parsed = SearchQuery.parse(query)
         return if (parsed.isTagOnly) {
             parsed.tagWord to "exact_match_for_tags"
         } else {
-            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to null
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to searchTarget.illustTarget()
         }
     }
 
@@ -145,8 +153,9 @@ internal object PixivUrls {
         startDate: String?,
         endDate: String?,
         minBookmarks: Int = 0,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): List<Pair<String, Any?>> {
-        val (word, target) = illustSearchParams(query)
+        val (word, target) = illustSearchParams(query, searchTarget)
         return listOf(
             "word" to word,
             "sort" to sort,
@@ -171,23 +180,29 @@ internal object PixivUrls {
     /**
      * 小说搜索在 app-api 的 `word` 与 `search_target`：
      * - `#标签` 走 `exact_match_for_tags`（标签完全一致）；
-     * - 普通关键词走 `partial_match_for_tags`（官方 App 默认，标签部分一致 + 同义词展开）。
+     * - 普通关键词默认走 `partial_match_for_tags`（标签部分一致 + 同义词展开），或按 [searchTarget] 指定的档位。
      */
-    internal fun novelSearchParams(query: String): Pair<String, String> {
+    internal fun novelSearchParams(
+        query: String,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
+    ): Pair<String, String> {
         val parsed = SearchQuery.parse(query)
         return if (parsed.isTagOnly) {
             parsed.tagWord to "exact_match_for_tags"
         } else {
-            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "partial_match_for_tags"
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to searchTarget.novelTarget()
         }
     }
 
     /**
-     * 小说默认档（关键词）首页 0 结果时，是否去掉 `search_target` 按关键词语义重发一次。
+     * 小说 [SearchTarget.KEYWORD] 档首页 0 结果时，是否去掉 `search_target` 按关键词语义重发一次。
      * 对齐 PixShaft 的 `title_fallback` 语义：小说端点不传 `search_target` 时按纯字面关键词匹配，
-     * 能捞回只在标题里出现该词的作品；`#标签` 是用户显式要精确标签，不降级。
+     * 能捞回只在标题里出现该词的作品；`#标签` 与标签完全一致等其他档位不降级，避免结果偏离所选范围。
      */
-    internal fun novelTitleFallback(query: String): Boolean = !SearchQuery.parse(query).isTagOnly
+    internal fun novelTitleFallback(
+        query: String,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
+    ): Boolean = searchTarget == SearchTarget.KEYWORD && !SearchQuery.parse(query).isTagOnly
 
     /**
      * 小说首屏共享缓存（跨客户端 L1）的 Key 参数表：顺序与 PixShaft 的 `SearchNovelRepo` 完全一致，
@@ -198,15 +213,16 @@ internal object PixivUrls {
         sort: String,
         startDate: String?,
         endDate: String?,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): List<Pair<String, Any?>> {
-        val (word, target) = novelSearchParams(query)
+        val (word, target) = novelSearchParams(query, searchTarget)
         return listOf(
             "word" to word,
             "sort" to sort,
             "start_date" to startDate,
             "end_date" to endDate,
             "search_target" to target,
-            "title_fallback" to novelTitleFallback(query),
+            "title_fallback" to novelTitleFallback(query, searchTarget),
             "bookmark_num_min" to null,
             "bookmark_num_max" to null,
             "genre" to null,
@@ -224,13 +240,19 @@ internal object PixivUrls {
         )
     }
 
-    /** 网页接口没有独立的关键词模式：关键词走标题/简介（s_tc），`#标签` 走标签完全一致。 */
-    private fun webSearchWord(query: String): Pair<String, String> {
+    /**
+     * 网页接口按 [searchTarget] 映射 `s_mode`：`#标签` 始终走 `s_tag_full`；
+     * 默认参数 [SearchTarget.KEYWORD] 档走标题/简介（s_tc）；App 默认「检索范围」设置见 [SearchTarget.DEFAULT]。
+     */
+    private fun webSearchWord(
+        query: String,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
+    ): Pair<String, String> {
         val parsed = SearchQuery.parse(query)
         return if (parsed.isTagOnly) {
             parsed.tagWord to "s_tag_full"
         } else {
-            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to "s_tc"
+            (parsed.keywordWord.ifBlank { parsed.word }.ifBlank { query.trim() }) to searchTarget.webMode()
         }
     }
 
@@ -243,15 +265,16 @@ internal object PixivUrls {
 
     /**
      * 插画热门预览（搜索借号降级 / 非会员热门首屏）：前 30 条。
-     * 与 [appSearch] 用同一套 `search_target`（普通关键词不传，配合 merge_plain_keyword_results=true），
+     * 与 [appSearch] 用同一套 `search_target`（[SearchTarget.KEYWORD] 档普通关键词不传，其余档传对应 `search_target`），
      * 并保留时间区间与译名标签展开。
      */
     fun popularPreview(
         query: String,
         startDate: String? = null,
         endDate: String? = null,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String {
-        val (word, target) = illustSearchParams(query)
+        val (word, target) = illustSearchParams(query, searchTarget)
         val targetPart = if (target != null) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(word)}" +
             "$targetPart&filter=for_android&include_translated_tag_results=true" +
@@ -268,8 +291,9 @@ internal object PixivUrls {
         startDate: String? = null,
         endDate: String? = null,
         includeSearchTarget: Boolean = true,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String {
-        val (word, target) = novelSearchParams(query)
+        val (word, target) = novelSearchParams(query, searchTarget)
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
             "$targetPart&filter=for_android&include_translated_tag_results=true" +
@@ -281,6 +305,10 @@ internal object PixivUrls {
         "$APP_API_BASE/v1/search/user?word=${encode(query)}&filter=for_android"
 
     fun illustDetail(illustId: Long): String = "$WEB_BASE/ajax/illust/$illustId"
+
+    /** App API 作品详情（需登录）：网页接口对部分作品只返回「不可见」占位时用来补全。 */
+    fun appIllustDetail(illustId: Long): String =
+        "$APP_API_BASE/v1/illust/detail?illust_id=$illustId&filter=for_android"
 
     /** 标签信息（pixpedia 简介 + 官方封面），未登录可用。 */
     fun tagInfo(tag: String): String = "$WEB_BASE/ajax/search/tags/${encode(tag)}"
@@ -317,8 +345,9 @@ internal object PixivUrls {
         startDate: String? = null,
         endDate: String? = null,
         minBookmarks: Int = 0,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String? {
-        if (sort == 0 && !isPremium && page == 1) return popularPreview(query, startDate, endDate)
+        if (sort == 0 && !isPremium && page == 1) return popularPreview(query, startDate, endDate, searchTarget)
         if (sort == 0 && !isPremium) return null
         val order = when (sort) {
             0 -> "popular_desc"
@@ -327,7 +356,7 @@ internal object PixivUrls {
         }
         val offset = (page - 1) * 30
         val offsetPart = if (offset > 0) "&offset=$offset" else ""
-        val (word, target) = illustSearchParams(query)
+        val (word, target) = illustSearchParams(query, searchTarget)
         val targetPart = if (target != null) "&search_target=$target" else ""
         val bookmarkPart = if (isPremium && minBookmarks > 0) "&bookmark_num_min=$minBookmarks" else ""
         return "$APP_API_BASE/v1/search/illust?word=${encode(word)}&sort=$order" +
@@ -350,8 +379,11 @@ internal object PixivUrls {
         startDate: String? = null,
         endDate: String? = null,
         includeSearchTarget: Boolean = true,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String? {
-        if (sort == 0 && !isPremium && page == 1) return novelPopularPreview(query, startDate, endDate)
+        if (sort == 0 && !isPremium && page == 1) {
+            return novelPopularPreview(query, startDate, endDate, searchTarget = searchTarget)
+        }
         if (sort == 0 && !isPremium) return null
         val order = when (sort) {
             0 -> "popular_desc"
@@ -360,7 +392,7 @@ internal object PixivUrls {
         }
         val offset = (page - 1) * 30
         val offsetPart = if (offset > 0) "&offset=$offset" else ""
-        val (word, target) = novelSearchParams(query)
+        val (word, target) = novelSearchParams(query, searchTarget)
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/novel?word=${encode(word)}&sort=$order" +
             "$targetPart&filter=for_android&include_translated_tag_results=true" +
@@ -386,8 +418,9 @@ internal object PixivUrls {
         sort: Int = 1,
         startDate: String? = null,
         endDate: String? = null,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String {
-        val (word, mode) = webSearchWord(query)
+        val (word, mode) = webSearchWord(query, searchTarget)
         val q = encode(word)
         val order = when (sort) {
             0 -> "popular_d"
@@ -409,8 +442,9 @@ internal object PixivUrls {
         sort: Int = 1,
         startDate: String? = null,
         endDate: String? = null,
+        searchTarget: SearchTarget = SearchTarget.KEYWORD,
     ): String {
-        val (word, mode) = webSearchWord(query)
+        val (word, mode) = webSearchWord(query, searchTarget)
         val q = encode(word)
         val order = when (sort) {
             0 -> "popular_d"

@@ -1,0 +1,181 @@
+package com.nexio.pixiv.ui
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.NovelBatch
+import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.data.RecommendBatch
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecommendViewModelTest {
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val account = mutableStateOf(1L)
+    private val feature = PixivisionItem(1, "", "", "", "")
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    private fun switchTo(id: Long) {
+        account.value = id
+        Snapshot.sendApplyNotifications()
+    }
+
+    private fun page(id: Long) = RecommendBatch(
+        listOf(Illust(1, id, "", "", id, emptyList(), 1, 1, 0, "")),
+        "next-$id",
+    )
+
+    @Test
+    fun retryIsLocalToTheFailedTabAndReusesItsCursor() {
+        var attempts = 0
+        val vm = RecommendViewModel(
+            account = { 1L },
+            illustrations = { cursor ->
+                if (cursor == null) {
+                    page(1)
+                } else {
+                    assertEquals("next-1", cursor)
+                    if (attempts++ == 0) error("offline")
+                    page(2)
+                }
+            },
+            manga = { page(10) },
+            novelPage = { NovelBatch(emptyList(), null) },
+            features = { emptyList() },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        vm.loadMore()
+        assertTrue(vm.moreFailed)
+        assertEquals(listOf(1L), vm.items.map { it.id })
+        vm.selectTab(1)
+        assertFalse(vm.moreFailed)
+        vm.selectTab(0)
+        assertTrue(vm.moreFailed)
+        vm.loadMore()
+        assertFalse(vm.moreFailed)
+        assertEquals(listOf(1L, 2L), vm.items.map { it.id })
+    }
+
+    @Test
+    fun failedRefreshPreservesRowsAndNextCursor() {
+        var fail = false
+        val calls = mutableListOf<String?>()
+        val vm = RecommendViewModel(
+            account = { 1L },
+            illustrations = { cursor ->
+                calls += cursor
+                if (fail) error("offline")
+                page(if (cursor == null) 1L else 2L)
+            },
+            manga = { page(1) },
+            novelPage = { NovelBatch(emptyList(), null) },
+            features = { emptyList() },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        fail = true
+        vm.refresh()
+        assertFalse(vm.refreshing)
+        fail = false
+        vm.loadMore()
+        assertEquals(listOf(null, null, "next-1"), calls)
+        assertEquals(listOf(1L, 2L), vm.items.map { it.id })
+    }
+
+    @Test
+    fun switchingWhileLoggedInInvalidatesAllTabsAndReloadsOnlySelectedTab() {
+        val calls = mutableListOf<Pair<Long, String?>>()
+        val vm = RecommendViewModel(
+            account = { account.value },
+            illustrations = { page(account.value) },
+            manga = { page(account.value) },
+            novelPage = { cursor ->
+                calls += account.value to cursor
+                NovelBatch(emptyList(), null)
+            },
+            features = { listOf(feature) },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        vm.selectTab(1)
+        vm.selectTab(2)
+        vm.selectTab(2)
+        assertTrue(vm.loaded && vm.mangaLoaded && vm.novelsLoaded && vm.novelsEndReached)
+        assertEquals(listOf(feature), vm.pixivision)
+        switchTo(2)
+        assertTrue(vm.items.isEmpty() && vm.mangaItems.isEmpty() && vm.pixivision.isEmpty())
+        assertFalse(vm.loaded || vm.mangaLoaded || vm.novelsLoaded || vm.novelsEndReached)
+        assertEquals(2, vm.tab)
+        vm.selectTab(vm.tab)
+        assertEquals(listOf(1L to null, 2L to null), calls)
+        assertTrue(vm.novelsLoaded)
+        assertFalse(vm.loaded || vm.mangaLoaded)
+        vm.selectTab(0)
+        assertEquals(2L, vm.items.single().id)
+        switchTo(0)
+        vm.selectTab(0)
+        assertTrue(vm.items.isEmpty() && vm.pixivision.isEmpty())
+        assertFalse(vm.loaded)
+    }
+
+    @Test
+    fun cancelledRequestsCannotPublishLatePagesFeaturesOrErrorsEvenAfterSwitchingBack() {
+        val oldJobs = mutableListOf<Job>()
+        lateinit var more: Continuation<RecommendBatch>
+        lateinit var first: Continuation<RecommendBatch>
+        lateinit var cards: Continuation<List<PixivisionItem>>
+        val vm = RecommendViewModel(
+            account = { account.value },
+            illustrations = { cursor ->
+                if (cursor == null) {
+                    page(account.value)
+                } else {
+                    oldJobs += currentCoroutineContext()[Job]!!
+                    suspendCoroutine { more = it }
+                }
+            },
+            manga = {
+                oldJobs += currentCoroutineContext()[Job]!!
+                suspendCoroutine { first = it }
+            },
+            novelPage = { NovelBatch(emptyList(), null) },
+            features = {
+                oldJobs += currentCoroutineContext()[Job]!!
+                suspendCoroutine { cards = it }
+            },
+            scope = scope,
+        )
+        vm.selectTab(0)
+        vm.loadMore()
+        vm.selectTab(1)
+        assertTrue(vm.loadingMore && vm.mangaLoading)
+        switchTo(2)
+        assertEquals(3, oldJobs.size)
+        assertTrue(oldJobs.all { it.isCancelled })
+        assertFalse(vm.loadingMore || vm.mangaLoading)
+        switchTo(1)
+        more.resume(page(99))
+        first.resumeWithException(IllegalStateException("late"))
+        cards.resume(listOf(feature))
+        assertTrue(vm.items.isEmpty() && vm.pixivision.isEmpty())
+        assertNull(vm.mangaError)
+    }
+}

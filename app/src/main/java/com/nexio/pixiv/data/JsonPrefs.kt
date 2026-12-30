@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
@@ -43,6 +44,6 @@ internal object JsonPrefs {
         JsonList.decodeStrings(prefs.getString(key, null))
 
     fun writeStrings(prefs: SharedPreferences, key: String, items: List<String>) {
-        prefs.edit().putString(key, JsonList.encode(items)).apply()
+        prefs.edit { putString(key, JsonList.encode(items)) }
     }
 }

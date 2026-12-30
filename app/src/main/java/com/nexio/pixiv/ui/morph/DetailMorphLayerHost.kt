@@ -1,54 +1,75 @@
 package com.nexio.pixiv.ui.morph
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeLayoutState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
+import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_DIM_LIGHT_CARD
+import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
 import com.haooz.nexioui.motion.MorphOverlayPage
 import com.haooz.nexioui.motion.MorphSourceKey
-import com.haooz.nexioui.motion.ParallelMorphCoordinator
-import com.haooz.nexioui.motion.ParallelMorphSession
+import com.haooz.nexioui.motion.MorphTransition
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
-import com.haooz.nexioui.motion.rememberParallelMorphCoordinator
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.LocalGlassInTransit
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.ui.Page
-import com.nexio.pixiv.ui.PageViewModelScope
+import com.nexio.pixiv.ui.RetainedViewModelStores
+import com.nexio.pixiv.ui.ScopedViewModelStoreProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 形变进入后多久还没跨过 0.1 进度就判定为「卡住」（毫秒）。 */
@@ -64,64 +85,338 @@ private const val MorphStallTimeoutMs = 1000L
 private const val MorphBackdropDimLightMax = 0.12f
 
 /**
- * 这个形变会话是否已完全展开成不透明全屏页（内容全显、整页底色不透明、未在退出淡出），
- * 即把本层背景和叠在它下面的旧会话完全盖住。
- *
- * 只读形变状态：进度由 1 略降（返回手势 / 退出动画起手）或末段淡出透明度下降时立刻变回 false，
- * 让被盖住的层重新绘制。
+ * 埋层恢复为不可见底页时的分批挂载阶段（0..3，每空闲帧放行 1/4 的相关推荐卡片；
+ * `null` 或 `>= DetailRestoreFullStage` 表示正常全量挂载）。
+ * 正常新开详情页恒为 `null`，零额外开销；仅恢复深层埋栈底页且被上层不透明页完全盖住时生效，
+ * 避免 `premeasure` 在单帧内同步子组合 8 张完整 `IllustTile` 导致 80~120ms 尖峰。
  */
-private fun ParallelMorphSession<*>.coversScreenOpaque(): Boolean {
-    val morph = morph ?: return false
-    return morph.state.value.progress >= 1f && morph.exitFadeAlpha.value >= 0.999f
+internal val LocalDetailRestoreStage = staticCompositionLocalOf<State<Int>?> { null }
+internal const val DetailRestoreFullStage = 4
+/** 详情叠层退到下层时的默认高斯模糊半径（对齐 MorphOverlayPage 默认 12dp）。 */
+private val OverlayBackdropBlurDp = 12.dp
+
+/**
+ * 埋层预恢复（`createPausedPrecomposition`）单帧时间预算（2.5ms）：
+ * 在 120Hz（8.33ms/帧）设备上为正常渲染留足余量，将整页 DetailScreen 的恢复组合均摊到多个空闲帧，
+ * 彻底消除回退时预挂下一层底页导致的单帧 80~120ms 尖峰。
+ */
+private const val PrecomposeFrameBudgetNanos = 2_500_000L
+
+/**
+ * 形变回退栈中每一层的挂载角色（对齐 Jetpack Navigation 3 `NavDisplay` 活跃窗口模型）：
+ * - [ActiveMorph]：栈顶活跃页或正在退场动画中的页，持有完整 [MorphTransition] 与 [MorphOverlayPage]；
+ * - [Underlay]：紧贴栈顶下方的一层预备底页，不注册 [MorphTransition] / `MorphParticipant`，
+ *   仅按上层进度做背景缩放 / 模糊 / 压暗，保证预测性返回与退场零卡顿且消除多层 `DerivedSnapshotState` 风暴；
+ * - [Buried]：被两层以上盖住的深层历史，完全从 Composition 卸载以释放节点、GPU 图层与快照缓冲，
+ *   滚动位置与 UI 状态交由 `SaveableStateHolder`、业务数据交由宿主托管的 [RetainedViewModelStores] 保存。
+ */
+internal enum class MorphSlotRole {
+    ActiveMorph,
+    Underlay,
+    Buried,
 }
 
-/** 一次详情页形变会话的业务数据：目标页、源卡片信息与源卡片自己的图层快照。 */
+/**
+ * 一层形变详情会话的状态条目：由 [DetailMorphHostState] 持有，生命周期独立于单次 Composition。
+ */
 @Stable
-class DetailMorphPayload(
+internal class DetailMorphEntry(
+    val id: Long,
+    val stateKey: String,
+    val sourceIds: Set<Any>,
     val page: Page.Detail,
-    val source: MorphSource,
-    /** 源卡片自身录制的单卡快照（不是整页截图，对齐 NexioSchedule 的 CampusSource.card）。 */
-    val snapshot: TransitionLayerSnapshot?,
-    /** 被点开的卡片是否与主界面底栏重叠（是：底栏 400ms 完整退场；否：100ms 快速淡出）。 */
-    val dockOverlap: Boolean = false,
-)
+    source: MorphSource,
+) {
+    /**
+     * 仅保留源卡片几何信息，剥离 [MorphSource.snapshot] 引用：
+     * 快照只由下方可变字段 [snapshot] 单独持有，埋层置空时即可立即释放底层的 `ImageReader` 显存缓冲。
+     */
+    val source: MorphSource = source.copy(snapshot = null)
+
+    /** 源卡片的单卡快照；埋入深层时释放以回收 `ImageReader` 显存缓冲。 */
+    var snapshot by mutableStateOf<TransitionLayerSnapshot?>(source.snapshot)
+
+    /** 本层是否已至少完成过一次展开落定（从 Underlay / Buried 恢复时跳过开场动画）。 */
+    var settledOnce by mutableStateOf(false)
+
+    /** 本层是否正在播放退场动画。 */
+    var exiting by mutableStateOf(false)
+
+    /** 当前挂着的形变控制器（仅 [MorphSlotRole.ActiveMorph] 期间非空）。 */
+    var morph by mutableStateOf<MorphTransition?>(null)
+
+    /** 开场自动放行闸门（等首帧挂载完毕后再起跳）。 */
+    var started by mutableStateOf(false)
+
+    /** 本层当前是否挂载在 Composition 树中。 */
+    var mounted by mutableStateOf(true)
+
+    /** 本层挂载时是否降级为轻量底页（不注册 MorphParticipant）。 */
+    var demotedToUnderlay by mutableStateOf(false)
+
+    /** 本层曾被埋层卸载过：重新恢复为 Underlay 时启用分批挂载卡片以消除 premeasure 尖峰。 */
+    var restoredFromBuried by mutableStateOf(false)
+
+    /** 本层形变控制器的返回拦截是否已就绪（用于区分升格首帧 embedded 窗口，避免快速连按漏退应用）。 */
+    var backHandlerReady by mutableStateOf(false)
+
+    /** 当前生效的返回动作（随 ActiveMorph / Underlay 切换原位更新，不触发 DetailScreen 重组）。 */
+    var closeHandler: () -> Unit = {}
+
+    /** 当前生效的就绪探针。 */
+    var readyProbe: () -> Boolean = { settledOnce }
+
+    /** 传给 DetailScreen 的稳定回调引用，避免升降级时因 lambda 实例变化导致整页重组。 */
+    val stableClose: () -> Unit = { closeHandler() }
+    val stableReady: () -> Boolean = { settledOnce || readyProbe() }
+
+    /** 被点开的卡片是否与主界面底栏重叠。 */
+    val dockOverlap: Boolean = BottomDockBounds.overlaps(source.rect)
+
+    val role: MorphSlotRole
+        get() = when {
+            !mounted -> MorphSlotRole.Buried
+            demotedToUnderlay && !exiting -> MorphSlotRole.Underlay
+            else -> MorphSlotRole.ActiveMorph
+        }
+
+    /**
+     * 这个形变会话是否已完全展开成不透明全屏页（内容全显、整页底色不透明、未在退出淡出），
+     * 即把本层背景和叠在它下面的旧会话完全盖住。
+     */
+    fun coversScreenOpaque(): Boolean {
+        if (exiting) return false
+        val activeMorph = morph
+        if (activeMorph != null) {
+            // 跟手返回时 progress 仍是 1，只有 gesture / scale 在变，必须一起看，否则下层背景在拖动中整块空白。
+            return activeMorph.state.value.coversScreenOpaque && activeMorph.exitFadeAlpha.value >= 0.999f
+        }
+        // 已落定的挂载页（Underlay 或升格首帧 SideEffect 绑定 morph 前的瞬间）仍是不透明全屏页。
+        return mounted && settledOnce
+    }
+}
+
+/**
+ * 根据当前栈状态纯函数式收敛挂载窗口：
+ * - 正在退场的层始终保持 [MorphSlotRole.ActiveMorph]；
+ * - 栈顶非退场层在上方无退场层时立刻升格为 [MorphSlotRole.ActiveMorph]，上方有退场层时保持现有角色避免动效中换位；
+ * - 紧邻栈顶下方的非退场层（`prevActive`）：
+ *   - 尚未挂载时仅在 [allowMountUnderlay] 为 true（空闲帧或紧迫退场）时以 [MorphSlotRole.Underlay] 恢复；
+ *   - 已挂载且 [idleSettleReady] 为 true（栈顶已落定且空闲）时降级为 [MorphSlotRole.Underlay]，注销 `MorphParticipant`；
+ * - 更深层的历史（`index < prevActive`）：在 [idleSettleReady] 为 true 时彻底卸载（释放布局树、图层与快照位图）。
+ */
+internal fun reconcileMorphWindow(
+    entries: List<DetailMorphEntry>,
+    idleSettleReady: Boolean,
+    allowMountUnderlay: Boolean,
+) {
+    if (entries.isEmpty()) return
+    val topActiveIndex = entries.indexOfLast { !it.exiting }
+    val prevActiveIndex = if (topActiveIndex > 0) {
+        (topActiveIndex - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1
+    } else {
+        -1
+    }
+    val hasExitingAboveTop = entries.indices.any { it > topActiveIndex && entries[it].exiting }
+
+    for (index in entries.indices) {
+        val entry = entries[index]
+        when {
+            entry.exiting -> {
+                entry.mounted = true
+                entry.demotedToUnderlay = false
+            }
+            index == topActiveIndex -> {
+                entry.mounted = true
+                if (!hasExitingAboveTop) {
+                    entry.demotedToUnderlay = false
+                }
+            }
+            index == prevActiveIndex -> {
+                if (!entry.mounted) {
+                    if (allowMountUnderlay) {
+                        entry.demotedToUnderlay = true
+                        entry.mounted = true
+                    }
+                } else if (idleSettleReady && !entry.demotedToUnderlay) {
+                    entry.demotedToUnderlay = true
+                    entry.morph = null
+                }
+            }
+            else -> {
+                if (idleSettleReady && entry.mounted) {
+                    entry.mounted = false
+                    entry.demotedToUnderlay = true
+                    entry.restoredFromBuried = true
+                    entry.backHandlerReady = false
+                    entry.morph = null
+                    entry.snapshot = null
+                }
+            }
+        }
+    }
+}
 
 /**
  * 一层（主界面或某个页面栈层）的详情形变宿主状态。
  *
- * 按库规范（§11.2.1）：形变详情页是叠加在本层内容之上的库形变浮层，不是页面栈路由；
- * 同一层的多个并行会话（详情里再点开详情）由库的 [ParallelMorphCoordinator] 管理，
- * 背景缩放 / 模糊 / 压暗直接取协调器的聚合值。
+ * 维护完整的逻辑形变返回栈 [entries]，但仅在 Composition 树中挂载至多 2 层活跃窗口
+ * （栈顶 + 紧邻其下的预备底页，外加正在退场的层）；更深层自动卸载并由 `SaveableStateHolder`
+ * 与 [viewModelStores] 保存状态，实现深层无限嵌套下的 O(1) CPU、GPU 与内存占用。
  */
 @Stable
 class DetailMorphHostState internal constructor(
     val layerKey: String,
-    internal val coordinator: ParallelMorphCoordinator<DetailMorphPayload>,
+    internal var scope: CoroutineScope,
 ) {
+    internal val entries = mutableStateListOf<DetailMorphEntry>()
+    internal val viewModelStores = RetainedViewModelStores()
+
+    private var nextId = 1L
+
+    /** 永久出栈时由宿主绑定的状态清理回调（释放 SaveableStateHolder 与 movableSlot）。 */
+    internal var onEntryDisposed: ((DetailMorphEntry) -> Unit)? = null
+
+    val hasSessions: Boolean get() = entries.isNotEmpty()
+
+    val hasBlockingSession: Boolean get() = entries.any { !it.exiting }
+
     /**
      * 打开一个形变详情浮层。
      * 详情里的「相关推荐 / 作者的其他作品」再点进一层时，上一层详情还开着（source.inOverlay）：
-     * 照 coordinator 的并行会话直接叠一个新形变层（返回时回到上一层），不再因为
-     * hasBlockingSession 吞掉点击；主页 / 列表连点仍按原样挡住。同一作品重复点击（双击）也忽略。
+     * 直接在逻辑栈顶压入新层；主页 / 列表连点仍按原样挡住。同一作品重复点击（双击）也忽略。
      */
     fun open(page: Page.Detail, source: MorphSource): Boolean {
-        if (coordinator.sessions.any { !it.exiting && it.payload.page.illust.id == page.illust.id }) return false
-        if (!source.inOverlay && coordinator.hasBlockingSession) return false
-        coordinator.open(
-            sourceIds = setOf(MorphSourceKey(page.illust.id, layerKey)),
-            payload = DetailMorphPayload(
-                page = page,
-                source = source,
-                snapshot = source.snapshot,
-                dockOverlap = BottomDockBounds.overlaps(source.rect),
-            ),
+        if (entries.any { !it.exiting && it.page.illust.id == page.illust.id }) return false
+        if (!source.inOverlay && hasBlockingSession) return false
+
+        val sourceIds = setOf<Any>(MorphSourceKey(page.illust.id, layerKey))
+        // 若同一张卡片刚起手退场又被立刻点开，原地续播而不新建层（对齐 ParallelMorphCoordinator.open）。
+        val reopenable = entries.lastOrNull { entry ->
+            entry.exiting && entry.morph?.canReopen == true && entry.sourceIds.any { it in sourceIds }
+        }
+        if (reopenable != null) {
+            reopenable.exiting = false
+            reopenable.morph?.reopen()
+            if (entries.lastOrNull() !== reopenable) {
+                entries.remove(reopenable)
+                entries.add(reopenable)
+            }
+            return true
+        }
+
+        val id = nextId++
+        val entry = DetailMorphEntry(
+            id = id,
+            stateKey = "morph-$layerKey-$id",
+            sourceIds = sourceIds,
+            page = page,
+            source = source,
         )
+        entries.add(entry)
+        scope.launch {
+            withFrameNanos { }
+            entry.started = true
+        }
         return true
+    }
+
+    internal fun onExitStart(entry: DetailMorphEntry) {
+        entry.exiting = true
+    }
+
+    internal fun onExitFinished(entry: DetailMorphEntry) {
+        if (!entries.remove(entry)) return
+        disposeEntryResources(entry)
+    }
+
+    /** 立即关闭指定条目：有活形变控制器则走退场动画，尚未挂载则直接出栈。 */
+    internal fun closeEntry(entry: DetailMorphEntry): Boolean {
+        val morph = entry.morph
+        if (morph != null) {
+            morph.close()
+            return true
+        }
+        if (entry in entries) {
+            onExitFinished(entry)
+            return true
+        }
+        return false
     }
 
     /** 强制清空本层全部会话（页面栈被外部重置 / 该层出栈时调用）。 */
     fun clear() {
-        coordinator.sessions.toList().forEach { coordinator.onExitFinished(it) }
+        val snapshot = entries.toList()
+        entries.clear()
+        snapshot.forEach { disposeEntryResources(it) }
+        viewModelStores.clearAll()
+    }
+
+    /** 收起本层最上层仍在显示的详情浮层（跑退场动画），回到本层背景页面（例如搜索页）。 */
+    fun closeTop(): Boolean {
+        val entry = entries.lastOrNull { !it.exiting } ?: return false
+        return closeEntry(entry)
+    }
+
+    /** 仅对挂着活 [MorphTransition] 的顶层会话聚合背景缩放（活跃参与者恒为 1~2，O(1)）。 */
+    internal fun backdropScale(): Float {
+        var scale = 1f
+        for (i in entries.indices) {
+            val morph = entries[i].morph ?: continue
+            val value = morph.backgroundScale.value
+            if (value < scale) scale = value
+        }
+        return scale
+    }
+
+    internal fun backdropBlur(): Float {
+        var blur = 0f
+        for (i in entries.indices) {
+            val morph = entries[i].morph ?: continue
+            val value = morph.backgroundBlur.value
+            if (value > blur) blur = value
+        }
+        return blur
+    }
+
+    internal fun backdropDim(): Float {
+        var dim = 0f
+        for (i in entries.indices) {
+            val morph = entries[i].morph ?: continue
+            val value = morph.state.value.bgAlpha
+            if (value > dim) dim = value
+        }
+        return dim
+    }
+
+    /** 主页底栏退场/回弹进度：深度 ≥2 时恒为 1（底栏隐藏），深度 1 时跟随该层形变进度。 */
+    internal fun dockProgress(): Float {
+        var nonExitingCount = 0
+        var maxProgress = 0f
+        for (i in entries.indices) {
+            val entry = entries[i]
+            if (!entry.exiting) nonExitingCount++
+            if (nonExitingCount >= 2) return 1f
+            val p = entry.morph?.state?.value?.progress ?: if (!entry.exiting && entry.settledOnce) 1f else 0f
+            if (p > maxProgress) maxProgress = p
+        }
+        return maxProgress.coerceAtMost(1f)
+    }
+
+    internal fun trimBuriedViewModels() {
+        val pinned = HashSet<String>(4)
+        for (i in entries.indices) {
+            val entry = entries[i]
+            if (entry.mounted) pinned.add(entry.stateKey)
+        }
+        viewModelStores.trimBuried(pinned)
+    }
+
+    private fun disposeEntryResources(entry: DetailMorphEntry) {
+        entry.morph = null
+        entry.snapshot = null
+        viewModelStores.remove(entry.stateKey)
+        onEntryDisposed?.invoke(entry)
     }
 }
 
@@ -134,10 +429,17 @@ private val LocalDetailMorphHosts = staticCompositionLocalOf<MutableMap<String, 
 @Composable
 fun rememberDetailMorphHost(layerKey: String): DetailMorphHostState {
     val hosts = LocalDetailMorphHosts.current
-    val coordinator = rememberParallelMorphCoordinator<DetailMorphPayload>()
-    return remember(layerKey, coordinator) {
-        hosts.getOrPut(layerKey) { DetailMorphHostState(layerKey, coordinator) }
+    val scope = rememberCoroutineScope()
+    val host = remember(layerKey) {
+        // 路由层因埋层卸载后重新挂载时沿用原宿主（保留其详情栈与 ViewModel 仓），
+        // 只在下方把新组合的协程作用域刷新到宿主上，避免旧 scope 取消导致新开形变卡在起点。
+        hosts[layerKey] ?: DetailMorphHostState(layerKey, scope).also { hosts[layerKey] = it }
     }
+    SideEffect {
+        host.scope = scope
+        if (hosts[layerKey] !== host) hosts[layerKey] = host
+    }
+    return host
 }
 
 /**
@@ -157,16 +459,42 @@ fun ProvideDetailMorphHosts(
     )
 }
 
+/** 主页和小说详情的下一层共用相同的背景缩放、模糊与暗幕。 */
+@Composable
+internal fun DetailMorphBackdrop(
+    novelSessions: NovelCoverSessions?,
+    covered: () -> Boolean,
+    morphHost: DetailMorphHostState? = null,
+    content: @Composable () -> Unit,
+) {
+    val isDark = NexioTheme.isDark
+    val blurPx = with(LocalDensity.current) { OverlayBackdropBlurDp.toPx() }
+    LiveMirroredMorphBackdrop(
+        shrink = {
+            minOf(morphHost?.backdropScale() ?: 1f, 1f - (1f - MORPH_BACKGROUND_SHRINK) * (novelSessions?.progress ?: 0f))
+        },
+        blurRadiusPx = { maxOf(morphHost?.backdropBlur() ?: 0f, novelSessions?.progress ?: 0f) * blurPx },
+        backgroundColor = NexioTheme.colorScheme.surface,
+        dimAlpha = {
+            maxOf(morphHost?.backdropDim() ?: 0f, MORPH_BACKGROUND_DIM * (novelSessions?.progress ?: 0f))
+                .morphDimAlpha(isDark, MorphBackdropDimLightMax)
+        },
+        dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black,
+        covered = covered,
+        content = content,
+    )
+}
+
 /**
- * 某层的形变宿主：包裹本层内容并提供实时镜像背景（库原重载 + 协调器聚合回调）
- * 与形变浮层。
+ * 某层的形变宿主：包裹本层内容并提供实时镜像背景与活跃窗口形变浮层。
  *
  * @param isTopLayer 本层当前是否页面栈顶（不在栈顶时本层浮层的返回手势让给上层页面）
  * @param onForwardBack 下层的形变浮层收到返回但上层还有页面时，转发为页面栈出栈
  */
 @Composable
-fun DetailMorphLayerHost(
+internal fun DetailMorphLayerHost(
     host: DetailMorphHostState,
+    novelSessions: NovelCoverSessions? = null,
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
@@ -174,87 +502,268 @@ fun DetailMorphLayerHost(
     /** 形变浮层迟迟没有推进（进度卡在 0）时的兜底：会话被强制收掉，页面改走普通页面栈打开。 */
     onMorphStalled: (Page.Detail) -> Unit = {},
     /**
-     * 形变浮层之上的宿主级浮层：主界面底栏槽位（让位 / 返回动画要画在扩张或缩回的详情卡片之上，不被卡片盖住）。
-     *
-     * @param overlayBackdrop 形变动画期间逐帧记录「本层实时内容 + 形变浮层」的采样层：
-     *   画在浮层之上的玻璃件在 [morphActive] 为 true 时改采样它，玻璃材质才不会因主内容采样层停更而退成实色
-     * @param morphActive 本层当前是否有形变会话（进入 / 详情展开 / 退场中）
+     * 形变浮层之上的宿主级浮层：只给主界面底栏槽位用（让位 / 返回动画要画在扩张或缩回的详情卡片之上，
+     * 不被卡片盖住）。
      */
     overlay: @Composable BoxScope.(overlayBackdrop: GlassBackdrop, morphActive: Boolean) -> Unit = { _, _ -> },
     /** [overlay] 里的玻璃件是否采样 overlayBackdrop；没有玻璃浮层的宿主（页面栈各层）保持 false，形变中不额外录层。 */
     recordOverlayBackdrop: Boolean = false,
-    /**
-     * 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。
-     * 主界面传入 `{ !morphDockHidden }`：底栏让位完成后不再录，省掉动画后半程的整屏录层。
-     */
+    /** 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。 */
     overlayRecordWhile: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
-    val density = LocalDensity.current
     val layerPageVisible = LocalPageVisible.current
-    val isDark = NexioTheme.isDark
-    val surface = NexioTheme.colorScheme.surface
-    val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
-    val blurPx = with(density) { 12.dp.toPx() }
-    val coordinator = host.coordinator
-    val sessions = coordinator.sessions
-    // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
-    val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
-    // 形变浮层之上的玻璃件（主界面底栏）在形变期间采样 overlayBackdrop：
-    // 形变中主内容整体被录进 LiveMirroredMorphBackdrop 的快照层（liveLayer），主内容采样层 contentBackdrop
-    // 平时不再刷新，浮层上的玻璃采样它就会退成实色（丢材质）；这里把「实时背景 + 形变浮层」一起录进
-    // overlayBackdrop 供浮层上的玻璃采样。只在形变动画（进入 / 退场）进行中逐帧录，空闲时直接画内容、不多录层。
-    // 半分辨率录制（recordScale = 0.5）：浮层上的玻璃在形变期间本身处于模糊 / 淡出中，采样半分辨率底图观感无差，
-    // 整屏录层的填充量降到 1/4，显著降低动画期间 GPU 负担。
-    val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
-    val morphAnimating: () -> Boolean = remember(coordinator) {
-        {
-            val list = coordinator.sessions
-            var active = false
-            for (i in list.indices) {
-                val session = list[i]
-                if (session.exiting) {
-                    active = true
-                    break
-                }
-                val morph = session.morph
-                if (morph == null || morph.animating.value) {
-                    active = true
-                    break
-                }
-            }
-            active
+    val entries = host.entries
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val latestDetailContent = rememberUpdatedState(detailContent)
+    val subcomposeState = remember(host) { SubcomposeLayoutState() }
+    val lastConstraints = remember(host) { arrayOfNulls<Constraints>(1) }
+    val precomposedSlots = remember(host) { HashMap<Long, SubcomposeLayoutState.PrecomposedSlotHandle>() }
+    val activePaused = remember(host) { HashMap<Long, SubcomposeLayoutState.PausedPrecomposition>() }
+
+    DisposableEffect(host, saveableStateHolder) {
+        val cleanup: (DetailMorphEntry) -> Unit = { removed ->
+            activePaused.remove(removed.id)?.cancel()
+            precomposedSlots.remove(removed.id)?.dispose()
+            saveableStateHolder.removeState(removed.stateKey)
+        }
+        host.onEntryDisposed = cleanup
+        onDispose {
+            activePaused.values.toList().forEach { it.cancel() }
+            activePaused.clear()
+            precomposedSlots.values.toList().forEach { it.dispose() }
+            precomposedSlots.clear()
+            if (host.onEntryDisposed === cleanup) host.onEntryDisposed = null
         }
     }
-    val overlayMustRecord: () -> Boolean = remember(morphAnimating, overlayRecordWhile) {
-        { morphAnimating() && overlayRecordWhile() }
+
+    fun isCurrentTopOrPrev(entryId: Long): Boolean {
+        val topIdx = entries.indexOfLast { !it.exiting }
+        val prevIdx = if (topIdx > 0) (topIdx - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1 else -1
+        return entries.getOrNull(topIdx)?.id == entryId || entries.getOrNull(prevIdx)?.id == entryId
     }
-    val morphActive = coordinator.hasSessions
+
+    fun pruneStalePrecomposed() {
+        val pausedIter = activePaused.entries.iterator()
+        while (pausedIter.hasNext()) {
+            val (id, paused) = pausedIter.next()
+            val entry = entries.firstOrNull { it.id == id }
+            if (entry == null || entry.mounted || !isCurrentTopOrPrev(id)) {
+                paused.cancel()
+                pausedIter.remove()
+            }
+        }
+        val slotIter = precomposedSlots.entries.iterator()
+        while (slotIter.hasNext()) {
+            val (id, handle) = slotIter.next()
+            val entry = entries.firstOrNull { it.id == id }
+            // entry.mounted == true 时该槽位正等待 SubcomposeLayout 下一次测量原位接管，不可提前 dispose。
+            if (entry == null || !isCurrentTopOrPrev(id)) {
+                handle.dispose()
+                slotIter.remove()
+            }
+        }
+    }
+
+    fun finishPausedForMount(entryId: Long) {
+        activePaused.remove(entryId)?.let { paused ->
+            while (!paused.isComplete) paused.resume { false }
+            precomposedSlots[entryId] = paused.apply()
+        }
+    }
+
+    // 活跃窗口即时不变量协程（永不挂起等帧）：
+    // - 栈顶未挂载（例如退场期间用户直接关掉了底页）或需从 Underlay 升格时首帧立即处理；
+    // - 紧迫返回（上层正在退场或不再不透明）时立即补完已有预组合并挂载下一层底页，不被空闲延迟阻塞。
+    LaunchedEffect(host) {
+        snapshotFlow {
+            val topIndex = entries.indexOfLast { !it.exiting }
+            val top = entries.getOrNull(topIndex)
+            val prevIndex = if (topIndex > 0) (topIndex - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1 else -1
+            val prev = entries.getOrNull(prevIndex)
+            val hasExiting = entries.any { it.exiting }
+            val topOpaque = top?.coversScreenOpaque() == true
+            val needMountTop = top != null && !top.mounted
+            val needPromoteTop = top != null && !hasExiting && top.demotedToUnderlay
+            val urgentPrevId = if (prev != null && !prev.mounted && (hasExiting || !topOpaque)) prev.id else -1L
+            ImmediateWindowAction(
+                topId = top?.id ?: -1L,
+                needMountTop = needMountTop,
+                needPromoteTop = needPromoteTop,
+                urgentPrevId = urgentPrevId,
+            )
+        }.collect { action ->
+            if (action.needMountTop || action.needPromoteTop) {
+                if (action.topId >= 0L) finishPausedForMount(action.topId)
+                reconcileMorphWindow(
+                    entries = entries,
+                    idleSettleReady = false,
+                    allowMountUnderlay = false,
+                )
+            }
+            if (action.urgentPrevId >= 0L) {
+                finishPausedForMount(action.urgentPrevId)
+                reconcileMorphWindow(
+                    entries = entries,
+                    idleSettleReady = false,
+                    allowMountUnderlay = true,
+                )
+            }
+            pruneStalePrecomposed()
+        }
+    }
+
+    // 空闲维护与分帧预恢复协程（collectLatest：一旦有新压栈或退场立刻取消旧的延迟/预组合任务）：
+    // - 栈顶落定后延迟 2 帧再卸载更深埋层并将次顶层降级为轻量 Underlay，避免动画途中触发 onForgotten；
+    // - 栈顶退场结束后使用 Jetpack Compose 官方 `SubcomposeLayoutState.createPausedPrecomposition`
+    //   按 2.5ms/帧时间预算分帧预组合下一层底页，彻底消除同步重挂造成的单帧长卡顿。
+    LaunchedEffect(host) {
+        snapshotFlow {
+            val topIndex = entries.indexOfLast { !it.exiting }
+            val top = entries.getOrNull(topIndex)
+            val prevIndex = if (topIndex > 0) (topIndex - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1 else -1
+            val prev = entries.getOrNull(prevIndex)
+            val hasExiting = entries.any { it.exiting }
+            val topOpaque = top?.coversScreenOpaque() == true
+            val hasBuriedMounted = entries.indices.any { idx ->
+                idx < prevIndex && !entries[idx].exiting && entries[idx].mounted
+            }
+            val needsDemotePrev = prev != null && prev.mounted && !prev.demotedToUnderlay
+            val needsMountPrev = prev != null && !prev.mounted
+            when {
+                hasExiting || !topOpaque -> IdleWindowTask.None
+                hasBuriedMounted || needsDemotePrev -> IdleWindowTask.Settle(top?.id ?: -1L)
+                needsMountPrev -> IdleWindowTask.Precompose(prev.id)
+                else -> IdleWindowTask.None
+            }
+        }.collectLatest { task ->
+            when (task) {
+                IdleWindowTask.None -> pruneStalePrecomposed()
+                is IdleWindowTask.Settle -> {
+                    // 等两帧动画完全静默后再卸载深层 / 降级次顶，不抢动画帧预算。
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    val stillIdle = entries.none { it.exiting } &&
+                        entries.lastOrNull { !it.exiting }?.coversScreenOpaque() == true
+                    if (stillIdle) {
+                        reconcileMorphWindow(
+                            entries = entries,
+                            idleSettleReady = true,
+                            allowMountUnderlay = false,
+                        )
+                        pruneStalePrecomposed()
+                        host.trimBuriedViewModels()
+                    }
+                }
+                is IdleWindowTask.Precompose -> {
+                    // 等 3 帧让刚结束的退场与升格完全稳住，再用 PausableComposition 分帧预热下一层底页。
+                    repeat(3) { withFrameNanos { } }
+                    val target = entries.firstOrNull { it.id == task.prevId } ?: return@collectLatest
+                    val curTopIndex = entries.indexOfLast { !it.exiting }
+                    val curPrevIndex = if (curTopIndex > 0) {
+                        (curTopIndex - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1
+                    } else {
+                        -1
+                    }
+                    if (entries.getOrNull(curPrevIndex) !== target || target.mounted || entries.any { it.exiting }) {
+                        return@collectLatest
+                    }
+                    target.demotedToUnderlay = true
+                    if (lastConstraints[0] == null) {
+                        target.mounted = true
+                        return@collectLatest
+                    }
+                    try {
+                        val paused = activePaused.getOrPut(target.id) {
+                            subcomposeState.createPausedPrecomposition(target.id) {
+                                DetailMorphEntrySlot(
+                                    entry = target,
+                                    host = host,
+                                    saveableStateHolder = saveableStateHolder,
+                                    latestDetailContent = latestDetailContent,
+                                    isTopLayer = isTopLayer,
+                                    onForwardBack = onForwardBack,
+                                    screenCornerRadius = screenCornerRadius,
+                                    onMorphStalled = onMorphStalled,
+                                )
+                            }
+                        }
+                        while (!paused.isComplete) {
+                            if (target.mounted || !isCurrentTopOrPrev(target.id)) {
+                                return@collectLatest
+                            }
+                            withFrameNanos { frameNanos ->
+                                val deadline = frameNanos + PrecomposeFrameBudgetNanos
+                                paused.resume { System.nanoTime() >= deadline }
+                            }
+                        }
+                        if (target.mounted || !isCurrentTopOrPrev(target.id)) {
+                            return@collectLatest
+                        }
+                        activePaused.remove(target.id)
+                        val handle = paused.apply()
+                        precomposedSlots[target.id] = handle
+                        // 将 premeasure 与 apply 错开到下一帧，避免单帧同时承担提交 + 首次网格测量。
+                        withFrameNanos { }
+                        val latestTopIdx = entries.indexOfLast { !it.exiting }
+                        val latestPrevIdx = if (latestTopIdx > 0) {
+                            (latestTopIdx - 1 downTo 0).firstOrNull { !entries[it].exiting } ?: -1
+                        } else {
+                            -1
+                        }
+                        if (entries.getOrNull(latestPrevIdx) === target && !target.mounted && entries.none { it.exiting }) {
+                            val c = lastConstraints[0]
+                            if (c != null && handle.placeablesCount > 0) {
+                                handle.premeasure(0, c)
+                            }
+                            target.demotedToUnderlay = true
+                            target.mounted = true
+                        }
+                    } finally {
+                        pruneStalePrecomposed()
+                    }
+                }
+            }
+        }
+    }
+
+    // 稳定引用：避免宿主每次重组都换新 lambda，让 staticCompositionLocal 波及整层内容
+    val localMorphActive = remember(host) { { host.hasSessions } }
     // 本层背景（主界面 / 路由页）是否被某个已落定的不透明形变页完全盖住。
-    // 被盖住时跳过背景绘制、停掉实时背景录制与页内动效，露出来时自动恢复。
-    val backgroundCovered = remember(coordinator) {
-        derivedStateOf { coordinator.sessions.any { it.coversScreenOpaque() } }
+    // 深度 >= 2 时必然存在已落定全屏详情底页遮挡背景，背景始终保持跳过绘制。
+    val backgroundCovered = remember(host, novelSessions) {
+        derivedStateOf {
+            novelSessions?.covered == true ||
+                entries.count { !it.exiting } >= 2 ||
+                entries.any { it.coversScreenOpaque() }
+        }
     }
+    val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
+    val overlayMustRecord: () -> Boolean = remember(host, overlayRecordWhile) {
+        {
+            val top = entries.lastOrNull()
+            top != null && overlayRecordWhile() && (top.exiting || !top.coversScreenOpaque())
+        }
+    }
+    // 兜底返回拦截：正常情况下由栈顶 ActiveMorph 的 NavigationBack 接管（含预测性返回）；
+    // 仅在升降级首帧（约 1 帧 embedded 过渡窗口）短暂兜底，避免快速连按返回穿透到 Activity。
+    val needsFallbackBack by remember(host, isTopLayer) {
+        derivedStateOf {
+            isTopLayer() && entries.isNotEmpty() && entries.none { it.backHandlerReady }
+        }
+    }
+    BackHandler(enabled = needsFallbackBack) {
+        host.closeTop()
+    }
+
     val layerBody: @Composable () -> Unit = {
-        // 本层实时内容：形变中按协调器聚合进度缩放 + 整屏模糊 + 全屏压暗（空闲时直绘不录层）
-        LiveMirroredMorphBackdrop(
-            shrink = { coordinator.backdropScale() },
-            blurRadiusPx = { coordinator.backdropBlur() * blurPx },
-            backgroundColor = surface,
-            dimAlpha = { coordinator.backdropDim().morphDimAlpha(isDark, MorphBackdropDimLightMax) },
-            dimColor = dimColor,
-            covered = { backgroundCovered.value },
-        ) {
-            // 被上层不透明详情页盖住时整层背景不再绘制（与 NexioNavStack 被盖住的栈层同款）。
+        DetailMorphBackdrop(novelSessions, { backgroundCovered.value }, host) {
             Box(Modifier.fillMaxSize().skipDrawWhen(paused = { backgroundCovered.value })) {
-                // 本层背景内容单独一个融球注册表（与 NexioNavStack 每路由页分组的做法一致）：
-                // 形变浮层、弹层与本层背景各自隔离，互不把被盖住的隐藏玻璃当成融球邻居
                 GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
                     CompositionLocalProvider(
                         LocalDetailMorphLayerKey provides layerKey,
                         LocalInDetailOverlay provides false,
-                        // 形变进行中：背景卡片不再自录图层，直接画进实时背景层
                         LocalDetailMorphActive provides localMorphActive,
                         LocalPageVisible provides (layerPageVisible && !backgroundCovered.value),
                     ) {
@@ -264,21 +773,37 @@ fun DetailMorphLayerHost(
             }
         }
 
-        // 形变详情浮层（多个会话按协调器顺序叠放，并行时自动模糊/压暗下层）
-        sessions.forEach { session ->
-            key(session.id) {
-                // 每个形变浮层各自一个融球注册表（对齐 NexioSchedule 的 CampusMorphSessionHost）：
-                // 浮层里的玻璃只和同页控件融球，不会穿透到下层被盖住的背景页面
-                GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
-                    DetailMorphSessionOverlay(
-                        session = session,
-                        host = host,
-                        isTopLayer = isTopLayer,
-                        onForwardBack = onForwardBack,
-                        screenCornerRadius = screenCornerRadius,
-                        detailContent = detailContent,
-                        onMorphStalled = onMorphStalled,
-                    )
+        // 只挂载活跃窗口（mounted == true）的条目（常规稳态仅 2 层：Underlay + ActiveMorph）；
+        // 经 SubcomposeLayout 托管后，分帧预组合好的槽位在此直接被原位接管，零重复组合。
+        if (entries.isNotEmpty()) {
+            SubcomposeLayout(state = subcomposeState, modifier = Modifier.fillMaxSize()) { constraints ->
+                lastConstraints[0] = constraints
+                val placeables = ArrayList<Placeable>(4)
+                for (i in entries.indices) {
+                    val entry = entries[i]
+                    if (!entry.mounted) continue
+                    // 槽位被 SubcomposeLayout 正式接管后从暂存表移除，交由布局树管理其生命周期。
+                    precomposedSlots.remove(entry.id)
+                    val measurables = subcompose(entry.id) {
+                        DetailMorphEntrySlot(
+                            entry = entry,
+                            host = host,
+                            saveableStateHolder = saveableStateHolder,
+                            latestDetailContent = latestDetailContent,
+                            isTopLayer = isTopLayer,
+                            onForwardBack = onForwardBack,
+                            screenCornerRadius = screenCornerRadius,
+                            onMorphStalled = onMorphStalled,
+                        )
+                    }
+                    for (m in measurables) {
+                        placeables.add(m.measure(constraints))
+                    }
+                }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    for (p in placeables) {
+                        p.placeRelative(0, 0)
+                    }
                 }
             }
         }
@@ -295,51 +820,232 @@ fun DetailMorphLayerHost(
         } else {
             layerBody()
         }
-        // 宿主级浮层画在所有形变会话之上（主界面底栏让位 / 浮回动画）
-        overlay(overlayBackdrop, morphActive)
+        overlay(overlayBackdrop, host.hasSessions)
+    }
+}
+
+private data class ImmediateWindowAction(
+    val topId: Long,
+    val needMountTop: Boolean,
+    val needPromoteTop: Boolean,
+    val urgentPrevId: Long,
+)
+
+private sealed interface IdleWindowTask {
+    data object None : IdleWindowTask
+    data class Settle(val topId: Long) : IdleWindowTask
+    data class Precompose(val prevId: Long) : IdleWindowTask
+}
+
+@Composable
+private fun DetailMorphEntrySlot(
+    entry: DetailMorphEntry,
+    host: DetailMorphHostState,
+    saveableStateHolder: SaveableStateHolder,
+    latestDetailContent: State<@Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit>,
+    isTopLayer: () -> Boolean,
+    onForwardBack: () -> Unit,
+    screenCornerRadius: ScreenCornerRadiiPx,
+    onMorphStalled: (Page.Detail) -> Unit,
+) {
+    val entries = host.entries
+    val covered = remember(entry, host) {
+        derivedStateOf {
+            val index = entries.indexOf(entry)
+            index >= 0 && (index + 1 until entries.size).any { entries[it].coversScreenOpaque() }
+        }
+    }
+    // 仅从深层埋栈恢复且被上层完全盖住时启用 4 帧分批放行；一旦露出（!covered）在同帧内同步全量放行，
+    // 消除快速连退时的 1 帧灰块闪烁，同时保持 LocalDetailRestoreStage 实例在升降级间恒定不触发静态局部重组。
+    val restoreStage = remember(entry.id) {
+        mutableIntStateOf(if (entry.restoredFromBuried) 0 else DetailRestoreFullStage)
+    }
+    val effectiveRestoreStage = remember(entry.id, covered, restoreStage) {
+        derivedStateOf {
+            if (!covered.value) DetailRestoreFullStage else restoreStage.intValue
+        }
+    }
+    LaunchedEffect(entry.id, restoreStage) {
+        if (restoreStage.intValue >= DetailRestoreFullStage) return@LaunchedEffect
+        snapshotFlow { covered.value }.collectLatest { isCovered ->
+            if (!isCovered) {
+                restoreStage.intValue = DetailRestoreFullStage
+                entry.restoredFromBuried = false
+            } else {
+                while (restoreStage.intValue < DetailRestoreFullStage) {
+                    withFrameNanos { }
+                    restoreStage.intValue++
+                }
+                entry.restoredFromBuried = false
+            }
+        }
+    }
+
+    // 在 ActiveMorph 与 Underlay 之间升降级时原位迁移整棵 DetailScreen 子树，
+    // 零重组、零重建列表、零闪烁；条目埋层离开槽位时自动触发 SaveableState 保存并释放节点。
+    val bodySlot = remember(entry.id) {
+        movableContentOf {
+            saveableStateHolder.SaveableStateProvider(entry.stateKey) {
+                ScopedViewModelStoreProvider(host.viewModelStores, entry.stateKey) {
+                    latestDetailContent.value(
+                        entry.page,
+                        entry.stableClose,
+                        entry.stableReady,
+                    )
+                }
+            }
+        }
+    }
+    GlassMeltGroup(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalDetailRestoreStage provides effectiveRestoreStage) {
+            if (entry.demotedToUnderlay && !entry.exiting) {
+                DetailMorphUnderlay(
+                    entry = entry,
+                    host = host,
+                    covered = covered,
+                    bodySlot = bodySlot,
+                )
+            } else {
+                DetailMorphSessionOverlay(
+                    entry = entry,
+                    host = host,
+                    covered = covered,
+                    isTopLayer = isTopLayer,
+                    onForwardBack = onForwardBack,
+                    screenCornerRadius = screenCornerRadius,
+                    bodySlot = bodySlot,
+                    onMorphStalled = onMorphStalled,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 紧贴栈顶下方的轻量预备底页：不调用 `rememberMorphTransition`、不向全局
+ * `MorphSourceExclusions.participants` 注册参与者，彻底消除多层套娃时的
+ * `DerivedSnapshotState` 递归风暴与 `order` 冲突；借助 [LiveMirroredMorphBackdrop]
+ * 将底页录进单层平铺 GraphicsLayer 后再做缩放 / 模糊 / 压暗，避免对 300+ 节点子树逐帧触发
+ * `RectManager.insertOrUpdateTransformedNodeSubhierarchy`。
+ */
+@Composable
+private fun DetailMorphUnderlay(
+    entry: DetailMorphEntry,
+    host: DetailMorphHostState,
+    covered: State<Boolean>,
+    bodySlot: @Composable () -> Unit,
+) {
+    val entries = host.entries
+    val layerPageVisible = LocalPageVisible.current
+    val localMorphActive = remember(host) { { host.hasSessions } }
+    val isDark = NexioTheme.isDark
+    val blurMaxPx = with(LocalDensity.current) { OverlayBackdropBlurDp.toPx() }
+    val dimColor = if (isDark) Color(0xFF2C2C2C) else Color.Black
+
+    SideEffect {
+        entry.closeHandler = { host.closeEntry(entry) }
+        entry.readyProbe = { true }
+    }
+
+    LiveMirroredMorphBackdrop(
+        shrink = {
+            val index = entries.indexOf(entry)
+            var scale = 1f
+            if (index >= 0) {
+                for (i in index + 1 until entries.size) {
+                    val upper = entries[i].morph ?: continue
+                    val s = upper.backgroundScale.value
+                    if (s < scale) scale = s
+                }
+            }
+            scale
+        },
+        blurRadiusPx = {
+            val index = entries.indexOf(entry)
+            var blur = 0f
+            if (index >= 0) {
+                for (i in index + 1 until entries.size) {
+                    val upper = entries[i].morph ?: continue
+                    val b = upper.backgroundBlur.value
+                    if (b > blur) blur = b
+                }
+            }
+            blur * blurMaxPx
+        },
+        backgroundColor = NexioTheme.colorScheme.surface,
+        dimAlpha = {
+            val index = entries.indexOf(entry)
+            var dim = 0f
+            if (index >= 0) {
+                for (i in index + 1 until entries.size) {
+                    val upper = entries[i].morph ?: continue
+                    val d = upper.state.value.bgAlpha
+                    if (d > dim) dim = d
+                }
+            }
+            dim.morphDimAlpha(isDark, MORPH_BACKGROUND_DIM_LIGHT_CARD)
+        },
+        dimColor = dimColor,
+        covered = { covered.value },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .skipDrawWhen(paused = { covered.value })
+                .background(NexioTheme.colorScheme.surface),
+        ) {
+            CompositionLocalProvider(
+                LocalDetailMorphLayerKey provides host.layerKey,
+                LocalInDetailOverlay provides true,
+                LocalDetailMorphActive provides localMorphActive,
+                LocalPageVisible provides (layerPageVisible && !covered.value),
+                LocalGlassInTransit provides true,
+            ) {
+                bodySlot()
+            }
+        }
     }
 }
 
 @Composable
 private fun DetailMorphSessionOverlay(
-    session: ParallelMorphSession<DetailMorphPayload>,
+    entry: DetailMorphEntry,
     host: DetailMorphHostState,
+    covered: State<Boolean>,
     isTopLayer: () -> Boolean,
     onForwardBack: () -> Unit,
     screenCornerRadius: ScreenCornerRadiiPx,
-    detailContent: @Composable (Page.Detail, () -> Unit, () -> Boolean) -> Unit,
+    bodySlot: @Composable () -> Unit,
     onMorphStalled: (Page.Detail) -> Unit,
 ) {
-    val payload = session.payload
-    val source = payload.source
-    val coordinator = host.coordinator
+    val source = entry.source
+    val entries = host.entries
     val layerPageVisible = LocalPageVisible.current
-    val localMorphActive = remember(coordinator) { { coordinator.hasSessions } }
-    // 上层有已落定的不透明形变页时本层被完全盖住：停止绘制并暂停页内自持动效（动图等）；
-    // 上层开始返回 / 退出（进度降到 1 以下）就立刻恢复绘制。会话排序里靠后的在上层。
-    val covered = remember(session, coordinator) {
-        derivedStateOf {
-            val list = coordinator.sessions
-            val index = list.indexOf(session)
-            index >= 0 && (index + 1 until list.size).any { list[it].coversScreenOpaque() }
-        }
+    val localMorphActive = remember(host) { { host.hasSessions } }
+    // 从 Underlay 升格回栈顶的已落定页：首帧以 embedded=true 初始化全部 Animatable 为 1f，
+    // 紧接着在 LaunchedEffect 翻回 embedded=false 恢复返回键与预测性返回，不重播开场动画。
+    val startOpen = remember(entry.id) { entry.settledOnce }
+    var initialEmbedded by remember(entry.id) { mutableStateOf(startOpen) }
+    LaunchedEffect(entry.id) {
+        if (initialEmbedded) initialEmbedded = false
     }
+
     val windowSize = LocalWindowInfo.current.containerSize
-    // 快照光栅化要一帧：等 frozen 就绪再放行展开，最多等 120ms（失败也能照常动）
-    var freezeTimedOut by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(session.id) {
+    var freezeTimedOut by remember(entry.id) { mutableStateOf(false) }
+    LaunchedEffect(entry.id) {
+        if (startOpen) return@LaunchedEffect
+        val snapshot = entry.snapshot ?: return@LaunchedEffect
+        if (snapshot.frozen != null) return@LaunchedEffect
         delay(120)
-        freezeTimedOut = true
+        if (snapshot.frozen == null) freezeTimedOut = true
     }
-    // 详情内容在动画起步前就组合出来（此时进度还是 0、contentAlpha=0，画面上还是卡片快照，完全不可见）。
-    // 缩放开场用的 OobeQuartOut 前 100ms 就冲到 ~50% 进度，若在这时组合/布局整页详情会直接掉一两帧、
-    // 放大看起来就是「跳一下」。把这份开销挪到动画开始之前；等详情首帧布局完成（onGloballyPositioned）
-    // 再放行 autoStart，动画第一帧起就只有缩放开销，帧间隔均匀。
-    var composeDetail by remember(session.id) { mutableStateOf(false) }
-    var detailLaidOut by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(session.id) { composeDetail = true }
+    var composeDetail by remember(entry.id) { mutableStateOf(startOpen) }
+    var detailLaidOut by remember(entry.id) { mutableStateOf(startOpen) }
+    LaunchedEffect(entry.id) {
+        if (!composeDetail) composeDetail = true
+    }
     LaunchedEffect(composeDetail) {
-        if (!composeDetail) return@LaunchedEffect
+        if (!composeDetail || detailLaidOut) return@LaunchedEffect
         withFrameNanos { }
         detailLaidOut = true
     }
@@ -352,8 +1058,8 @@ private fun DetailMorphSessionOverlay(
         screenHeight = windowSize.height.toFloat(),
         screenCornerRadius = screenCornerRadius,
         startCornerRadiusDp = source.cornerRadiusDp,
-        onBackStart = { coordinator.onExitStart(session) },
-        onBack = { coordinator.onExitFinished(session) },
+        onBackStart = { host.onExitStart(entry) },
+        onBack = { host.onExitFinished(entry) },
         // 本层不是栈顶（详情上又压了普通页面）时，返回事件转发为页面栈出栈（§13.3 宿主返回拦截）
         interceptBack = {
             if (!isTopLayer()) {
@@ -363,66 +1069,101 @@ private fun DetailMorphSessionOverlay(
                 false
             }
         },
-        predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
-        autoStart = true,
-        autoStartSignal = {
-            session.started && detailLaidOut &&
-                (freezeTimedOut || payload.snapshot?.frozen != null)
+        embedded = initialEmbedded,
+        autoStart = !startOpen,
+        autoStartSignal = if (startOpen) {
+            null
+        } else {
+            {
+                entry.started && detailLaidOut &&
+                    (entry.snapshot == null || freezeTimedOut || entry.snapshot?.frozen != null)
+            }
         },
-        sourceIds = session.sourceIds,
+        predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
+        sourceIds = entry.sourceIds,
     )
-    // 形变包装每帧新建实例、内部 state 稳定；交给协调器时按 state 判等写入
-    SideEffect { session.attachMorph(transition) }
     // 只把「打开动画是否落定」这个布尔值暴露给详情页，进度每帧变化不会唤醒或重组内容。
     val settled = remember(transition) {
-        derivedStateOf { !transition.animating.value && transition.state.value.progress >= 1f }
+        derivedStateOf { startOpen || (!transition.animating.value && transition.state.value.progress >= 1f) }
     }
-    // 看门狗：动画迟迟没有推进（进度停在 0：卡片几何异常 / 自动放行信号没来等）时强制收掉这个会话，
-    // 不把用户卡在「一张冻在屏幕上、点不开的缩略图」上——交回页面栈按普通转场打开详情。
-    LaunchedEffect(session.id) {
+    SideEffect {
+        if (entry.morph !== transition) entry.morph = transition
+        entry.backHandlerReady = !initialEmbedded
+        entry.closeHandler = { transition.close() }
+        entry.readyProbe = { settled.value }
+    }
+    DisposableEffect(entry.id) {
+        onDispose {
+            entry.backHandlerReady = false
+            if (entry.morph === transition) entry.morph = null
+        }
+    }
+    LaunchedEffect(entry.id, transition) {
+        if (!entry.settledOnce) {
+            snapshotFlow { settled.value }.first { it }
+            entry.settledOnce = true
+        }
+    }
+    // 看门狗：动画迟迟没有推进时强制收掉这个会话，交回页面栈按普通转场打开详情。
+    LaunchedEffect(entry.id) {
+        if (startOpen) return@LaunchedEffect
         val reached = withTimeoutOrNull(MorphStallTimeoutMs) {
-            snapshotFlow { transition.state.value.progress }.first { it >= 0.1f }
+            snapshotFlow { entry.exiting || transition.state.value.progress >= 0.1f }.first { it }
             true
         } == true
-        if (!reached) {
-            coordinator.onExitFinished(session)
-            onMorphStalled(payload.page)
+        if (!reached && !entry.exiting && entry in entries) {
+            host.onExitFinished(entry)
+            onMorphStalled(entry.page)
         }
     }
 
     MorphOverlayPage(
         morph = transition,
         modifier = Modifier.fillMaxSize().skipDrawWhen(paused = { covered.value }),
-        snapshot = payload.snapshot,
-        sourceShape = ContinuousRoundedRectangle(source.cornerRadiusDp.dp),
+        snapshot = entry.snapshot,
+        sourceShape = remember(source.cornerRadiusDp) { ContinuousRoundedRectangle(source.cornerRadiusDp.dp) },
         backgroundColor = NexioTheme.colorScheme.surface,
         dimLightMax = MORPH_BACKGROUND_DIM_LIGHT_CARD,
     ) {
-        CompositionLocalProvider(
-            LocalDetailMorphLayerKey provides host.layerKey,
-            LocalInDetailOverlay provides true,
-            LocalDetailMorphActive provides localMorphActive,
-            LocalPageVisible provides (layerPageVisible && !covered.value),
+        // 展开动画落定前消费浮层内全部触摸：内容此时按整屏布局、只是随形变缩小裁剪，
+        // 点击源卡片位置会命中尚未展开完成的详情控件（主图 / 顶栏等），甚至漏到下层源卡再开一层。
+        Box(
+            Modifier.fillMaxSize().morphEnterShield {
+                !settled.value && !transition.animating.value
+            },
         ) {
-            Box(Modifier.fillMaxSize()) {
-                if (composeDetail) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
-                    ) {
-                        // 每个形变会话自己的 ViewModel 仓：退场后随会话一起清掉，
-                        // 不再挂到 Activity 上常驻（被盖住 / 已退出的详情数据不留在内存里）。
-                        PageViewModelScope(layerKey = "morph-${host.layerKey}-${session.id}") {
-                            detailContent(
-                                payload.page,
-                                { transition.close() },
-                                { settled.value },
-                            )
+            CompositionLocalProvider(
+                LocalDetailMorphLayerKey provides host.layerKey,
+                LocalInDetailOverlay provides true,
+                LocalDetailMorphActive provides localMorphActive,
+                LocalPageVisible provides (layerPageVisible && !covered.value),
+                LocalGlassInTransit provides true,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    if (composeDetail) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .onGloballyPositioned { if (!detailLaidOut) detailLaidOut = true },
+                        ) {
+                            bodySlot()
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 形变展开期间吞掉指针事件：事件期读取 [active]，落定后不消费，把触摸正常交还内容。
+ * 用 Initial 阶段先于子控件消费，避免详情页可点击区域在缩放错位状态下被点到。
+ */
+private fun Modifier.morphEnterShield(active: () -> Boolean): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (active()) event.changes.forEach { it.consume() }
         }
     }
 }

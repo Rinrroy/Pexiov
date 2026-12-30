@@ -6,7 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MangaRepairTest {
+class MangaRepairTest : LocalizedTest() {
     private val first = MangaBox(291, 166, 343, 283)
     private val second = MangaBox(159, 254, 275, 371)
     private val hints = listOf(first, second)
@@ -25,10 +25,14 @@ class MangaRepairTest {
     @Test
     fun pageFourNestedAndDuplicateBoxesDoNotFailThePage() {
         val raw = listOf(
-            MangaBox(627, 206, 922, 283), MangaBox(901, 206, 922, 280),
-            MangaBox(36, 832, 461, 995), MangaBox(244, 917, 332, 945),
-            MangaBox(652, 923, 680, 951), MangaBox(652, 923, 680, 951),
-            MangaBox(506, 840, 605, 992), MangaBox(585, 931, 605, 992),
+            MangaBox(627, 206, 922, 283),
+            MangaBox(901, 206, 922, 280),
+            MangaBox(36, 832, 461, 995),
+            MangaBox(244, 917, 332, 945),
+            MangaBox(652, 923, 680, 951),
+            MangaBox(652, 923, 680, 951),
+            MangaBox(506, 840, 605, 992),
+            MangaBox(585, 931, 605, 992),
         )
         val entries = raw.map { a.copy(box = it) }
         val preferred = raw.filterIndexed { index, _ -> index % 2 == 1 }

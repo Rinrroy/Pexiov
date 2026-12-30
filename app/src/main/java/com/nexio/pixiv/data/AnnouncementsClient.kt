@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import androidx.core.content.edit
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,10 +16,10 @@ data class Announcement(
 
 /**
  * 公告数据层：与 VPS 上的 `/opt/pexiov-feedback/server.py` 对应（`GET /api/announcements`）。
- * 和反馈/捐赠同一台 VPS（自签 CA 已在 network_security_config 里信任），只读。
+ * 和反馈/捐赠同一后端（经 pexiov.top 转发），只读。
  */
 object AnnouncementsClient {
-    internal const val BASE_URL = "https://103.236.70.241:23533/api/announcements"
+    internal const val BASE_URL = "https://pexiov.top/api/announcements"
 
     /** 拉取当前启用的公告；失败返回空列表（公告弹窗静默跳过，不打扰使用）。 */
     suspend fun fetch(): List<Announcement> = withContext(Dispatchers.IO) {
@@ -60,6 +61,6 @@ object AnnouncementStore {
 
     fun markSeen(id: String) {
         val next = seen() + id
-        AppSettings.prefs().edit().putStringSet(PrefsKeys.ANNOUNCEMENT_SEEN, next).apply()
+        AppSettings.prefs().edit { putStringSet(PrefsKeys.ANNOUNCEMENT_SEEN, next) }
     }
 }

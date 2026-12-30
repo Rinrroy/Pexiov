@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 
 /**
@@ -26,8 +27,8 @@ fun ExpandToggle(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    expandLabel: String = I18n.t("展开简介"),
-    collapseLabel: String = I18n.t("收起"),
+    expandLabel: String = I18n.t(R.string.expand_description),
+    collapseLabel: String = I18n.t(R.string.collapse),
 ) {
     val scheme = NexioTheme.colorScheme
     Box(
@@ -37,7 +38,7 @@ fun ExpandToggle(
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .clip(ContinuousCapsule())
                 .background(scheme.primary.copy(alpha = 0.10f))
                 .clickable(role = Role.Button, onClick = onToggle)
                 .padding(horizontal = 12.dp, vertical = 6.dp),

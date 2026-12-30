@@ -1,11 +1,9 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
+import com.nexio.pixiv.R
 import java.io.File
 import java.util.Locale
 
@@ -55,10 +53,6 @@ internal object CacheStore {
     private const val UPDATE_DIR = "verified-updates"
     private const val UPDATE_PART = "pexiov-download.part.apk"
 
-    /** 每次清理后自增，设置页的占用摘要据此刷新。 */
-    var revision by mutableIntStateOf(0)
-        private set
-
     fun scan(context: Context): CacheReport {
         val app = context.applicationContext
         return CacheReport(
@@ -89,7 +83,6 @@ internal object CacheStore {
             CacheKind.TagTranslations -> TagAbstractTranslation.clear(app)
             CacheKind.UpdatePackages -> clearPackages(app)
         }
-        revision++
     }
 
     private fun scanImages(app: Context): CacheBucket {
@@ -194,12 +187,12 @@ internal fun cacheAge(now: Long, at: Long?): String? {
     val month = 30 * day
     val year = 365 * day
     return when {
-        delta < minute -> I18n.t("刚刚")
-        delta < hour -> "${delta / minute} ${I18n.t("分钟前")}"
-        delta < day -> "${delta / hour} ${I18n.t("小时前")}"
-        delta < month -> "${delta / day} ${I18n.t("天前")}"
-        delta < year -> "${delta / month} ${I18n.t("个月前")}"
-        else -> "${delta / year} ${I18n.t("年前")}"
+        delta < minute -> I18n.t(R.string.just_now)
+        delta < hour -> I18n.quantity(R.plurals.minutes_ago, (delta / minute).toInt())
+        delta < day -> I18n.quantity(R.plurals.hours_ago, (delta / hour).toInt())
+        delta < month -> I18n.quantity(R.plurals.days_ago, (delta / day).toInt())
+        delta < year -> I18n.quantity(R.plurals.months_ago, (delta / month).toInt())
+        else -> I18n.quantity(R.plurals.years_ago, (delta / year).toInt())
     }
 }
 

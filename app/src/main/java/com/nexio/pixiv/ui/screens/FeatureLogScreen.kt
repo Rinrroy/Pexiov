@@ -25,6 +25,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -72,13 +73,13 @@ internal fun FeatureLogScreen(
     }
 
     NexioSubPage(
-        title = t("功能日志录制"),
+        title = t(R.string.feature_log_recording),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(recording, canShare, elapsedSec / 10),
     ) { behavior, _, _ ->
         PreferenceBody(behavior) {
-            SettingsGroup(title = t("日志录制")) {
+            SettingsGroup(title = t(R.string.log_recording)) {
                 FeatureLogRecordingCard(
                     recording = recording,
                     canShare = canShare,
@@ -101,10 +102,10 @@ internal fun FeatureLogScreen(
                             canShare = FeatureLog.hasReadyRecording
                             elapsedSec = (FeatureLog.recordingElapsedMs() / 1000L).toInt()
                             val msg = when {
-                                ok && recording -> t("已开始录制，最长 30 分钟")
-                                ok && !recording -> t("录制已结束，可分享")
-                                !ok && recording -> t("录制已在进行")
-                                else -> t("操作失败，请重试")
+                                ok && recording -> t(R.string.recording_started_up_30_minutes)
+                                ok && !recording -> t(R.string.recording_finished_ready_share)
+                                !ok && recording -> t(R.string.recording_already_running)
+                                else -> t(R.string.action_failed_please_try_again)
                             }
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
@@ -118,17 +119,17 @@ internal fun FeatureLogScreen(
                             busy = false
                             Toast.makeText(
                                 context,
-                                if (ok) t("已打开分享，请把日志发给开发者") else t("没有可分享的日志"),
+                                if (ok) t(R.string.share_sheet_opened_send_log) else t(R.string.no_log_share),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
                     },
                 )
             }
-            SettingsGroup(title = t("说明")) {
+            SettingsGroup(title = t(R.string.description)) {
                 ArrowPreference(
-                    title = t("日志里有什么"),
-                    summary = t("最近 30 分钟的页面跳转、搜索、详情、收藏、反馈等操作记录，不含搜索词和账号；崩溃时自动保存堆栈与系统日志喵"),
+                    title = t(R.string.whats_log),
+                    summary = t(R.string.log_recent_activity),
                     onClick = {},
                     modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
@@ -148,26 +149,23 @@ private fun FeatureLogRecordingCard(
     onShare: () -> Unit,
 ) {
     val remainSec = ((FeatureLog.MAX_RECORD_MS / 1000L) - elapsedSec).coerceAtLeast(0)
-    val mm = remainSec / 60
-    val ss = remainSec % 60
     val status = when {
-        recording -> t("录制中… 剩余") + " ${mm}:${ss.toString().padStart(2, '0')}\n" +
-            t("正在记入日志，崩溃/被杀自动结束")
+        recording -> FeatureLog.recordingCountdown(remainSec) + "\n" + t(R.string.log_recording_hint)
         canShare -> when (FeatureLog.readyReason) {
-            "crash" -> t("检测到崩溃，日志已自动保存，可直接分享")
-            "process_killed" -> t("上次进程被杀，已自动结束录制，可分享")
-            "timeout_30min" -> t("录制已达 30 分钟上限，可分享")
-            else -> t("录制已结束，可分享给开发者")
+            "crash" -> t(R.string.crash_log_saved)
+            "process_killed" -> t(R.string.app_was_killed_last_time)
+            "timeout_30min" -> t(R.string.recording_hit_30_minute_limit)
+            else -> t(R.string.log_share_ready)
         }
-        else -> t("点击开始录制后请复现问题，结束后点分享。") + "\n" +
-            t("日志仅存本机，需你主动分享才会离开设备")
+        else -> t(R.string.log_recording_instructions) + "\n" +
+            t(R.string.logs_stay_this_device_only)
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             NexioText(
-                text = t("功能日志录制"),
+                text = t(R.string.feature_log_recording),
                 style = NexioTheme.textStyles.headline2,
                 color = NexioTheme.colorScheme.onSurface,
             )
@@ -179,14 +177,14 @@ private fun FeatureLogRecordingCard(
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlatTextButton(
-                    text = if (recording) t("结束录制") else t("开始录制"),
+                    text = if (recording) t(R.string.stop_recording) else t(R.string.start_recording),
                     onClick = onToggle,
                     enabled = !busy,
                     colors = if (recording) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
                     modifier = Modifier.weight(1f),
                 )
                 FlatTextButton(
-                    text = t("分享"),
+                    text = t(R.string.share),
                     onClick = onShare,
                     enabled = canShare && !busy,
                     colors = if (canShare) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),

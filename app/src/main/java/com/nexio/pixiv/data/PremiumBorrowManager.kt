@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.content.Context
+import androidx.core.content.edit
 import ceui.pixiv.nana7mi.session.BorrowSource
 import ceui.pixiv.nana7mi.session.BorrowTelemetryErrorClassifier
 import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
@@ -112,11 +113,11 @@ internal object PremiumBorrowManager {
     private fun clearLegacyCredentials(context: Context) {
         runCatching {
             context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-                .edit()
-                .remove(PrefsKeys.BORROW_CLIENT_ID)
-                .remove(PrefsKeys.BORROW_CLIENT_SECRET)
-                .remove(PrefsKeys.BORROW_FETCH_AT)
-                .apply()
+                .edit {
+                    remove(PrefsKeys.BORROW_CLIENT_ID)
+                    remove(PrefsKeys.BORROW_CLIENT_SECRET)
+                    remove(PrefsKeys.BORROW_FETCH_AT)
+                }
         }
     }
 
@@ -138,7 +139,7 @@ internal object PremiumBorrowManager {
             appChannel = variant
             baseUrl = PixShaftRelay.borrowBaseUrl
             storageDirectory = File(ctx.noBackupFilesDir, "pixshaft-borrow")
-            // 直连 pixshaft.com 用系统 CA；退回中转时走同一张自签 CA（network_security_config 已信任）
+            // 直连 pixshaft.com 或经 pexiov.top 中转都用系统 CA
             httpTransport = OkHttpBorrowTransport { AppHttp.base }
             pixivHttpTransport = OkHttpBorrowTransport { AppHttp.client }
             authFailureClassifier = PixivOAuthFailureMatcher.classifier(

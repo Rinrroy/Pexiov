@@ -7,11 +7,13 @@ import ceui.pixiv.nana7mi.session.AcquireResult
 import ceui.pixiv.nana7mi.session.FallbackReason
 import ceui.pixiv.nana7mi.session.PaginationEndReason
 import ceui.pixiv.nana7mi.session.SearchCacheKind
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.FeatureLog
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixShaftApi
@@ -23,8 +25,10 @@ import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
+import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.data.TagInfo
 import com.nexio.pixiv.data.UserBatch
+import com.nexio.pixiv.ui.PagedItems
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,6 +38,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** 未登录时标签墙的固定热门标签。 */
 internal val FallbackTags = listOf(
@@ -125,6 +131,8 @@ internal class SearchController(
     private val onStartSearch: () -> Unit,
 ) {
     private val jobs = SearchJobs()
+    private var coverFillJob: Job? = null
+    private var novelCoverFillJob: Job? = null
 
     var loading by mutableStateOf(false)
         private set
@@ -146,19 +154,25 @@ internal class SearchController(
         private set
 
     /** 「用户」分类还没搜过时展示官方同款「推荐用户」（按账号口味，v1/user/recommended）。 */
-    var recUsers by mutableStateOf<List<PixivUser>>(emptyList())
-        private set
+    private val recUserPages = PagedItems(PixivUser::userId)
+    val recUsers: List<PixivUser> get() = recUserPages.items
     var recUsersLoading by mutableStateOf(false)
         private set
     var recUsersEnd by mutableStateOf(false)
         private set
     private var recUsersNext: String? = null
-    private var recUsersLoaded = false
+    var recUsersLoaded by mutableStateOf(false)
+        private set
+    var tagsPending by mutableStateOf(true)
+        private set
+    var novelTagsPending by mutableStateOf(true)
+        private set
 
     /** 标签墙：没拉过才拉；登录走官方推荐标签，未登录用固定标签。 */
     fun ensureTagWall(novel: Boolean) {
         if (novel) {
             if (novelTags.isNotEmpty()) return
+            novelTagsPending = true
             scope.launch {
                 novelTags = if (AuthManager.isLoggedIn) {
                     runCatching { repository.recommendedTags(TAG_WALL_SIZE, novel = true) }.getOrDefault(emptyList())
@@ -167,10 +181,12 @@ internal class SearchController(
                         FallbackNovelTags.map { RecommendedTag(it, "", 0) }
                     }
                 }
+                novelTagsPending = false
                 scheduleCoverFill(novel)
             }
         } else {
             if (tags.isNotEmpty()) return
+            tagsPending = true
             scope.launch {
                 tags = if (AuthManager.isLoggedIn) {
                     runCatching { repository.recommendedTags(TAG_WALL_SIZE) }.getOrDefault(emptyList())
@@ -180,6 +196,7 @@ internal class SearchController(
                         FallbackTags.map { RecommendedTag(it, "", 0) }
                     }
                 }
+                tagsPending = false
                 scheduleCoverFill(novel = false)
             }
         }
@@ -189,7 +206,9 @@ internal class SearchController(
     private fun scheduleCoverFill(novel: Boolean) {
         val current = if (novel) novelTags else tags
         if (current.isEmpty() || current.none { it.thumbUrl.isEmpty() }) return
-        scope.launch {
+        val previous = if (novel) novelCoverFillJob else coverFillJob
+        previous?.cancel()
+        val launched = scope.launch {
             delay(3500)
             val source = if (novel) novelTags else tags
             if (source.isEmpty() || source.none { it.thumbUrl.isEmpty() }) return@launch
@@ -198,6 +217,7 @@ internal class SearchController(
                 if (novel) novelTags = filled else tags = filled
             }
         }
+        if (novel) novelCoverFillJob = launched else coverFillJob = launched
     }
 
     /** 推荐用户：切到「用户」分类且还没搜过时拉一次；登录后才有。 */
@@ -207,7 +227,7 @@ internal class SearchController(
         recUsersLoading = true
         scope.launch {
             val batch = runCatching { repository.recommendedUsers() }.getOrDefault(UserBatch(emptyList(), null))
-            recUsers = batch.users
+            recUserPages.replace(batch.users, keepAsIs = true)
             recUsersNext = batch.nextUrl
             recUsersEnd = batch.nextUrl == null
             recUsersLoaded = true
@@ -223,10 +243,7 @@ internal class SearchController(
         recUsersLoading = true
         scope.launch {
             val batch = runCatching { repository.recommendedUsers(cursor) }.getOrDefault(UserBatch(emptyList(), null))
-            if (batch.users.isNotEmpty()) {
-                val seen = recUsers.mapTo(HashSet()) { it.userId }
-                recUsers = recUsers + batch.users.filter { seen.add(it.userId) }
-            }
+            recUserPages.append(batch.users)
             recUsersNext = batch.nextUrl?.takeIf { it != cursor }
             if (recUsersNext == null) recUsersEnd = true
             recUsersLoading = false
@@ -239,18 +256,22 @@ internal class SearchController(
         val parsed = SearchQuery.parse(w)
         if (parsed.isEmpty) {
             jobs.cancel()
+            coverFillJob?.cancel()
+            novelCoverFillJob?.cancel()
             onStartSearch()
             loading = false
             loadingMore = false
-            SearchSession.error = "请输入关键词，或用 #标签 搜索"
+            SearchSession.error = t(R.string.local_ui_0116)
             SearchSession.searched = true
-            SearchSession.results = emptyList()
+            SearchSession.resultPages.clear()
             SearchSession.users = emptyList()
-            SearchSession.novels = emptyList()
+            SearchSession.novelPages.clear()
             SearchSession.endReached = true
             return
         }
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loadingMore = false
         loadMoreFailed = false
         onStartSearch()
@@ -266,8 +287,9 @@ internal class SearchController(
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
-        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师模式不拦）
-        if (!wantUser && !wantNovel && parsed.isKeywordOnly && parsed.keywords.size == 1 &&
+        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师 / 小说模式除外，与检索范围无关）
+        if (!wantUser && !wantNovel &&
+            parsed.isKeywordOnly && parsed.keywords.size == 1 &&
             parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
         ) {
             loading = true
@@ -277,16 +299,24 @@ internal class SearchController(
                 ensureActive()
                 loading = false
                 when {
-                    illust == null -> SearchSession.error = "没找到 PID $w 的作品"
-                    MuteStore.hidden(illust.id, illust.userId, illust.tags) -> SearchSession.error = "此作品已被本地屏蔽"
+                    illust == null -> SearchSession.error = t(R.string.local_ui_0080).format(w)
+                    MuteStore.hidden(illust.id, illust.userId, illust.tags) -> SearchSession.error = t(R.string.this_work_muted_this_device)
                     else -> onOpenDetail(illust)
                 }
             }
             return
         }
-        if (!wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.size == 1) {
+        val tagScope = SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.PARTIAL_TAG ||
+            SearchTarget.fromId(AppSettings.searchTarget) == SearchTarget.EXACT_TAG
+        val infoTag = when {
+            wantUser || wantNovel -> null
+            parsed.isTagOnly && parsed.tags.size == 1 -> parsed.tags.first()
+            tagScope && parsed.isKeywordOnly && parsed.keywords.size == 1 -> parsed.keywords.first()
+            else -> null
+        }
+        if (infoTag != null) {
             jobs.info = scope.launch {
-                val info = runCatching { repository.tagInfo(parsed.tags[0]) }.getOrNull()
+                val info = runCatching { repository.tagInfo(infoTag) }.getOrNull()
                 ensureActive()
                 tagInfo = info
             }
@@ -331,8 +361,8 @@ internal class SearchController(
         SearchSession.endReached = false
         SearchSession.users = emptyList()
         SearchSession.topicArtists = emptyList()
-        SearchSession.results = emptyList()
-        SearchSession.novels = emptyList()
+        SearchSession.resultPages.clear()
+        SearchSession.novelPages.clear()
         jobs.search = scope.launch {
             // 小说走独立接口：支持排序 / 时间范围 / 借号热度，但还没有收藏数、浏览量筛选
             if (wantNovel) {
@@ -349,7 +379,7 @@ internal class SearchController(
                     PremiumBorrowManager.beginTelemetryFlow(
                         requesterUid = AuthManager.userId,
                         contentType = SearchCacheKind.NOVEL,
-                        query = PixivUrls.novelSearchParams(w).first,
+                        query = PixivUrls.novelSearchParams(w, SearchTarget.fromId(AppSettings.searchTarget)).first,
                     )
                 } else {
                     null
@@ -363,15 +393,16 @@ internal class SearchController(
                         sort = sort,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         borrowSession = activeBorrowSession,
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
                             val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                            launch { SearchSession.borrowFallbackNotice = notice }
                         },
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -380,7 +411,7 @@ internal class SearchController(
                     )
                 }.onSuccess { batch ->
                     ensureActive()
-                    SearchSession.novels = batch.items.distinctBy { novel -> novel.id }
+                    SearchSession.novelPages.replace(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = batch.borrowed
@@ -426,9 +457,12 @@ internal class SearchController(
                 SearchSession.topicArtists = artists
                 // PixShaft 不带头像：拿画师 ID 去 pixiv 网页补头像（并发、失败留空走首字兜底）
                 if (artists.isNotEmpty()) {
+                    val avatarSlots = Semaphore(4)
                     val withAvatars = coroutineScope {
                         artists.map { artist ->
-                            async { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
+                            async {
+                                avatarSlots.withPermit { artist.copy(avatarUrl = repository.userAvatar(artist.id)) }
+                            }
                         }.awaitAll()
                     }
                     ensureActive()
@@ -446,7 +480,7 @@ internal class SearchController(
                     PremiumBorrowManager.beginTelemetryFlow(
                         requesterUid = AuthManager.userId,
                         contentType = SearchCacheKind.ILLUST,
-                        query = PixivUrls.illustSearchParams(w).first,
+                        query = PixivUrls.illustSearchParams(w, SearchTarget.fromId(AppSettings.searchTarget)).first,
                     )
                 } else {
                     null
@@ -462,15 +496,16 @@ internal class SearchController(
                         minViews = minViews,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         borrowSession = activeBorrowSession,
                         borrowTelemetry = activeBorrowTelemetry,
                         onBorrowFallback = { reason ->
                             val notice = borrowFallbackText(reason)
-                            scope.launch { SearchSession.borrowFallbackNotice = notice }
+                            launch { SearchSession.borrowFallbackNotice = notice }
                         },
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
@@ -479,7 +514,7 @@ internal class SearchController(
                     )
                 }.onSuccess { batch ->
                     ensureActive()
-                    SearchSession.results = batch.items
+                    SearchSession.resultPages.replace(batch.items, keepAsIs = true)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = batch.borrowed
@@ -510,6 +545,8 @@ internal class SearchController(
     /** 搜索栏右侧取消键：退出输入、清掉当前搜索词并回到标签墙。 */
     fun cancelSearchInput() {
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loading = false
         loadingMore = false
         loadMoreFailed = false
@@ -521,6 +558,8 @@ internal class SearchController(
     /** 输入框里的清除叉：停止在途请求并回到标签墙。 */
     fun clearInput() {
         jobs.cancel()
+        coverFillJob?.cancel()
+        novelCoverFillJob?.cancel()
         loading = false
         loadingMore = false
         tagInfo = null
@@ -580,21 +619,21 @@ internal class SearchController(
                         sort = sort,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         startNextUrl = SearchSession.nextUrl,
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
                         },
                     )
                     ensureActive()
-                    val seen = SearchSession.novels.map { it.id }.toHashSet()
-                    SearchSession.novels = SearchSession.novels + batch.items.filter { seen.add(it.id) }
+                    SearchSession.novelPages.append(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
@@ -610,25 +649,21 @@ internal class SearchController(
                         minViews = if (AuthManager.isLoggedIn) AppSettings.minViews else 0,
                         startDate = range?.first,
                         endDate = range?.second,
+                        searchTarget = SearchTarget.fromId(AppSettings.searchTarget),
                         startNextUrl = SearchSession.nextUrl,
                         // 翻页复用同一次搜索的借号会话与遥测流
                         borrowSession = if (sort == 0) SearchSession.borrowSession else null,
                         borrowTelemetry = if (sort == 0) SearchSession.borrowTelemetry else null,
                         onBorrowPaginationEnded = { reason ->
                             val notice = borrowPaginationEndedText(reason)
-                            scope.launch {
+                            launch {
                                 SearchSession.borrowPaginationEnded = true
                                 SearchSession.borrowFallbackNotice = notice
                             }
                         },
                     )
                     ensureActive()
-                    val seen = SearchSession.results.map { it.id }.toHashSet()
-                    val base = SearchSession.results.size
-                    // 序号接着已有结果续编，不按每页从 1 重排
-                    val appended = batch.items.filter { seen.add(it.id) }
-                        .mapIndexed { index, illust -> illust.copy(rank = base + index + 1) }
-                    SearchSession.results = SearchSession.results + appended
+                    SearchSession.resultPages.append(batch.items)
                     SearchSession.page = batch.nextPage
                     SearchSession.nextUrl = batch.nextUrl
                     SearchSession.usedBorrow = SearchSession.usedBorrow || batch.borrowed
@@ -637,9 +672,10 @@ internal class SearchController(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                ensureActive()
                 loadMoreFailed = true
             } finally {
-                loadingMore = false
+                if (coroutineContext[Job]?.isActive == true) loadingMore = false
             }
         }
     }

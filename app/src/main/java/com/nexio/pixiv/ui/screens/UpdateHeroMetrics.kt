@@ -1,8 +1,10 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.motion.MORPH_BACKGROUND_SHRINK
+import com.nexio.pixiv.R
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import kotlin.math.PI
@@ -64,21 +66,26 @@ internal fun versionCore(version: String): String? {
     return core.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() || c == '.' } }
 }
 
-/** 当前版本对应的更新日志：先按完整版本号匹配，再退回前两位，最后取最新一条。 */
+/** 只显示与目标版本匹配的日志，避免把已安装版本的条目当作新版说明。 */
 internal fun changelogFor(version: String): ChangelogEntry? {
-    val core = versionCore(version)
-    if (core != null) {
-        changelogData.firstOrNull { versionCore(it.version) == core }?.let { return it }
-    }
-    val parts = (core ?: return changelogData.firstOrNull()).split('.')
-    if (parts.size >= 2) {
-        val key = "${parts[0]}.${parts[1]}"
-        changelogData.firstOrNull { entry ->
-            val c = versionCore(entry.version) ?: return@firstOrNull false
-            c == key || c.startsWith("$key.")
-        }?.let { return it }
-    }
-    return changelogData.firstOrNull()
+    val core = versionCore(version) ?: return null
+    return changelogData.firstOrNull { versionCore(it.version) == core }
+}
+
+internal enum class UpdateStatus(@StringRes val label: Int) {
+    Unchecked(R.string.legacy_not_checked),
+    Checking(R.string.checking),
+    Available(R.string.update_available),
+    Failed(R.string.local_ui_0074),
+    Current(R.string.up_to_date),
+}
+
+internal fun updateStatus(checking: Boolean, available: Boolean, failed: Boolean, checkedToday: Boolean): UpdateStatus = when {
+    checking -> UpdateStatus.Checking
+    available -> UpdateStatus.Available
+    failed -> UpdateStatus.Failed
+    checkedToday -> UpdateStatus.Current
+    else -> UpdateStatus.Unchecked
 }
 
 /** 带 `v` 前缀的版本号；非数字版本原样返回。 */

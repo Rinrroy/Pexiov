@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -8,6 +7,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.haooz.nexioui.indication.NexioIndication
 import com.haooz.nexioui.material.LocalMaterialNoneEnabled
@@ -35,7 +35,7 @@ fun NexioPixivTheme(
     isDark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val dynamic = AppSettings.monetColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamic = AppSettings.monetColor
     val colorScheme = rememberColorScheme(isDark = isDark, dynamic = dynamic)
     val indicationColor = colorScheme.onBackground
     val indication = remember(indicationColor) { NexioIndication(color = indicationColor) }
@@ -57,6 +57,44 @@ fun NexioPixivTheme(
     }
 }
 
+/** 应用主色：取自应用图标里的珊瑚橘，引导页（固定浅色）也复用这个色值。 */
+internal val PexiovCoral = Color(0xFFD97757)
+
+/**
+ * Pexiov 自有浅色语板：以应用图标的蜜桃奶油底（#FEEBDE）和珊瑚橘为主色，
+ * 替换 NexioUI 默认的蓝色主色；中性底色与文本色沿用 Nexio 原值。
+ */
+internal val PexiovLightColorScheme = NexioLightColorScheme.copy(
+    primary = PexiovCoral,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8937A),
+    onPrimaryContainer = Color.White,
+    tertiaryContainer = Color(0xFFFCEAE1),
+    onTertiaryContainer = Color(0xFFB04A31),
+    disabledPrimarySlider = Color(0xFFF2C3B4),
+    disabledPrimaryButton = Color(0xFFF0C7B8),
+    disabledOnPrimaryButton = Color.White,
+    disabledOnPrimary = Color(0xFFFFF3ED),
+    sliderKeyPoint = PexiovCoral,
+    sliderKeyPointForeground = Color(0xFFF0A48B),
+)
+
+/** Pexiov 自有深色语板：主色提亮为蜜桃珊瑚，按钮文字用深棕保证对比度。 */
+internal val PexiovDarkColorScheme = NexioDarkColorScheme.copy(
+    primary = Color(0xFFF09E86),
+    onPrimary = Color(0xFF3F1A10),
+    primaryContainer = Color(0xFFC05F47),
+    onPrimaryContainer = Color.White,
+    tertiaryContainer = Color(0xFF4A2B22),
+    onTertiaryContainer = Color(0xFFF5A58C),
+    disabledPrimarySlider = Color(0xFF6A3B2E),
+    disabledPrimaryButton = Color(0xFF5A3025),
+    disabledOnPrimaryButton = Color(0xFFA88376),
+    disabledOnPrimary = Color(0xFFA88376),
+    sliderKeyPoint = Color(0xFFF09E86),
+    sliderKeyPointForeground = Color(0xFFF2A891),
+)
+
 /** 应用当前是否用深色：设置了主题模式就按模式来，跟随系统时再看系统深浅。 */
 @Composable
 fun isAppInDarkTheme(): Boolean {
@@ -69,7 +107,7 @@ fun isAppInDarkTheme(): Boolean {
 fun rememberColorScheme(isDark: Boolean, dynamic: Boolean): NexioColorScheme {
     val context = LocalContext.current
     return remember(isDark, dynamic) {
-        val base = if (isDark) NexioDarkColorScheme else NexioLightColorScheme
+        val base = if (isDark) PexiovDarkColorScheme else PexiovLightColorScheme
         if (!dynamic) {
             base
         } else {

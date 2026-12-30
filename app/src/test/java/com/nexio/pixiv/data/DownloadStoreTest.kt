@@ -51,6 +51,33 @@ class DownloadStoreTest {
     }
 
     @Test
+    fun notificationsExcludeHistoryAndFinishWhenRemainingPagesAreBlocked() {
+        val round = DownloadRound()
+        val initial = DownloadState(listOf(page(0).copy(saved = true), page(1), page(2)))
+        assertEquals(listOf(page(1), page(2)), round.update(initial))
+        val failed = initial.replace(page(1).copy(failure = "timeout"))
+        assertEquals(null, failed.nextRunnable())
+        assertEquals("timeout", round.update(failed).first().failure)
+        assertEquals(listOf(page(2)), round.update(failed.remove(page(1).key)))
+        assertTrue(round.update(failed.clearCompleted().remove(page(2).key)).isEmpty())
+    }
+
+    @Test
+    fun newRoundSkipsPreviouslyBlockedPagesUntilTheyCanRun() {
+        val round = DownloadRound()
+        val initial = DownloadState(listOf(page(0), page(1)))
+        round.update(initial)
+        val blocked = initial.replace(page(0).copy(failure = "timeout"))
+        round.update(blocked)
+        assertFalse(round.runnable)
+        val other = page(0).copy(id = 7)
+        val next = blocked.enqueue(listOf(other))
+        assertEquals(listOf(other), round.update(next))
+        assertEquals(listOf(other), round.update(next.copy(paused = true)))
+        assertEquals(listOf(page(0), page(1), other), round.update(next.retry(null)))
+    }
+
+    @Test
     fun removeDropsSingleRequestAndKeepsOthers() {
         val state = DownloadState(listOf(page(0).copy(saved = true), page(1).copy(failure = "disk"), page(2)))
         assertEquals(listOf(page(0).copy(saved = true), page(2)), state.remove(page(1).key).pages)

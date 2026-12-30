@@ -2,6 +2,7 @@ package com.nexio.pixiv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.security.MessageDigest
 
 /**
@@ -19,7 +20,7 @@ internal object TagAbstractTranslation {
     fun clear(context: Context) {
         memory.clear()
         try {
-            prefs(context).edit().clear().apply()
+            prefs(context).edit { clear() }
         } catch (_: Exception) {
             // 偏好写不进去就只清内存，旧条目下次覆盖。
         }
@@ -49,12 +50,13 @@ internal object TagAbstractTranslation {
         memory[key] = result
         runCatching {
             val prefs = prefs(context)
-            val editor = prefs.edit().putString(key, result)
-            if (prefs.all.size >= MAX_ENTRIES) {
-                val oldest = prefs.all.keys.filter { it != key }.take(MAX_ENTRIES / 3)
-                oldest.forEach { editor.remove(it) }
+            prefs.edit {
+                putString(key, result)
+                if (prefs.all.size >= MAX_ENTRIES) {
+                    val oldest = prefs.all.keys.filter { it != key }.take(MAX_ENTRIES / 3)
+                    oldest.forEach { remove(it) }
+                }
             }
-            editor.apply()
         }
         return result
     }

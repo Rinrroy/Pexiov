@@ -8,24 +8,30 @@ package com.nexio.pixiv.data
  */
 object ContentFilter {
 
-    fun visible(illust: Illust): Boolean {
-        if (MuteStore.hidden(illust.id, illust.userId, illust.tags)) return false
-        if (illust.aiType == 2 && !AppSettings.showAi) return false
-        return ratingAllowed(ratingOf(illust))
+    private fun maxRating(): Int = when {
+        !AppSettings.r18Enabled -> 0
+        !AppSettings.r18gEnabled -> 1
+        else -> Int.MAX_VALUE
     }
 
-    fun visible(novel: Novel): Boolean {
-        if (MuteStore.hidden(novel.id, novel.userId, novel.tags, novel = true)) return false
-        if (novel.aiType == 2 && !AppSettings.showAi) return false
-        return ratingAllowed(ratingOf(novel))
+    fun visible(illust: Illust): Boolean = visible(illust, MuteStore.activeRules, AppSettings.showAi, maxRating())
+
+    fun visible(novel: Novel): Boolean = visible(novel, MuteStore.activeRules, AppSettings.showAi, maxRating())
+
+    private fun visible(illust: Illust, mutes: MuteRules?, showAi: Boolean, maxRating: Int): Boolean {
+        if (!showAi && illust.aiType == 2) return false
+        if (mutes?.hidden(illust.id, illust.userId, illust.tags) == true) return false
+        return maxRating == Int.MAX_VALUE || ratingOf(illust) <= maxRating
+    }
+
+    private fun visible(novel: Novel, mutes: MuteRules?, showAi: Boolean, maxRating: Int): Boolean {
+        if (!showAi && novel.aiType == 2) return false
+        if (mutes?.hidden(novel.id, novel.userId, novel.tags, novel = true) == true) return false
+        return maxRating == Int.MAX_VALUE || ratingOf(novel) <= maxRating
     }
 
     /** 当前 R-18 / R-18G 开关下，这个分级允不允许显示。 */
-    fun ratingAllowed(rating: Int): Boolean {
-        if (rating >= 1 && !AppSettings.r18Enabled) return false
-        if (rating >= 2 && !AppSettings.r18gEnabled) return false
-        return true
-    }
+    fun ratingAllowed(rating: Int): Boolean = rating <= maxRating()
 
     /**
      * 分级：优先用接口给的 xRestrict；缺失（0）时退回标签兜底——
@@ -44,13 +50,31 @@ object ContentFilter {
 
     /** 仅基于标签的分级兜底（无 xRestrict 时使用）。 */
     fun ratingOfTags(tags: List<String>): Int {
-        if (tags.any { it.equals("R-18G", ignoreCase = true) }) return 2
-        if (tags.any { it.equals("R-18", ignoreCase = true) }) return 1
-        return 0
+        var rating = 0
+        for (tag in tags) {
+            if (tag.equals("R-18G", ignoreCase = true)) return 2
+            if (tag.equals("R-18", ignoreCase = true)) rating = 1
+        }
+        return rating
     }
 
-    // 分级和 AI 都允许显示时，本地屏蔽仍然生效。
-    fun visible(list: List<Illust>): List<Illust> = list.filter { visible(it) }
+    fun visible(list: List<Illust>): List<Illust> = filterVisible(list, ::visible)
 
-    fun visibleNovels(list: List<Novel>): List<Novel> = list.filter { visible(it) }
+    fun visibleNovels(list: List<Novel>): List<Novel> = filterVisible(list, ::visible)
+
+    internal fun visibleEntries(entries: List<FeedEntry>): List<FeedEntry> =
+        filterVisible(entries) { entry, rules, ai, rating -> visible(entry.work, rules, ai, rating) }
+
+    /** 同一批条目共用一份设置和屏蔽规则，避免为每个条目重复读取 Compose 状态。 */
+    private inline fun <T> filterVisible(
+        list: List<T>,
+        include: (T, MuteRules?, Boolean, Int) -> Boolean,
+    ): List<T> {
+        if (list.isEmpty()) return emptyList()
+        val mutes = MuteStore.activeRules
+        val showAi = AppSettings.showAi
+        val maxRating = maxRating()
+        if (mutes == null && showAi && maxRating == Int.MAX_VALUE) return list
+        return list.filter { include(it, mutes, showAi, maxRating) }
+    }
 }

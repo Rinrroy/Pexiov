@@ -1,92 +1,80 @@
 package com.nexio.pixiv.ui
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
-import com.haooz.nexioui.progressbar.ProgressBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.nexio.pixiv.BuildConfig
-import com.nexio.pixiv.data.AppSettings
-import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.data.UpdateInfo
-import com.nexio.pixiv.data.UpdateInstaller
 
-/** 首次引导后才挂载。ON_START 覆盖冷启动及从后台重新打开，切换标签页不会重新检查。 */
+/**
+ * 启动时的更新提示（1:1 照 NexioSchedule 的 UpdateDialog）：
+ * 每天检查一次，有新版本就弹一次窗。
+ *
+ * 弹窗只负责「要不要去更新」：左侧「忽略本次」记住该版本不再打扰，右侧「前往更新」跳到更新页，
+ * 下载、进度与安装全部交给更新页底部的悬浮按钮，这里不再带货。
+ */
 @Composable
-internal fun UpdateHost(updates: UpdateViewModel, allowPrompt: Boolean) {
-    val context = LocalContext.current
+internal fun UpdateHost(
+    updates: UpdateViewModel,
+    allowPrompt: Boolean,
+    /** 「前往更新」：路由到更新页。 */
+    onGoToUpdate: () -> Unit = {},
+) {
+    // 冷启动与每次回到前台都跑一次每日检查（同 NexioSchedule 的 resumeCount）
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val enabled = AppSettings.autoUpdateCheck
-    DisposableEffect(lifecycle, updates, enabled) {
+    DisposableEffect(lifecycle, updates) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) updates.check(manual = false)
+            if (event == Lifecycle.Event.ON_START) updates.checkIfDue()
         }
-        if (enabled) lifecycle.addObserver(observer)
+        lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    fun canInstall() = runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        updates.permissionResult(canInstall())
-    }
-    val info = updates.info ?: return
-    val state by lifecycle.currentStateFlow.collectAsState()
-    val foreground = state == Lifecycle.State.RESUMED
-    LaunchedEffect(updates.installRequested, foreground, allowPrompt) {
-        if (!foreground || !allowPrompt || !updates.installRequested || !updates.visible) return@LaunchedEffect
-        try {
-            val file = checkNotNull(updates.apk)
-            if (canInstall()) {
-                updates.handOff(permission = false)
-                context.startActivity(UpdateInstaller.intent(context, file))
-            } else {
-                updates.handOff(permission = true)
-                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
-            }
-        } catch (_: Exception) {
-            updates.installerFailed()
-        }
-    }
+
     var closing by remember { mutableStateOf(false) }
-    if (!allowPrompt || !foreground || (!updates.visible && !closing)) return
+    if (!allowPrompt || (!updates.visible && !closing)) return
+    val info = updates.info ?: return
     fun dismiss() {
         closing = true
         updates.dismiss()
     }
-    // 放在导航栈与采样层外，下载进度更新不会触发页面背景重复录制。
+    val updateBody = remember(info) { releaseNotes(info.notes).joinToString("\n") }
+
+    // 放在导航栈与采样层外，避免页面背景重复录制。
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -95,87 +83,115 @@ internal fun UpdateHost(updates: UpdateViewModel, allowPrompt: Boolean) {
     ) {
         OverlayDialog(
             show = updates.visible,
-            title = "${t("发现新版本")} ${info.tag}",
-            onDismissRequest = { if (!updates.downloading) dismiss() },
+            title = t(R.string.update_available),
+            summary = t(R.string.local_ui_0067).format(info.tag),
+            onDismissRequest = ::dismiss,
             onDismissFinished = { closing = false },
             liquidGlassBackdrop = null,
             renderInRootScaffold = false,
             enablePredictiveBackGesture = false,
         ) {
-            UpdateContent(info, updates, ::dismiss)
+            UpdatePromptContent(
+                updateBody = updateBody,
+                onIgnore = {
+                    closing = true
+                    updates.ignoreThisVersion()
+                },
+                onGoToUpdate = {
+                    closing = true
+                    updates.dismiss()
+                    onGoToUpdate()
+                },
+            )
         }
     }
 }
 
+/** 弹窗正文：说明 + 「忽略本次 / 前往更新」两个按钮。 */
 @Composable
-private fun UpdateContent(info: UpdateInfo, updates: UpdateViewModel, dismiss: () -> Unit) {
-    val context = LocalContext.current
-    val asset = info.asset
-    val notes = remember(info) {
-        info.notes.lineSequence().take(100).map { line ->
-            line.trim().trimStart('#').trim().replace("**", "").replace("`", "").replace(Regex("^- "), "• ")
-        }.joinToString("\n").trim().take(6000)
-    }
-    val ready = updates.apk != null
-    val busy = updates.downloading
-    val error = updates.error
-    fun openPage() {
-        ExternalOpen.open(context, info.pageUrl)
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val size = asset?.let { " · ${Formatter.formatFileSize(context, it.size)}" }.orEmpty()
+private fun UpdatePromptContent(
+    updateBody: String,
+    onIgnore: () -> Unit,
+    onGoToUpdate: () -> Unit,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (updateBody.isNotBlank()) {
             NexioText(
-                text = "v${BuildConfig.VERSION_NAME} → v${info.version}$size",
-                color = NexioTheme.colorScheme.primary,
-                style = NexioTheme.textStyles.body2,
+                text = updateBody,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                color = NexioTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier
+                    .heightIn(max = 200.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
             )
-            if (notes.isNotEmpty()) NexioText(notes, style = NexioTheme.textStyles.footnote1)
-        }
-        if (busy) {
-            val percent by updates.progress.collectAsState()
-            ProgressBar(progress = percent / 100f, modifier = Modifier.fillMaxWidth())
-            NexioText(if (percent == 100) t("正在校验安装包…") else "${t("下载中")} $percent%")
         } else {
-            NexioText(
-                text = when {
-                    error != null -> t(error)
-                    asset == null -> t("找不到匹配的安装包，请查看发布页")
-                    ready -> t("安装包已校验，可继续安装")
-                    else -> t("下载后会校验签名，安装前还会请你确认喵")
-                },
-                style = NexioTheme.textStyles.footnote2,
-                color = if (error != null) NexioTheme.colorScheme.error else NexioTheme.colorScheme.onSurfaceVariant,
-            )
-            if (error != null && asset != null) {
-                FlatTextButton(text = t("查看发布页"), onClick = ::openPage, modifier = Modifier.fillMaxWidth())
-            }
+            Spacer(modifier = Modifier.height(4.dp))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             FlatTextButton(
-                text = t(if (busy) "取消下载" else "稍后再说"),
-                onClick = dismiss,
+                text = t(R.string.local_ui_0038),
+                onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onIgnore()
+                },
                 modifier = Modifier.weight(1f),
             )
-            if (!busy) {
-                FlatTextButton(
-                    text = t(
-                        when {
-                            asset == null -> "查看发布页"
-                            ready -> "继续安装"
-                            error != null -> "重试下载"
-                            else -> "下载并安装"
-                        },
-                    ),
-                    enabled = !updates.installRequested && !updates.waitingForPermission,
-                    onClick = { if (asset == null) openPage() else updates.downloadOrInstall(context) },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f),
+            Button(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onGoToUpdate()
+                },
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                NexioText(
+                    text = t(R.string.local_ui_0020),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    color = Color.White,
                 )
             }
         }
     }
+}
+
+/**
+ * Release 正文拆行（照 NexioSchedule 的 releaseNotes）：
+ * 先按任意换行拆，再逐行去掉列表符号 / 粗体 / 行内代码，丢掉空行与「更新日志」这类小标题。
+ */
+internal fun releaseNotes(raw: String): List<String> {
+    if (raw.isBlank()) return emptyList()
+    val bullet = Regex("^([-*•·]|\\d+[.、)])\\s*")
+    return raw
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("<br>", "\n", ignoreCase = true)
+        .lineSequence()
+        .map { line ->
+            line.trim()
+                .trimStart('#')
+                .trim()
+                .replace(bullet, "")
+                .replace("**", "")
+                .replace("`", "")
+                .trim()
+        }
+        .filter { it.isNotEmpty() }
+        .filterNot { line ->
+            // 小标题不是条目：更新日志 / 更新说明 / Changelog / Release Notes
+            val bare = line.lowercase()
+            bare == "更新日志" || bare == "更新说明" || bare == "更新内容" ||
+                bare == "changelog" || bare == "release notes"
+        }
+        .toList()
 }

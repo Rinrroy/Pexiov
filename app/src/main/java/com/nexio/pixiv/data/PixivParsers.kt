@@ -10,12 +10,15 @@ import com.google.gson.JsonParser
  * 数组缺失 / 结构不符时返回空列表或 null，不抛异常（字段缺省按 0 / 空串处理）。
  */
 internal object PixivParsers {
+    private val newlineSpacesRegex = Regex("\\s*\\n\\s*")
 
     /** 网页排行 `ranking.php?format=json` 的 `contents`。 */
-    fun parseRankingWeb(body: String): List<Illust> {
-        val root = parseObject(body) ?: return emptyList()
-        val contents = root.getAsJsonArray("contents") ?: return emptyList()
-        return contents.map { element ->
+    fun parseRankingWeb(body: String): List<Illust> = parseRankingWebPage(body).items
+
+    /** 网页排行整页响应：作品列表 + `date` / `prev_date` / `next_date` / `date_range_text`。 */
+    fun parseRankingWebPage(body: String): RankingPage {
+        val root = parseObject(body) ?: return RankingPage(emptyList())
+        val contents = root.getAsJsonArray("contents")?.map { element ->
             val obj = element.asJsonObject
             Illust(
                 rank = obj.intOrZero("rank"),
@@ -32,7 +35,14 @@ internal object PixivParsers {
                 type = obj.intOrZero("illust_type"),
                 pageCount = obj.flexIntOr("illust_page_count", 1).coerceAtLeast(1),
             )
-        }
+        }.orEmpty()
+        return RankingPage(
+            items = contents,
+            date = root.stringOrNull("date"),
+            prevDate = root.stringOrNull("prev_date"),
+            nextDate = root.stringOrNull("next_date"),
+            rangeText = root.stringOrNull("date_range_text"),
+        )
     }
 
     /** app-api 通用 `illusts` 数组（排行 / 推荐 / 相关 / 收藏 / 搜索）。 */
@@ -41,13 +51,20 @@ internal object PixivParsers {
     /** 推荐接口响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseRecommendBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
-        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
+        return RecommendBatch(items = parseAppIllusts(root), nextUrl = nextUrlOf(root))
+    }
+
+    /** 分页加载需要区分返回空数组与请求失败。 */
+    fun requireIllustPage(body: String): RecommendBatch {
+        val root = checkNotNull(parseObject(body))
+        check(root.get("illusts")?.isJsonArray == true)
+        return RecommendBatch(parseAppIllusts(root), nextUrlOf(root))
     }
 
     /** app-api 搜索响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。 */
     fun parseAppSearchBatch(body: String): RecommendBatch {
         val root = parseObject(body) ?: return RecommendBatch(emptyList(), null)
-        return RecommendBatch(items = parseAppIllusts(body), nextUrl = nextUrlOf(root))
+        return RecommendBatch(items = parseAppIllusts(root), nextUrl = nextUrlOf(root))
     }
 
     /**
@@ -71,13 +88,17 @@ internal object PixivParsers {
         ?.asString
         ?.takeIf { it.isNotBlank() }
 
-    private fun parseAppIllusts(body: String): List<Illust> {
-        val root = parseObject(body) ?: return emptyList()
+    private fun parseAppIllusts(root: JsonObject): List<Illust> {
         val illusts = root.getAsJsonArray("illusts") ?: return emptyList()
         return illusts.mapIndexed { index, element ->
             val obj = element.asJsonObject
             parseAppIllust(obj, index + 1)
         }
+    }
+
+    private fun parseAppIllusts(body: String): List<Illust> {
+        val root = parseObject(body) ?: return emptyList()
+        return parseAppIllusts(root)
     }
 
     internal fun parseAppIllust(obj: JsonObject, rank: Int): Illust {
@@ -208,6 +229,16 @@ internal object PixivParsers {
         )
     }
 
+    /** app-api 作品详情 `v1/illust/detail`：取 `illust` 对象（兼容包在 `body` 里）。 */
+    fun parseAppIllustDetail(body: String): Illust? {
+        val root = parseObject(body) ?: return null
+        val obj = root.obj("illust") ?: root.obj("body")?.obj("illust") ?: return null
+        return parseAppIllust(obj, 1).takeIf { it.id > 0 }
+    }
+
+    /** 网页详情是否只是「作品不可见」占位（标题与缩略图都空）。 */
+    fun isWebPlaceholder(illust: Illust): Boolean = illust.title.isBlank() && illust.thumbUrl.isBlank()
+
     /** 标签信息 `ajax/search/tags/{tag}`：pixpedia 词条 + 译文 + 上下级标签 + 详细说明。 */
     fun parseTagInfo(body: String, fallbackTag: String): TagInfo? {
         val root = parseObject(body) ?: return null
@@ -298,7 +329,7 @@ internal object PixivParsers {
             if (content.isEmpty()) return@mapNotNull null
             if (obj.stringOrEmpty("type") == "tag") "#$content" else content
         }.joinToString("")
-            .replace(Regex("\\s*\\n\\s*"), "\n")
+            .replace(newlineSpacesRegex, "\n")
             .trim()
     }
 
@@ -495,6 +526,13 @@ internal object PixivParsers {
 
     private fun JsonObject.stringOrEmpty(key: String): String =
         get(key)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+
+    /** 仅接受真正的 JSON 字符串；`next_date: false` 这类布尔值视为没有下一期。 */
+    private fun JsonObject.stringOrNull(key: String): String? =
+        get(key)
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString
+            ?.takeIf { it.isNotBlank() }
 
 /**
      * 安全取子对象：Gson 的 `getAsJsonObject` 遇到 JSON null 会抛 ClassCastException，

@@ -1,0 +1,187 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v**', 'V**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: APK build type
+        type: choice
+        options: [debug, release]
+        default: debug
+        required: true
+      commit:
+        description: Full commit SHA (defaults to the selected ref)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TYPE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || inputs.build_type || 'debug' }}
+
+jobs:
+  checks:
+    name: Conventions, lint and unit tests
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.commit || github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - &java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - &sdk
+        name: Configure Android SDK
+        run: |
+          sdk_dir="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_SDK_DIR=$sdk_dir" >> "$GITHUB_ENV"
+          echo "sdk.dir=$sdk_dir" > local.properties
+          # ubuntu-latest 已预装这两个组件，镜像缺少时才调用 sdkmanager。
+          if [[ ! -f "$sdk_dir/platforms/android-37.2/android.jar" || ! -x "$sdk_dir/build-tools/37.0.0/apksigner" ]]; then
+            yes | "$sdk_dir/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          fi
+
+      # setup-gradle 默认只在默认分支写缓存，PR 和标签直接复用。
+      - &gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Run lint and debug unit tests
+        run: |
+          tasks=(:app:ktlintCheck :app:lintDebug :lint-rules:test :app:testDebugUnitTest)
+          if [[ "$BUILD_TYPE" == release ]]; then
+            tasks+=(:app:lintVitalRelease)
+          fi
+          ./gradlew "${tasks[@]}" --continue --stacktrace
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
+
+  build:
+    name: Build APK
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      apk: ${{ steps.package.outputs.apk }}
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - *gradle
+
+      - name: Assemble debug APK
+        if: env.BUILD_TYPE == 'debug'
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Assemble release APK
+        if: env.BUILD_TYPE == 'release'
+        run: |
+          # Android Gradle 插件默认随 assembleRelease 执行的 lint 已移至 checks。
+          ./gradlew :app:assembleRelease -x :app:lintVitalRelease --stacktrace
+
+      - name: Name build artifacts by tag version or commit
+        id: package
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME:1}"
+            version="${version//[^a-zA-Z0-9._+-]/-}"
+            build_name="Pexiov-$version"
+          else
+            commit=$(git rev-parse HEAD)
+            build_name="Pexiov-$BUILD_TYPE-${commit:0:8}"
+          fi
+          apk="$build_name.apk"
+          mv app/build/outputs/apk/"$BUILD_TYPE"/*.apk "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          if [[ "$BUILD_TYPE" == release ]]; then
+            mapping="$build_name-mapping.txt"
+            mv app/build/outputs/mapping/release/mapping.txt "$mapping"
+            echo "mapping=$mapping" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign and verify release APK
+        if: env.BUILD_TYPE == 'release'
+        env:
+          APK: ${{ steps.package.outputs.apk }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'pexiov' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Release 签名需要 KEYSTORE_BASE64 和 KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          keystore=$(mktemp "$RUNNER_TEMP/pexiov.XXXXXXXX")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+
+          # 直接签入当前 APK，避免留下未签名副本或额外的 .idsig 文件。
+          apksigner=$(printf '%s\n' "$ANDROID_SDK_DIR"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v4-signing-enabled false "$APK"
+          "$apksigner" verify --verbose "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.apk }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload R8 mapping
+        if: env.BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.mapping }}
+          archive: false
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.apk }}
+          skip-decompress: true
+
+      - name: Generate release notes and attach APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK: ${{ needs.build.outputs.apk }}
+        run: |
+          # 重跑已发布的标签时保留原安装包及其校验信息。
+          if gh release view "$GITHUB_REF_NAME" --json assets,isDraft \
+              --jq 'select(.isDraft == false) | .assets[].name' 2>/dev/null | grep -Fxq "$APK"; then
+            echo "$GITHUB_REF_NAME 已发布 $APK"
+            exit 0
+          fi
+
+          # 应用内更新从相邻两段读取 APK 名称、精确字节数和 SHA-256。
+          size=$(stat -c %s "$APK")
+          digest=$(sha256sum "$APK")
+          printf '`%s` · %s 字节\n\nSHA-256 `%s`\n\n' "$APK" "$size" "${digest%% *}" > notes.md
+          gh release create "$GITHUB_REF_NAME" "$APK" --verify-tag --generate-notes --notes-file notes.md

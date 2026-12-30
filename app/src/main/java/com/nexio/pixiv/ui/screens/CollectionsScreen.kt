@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,30 +28,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.CollectionApi
 import com.nexio.pixiv.data.CollectionItem
+import com.nexio.pixiv.data.ErrorText
+import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.appendCollectionPage
+import com.nexio.pixiv.ui.components.AuthorAvatar
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.PagePullToRefresh
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.WorkArt
+import com.nexio.pixiv.ui.components.WorkCover
+import com.nexio.pixiv.ui.components.coverBand
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.stateItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-
-private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中…", "刷新完成")
 
 /**
  * 珍藏册：pixiv 网页端的 collections。
@@ -64,39 +72,56 @@ private val PullRefreshTexts = listOf("下拉刷新", "松手刷新", "刷新中
 @Composable
 fun CollectionsScreen(
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenCollection: (CollectionItem) -> Unit = {},
     onOpenWeb: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     var items by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
     var offset by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var retryFirst by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
+    var generation by remember { mutableIntStateOf(0) }
     var tagsResolved by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun load(reset: Boolean) {
-        if (!reset && (loading || endReached)) return
+        if (!reset && (!tagsResolved || loading || endReached)) return
+        if (reset) generation++
+        val request = generation
         loading = true
+        failure = null
         try {
             val nextOffset = if (reset) 0 else offset
             val batch = CollectionApi.search(
                 tags = selected.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
                 offset = nextOffset,
             )
+            if (generation != request) return
             if (reset) {
                 items = batch
                 offset = batch.size
             } else {
-                items = items + batch.filterNot { item -> items.any { it.id == item.id } }
+                items = appendCollectionPage(items, batch)
                 offset += batch.size
             }
             endReached = batch.isEmpty()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            if (generation == request) {
+                retryFirst = reset
+                failure = ErrorText.of(e)
+            }
         } finally {
-            loading = false
+            if (generation == request) {
+                loading = false
+                refreshing = false
+            }
         }
     }
 
@@ -114,39 +139,27 @@ fun CollectionsScreen(
             val info = gridState.layoutInfo
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (!endReached && !loading && total > 0 && last >= total - 4) load(reset = false)
+            if (failure == null && !endReached && !loading && total > 0 && last >= total - 4) load(reset = false)
         }
     }
 
     NexioSubPage(
-        title = com.nexio.pixiv.data.I18n.t("珍藏册"),
+        title = com.nexio.pixiv.data.I18n.t(R.string.collections),
         onBack = onBack,
         modifier = modifier,
-        recordKey = items.size,
+        recordKey = listOf(items.size, failure, loading),
     ) { scrollBehavior, _, _ ->
-        val pullState = rememberPullToRefreshState()
-        val refreshColor = NexioTheme.colorScheme.onSurfaceVariant
-        PullToRefresh(
+        PagePullToRefresh(
             isRefreshing = refreshing,
             onRefresh = {
                 if (!refreshing) {
                     refreshing = true
                     scope.launch {
                         load(reset = true)
-                        refreshing = false
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize(),
-            pullToRefreshState = pullState,
             contentPadding = PaddingValues(top = subPageTopPadding(hasSmallTitle = false)),
-            color = refreshColor,
-            refreshTexts = PullRefreshTexts,
-            refreshTextStyle = TextStyle(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = refreshColor,
-            ),
         ) {
             LazyVerticalStaggeredGrid(
                 // 手机横屏（参考 MGAide）：二级网格从 2 列提到 4 列
@@ -161,7 +174,7 @@ fun CollectionsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalItemSpacing = 12.dp,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -174,7 +187,7 @@ fun CollectionsScreen(
                                     val active = tag == selected
                                     NexioText(
                                         text = tag,
-                                        style = NexioTheme.textStyles.footnote2,
+                                        style = NexioTheme.textStyles.footnote1,
                                         color = if (active) {
                                             NexioTheme.colorScheme.onPrimaryContainer
                                         } else {
@@ -182,7 +195,7 @@ fun CollectionsScreen(
                                         },
                                         maxLines = 1,
                                         modifier = Modifier
-                                            .continuousClip(12.dp)
+                                            .clip(ContinuousCapsule)
                                             .background(
                                                 if (active) {
                                                     NexioTheme.colorScheme.primaryContainer
@@ -192,6 +205,9 @@ fun CollectionsScreen(
                                             )
                                             .clickable {
                                                 selected = if (active) "" else tag
+                                                items = emptyList()
+                                                offset = 0
+                                                endReached = false
                                                 scope.launch { load(reset = true) }
                                             }
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -202,26 +218,15 @@ fun CollectionsScreen(
                     }
                 }
                 if (items.isEmpty()) {
-                    item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
-                        Column(
-                            modifier = Modifier.padding(top = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            NexioText(
-                                text = com.nexio.pixiv.data.I18n.t("暂时没有拿到珍藏册，下拉刷新试试"),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            NexioText(
-                                text = "在网页里打开",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .continuousClip(10.dp)
-                                    .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .clickable(onClick = onOpenWeb)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
+                    stateItem(gridState) {
+                        if (!tagsResolved || (loading && !refreshing)) {
+                            LoadingNote()
+                        } else if (failure != null) {
+                            LoadFailure(failure) { scope.launch { load(reset = true) } }
+                        } else {
+                            EmptyState(t(R.string.local_ui_0065)) {
+                                FlatTextButton(text = t(R.string.open_web), onClick = onOpenWeb)
+                            }
                         }
                     }
                 }
@@ -236,11 +241,15 @@ fun CollectionsScreen(
                                 .padding(vertical = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            NexioText(
-                                text = if (endReached) "到底了" else rememberLoadingNote(),
-                                style = NexioTheme.textStyles.footnote2,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
+                            when {
+                                loading && !refreshing -> LoadingMoreNote()
+                                failure != null -> RetryNote(failure.orEmpty()) { scope.launch { load(reset = retryFirst) } }
+                                endReached -> NexioText(
+                                    text = t(R.string.local_ui_0031),
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -251,32 +260,23 @@ fun CollectionsScreen(
 
 @Composable
 private fun CollectionCard(item: CollectionItem, onClick: () -> Unit) {
+    val art = remember(item.coverUrl) { WorkArt(item.coverUrl) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .continuousClip(14.dp)
+            .continuousClip(20.dp)
             .background(NexioTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
             .clickable(onClick = onClick),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-        ) {
-            AsyncImage(
-                model = item.coverUrl,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        WorkCover(art, item.title, Modifier.fillMaxWidth().aspectRatio(1f))
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.fillMaxWidth().coverBand(art).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             NexioText(
                 text = item.title,
-                style = NexioTheme.textStyles.footnote1,
+                color = Color.White,
+                style = NexioTheme.textStyles.body2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -284,18 +284,11 @@ private fun CollectionCard(item: CollectionItem, onClick: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AsyncImage(
-                    model = item.userAvatar,
-                    contentDescription = item.userName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .background(NexioTheme.colorScheme.surfaceVariant, CircleShape),
-                )
+                AuthorAvatar(item.userName, item.userAvatar, 20.dp)
                 NexioText(
                     text = item.userName,
                     style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.84f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

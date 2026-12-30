@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,20 +42,27 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Favorites
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.DonationItem
 import com.nexio.pixiv.data.DonationsClient
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.RetryNote
 import kotlinx.coroutines.launch
 
 /** 名单的加载状态：区分「加载中 / 成功 / 失败」，失败时给重试入口。 */
@@ -124,7 +130,7 @@ internal fun DonateScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         NexioSubPage(
-            title = t("捐赠支持"),
+            title = t(R.string.donate),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(donations, podium, loadState, loadingMore, loadMoreFailed, hasMore),
@@ -139,12 +145,14 @@ internal fun DonateScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .collapsibleTopInset(behavior),
+                    .scrollEdge(listState, behavior)
+                    .collapsibleTopInset(behavior)
+                    .nestedScroll(behavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -189,16 +197,7 @@ private fun DonateHeroCard() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             NexioText(
-                text = t("名字留在这一页"),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 25.sp,
-                color = NexioTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            NexioText(
-                text = t("Pexiov 一直免费、没有广告。如果它帮到了你，欢迎请作者喝杯奶茶，金额随意，每一份支持都会变成下一次更新。"),
+                text = t(R.string.donate_description),
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -211,24 +210,24 @@ private fun DonateHeroCard() {
             ) {
                 DonateQrBlock(
                     imageRes = R.drawable.donate_wechat,
-                    label = t("微信支付"),
+                    label = t(R.string.we_chat_pay),
                     modifier = Modifier.weight(1f),
                 )
                 DonateQrBlock(
                     imageRes = R.drawable.donate_alipay,
-                    label = t("支付宝"),
+                    label = t(R.string.alipay),
                     modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(WarmGold.copy(alpha = if (isDark) 0.14f else 0.18f))
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             ) {
                 NexioText(
-                    text = t("扫码 · 金额随意"),
+                    text = t(R.string.scan_any_amount),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (isDark) WarmGold else Color(0xFF8A5A0B),
@@ -236,9 +235,9 @@ private fun DonateHeroCard() {
             }
             Spacer(Modifier.height(8.dp))
             NexioText(
-                text = t("备注里留句话，名字会出现在下面的支持名单里；不想露面也没关系，会显示成「匿名」"),
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
+                text = t(R.string.donor_name_hint),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -262,7 +261,7 @@ private fun DonateQrBlock(
                 .aspectRatio(1f)
                 .continuousClip(18.dp)
                 .background(Color.White)
-                .border(1.dp, Color.Black.copy(alpha = 0.06f), com.haooz.softglass.shape.ContinuousRoundedRectangle(18.dp)),
+                .continuousBorder(1.dp, Color.Black.copy(alpha = 0.06f), 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -291,7 +290,7 @@ private fun DonateQrBlock(
 @Composable
 private fun SponsorBoard(entries: List<DonationItem>) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SmallTitle(text = t("累计赞助"))
+        SmallTitle(text = t(R.string.top_supporters))
         Spacer(Modifier.height(8.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -328,12 +327,12 @@ private fun PodiumSlot(
         Box(
             modifier = Modifier
                 .size(if (champion) 58.dp else 48.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f))
-                .border(
+                .continuousBorder(
                     width = if (champion) 2.dp else 1.5.dp,
                     color = accent,
-                    shape = CircleShape,
+                    shape = ContinuousCapsule,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -343,7 +342,7 @@ private fun PodiumSlot(
         }
         Spacer(Modifier.height(8.dp))
         NexioText(
-            text = item?.let { donorName(it.nickname) } ?: t("虚位以待"),
+            text = item?.let { donorName(it.nickname) } ?: t(R.string.open_spot),
             fontSize = if (champion) 13.5.sp else 12.5.sp,
             fontWeight = if (champion) FontWeight.SemiBold else FontWeight.Medium,
             color = NexioTheme.colorScheme.onSurface.copy(alpha = if (item == null) 0.35f else 1f),
@@ -394,9 +393,9 @@ private fun RecentSupportHeader() {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SmallTitle(text = t("最近支持"), modifier = Modifier.weight(1f))
+        SmallTitle(text = t(R.string.recent_support), modifier = Modifier.weight(1f))
         NexioText(
-            text = t("持续更新"),
+            text = t(R.string.updated_regularly),
             fontSize = 12.sp,
             color = NexioTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = 12.dp),
@@ -411,13 +410,9 @@ private fun RecentSupportCard(
     onRetry: () -> Unit,
 ) {
     when {
-        loadState == DonateLoadState.Loading && donations.isEmpty() -> FeedbackPlaceholder(text = rememberLoadingNote())
-        loadState == DonateLoadState.Failed && donations.isEmpty() -> FeedbackPlaceholder(
-            text = t("名单暂时没拉下来"),
-            actionText = t("重试"),
-            onAction = onRetry,
-        )
-        donations.isEmpty() -> FeedbackPlaceholder(text = t("还没有公开的捐赠记录"))
+        loadState == DonateLoadState.Loading && donations.isEmpty() -> LoadingNote()
+        loadState == DonateLoadState.Failed && donations.isEmpty() -> LoadFailure(title = t(R.string.local_ui_0047), onRetry = onRetry)
+        donations.isEmpty() -> EmptyState(t(R.string.local_ui_0122))
         else -> Card(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(0.dp),
@@ -446,25 +441,15 @@ private fun SupporterRow(item: DonationItem) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (anonymous) {
-                Icon(
-                    imageVector = NexioIcons.Favorites,
-                    contentDescription = t("匿名"),
-                    tint = NexioTheme.colorScheme.primary.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                NexioText(
-                    text = donorInitial(item.nickname),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NexioTheme.colorScheme.primary,
-                )
-            }
+            DonorAvatar(
+                item = item,
+                size = 40.dp,
+                tint = NexioTheme.colorScheme.primary.copy(alpha = if (anonymous) 0.6f else 1f),
+            )
         }
         Column(
             modifier = Modifier
@@ -524,20 +509,10 @@ private fun DonateListTail(
     onLoadMore: () -> Unit,
 ) {
     when {
-        loadingMore -> NexioText(
-            text = rememberLoadingNote(),
-            fontSize = 12.5.sp,
-            color = NexioTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        )
-        loadMoreFailed -> FlatTextButton(
-            text = t("重试加载更多"),
-            onClick = onLoadMore,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        loadingMore -> LoadingMoreNote()
+        loadMoreFailed -> RetryNote(onRetry = onLoadMore)
         hasMore -> FlatTextButton(
-            text = t("加载更多"),
+            text = t(R.string.load_more),
             onClick = onLoadMore,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -548,8 +523,8 @@ private fun DonateListTail(
 private fun DonorAvatar(item: DonationItem, size: Dp, tint: Color) {
     if (isAnonymousName(item.nickname)) {
         Icon(
-            imageVector = NexioIcons.Favorites,
-            contentDescription = t("匿名"),
+            imageVector = PexiovIcons.Support,
+            contentDescription = t(R.string.anonymous),
             tint = tint,
             modifier = Modifier.size(size * 0.45f),
         )
@@ -566,11 +541,11 @@ private fun DonorAvatar(item: DonationItem, size: Dp, tint: Color) {
 private fun isAnonymousName(name: String): Boolean =
     name.isBlank() || name == "匿名" || name == "Anonymous" || name == "匿名さん"
 
-private fun donorName(name: String): String = if (isAnonymousName(name)) t("匿名") else name
+private fun donorName(name: String): String = if (isAnonymousName(name)) t(R.string.anonymous) else name
 
 /** 取昵称第一个字（按码点，不会把 emoji 或代理对截坏）。 */
 private fun donorInitial(name: String): String {
     val cleaned = name.trim()
-    if (cleaned.isEmpty()) return t("匿")
+    if (cleaned.isEmpty()) return t(R.string.anonymous_short)
     return String(Character.toChars(cleaned.codePointAt(0))).uppercase()
 }

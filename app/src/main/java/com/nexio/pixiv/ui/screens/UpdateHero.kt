@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +61,9 @@ import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousBorder
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.data.ChangelogEntry
@@ -198,7 +199,7 @@ internal fun HeroCardFace(
                             strokeWidth = 0.8.dp.toPx(),
                         )
                     }
-                    .border(
+                    .continuousBorder(
                         width = 0.8.dp,
                         color = onCard.copy(alpha = if (isDark) 0.10f else 0.06f),
                         shape = shape,
@@ -221,9 +222,9 @@ internal fun HeroCardFace(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .border(
-                        width = 1.dp,
-                        color = NexioTheme.colorScheme.primary.copy(alpha = borderAlpha),
+                    .continuousBorder(
+                        width = { 1.dp },
+                        color = { primary.copy(alpha = borderAlpha) },
                         shape = shape,
                     ),
             )
@@ -235,8 +236,7 @@ internal fun HeroCardFace(
 internal fun HeroCardFront(
     version: String,
     entry: ChangelogEntry?,
-    hasUpdate: Boolean,
-    checking: Boolean = false,
+    status: UpdateStatus,
     glass: GlassBackdrop? = null,
     animateIn: Boolean = true,
     onOpenChangelog: () -> Unit,
@@ -273,7 +273,7 @@ internal fun HeroCardFront(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 NexioText(
-                    text = displayVersion(version),
+                    text = t(R.string.local_ui_0036),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.3.sp,
@@ -291,6 +291,7 @@ internal fun HeroCardFront(
         ) {
             AnimatedHeroVersion(heroNumber = heroNumber, color = onCard, animateIn = animateIn)
             if (entry != null) {
+                val changes = I18n.array(entry.changes)
                 Spacer(modifier = Modifier.height(9.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NexioText(
@@ -300,17 +301,17 @@ internal fun HeroCardFront(
                         color = onCard.copy(alpha = 0.42f),
                         maxLines = 1,
                     )
-                    if (entry.changes.isNotEmpty()) {
+                    if (changes.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
                                 .size(3.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(onCard.copy(alpha = 0.22f)),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         NexioText(
-                            text = "${entry.changes.size} ${t("项更新")}",
+                            text = I18n.quantity(R.plurals.changes, changes.size),
                             fontSize = 12.sp,
                             color = onCard.copy(alpha = 0.42f),
                             maxLines = 1,
@@ -327,8 +328,7 @@ internal fun HeroCardFront(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             UpdateStatusAction(
-                hasUpdate = hasUpdate,
-                checking = checking,
+                status = status,
                 glass = glass,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -400,7 +400,7 @@ internal fun HeroMonogram() {
         modifier = Modifier
             .size(38.dp)
             .clip(shape)
-            .border(width = 0.8.dp, color = outline, shape = shape),
+            .continuousBorder(width = 0.8.dp, color = outline, shape = shape),
     ) {
         AppIcon(size = 38.dp, modifier = Modifier.fillMaxSize())
     }
@@ -413,20 +413,16 @@ internal fun HeroMonogram() {
  */
 @Composable
 internal fun UpdateStatusAction(
-    hasUpdate: Boolean,
-    checking: Boolean,
+    status: UpdateStatus,
     glass: GlassBackdrop?,
 ) {
     val colorScheme = NexioTheme.colorScheme
     val isDark = NexioTheme.isDark
-    val actionable = hasUpdate && !checking
+    val actionable = status == UpdateStatus.Available
+    val checking = status == UpdateStatus.Checking
     val isLightTheme = !isDark
     val tint = if (actionable) Color.White else colorScheme.onSurface.copy(alpha = 0.85f)
-    val label = when {
-        checking -> t("检查中…")
-        hasUpdate -> t("发现新版本")
-        else -> t("暂无更新")
-    }
+    val label = t(status.label)
     val containerColor = if (actionable) {
         colorScheme.primary.copy(
             alpha = AppMaterialSettings.solidSurfaceAlpha(if (isLightTheme) 0.72f else 0.62f),
@@ -486,6 +482,7 @@ internal fun UpdateStatusAction(
             tint = when {
                 actionable -> Color.White
                 checking -> colorScheme.primary
+                status == UpdateStatus.Failed -> colorScheme.error
                 else -> colorScheme.onSurface.copy(alpha = 0.30f)
             },
         )
@@ -530,14 +527,14 @@ internal fun StatusDot(
                         scaleY = scale
                         alpha = (1f - pulse) * 0.42f
                     }
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(tint),
             )
         }
         Box(
             modifier = Modifier
                 .size(5.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(tint),
         )
     }
@@ -559,7 +556,7 @@ internal fun ChangelogLink(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
-            text = t("更新日志"),
+            text = t(R.string.changelog),
             fontSize = 13.5.sp,
             color = summary,
             maxLines = 1,

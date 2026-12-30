@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <base-config cleartextTrafficPermitted="true" />
-  <!-- 应用内反馈接口：直连 VPS 的自签证书，只信任随包附带的这张 CA。 -->
-  <domain-config cleartextTrafficPermitted="false">
-    <domain includeSubdomains="false">103.236.70.241</domain>
-    <trust-anchors>
-      <certificates src="@raw/pexiov_feedback_ca" />
-      <certificates src="system" />
-    </trust-anchors>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">localhost</domain>
+    <domain includeSubdomains="false">127.0.0.1</domain>
+    <domain includeSubdomains="false">::1</domain>
   </domain-config>
 </network-security-config>

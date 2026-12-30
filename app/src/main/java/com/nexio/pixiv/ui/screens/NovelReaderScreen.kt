@@ -3,15 +3,12 @@ package com.nexio.pixiv.ui.screens
 import android.content.ClipData
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -31,20 +28,18 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -52,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,14 +69,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipEntry
@@ -90,11 +88,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,30 +104,32 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
 import com.haooz.nexioui.icon.extended.ListView
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.icon.extended.Notes
 import com.haooz.nexioui.icon.extended.Settings
-import com.haooz.nexioui.icon.extended.Theme
-import com.haooz.nexioui.icon.extended.Translate
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.slider.Slider
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.MainActivity
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslationCache
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.HistoryStore
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelBlock
@@ -143,12 +147,16 @@ import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesRef
+import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
 import com.nexio.pixiv.data.displayNovelLines
 import com.nexio.pixiv.data.isTranslatableProse
 import com.nexio.pixiv.data.resolveReaderHeadingTitle
 import com.nexio.pixiv.ui.NovelViewModel
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberLoadingNote
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -163,25 +171,26 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-/** 顶栏与底栏给正文留出的高度（正文不会钻到玻璃控件下面）。 */
-private val ReaderTopChromeHeight = 54.dp
-private val ReaderBottomChromeHeight = 148.dp
-
-/** 手机横屏：顶/底 chrome 压缩后给正文留出的高度（底部工具排改为单行，不再叠两行）。 */
-private val ReaderLandscapeTopChromeHeight = 48.dp
-private val ReaderLandscapeBottomChromeHeight = 64.dp
 
 /** 搜索命中的高亮底色：在浅色/夜里纸面上都看得清。 */
 private val ReaderSearchHighlight = Color(0x55F5A623)
 
-private object PageTurnSettled : CancellationException("Paged turn settled")
+/** 页内左上角页眉：固定 14sp 字号（行高 18dp），与正文标题间隔 16dp。 */
+private val ReaderRunningHeaderHeight = 18.dp
+private val ReaderRunningHeaderGap = 16.dp
 
 /** 翻页控制器：连续点击边缘时在动画途中改目标页，不会重新起一段动画而卡顿。 */
 private class PagedTurnController {
+    /** 页面在自动翻页动画期间禁用 Pager 自身手势，避免点击被 Pager 当成拖动把动画拽停。 */
+    var active by mutableStateOf(false)
     var targetPage by mutableStateOf<Int?>(null)
     var job: Job? = null
     var token: Int = 0
@@ -191,7 +200,7 @@ private class PagedTurnController {
     var waveDirJob: Job? = null
 
     val isActive: Boolean
-        get() = targetPage != null || job?.isActive == true
+        get() = active || targetPage != null || job?.isActive == true
 }
 
 /** 延迟到 pager / list 建好之后才确定的「跳到某个正文块」动作。 */
@@ -209,19 +218,20 @@ internal class NovelViewerRequest(val pages: List<NovelViewerPage>, val startInd
  * 沉浸式小说阅读器（界面照 Hikari-Pixiv 的阅读页）。
  *
  * - 内容画在采样层里，顶栏 / 底栏的圆钮都用 NexioUI 的玻璃 IconButton 采这一层（半透明）；
- * - 顶栏：返回圆钮 + 胶囊标题（或全文搜索栏）+ 更多圆钮；底栏：百分比、滑条与左右圆钮、六颗工具圆钮；
+ * - 顶栏：返回圆钮 + 胶囊标题（或全文搜索栏）+ 更多圆钮；底栏：百分比、滑条与左右圆钮、五颗工具圆钮；
  * - 正文首屏是书名 + 作者，分页或滚动由 [NovelReaderSettings] 决定；
- * - 翻页动画支持滑动 / 仿真 / 段落接续 / 覆盖；点击左右边缘连点跟手，不再误收放工具栏；
+ * - 翻页方式支持平移 / 仿真 / 段落接续 / 覆盖 / 上下滚动；点击左右边缘连点跟手，不再误收放工具栏；
  * - 翻译在阅读器里直接跑，原文 / 译文 / 双语对照随时切；阅读进度写回浏览历史，书签存 [NovelBookmarks]。
  */
 @Composable
 internal fun NovelReaderScreen(
     novel: Novel,
+    isTopLayer: () -> Boolean,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenSeries: (SeriesRef) -> Unit = {},
     onOpenEpisode: (Novel) -> Unit = {},
     onOpenAi: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -242,7 +252,8 @@ internal fun NovelReaderScreen(
         style.font,
         style.paged,
         style.horizontalMargin,
-        style.verticalMargin,
+        style.verticalMarginTop,
+        style.verticalMarginBottom,
         style.paragraphSpacing,
         style.indent,
         style.showRuby,
@@ -312,7 +323,7 @@ internal fun NovelReaderScreen(
         }
         list.toIntArray()
     }
-    val chapters = remember(blocks) { NovelBlocks.resolveChapters(blocks, t("序章")) }
+    val chapters = remember(blocks, I18n.locale) { NovelBlocks.resolveChapters(blocks, t(R.string.prologue)) }
     val authorIndent = remember(blocks) { NovelBlocks.hasExplicitAuthorIndentation(blocks) }
 
     // ── 翻译（阅读器内直接跑） ─────────────────────────────
@@ -410,7 +421,7 @@ internal fun NovelReaderScreen(
         val cache = store ?: return
         if (translateJob != null || progress.complete) return
         if (!AiSettings.isReady()) {
-            toast(t("先启用翻译并配置当前引擎喵"))
+            toast(t(R.string.translation_setup_hint))
             onOpenAi()
             return
         }
@@ -428,18 +439,37 @@ internal fun NovelReaderScreen(
             }
         }
         translateJob = scope.launch {
+            var warned = false
+            var latest = before
+            var update: Job? = null
             try {
                 AiTranslator.translateNovel(lines, before, engine, rules, language, only) { snapshot ->
                     withContext(NonCancellable) {
-                        cache.save(snapshot)
-                        withContext(Dispatchers.Main.immediate) { progress = snapshot }
+                        val saved = cache.save(snapshot)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!saved && !warned) {
+                                toast(t(R.string.novel_translations) + " · " + t(R.string.save_failed))
+                                warned = true
+                            }
+                            // 每个断点都已落盘，短时间内多批返回时只用最近一批重新排版。
+                            latest = snapshot
+                            if (update?.isActive != true) {
+                                progress = latest
+                                update = scope.launch {
+                                    delay(500)
+                                    progress = latest
+                                }
+                            }
+                        }
                     }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                toast(t("翻译中断，请检查当前服务配置"))
+                toast(t(R.string.translation_stopped))
             } finally {
+                update?.cancel()
+                progress = latest
                 translateJob = null
             }
         }
@@ -477,8 +507,10 @@ internal fun NovelReaderScreen(
 
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    if (isTopLayer()) ReaderSystemBars(palette.dark) { chrome }
+    // 收放系统栏不改变正文可用高度，否则阅读时每次点按都会重新分页。
+    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
 
     val view = LocalView.current
     DisposableEffect(style.keepScreenOn) {
@@ -499,6 +531,9 @@ internal fun NovelReaderScreen(
     val repository = remember { PixivRepository() }
     val imageUrls = remember(novel.id) { mutableStateMapOf<String, String>() }
     val imageRatios = remember(novel.id) { mutableStateMapOf<String, Float>() }
+    // 快照只在插图地址 / 比例真正变化时重算：否则每次重组（切工具栏、翻页、改设置）都要整表复制并做整表 equals 比较。
+    val resolvedImageUrls by remember(novel.id) { derivedStateOf { imageUrls.toMap() } }
+    val resolvedImageRatios by remember(novel.id) { derivedStateOf { imageRatios.toMap() } }
     val imageBounds = remember(novel.id) { HashMap<String, Rect>() }
     LaunchedEffect(shown.embeddedImages) {
         shown.embeddedImages.forEach { (key, image) ->
@@ -535,7 +570,7 @@ internal fun NovelReaderScreen(
         val found = if (imageRatios.containsKey(key)) imageRatios[key] else fallback.firstNotNullOfOrNull { imageRatios[it] }
         return found ?: 0f
     }
-    val viewerPages = remember(blocks, imageUrls.toMap(), shown.embeddedImages) {
+    val viewerPages = remember(blocks, resolvedImageUrls, shown.embeddedImages) {
         blocks.mapNotNull { raw ->
             val block = raw as? NovelBlock.Image ?: return@mapNotNull null
             val url = imageUrls[block.imageId]
@@ -559,6 +594,13 @@ internal fun NovelReaderScreen(
 
     // ── 系列下一话 / 最新话 ────────────────────────────────
     val seriesRef = shown.seriesRef
+    val readingOwner = remember(novel.id) { SeriesApi.owner }
+    val pageVisible = LocalPageVisible.current && !LocalContentFrozen.current
+    LaunchedEffect(seriesRef, restored, pageVisible, readingOwner) {
+        if (restored && pageVisible && seriesRef != null && readingOwner > 0 && readingOwner == SeriesApi.owner) {
+            SeriesStore.markRead(seriesRef, shown.id)
+        }
+    }
     var seriesNext by remember(novel.id) { mutableStateOf<SeriesNextInfo?>(null) }
     var seriesLatest by remember(novel.id) { mutableStateOf(false) }
     var seriesLoaded by remember(novel.id) { mutableStateOf(false) }
@@ -610,32 +652,38 @@ internal fun NovelReaderScreen(
 
     val contentBackdrop = rememberLayerBackdrop()
     val noneTier = AppMaterialSettings.isNoneTier()
-    // 结构变化（chrome / 重新分页 / 纸面）才自增；翻页与滚动的重录判据在绘制期读，见下方 mustRecord
+    // 结构变化（重新分页 / 纸面）才自增；翻页与滚动的重录判据在绘制期读，见下方 mustRecord
     var recordTick by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val pageMaxWidth = maxWidth
         val horizontalPad = style.horizontalMargin.dp
-        val verticalPad = style.verticalMargin.dp
-        // 手机横屏（参考 MGAide）：高度只有 360~430dp，上下 chrome 若照竖屏留 54+148dp，
-        // 正文只剩两百来 dp。横屏改为顶栏 48dp + 底栏单行 64dp，正文区域显著变大。
+        val paragraphGap = with(density) { (style.fontSize * style.paragraphSpacing).sp.toDp() }
+        // 上下不再预留顶栏 / 底栏高度：状态栏 / 导航条之外只按边距档位排（适中上 20dp、下 40dp）。
         val isPhoneLandscape = rememberIsPhoneLandscape()
-        val topInset = statusTop + if (isPhoneLandscape) ReaderLandscapeTopChromeHeight else ReaderTopChromeHeight
-        // 分页模式底部工具栏是浮层（同 Hikari：只留导航条 + 4dp），不再给整块 148dp 留空；
-        // 滚动模式仍保留底部留白，结尾几段才能滑到工具栏上方。
-        val bottomInset = navBottom + when {
-            style.paged -> 4.dp
-            isPhoneLandscape -> ReaderLandscapeBottomChromeHeight
-            else -> ReaderBottomChromeHeight
-        }
+        val topInset = statusTop + style.verticalMarginTop.dp
+        val footerHeight = with(density) { 18.sp.toDp().coerceAtLeast(16.dp) }
+        val footerStatus = rememberReaderFooterStatus()
+        val bottomInset = maxOf(navBottom + style.verticalMarginBottom.dp, ReaderFooterBottom + footerHeight + ReaderFooterGap)
         val contentWidth = with(density) { (maxWidth - horizontalPad * 2).roundToPx().coerceAtLeast(0) }
         val contentHeight = with(density) {
-            (maxHeight - verticalPad * 2 - topInset - bottomInset).roundToPx().coerceAtLeast(0)
+            (maxHeight - topInset - bottomInset - ReaderRunningHeaderHeight - ReaderRunningHeaderGap)
+                .roundToPx().coerceAtLeast(0)
         }
-        val isRtlPager = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val resolvedImageUrls = imageUrls.toMap()
-        val resolvedImageRatios = imageRatios.toMap()
-        val pages = remember(
+        val layoutDirection = LocalLayoutDirection.current
+        val isRtlPager = layoutDirection == LayoutDirection.Rtl
+        var pages by remember(novel.id) { mutableStateOf<List<ReaderPage>>(emptyList()) }
+        var scrollStarts by remember(novel.id) { mutableStateOf(DoubleArray(0)) }
+        var paginating by remember(novel.id) { mutableStateOf(false) }
+        val paginationMutex = remember(novel.id) { Mutex() }
+        val paginationToken = remember(novel.id) { mutableIntStateOf(0) }
+        // 分页单独用一份 TextMeasurer + FontFamily.Resolver，只在后台协程里串行访问，
+        // 不和组合期主线程上的 measurer 共用缓存。
+        val paginationFontResolver = remember { createFontFamilyResolver(context.applicationContext) }
+        val paginationMeasurer = remember(paginationFontResolver, density, layoutDirection) {
+            TextMeasurer(paginationFontResolver, density, layoutDirection)
+        }
+        LaunchedEffect(
             blocks,
             displayLines,
             layoutStyle,
@@ -655,39 +703,55 @@ internal fun NovelReaderScreen(
             resolvedImageRatios,
             seriesRef != null,
         ) {
-            if (!layoutStyle.paged || blocks.isEmpty() || contentWidth <= 0 || contentHeight <= 0) {
-                emptyList()
-            } else {
-                paginateNovel(
-                    blocks = blocks,
-                    displayLines = displayLines,
-                    lineIndexOfBlock = lineIndexOfBlock,
-                    style = layoutStyle,
-                    hasExplicitAuthorIndent = authorIndent,
-                    widthPx = contentWidth,
-                    heightPx = contentHeight,
-                    density = density,
-                    measurer = measurer,
-                    bodyStyle = baseBodyStyle,
-                    chapterStyle = baseChapterStyle,
-                    headingTitle = headingTitle.primary,
-                    headingAuthor = shown.userName,
-                    headingStyle = baseHeadingStyle,
-                    linkColor = ReaderLinkColor,
-                    highlightQuery = activeHighlightQuery,
-                    highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
-                    onJumpPage = { page ->
-                        NovelBlocks.blockIndexForSectionPage(blocks, page)?.let { jumpToBlock(it) }
-                    },
-                    onJumpUri = ::openUri,
-                    headingOriginalTitle = headingTitle.originalSubtitle,
-                    imageUrls = resolvedImageUrls,
-                    imageRatios = resolvedImageRatios,
-                    hasSeriesEnd = seriesRef != null,
-                    sourceBodyStyle = baseSourceStyle,
-                    sourceChapterStyle = baseSourceChapterStyle,
-                    pairedBodyStyle = basePairedBodyStyle,
-                )
+            if (blocks.isEmpty() || contentWidth <= 0 || contentHeight <= 0) {
+                paginationToken.intValue++
+                pages = emptyList()
+                scrollStarts = DoubleArray(0)
+                paginating = false
+                return@LaunchedEffect
+            }
+            val token = ++paginationToken.intValue
+            paginating = true
+            val computed = withContext(Dispatchers.Default) {
+                paginationMutex.withLock {
+                    ensureActive()
+                    val result = paginateNovel(
+                        blocks = blocks,
+                        displayLines = displayLines,
+                        lineIndexOfBlock = lineIndexOfBlock,
+                        style = layoutStyle,
+                        hasExplicitAuthorIndent = authorIndent,
+                        widthPx = contentWidth,
+                        heightPx = contentHeight,
+                        density = density,
+                        measurer = paginationMeasurer,
+                        bodyStyle = baseBodyStyle,
+                        chapterStyle = baseChapterStyle,
+                        headingTitle = headingTitle.primary,
+                        headingAuthor = shown.userName,
+                        headingStyle = baseHeadingStyle,
+                        linkColor = ReaderLinkColor,
+                        highlightQuery = activeHighlightQuery,
+                        highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
+                        onJumpPage = { page ->
+                            NovelBlocks.blockIndexForSectionPage(blocks, page)?.let { jumpToBlock(it) }
+                        },
+                        onJumpUri = ::openUri,
+                        headingOriginalTitle = headingTitle.originalSubtitle,
+                        imageUrls = resolvedImageUrls,
+                        imageRatios = resolvedImageRatios,
+                        hasSeriesEnd = seriesRef != null,
+                        sourceBodyStyle = baseSourceStyle,
+                        sourceChapterStyle = baseSourceChapterStyle,
+                        pairedBodyStyle = basePairedBodyStyle,
+                    )
+                    if (layoutStyle.paged) result to DoubleArray(0) else emptyList<ReaderPage>() to result.scrollPageStarts()
+                }
+            }
+            if (paginationToken.intValue == token) {
+                pages = computed.first
+                scrollStarts = computed.second
+                paginating = false
             }
         }
         val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
@@ -734,10 +798,11 @@ internal fun NovelReaderScreen(
         }
         val latestReaderPages by rememberUpdatedState(pages)
         val latestPaged by rememberUpdatedState(style.paged)
-        val latestVolumeKey by rememberUpdatedState(style.volumeKeyPaging)
+        val latestIsTopLayer by rememberUpdatedState(isTopLayer)
         fun cancelPendingPageTurn() {
             pagedTurn.token++
             pagedTurn.acceptingRetarget = false
+            pagedTurn.active = false
             pagedTurn.targetPage = null
             pagedTurn.job?.cancel()
             pagedTurn.job = null
@@ -760,6 +825,7 @@ internal fun NovelReaderScreen(
                 return true
             }
             val token = ++pagedTurn.token
+            pagedTurn.active = true
             pagedTurn.targetPage = nextPage
             pagedTurn.acceptingRetarget = false
             pagedTurn.job?.cancel()
@@ -776,40 +842,38 @@ internal fun NovelReaderScreen(
                         val startPos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                         val anim = Animatable(startPos)
                         pagedTurn.acceptingRetarget = true
-                        try {
-                            coroutineScope {
-                                snapshotFlow { pagedTurn.targetPage }
-                                    .collectLatest { goal ->
-                                        if (goal == null) return@collectLatest
-                                        anim.animateTo(
-                                            targetValue = goal.toFloat(),
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = 800f,
-                                                visibilityThreshold = 0.002f,
-                                            ),
-                                        ) {
-                                            val actual = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                                            val deltaPx = (value - actual) * pagePitchPx
-                                            if (abs(deltaPx) > 0.01f) {
-                                                scrollBy(deltaPx)
-                                            }
-                                        }
-                                        with(pagerState) { scrollScope.updateCurrentPage(goal, 0f) }
-                                        if (pagedTurn.targetPage == goal) {
-                                            pagedTurn.acceptingRetarget = false
-                                            pagedTurn.targetPage = null
-                                            throw PageTurnSettled
-                                        }
+                        // 动画收尾把 targetPage 置空，takeWhile 让收集正常结束；
+                        // 不能用抛 CancellationException 的方式跳出 collectLatest，否则 scroll 协程不会收尾，
+                        // active 一直为 true，之后 Pager 手势会被永久禁用。
+                        snapshotFlow { pagedTurn.targetPage }
+                            .takeWhile { it != null }
+                            .collectLatest { goal ->
+                                if (goal == null) return@collectLatest
+                                anim.animateTo(
+                                    targetValue = goal.toFloat(),
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = 800f,
+                                        visibilityThreshold = 0.002f,
+                                    ),
+                                ) {
+                                    val actual = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                    val deltaPx = (value - actual) * pagePitchPx
+                                    if (abs(deltaPx) > 0.01f) {
+                                        scrollBy(deltaPx)
                                     }
+                                }
+                                with(pagerState) { scrollScope.updateCurrentPage(goal, 0f) }
+                                if (pagedTurn.targetPage == goal) {
+                                    pagedTurn.acceptingRetarget = false
+                                    pagedTurn.targetPage = null
+                                }
                             }
-                        } catch (_: PageTurnSettled) {
-                            // Settled cleanly at latest requested target page.
-                        }
                     }
                 } finally {
                     if (pagedTurn.token == token) {
                         pagedTurn.acceptingRetarget = false
+                        pagedTurn.active = false
                         pagedTurn.targetPage = null
                         pagedTurn.job = null
                     }
@@ -825,7 +889,7 @@ internal fun NovelReaderScreen(
             currentBlock = clamped
             if (style.paged) {
                 if (pages.isNotEmpty()) {
-                    val targetPage = pages.indexOfLast { it.blockIndex <= clamped }.coerceAtLeast(0)
+                    val targetPage = pages.pageForBlock(clamped)
                     cancelPendingPageTurn()
                     pagedTurn.job = scope.launch { pagerState.animateScrollToPage(targetPage) }
                 }
@@ -854,24 +918,30 @@ internal fun NovelReaderScreen(
                 moved
             }
         }
-        // 结构变化才自增 recordKey：chrome 收放、重新分页（译文 / 排版 / 搜索高亮）、换纸面
-        LaunchedEffect(pages, chrome, palette, displayLines, headingTitle, searchActive) { recordTick++ }
+        // 工具栏在采样层外，收放时正文没有变化，不触发整页重录。
+        LaunchedEffect(pages, palette, displayLines, headingTitle, searchActive) { recordTick++ }
 
         // 断点恢复：进来只做一次
-        LaunchedEffect(blocks, pages.size, style.paged) {
+        LaunchedEffect(blocks, pages.size, style.paged, paginating) {
             if (blocks.isEmpty() || restored) return@LaunchedEffect
+            // 分页还在后台计算时先别置 restored，等 pages 出来后再恢复断点页。
+            if (style.paged && pages.isEmpty()) return@LaunchedEffect
             val entry = session ?: HistoryStore.openNovel(shown).also { session = it }
             val saved = entry.progress
             if (saved != null) {
                 val lineIndex = saved.resolve(lines)
                 val block = lineIndex?.let { blockOfLine.getOrNull(it) }
-                if (block != null) {
+                if (lineIndex != null && block != null) {
                     currentBlock = block
                     if (style.paged && pages.isNotEmpty()) {
-                        val page = pages.indexOfLast { it.blockIndex <= block }.coerceAtLeast(0)
+                        val page = pages.pageForBlock(block, saved, lines[lineIndex])
                         pagerState.scrollToPage(page)
                     } else if (!style.paged) {
-                        listState.scrollToItem(block + 1)
+                        val row = block + 1
+                        listState.scrollToItem(row)
+                        val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }?.size ?: 0
+                        val offset = saved.offsetFor(lines[lineIndex], size)
+                        if (offset > 0) listState.scrollToItem(row, offset)
                     }
                 }
             }
@@ -881,20 +951,24 @@ internal fun NovelReaderScreen(
         fun persist() {
             val entry = session ?: return
             if (!restored || blocks.isEmpty()) return
-            val block = if (style.paged) {
-                pages.getOrNull(pagerState.currentPage)?.blockIndex ?: currentBlock
+            val position = if (style.paged) {
+                pages.getOrNull(pagerState.currentPage)?.progress(lines, lineIndexOfBlock)
             } else {
-                (listState.firstVisibleItemIndex - 1).coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
+                val row = listState.firstVisibleItemIndex
+                val line = lineIndexOfBlock.getOrNull((row - 1).coerceAtLeast(0)) ?: return
+                val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }?.size ?: return
+                val offset = if (row == 0) 0 else listState.firstVisibleItemScrollOffset
+                NovelProgress.capture(lines, line, offset, size)
             }
-            val lineIndex = lineIndexOfBlock.getOrNull(block) ?: return
-            HistoryStore.saveNovel(entry, NovelProgress.capture(lines, lineIndex, 0, 1))
+            if (position != null) HistoryStore.saveNovel(entry, position)
         }
 
+        val latestPersist by rememberUpdatedState(::persist)
         LaunchedEffect(pagerState, pages.size, style.paged) {
             if (!style.paged) return@LaunchedEffect
             snapshotFlow { pagerState.settledPage }.collect { page ->
                 pages.getOrNull(page)?.let { currentBlock = it.blockIndex }
-                persist()
+                latestPersist()
             }
         }
         LaunchedEffect(listState, style.paged) {
@@ -902,22 +976,24 @@ internal fun NovelReaderScreen(
             snapshotFlow { listState.isScrollInProgress }.collect { moving ->
                 if (!moving) {
                     currentBlock = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
-                    persist()
+                    latestPersist()
                 }
             }
         }
-        DisposableEffect(Unit) {
-            onDispose { persist() }
+        DisposableEffect(novel.id) {
+            onDispose { latestPersist() }
         }
 
-        // 音量键翻页
-        DisposableEffect(novel.id) {
-            NovelReaderSettings.volumeKeyHandler = handler@{ next ->
-                if (!latestVolumeKey || !latestPaged) return@handler false
-                latestTurnPagedBy(if (next) 1 else -1)
-                true
-            }
-            onDispose { NovelReaderSettings.volumeKeyHandler = null }
+        val volumeKeys = (LocalActivity.current as? MainActivity)?.readerVolumeKeys
+        DisposableEffect(volumeKeys, novel.id) {
+            val unregister = volumeKeys?.register(
+                active = {
+                    latestIsTopLayer() && latestReaderPages.isNotEmpty() && viewerRequest == null &&
+                        !showSettings && !showToc && !showBookmarks && !showMore && !searchActive
+                },
+                turn = { latestTurnPagedBy(it) },
+            )
+            onDispose { unregister?.invoke() }
         }
 
         // 搜索：命中列表变化后自动跳到当前进度之后的第一个命中
@@ -932,7 +1008,7 @@ internal fun NovelReaderScreen(
             searchQuery = ""
         }
 
-        // 顶栏搜索栏展开 / 收起进度（状态提到外面，动画跨 AnimatedVisibility 过渡保留）
+        // 顶栏搜索栏展开 / 收起进度
         val searchProgress = remember { Animatable(if (searchActive) 1f else 0f) }
         LaunchedEffect(searchActive) {
             searchProgress.animateTo(
@@ -1029,7 +1105,8 @@ internal fun NovelReaderScreen(
                                         if ((change.position - downPosition).getDistance() > touchSlop) {
                                             canceled = true
                                         }
-                                        if (change.uptimeMillis - downUptime >= longPressTimeout) {
+                                        // 翻页动画进行中的连续跟手点击不按长按丢弃，避免动画/排版卡顿导致连点失效。
+                                        if (!interceptInInitial && change.uptimeMillis - downUptime >= longPressTimeout) {
                                             canceled = true
                                         }
                                         if (interceptInInitial && change.pressed && !canceled) {
@@ -1074,7 +1151,7 @@ internal fun NovelReaderScreen(
                         when {
                             error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 NexioText(text = error ?: "", color = palette.subtle, textAlign = TextAlign.Center)
-                                com.haooz.nexioui.button.FlatTextButton(text = t("重试"), onClick = { viewModel.load() })
+                                com.haooz.nexioui.button.FlatTextButton(text = t(R.string.retry), onClick = { viewModel.load() })
                             }
                             else -> NexioText(text = rememberLoadingNote(), color = palette.subtle)
                         }
@@ -1087,6 +1164,7 @@ internal fun NovelReaderScreen(
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = !pagedTurn.isActive,
                         pageSpacing = 0.dp,
                         beyondViewportPageCount = 1,
                         flingBehavior = PagerDefaults.flingBehavior(
@@ -1100,7 +1178,7 @@ internal fun NovelReaderScreen(
                     ) { pageIndex ->
                         val page = pages.getOrNull(pageIndex)
                         val pageModifier = when (pageAnim) {
-                            ReaderPageAnimation.SLIDE ->
+                            ReaderPageAnimation.SLIDE, ReaderPageAnimation.SCROLL ->
                                 Modifier
                                     .fillMaxSize()
                                     .background(palette.background)
@@ -1124,7 +1202,7 @@ internal fun NovelReaderScreen(
                                         if (pageOffset > 0.001f && pageOffset < 1f) {
                                             drawRect(
                                                 color = Color.Black.copy(
-                                                    alpha = pageOffset * if (palette.dark) 0.28f else 0.10f,
+                                                    alpha = pageOffset * if (palette.dark) 0.15f else 0.05f,
                                                 ),
                                             )
                                             val shadowW = 26.dp.toPx()
@@ -1136,7 +1214,7 @@ internal fun NovelReaderScreen(
                                             )
                                             val edgeFade = (pageOffset * 6f).coerceIn(0f, 1f) *
                                                 ((1f - pageOffset) * 6f).coerceIn(0f, 1f)
-                                            val shadowAlpha = (if (palette.dark) 0.55f else 0.24f) * edgeFade
+                                            val shadowAlpha = (if (palette.dark) 0.34f else 0.13f) * edgeFade
                                             drawRect(
                                                 brush = Brush.horizontalGradient(
                                                     colors = if (isRtlPager) {
@@ -1329,39 +1407,73 @@ internal fun NovelReaderScreen(
                                         }
                                     }
                         }
-                        Box(
-                            modifier = pageModifier.padding(
-                                start = horizontalPad,
-                                end = horizontalPad,
-                                top = topInset + verticalPad,
-                                bottom = bottomInset + verticalPad,
-                            ),
-                        ) {
-                            if (page != null) {
-                                ReaderPageBody(
-                                    page = page,
-                                    bodyStyle = bodyStyle,
-                                    pairedBodyStyle = pairedBodyStyle,
-                                    sourceStyle = sourceStyle,
-                                    chapterStyle = chapterStyle,
-                                    sourceChapterStyle = sourceChapterStyle,
-                                    headingStyle = headingStyle,
+                        Box(modifier = pageModifier) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = horizontalPad,
+                                        end = horizontalPad,
+                                        top = topInset,
+                                        bottom = bottomInset,
+                                    ),
+                            ) {
+                                if (page != null) {
+                                    val chapterTitle = chapters.lastOrNull { it.blockIndex <= page.blockIndex }?.title.orEmpty()
+                                    val chapterFirstPage = page.slices.any { it is ReaderSlice.Chapter && !it.original }
+                                    ReaderRunningHeader(
+                                        title = if (chapterFirstPage) headingTitle.primary else chapterTitle.ifBlank {
+                                            headingTitle.primary
+                                        },
+                                        palette = palette,
+                                    )
+                                    Spacer(Modifier.height(ReaderRunningHeaderGap))
+                                    ReaderPageBody(
+                                        page = page,
+                                        bodyStyle = bodyStyle,
+                                        pairedBodyStyle = pairedBodyStyle,
+                                        sourceStyle = sourceStyle,
+                                        chapterStyle = chapterStyle,
+                                        sourceChapterStyle = sourceChapterStyle,
+                                        headingStyle = headingStyle,
+                                        palette = palette,
+                                        paragraphSpacing = paragraphGap,
+                                        pageIndex = pageIndex,
+                                        pagerState = pagerState,
+                                        pageAnimation = pageAnim,
+                                        waveDirection = { pagedTurn.waveDirection.value },
+                                        fullPageWidthPx = fullPageWidthPx,
+                                        isRtl = isRtlPager,
+                                        highlightQuery = activeHighlightQuery,
+                                        highlightColor = if (activeHighlightQuery.isNotBlank()) {
+                                            ReaderSearchHighlight
+                                        } else {
+                                            Color.Unspecified
+                                        },
+                                        imageBounds = imageBounds,
+                                        onOpenImage = ::openImage,
+                                        onImageLoaded = { recordTick++ },
+                                        seriesEnd = seriesEnd,
+                                    )
+                                }
+                            }
+                            if (page != null && LocalPageVisible.current) {
+                                ReaderPageFooterOverlay(
+                                    page = pageIndex + 1,
+                                    total = pages.size,
                                     palette = palette,
-                                    paragraphSpacing = style.paragraphSpacing.dp,
-                                    pageIndex = pageIndex,
-                                    pagerState = pagerState,
-                                    pageAnimation = pageAnim,
-                                    waveDirection = { pagedTurn.waveDirection.value },
-                                    fullPageWidthPx = fullPageWidthPx,
-                                    isRtl = isRtlPager,
-                                    highlightQuery = activeHighlightQuery,
-                                    highlightColor = if (activeHighlightQuery.isNotBlank()) ReaderSearchHighlight else Color.Unspecified,
-                                    imageBounds = imageBounds,
-                                    onOpenImage = ::openImage,
-                                    onImageLoaded = { recordTick++ },
-                                    seriesEnd = seriesEnd,
+                                    horizontalPad = horizontalPad,
+                                    rowHeight = footerHeight,
+                                    status = footerStatus,
+                                    visible = { !chrome },
+                                    modifier = Modifier.align(Alignment.BottomCenter),
                                 )
                             }
+                        }
+                    }
+                    if (pages.isEmpty() && paginating) {
+                        ScrollablePageState(padding = PaddingValues(top = topInset, bottom = SubPageBottomPadding)) {
+                            LoadingNote(text = t(R.string.loading_text), color = palette.subtle)
                         }
                     }
                 } else {
@@ -1371,10 +1483,10 @@ internal fun NovelReaderScreen(
                         contentPadding = PaddingValues(
                             start = horizontalPad,
                             end = horizontalPad,
-                            top = topInset + verticalPad,
-                            bottom = bottomInset + verticalPad,
+                            top = topInset,
+                            bottom = bottomInset,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(style.paragraphSpacing.dp),
+                        verticalArrangement = Arrangement.spacedBy(paragraphGap),
                     ) {
                         item(key = "heading") {
                             Column(
@@ -1461,14 +1573,14 @@ internal fun NovelReaderScreen(
                                                 ?.coerceIn(0.35f, 4f) ?: 1.4f
                                             AsyncImage(
                                                 model = url,
-                                                contentDescription = t("插图"),
+                                                contentDescription = t(R.string.illustration_image),
                                                 contentScale = ContentScale.Fit,
                                                 onSuccess = { recordTick++ },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(vertical = 6.dp)
                                                     .aspectRatio(ratio)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .continuousClip(10.dp)
                                                     .clickable { openImage(block.imageId) }
                                                     .onGloballyPositioned {
                                                         imageBounds[block.imageId] = it.boundsInRoot()
@@ -1476,7 +1588,7 @@ internal fun NovelReaderScreen(
                                             )
                                         } else {
                                             NexioText(
-                                                text = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·",
+                                                text = block.pixivIllustId?.let { t(R.string.image_pid, it) } ?: t(R.string.inline_image),
                                                 style = NexioTheme.textStyles.footnote1,
                                                 color = palette.subtle,
                                                 textAlign = TextAlign.Center,
@@ -1555,19 +1667,19 @@ internal fun NovelReaderScreen(
                                             }
                                             Column(verticalArrangement = Arrangement.spacedBy(BilingualPairGap)) {
                                                 CompositionLocalProvider(LocalReaderInk provides palette.subtle) {
-                                                    BasicText(
+                                                    JustifiedReaderText(
                                                         text = sourceRendered.text,
                                                         inlineContent = sourceRendered.inline,
                                                         style = sourceStyle,
-                                                        modifier = Modifier.readerOriginalRule(palette.subtle),
+                                                        modifier = Modifier.readerOriginalRule(palette.subtle).fillMaxWidth(),
                                                     )
                                                 }
                                                 CompositionLocalProvider(LocalReaderInk provides palette.ink) {
-                                                    BasicText(
+                                                    JustifiedReaderText(
                                                         text = translatedRendered.text,
                                                         inlineContent = translatedRendered.inline,
                                                         style = pairedBodyStyle,
-                                                        modifier = Modifier.absolutePadding(left = OriginalRuleInset),
+                                                        modifier = Modifier.absolutePadding(left = OriginalRuleInset).fillMaxWidth(),
                                                     )
                                                 }
                                             }
@@ -1608,10 +1720,11 @@ internal fun NovelReaderScreen(
                                                 )
                                             }
                                             CompositionLocalProvider(LocalReaderInk provides palette.ink) {
-                                                BasicText(
+                                                JustifiedReaderText(
                                                     text = rendered.text,
                                                     inlineContent = rendered.inline,
                                                     style = bodyStyle,
+                                                    modifier = Modifier.fillMaxWidth(),
                                                 )
                                             }
                                         }
@@ -1628,21 +1741,20 @@ internal fun NovelReaderScreen(
         }
 
         // ── 顶部 chrome（采样层外，NexioUI 玻璃圆钮） ────────
-        AnimatedVisibility(
-            visible = chrome || searchActive,
-            enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { -it / 2 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { -it / 2 },
+        ReaderChromeLayer(
+            visible = { chrome || searchActive },
+            slide = (-20).dp,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             val p = searchProgress.value.coerceIn(0f, 1f)
             val showSearchUi = searchActive || p > 0.01f
-            val showTitleUi = !searchActive || p < 0.99f
+            val showActions = !searchActive || p < 0.99f
             val slideDir = if (isRtlPager) -1f else 1f
             val slidePx = with(density) { 12.dp.toPx() } * slideDir
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1657,12 +1769,12 @@ internal fun NovelReaderScreen(
                         }
                     },
                     backdrop = contentBackdrop,
-                    contentDescription = if (searchActive) t("关闭搜索") else t("返回"),
+                    contentDescription = if (searchActive) t(R.string.close_search) else t(R.string.back),
                     performHapticFeedback = false,
                     buttonHeight = 40.dp,
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (showTitleUi) {
+                        if (showActions) {
                             Icon(
                                 imageVector = NexioIcons.ChevronBackward,
                                 contentDescription = null,
@@ -1671,6 +1783,7 @@ internal fun NovelReaderScreen(
                                     .size(22.dp)
                                     .graphicsLayer {
                                         alpha = (1f - p * 1.8f).coerceIn(0f, 1f)
+                                        translationX = (-2).dp.toPx() * (1f - p)
                                         rotationZ = -90f * p * slideDir
                                         val s = 1f - 0.28f * p
                                         scaleX = s
@@ -1680,7 +1793,7 @@ internal fun NovelReaderScreen(
                         }
                         if (showSearchUi) {
                             Icon(
-                                imageVector = NexioIcons.Basic.Close,
+                                imageVector = PexiovIcons.Close,
                                 contentDescription = null,
                                 tint = palette.ink,
                                 modifier = Modifier
@@ -1696,91 +1809,85 @@ internal fun NovelReaderScreen(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(palette.chrome.copy(alpha = 0.86f))
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (showTitleUi) {
-                        NexioText(
-                            text = shown.title,
-                            fontSize = 14.sp,
-                            color = palette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
-                                translationX = -p * slidePx
-                                val s = 1f - 0.05f * p
+                if (showSearchUi) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .graphicsLayer {
+                                alpha = ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                                translationX = (1f - p) * slidePx
+                                val s = 0.96f + 0.04f * p
                                 scaleX = s
                                 scaleY = s
-                            },
-                        )
-                    }
-                    if (showSearchUi) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    alpha = ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
-                                    translationX = (1f - p) * slidePx
-                                    val s = 0.96f + 0.04f * p
-                                    scaleX = s
-                                    scaleY = s
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = NexioIcons.Basic.Search,
-                                contentDescription = null,
-                                tint = palette.subtle.copy(alpha = 0.7f),
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (searchQuery.isEmpty()) {
-                                    NexioText(
-                                        text = t("搜索全文…"),
-                                        fontSize = 14.sp,
-                                        color = palette.subtle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = {
-                                        searchQuery = it
-                                        searchHitIndex = 0
-                                    },
-                                    enabled = searchActive,
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = palette.ink, fontSize = 14.sp),
-                                    cursorBrush = SolidColor(NexioTheme.colorScheme.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester),
-                                )
                             }
-                            if (searchQuery.isNotBlank()) {
-                                Spacer(Modifier.width(6.dp))
+                            .clip(ContinuousCapsule)
+                            .background(palette.chrome.copy(alpha = 0.86f))
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = NexioIcons.Basic.Search,
+                            contentDescription = null,
+                            tint = palette.subtle.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
                                 NexioText(
-                                    text = if (searchHits.isNotEmpty()) {
-                                        "${searchHitIndex + 1}/${searchHits.size}"
-                                    } else {
-                                        t("无结果")
-                                    },
-                                    fontSize = 12.sp,
+                                    text = t(R.string.search_novel_hint),
+                                    fontSize = 14.sp,
                                     color = palette.subtle,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = {
+                                    searchQuery = it
+                                    searchHitIndex = 0
+                                },
+                                enabled = searchActive,
+                                singleLine = true,
+                                textStyle = TextStyle(color = palette.ink, fontSize = 14.sp),
+                                cursorBrush = SolidColor(NexioTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester),
+                            )
+                        }
+                        if (searchQuery.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            NexioText(
+                                text = if (searchHits.isNotEmpty()) {
+                                    "${searchHitIndex + 1}/${searchHits.size}"
+                                } else {
+                                    t(R.string.no_results)
+                                },
+                                fontSize = 12.sp,
+                                color = palette.subtle,
+                                maxLines = 1,
+                            )
                         }
                     }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                    val liked = NovelFavorites.contains(shown.id)
+                    IconButton(
+                        onClick = {
+                            val nowLiked = NovelFavorites.toggle(shown)
+                            toast(if (nowLiked) t(R.string.liked) else t(R.string.removed_from_liked))
+                        },
+                        backdrop = contentBackdrop,
+                        icon = if (liked) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                        contentDescription = if (liked) t(R.string.liked) else t(R.string.like),
+                        iconTint = if (liked) NexioTheme.colorScheme.primary else palette.ink,
+                        iconSize = 21.dp,
+                        buttonHeight = 40.dp,
+                        performHapticFeedback = false,
+                    )
                 }
                 IconButton(
                     onClick = {
@@ -1795,13 +1902,13 @@ internal fun NovelReaderScreen(
                         }
                     },
                     backdrop = contentBackdrop,
-                    contentDescription = if (searchActive) t("下一处") else t("更多"),
+                    contentDescription = if (searchActive) t(R.string.next_match) else t(R.string.more),
                     performHapticFeedback = false,
                     buttonHeight = 40.dp,
                     enabled = !searchActive || searchHits.isNotEmpty(),
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (showTitleUi) {
+                        if (showActions) {
                             Icon(
                                 imageVector = NexioIcons.More,
                                 contentDescription = null,
@@ -1838,18 +1945,47 @@ internal fun NovelReaderScreen(
             }
         }
 
+        if (!style.paged && LocalPageVisible.current) {
+            ReaderChromeLayer(
+                visible = { !chrome },
+                slide = 0.dp,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                val scrollPage by remember(listState, scrollStarts) {
+                    derivedStateOf {
+                        val row = listState.firstVisibleItemIndex
+                        scrollStarts.readerPageAt(
+                            row = row,
+                            offset = listState.firstVisibleItemScrollOffset,
+                            rowHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }?.size ?: 1,
+                            atEnd = !listState.canScrollForward && listState.canScrollBackward,
+                        )
+                    }
+                }
+                NovelReaderFooter(
+                    page = if (style.paged) pagerState.currentPage + 1 else scrollPage,
+                    total = if (style.paged) pages.size else scrollStarts.size,
+                    palette = palette,
+                    horizontalPad = horizontalPad,
+                    rowHeight = footerHeight,
+                    status = footerStatus,
+                )
+            }
+        }
+
         // ── 底部 chrome：百分比 + 滑条 + 工具圆钮 ──────────
-        AnimatedVisibility(
-            visible = chrome,
-            enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it / 2 },
+        ReaderChromeLayer(
+            visible = { chrome },
+            slide = 32.dp,
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val total = if (style.paged) pages.size.coerceAtLeast(1) else blocks.size.coerceAtLeast(1)
             val position = if (style.paged) {
                 pagerState.currentPage
             } else {
-                (listState.firstVisibleItemIndex - 1).coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
+                remember(listState, total) {
+                    derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceIn(0, total - 1) }
+                }.value
             }
             val fraction = if (total <= 1) 1f else (position.toFloat() / (total - 1)).coerceIn(0f, 1f)
             var dragFraction by remember(novel.id) { mutableFloatStateOf(-1f) }
@@ -1857,18 +1993,18 @@ internal fun NovelReaderScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(start = 12.dp, end = 12.dp, bottom = if (isPhoneLandscape) 2.dp else 6.dp),
                 verticalArrangement = Arrangement.spacedBy(if (isPhoneLandscape) 2.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (translating) {
                     NexioText(
-                        text = t("翻译中") + " " + progress.done + "/" + lines.size,
+                        text = t(R.string.translating) + " " + progress.done + "/" + lines.size,
                         style = NexioTheme.textStyles.footnote2,
                         color = palette.ink,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(palette.chrome.copy(alpha = 0.86f))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -1880,7 +2016,7 @@ internal fun NovelReaderScreen(
                         style = NexioTheme.textStyles.footnote2,
                         color = palette.ink,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(ContinuousCapsule)
                             .background(palette.chrome.copy(alpha = 0.86f))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     )
@@ -1897,7 +2033,7 @@ internal fun NovelReaderScreen(
                             style = NexioTheme.textStyles.footnote2,
                             color = palette.ink,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .clip(ContinuousCapsule)
                                 .background(palette.chrome.copy(alpha = 0.86f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
@@ -1916,7 +2052,8 @@ internal fun NovelReaderScreen(
                         },
                         backdrop = contentBackdrop,
                         icon = NexioIcons.ChevronBackward,
-                        contentDescription = t("上一页"),
+                        iconOffset = DpOffset((-2).dp, 0.dp),
+                        contentDescription = t(R.string.previous_page),
                         performHapticFeedback = false,
                         iconSize = 20.dp,
                         buttonHeight = 38.dp,
@@ -1958,7 +2095,8 @@ internal fun NovelReaderScreen(
                         },
                         backdrop = contentBackdrop,
                         icon = NexioIcons.ChevronForward,
-                        contentDescription = t("下一页"),
+                        iconOffset = DpOffset(2.dp, 0.dp),
+                        contentDescription = t(R.string.next_page),
                         performHapticFeedback = false,
                         iconSize = 20.dp,
                         buttonHeight = 38.dp,
@@ -1971,22 +2109,13 @@ internal fun NovelReaderScreen(
                 ) {
                     // 横屏：工具排改为只留图标（高度 42dp 而不是 42+文字 ≈ 60dp），文案进无障碍描述
                     val compact = isPhoneLandscape
-                    ReaderToolGlass(NexioIcons.ListView, t("目录"), false, contentBackdrop, compact = compact) { showToc = true }
-                    ReaderToolGlass(NexioIcons.Notes, t("书签"), false, contentBackdrop, compact = compact) { showBookmarks = true }
-                    val liked = NovelFavorites.contains(shown.id)
-                    ReaderToolGlass(
-                        icon = if (liked) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        label = if (liked) t("已喜欢") else t("喜欢"),
-                        active = liked,
-                        backdrop = contentBackdrop,
-                        compact = compact,
-                    ) {
-                        val nowLiked = NovelFavorites.toggle(shown)
-                        toast(if (nowLiked) t("已喜欢") else t("已取消喜欢"))
+                    ReaderToolGlass(NexioIcons.ListView, t(R.string.contents), false, contentBackdrop, compact = compact) { showToc = true }
+                    ReaderToolGlass(NexioIcons.Notes, t(R.string.bookmarks), false, contentBackdrop, compact = compact) {
+                        showBookmarks = true
                     }
                     ReaderToolGlass(
-                        icon = NexioIcons.Translate,
-                        label = t("翻译"),
+                        icon = PexiovIcons.Translate,
+                        label = t(R.string.translate),
                         active = translating || showingTranslation,
                         backdrop = contentBackdrop,
                         compact = compact,
@@ -1994,7 +2123,7 @@ internal fun NovelReaderScreen(
                         when {
                             translating -> {
                                 translateJob?.cancel()
-                                toast(t("已取消翻译"))
+                                toast(t(R.string.translation_cancelled))
                             }
                             hasTranslation -> {
                                 selectTranslationMode(
@@ -2009,8 +2138,8 @@ internal fun NovelReaderScreen(
                         }
                     }
                     ReaderToolGlass(
-                        icon = NexioIcons.Theme,
-                        label = t("日夜"),
+                        icon = PexiovIcons.Appearance,
+                        label = t(R.string.day_night),
                         active = style.paper == ReaderPaper.DARK,
                         backdrop = contentBackdrop,
                         compact = compact,
@@ -2019,7 +2148,9 @@ internal fun NovelReaderScreen(
                             it.copy(paper = if (it.paper == ReaderPaper.DARK) ReaderPaper.SYSTEM else ReaderPaper.DARK)
                         }
                     }
-                    ReaderToolGlass(NexioIcons.Settings, t("设定"), false, contentBackdrop, compact = compact) { showSettings = true }
+                    ReaderToolGlass(NexioIcons.Settings, t(R.string.preferences), false, contentBackdrop, compact = compact) {
+                        showSettings = true
+                    }
                 }
             }
         }
@@ -2055,7 +2186,7 @@ internal fun NovelReaderScreen(
             ),
         )
         bookmarkVersion++
-        toast(t("已记下这一页"))
+        toast(t(R.string.page_bookmarked))
     }
 
     var episodes by remember(novel.id) { mutableStateOf<List<Novel>>(emptyList()) }
@@ -2175,9 +2306,9 @@ internal fun NovelReaderScreen(
                     }
                     toast(
                         if (result.isSuccess) {
-                            t("已保存到 Download/NexioPixiv")
+                            t(R.string.saved_download_nexio_pixiv)
                         } else {
-                            t("保存失败") + "：" + result.exceptionOrNull()?.message.orEmpty()
+                            t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
                         },
                     )
                 }
@@ -2192,9 +2323,118 @@ internal fun NovelReaderScreen(
                     clipboard.setClipEntry(
                         ClipEntry(ClipData.newPlainText("novel", "https://www.pixiv.net/novel/show.php?id=${shown.id}")),
                     )
-                    toast(t("已复制链接"))
+                    toast(t(R.string.link_copied))
                 }
             },
+        )
+    }
+}
+
+// 在独立的组合范围读取显隐状态，避免点按时重组阅读正文。
+@Composable
+private fun ReaderSystemBars(dark: Boolean, chromeVisible: () -> Boolean) {
+    ArtworkSystemBars(lightStatusIcons = dark, immersive = !chromeVisible())
+}
+
+@Composable
+private fun ReaderChromeLayer(
+    visible: () -> Boolean,
+    slide: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    // 动画完全由协程驱动：显隐切换不重组工具栏内容，进度只在图层阶段读取。
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(progress) {
+        snapshotFlow { visible() }
+            .distinctUntilChanged()
+            .collectLatest { shown ->
+                progress.animateTo(
+                    targetValue = if (shown) 1f else 0f,
+                    animationSpec = tween(if (shown) 200 else 170),
+                )
+            }
+    }
+    // 不拆掉玻璃件，完全隐藏后停止放置，避免透明按钮拦截翻页手势。
+    val placed = remember { derivedStateOf { progress.value > 0f } }
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(
+                // 位移与透明度都走同一个 graphicsLayer，逐帧只改 RenderNode 属性，不重绘内容。
+                Modifier.graphicsLayer {
+                    val p = progress.value
+                    alpha = p
+                    translationY = slide.toPx() * (1f - p)
+                },
+            ) {
+                content()
+            }
+        },
+    ) { measurables, constraints ->
+        val child = measurables.single().measure(constraints)
+        layout(child.width, child.height) {
+            if (placed.value) child.place(0, 0)
+        }
+    }
+}
+
+/** 分页页脚淡入淡出：把 chrome 状态读取和 alpha 动画隔离在独立组合作用域，避免整页正文跟着重组。 */
+@Composable
+private fun ReaderPageFooterOverlay(
+    page: Int,
+    total: Int,
+    palette: ReaderPalette,
+    horizontalPad: androidx.compose.ui.unit.Dp,
+    rowHeight: androidx.compose.ui.unit.Dp,
+    status: ReaderFooterStatus,
+    visible: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(alpha) {
+        snapshotFlow { visible() }
+            .distinctUntilChanged()
+            .collectLatest { show ->
+                alpha.animateTo(
+                    targetValue = if (show) 1f else 0f,
+                    animationSpec = tween(if (show) 200 else 170),
+                )
+            }
+    }
+    NovelReaderFooter(
+        page = page,
+        total = total,
+        palette = palette,
+        horizontalPad = horizontalPad,
+        rowHeight = rowHeight,
+        status = status,
+        modifier = modifier.graphicsLayer { this.alpha = alpha.value },
+    )
+}
+
+/** 页面内左上角页眉：左箭头 + 书名（章节第一页）/ 章节名（其余页），固定 14sp。 */
+@Composable
+private fun ReaderRunningHeader(title: String, palette: ReaderPalette) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(ReaderRunningHeaderHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = NexioIcons.ChevronBackward,
+            contentDescription = null,
+            tint = palette.subtle,
+            modifier = Modifier.size(14.dp),
+        )
+        NexioText(
+            text = title,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            color = palette.subtle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }

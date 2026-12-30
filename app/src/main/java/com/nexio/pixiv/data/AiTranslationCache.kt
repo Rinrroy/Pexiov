@@ -7,13 +7,18 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.CRC32
 import java.util.zip.CheckedInputStream
 import java.util.zip.CheckedOutputStream
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
-// 同一篇小说可能同时有多个阅读页或翻译任务，读、合并、替换必须共用一把锁。
-private val cacheLock = Any()
+// 统计和清理独占目录。相同目标及其旧版缓存共用条带锁，不同作品可以并行读写。
+private val directoryLock = ReentrantReadWriteLock()
+private val cacheLocks = Array(32) { Any() }
 
 object AiTranslationCache {
     private fun directory(context: Context) = File(context.filesDir, "ai-translations")
@@ -37,18 +42,18 @@ object AiTranslationCache {
     }
 
     /** 缓存占用统计：篇数 + 字节数（设置页「清理缓存」用）。 */
-    fun stats(context: Context): Pair<Int, Long> = synchronized(cacheLock) {
+    fun stats(context: Context): Pair<Int, Long> = directoryLock.write {
         val files = directory(context).listFiles().orEmpty().filter { it.isFile && it.extension != "tmp" }
         files.size to files.sumOf { it.length() }
     }
 
     /** 清空全部译文缓存，返回删掉的篇数。 */
-    fun clear(context: Context): Int = synchronized(cacheLock) {
+    fun clear(context: Context): Int = directoryLock.write {
         directory(context).listFiles().orEmpty().count { it.isFile && it.delete() && it.extension != "tmp" }
     }
 
     /** 按类别清空：小说（文件名不以 - 开头）或漫画（以 - 开头），返回删掉的篇数。 */
-    fun clear(context: Context, manga: Boolean): Int = synchronized(cacheLock) {
+    fun clear(context: Context, manga: Boolean): Int = directoryLock.write {
         var removed = 0
         directory(context).listFiles().orEmpty().forEach { file ->
             if (file.isFile && file.extension != "tmp" && file.name.startsWith("-") == manga && file.delete()) {
@@ -60,7 +65,29 @@ object AiTranslationCache {
 }
 
 internal class TranslationStore(private val target: File, private val legacy: File, private val size: Int) {
-    fun load(): TranslationProgress? = synchronized(cacheLock) {
+    private val lock = cacheLocks[legacy.hashCode().and(Int.MAX_VALUE) % cacheLocks.size]
+    private var lastWrite: Pair<BasicFileAttributes, TranslationProgress>? = null
+
+    private inline fun <T> locked(block: () -> T): T = directoryLock.read { synchronized(lock, block) }
+
+    private fun attributes() = runCatching {
+        Files.readAttributes(target.toPath(), BasicFileAttributes::class.java)
+    }.getOrNull()
+
+    // 只在连续保存时复用上一次成功替换的快照。其他阅读页原子换文件后须重新合并。
+    private fun previous(): TranslationProgress? {
+        val (before, progress) = lastWrite ?: return load()
+        val now = attributes()
+        if (now != null && before.fileKey() != null && before.fileKey() == now.fileKey() &&
+            before.size() == now.size() && before.lastModifiedTime() == now.lastModifiedTime()
+        ) {
+            return progress
+        }
+        lastWrite = null
+        return load()
+    }
+
+    fun load(): TranslationProgress? = locked {
         runCatching {
             if (target.exists()) return readProgress()
             // 旧版没有原文摘要。校验后一次性改名绑定当前原文，避免同段数的修订版再次命中。
@@ -76,18 +103,21 @@ internal class TranslationStore(private val target: File, private val legacy: Fi
         }.getOrNull()
     }
 
-    fun save(progress: TranslationProgress, replacePage: Int? = null): Boolean = synchronized(cacheLock) {
+    fun save(progress: TranslationProgress, replacePage: Int? = null): Boolean = locked {
         runCatching {
             require(size > 0 && progress.lines.size == size)
             require(progress.lines.none { it != null && it.isBlank() })
             require(progress.issues.keys.all { it in progress.lines.indices && progress.lines[it] == null })
-            val saved = load()
+            val saved = previous()
             val lines = progress.lines.mapIndexed { i, line ->
                 if (i == replacePage && line != null) line else saved?.lines?.get(i) ?: line
             }
             val issues = (saved?.issues.orEmpty() + progress.issues).filterKeys { lines[it] == null }
             val merged = TranslationProgress(lines, issues)
-            if (merged != saved) writeProgress(merged)
+            if (merged != saved) {
+                writeProgress(merged)
+                lastWrite = attributes()?.let { it to merged }
+            }
             true
         }.getOrDefault(false)
     }

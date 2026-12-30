@@ -46,4 +46,10 @@ class TagFavorites(context: Context) {
         items = items.filterNot { it.equals(tag, ignoreCase = true) }
         persist()
     }
+
+    fun clear() {
+        if (items.isEmpty()) return
+        items = emptyList()
+        persist()
+    }
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -36,9 +37,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelBlock
 import com.nexio.pixiv.data.NovelBlocks
 import com.nexio.pixiv.data.NovelLineDisplay
+import com.nexio.pixiv.data.NovelProgress
 import com.nexio.pixiv.data.NovelSpan
 import com.nexio.pixiv.data.ReaderFont
 import com.nexio.pixiv.data.ReaderPaper
@@ -87,6 +91,11 @@ internal fun readerBodyStyle(style: ReaderStyle, family: FontFamily, color: Colo
     lineHeight = (style.fontSize * style.lineSpacing).sp,
     fontWeight = FontWeight(style.weight),
     fontFamily = family,
+    // 逐行排版（两端对齐）时每行都是独立的单行 Text；不裁剪行高首尾，否则单行会退回字体自然高度。
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Proportional,
+        trim = LineHeightStyle.Trim.None,
+    ),
     platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
 
@@ -226,7 +235,7 @@ internal fun buildReaderParagraph(
                         linkInteractionListener = { onJumpPage(span.page) },
                     ),
                 ) {
-                    append("〔跳转第 ${span.page} 节〕")
+                    append(t(R.string.jump_section, span.page))
                 }
 
                 is NovelSpan.JumpUri -> withLink(
@@ -351,9 +360,13 @@ internal sealed interface ReaderSlice {
         val heightPx: Int = 0,
         val original: Boolean = false,
         val paired: Boolean = false,
+        /** 当前页内紧邻上一块的实际段距 px；-1 表示用默认段距（页首或双语配对间距）。 */
+        val gapBeforePx: Int = -1,
+        /** 分页时预计算好的逐行排版（避免渲染期再做文本测量）。 */
+        val lines: List<ReaderJustifiedLine> = emptyList(),
     ) : ReaderSlice
 
-    /** 插图标记的占位行（没有解析到图片地址时）。 */
+/** 插图标记的占位行（没有解析到图片地址时）。 */
     data class Notice(override val blockIndex: Int, val text: String, val heightPx: Int = 0) : ReaderSlice
 
     /** 正文内嵌插图（已解析到图片地址）。 */
@@ -369,6 +382,12 @@ internal sealed interface ReaderSlice {
     data class SeriesEnd(override val blockIndex: Int, val heightPx: Int = 0) : ReaderSlice
 }
 
+/** 一行已排好的正文：文本 + 两端对齐需要的字距（sp，0 表示自然左对齐）。 */
+internal data class ReaderJustifiedLine(
+    val text: AnnotatedString,
+    val letterSpacingSp: Float = 0f,
+)
+
 /** 紧跟在双语原文条后面的成对切片（中间用 [BilingualPairGap] 紧挨，而不是段距）。 */
 internal fun ReaderSlice.isPairedAfter(previous: ReaderSlice?): Boolean {
     if (previous == null || previous.blockIndex != blockIndex) return false
@@ -380,6 +399,61 @@ internal fun ReaderSlice.isPairedAfter(previous: ReaderSlice?): Boolean {
 }
 
 internal data class ReaderPage(val blockIndex: Int, val slices: List<ReaderSlice>)
+
+// 双语对照的原文、译文各占段落进度的一半，两段长度可以不同。
+private val ReaderSlice.Paragraph.extent: Int get() = if (original || paired) totalChars * 2 else totalChars
+private val ReaderSlice.Paragraph.start: Int get() = if (paired) totalChars + chunkStart else chunkStart
+
+// 滚动模式只保留页首锚点（正文块序号 + 块内进度），避免长期持有两份排版内容。
+internal fun List<ReaderPage>.scrollPageStarts(): DoubleArray = DoubleArray(size) { index ->
+    val slice = this[index].slices.first()
+    val offset = when (slice) {
+        is ReaderSlice.Heading -> -1.0
+        is ReaderSlice.Paragraph -> slice.start.toDouble() / slice.extent.coerceAtLeast(1)
+        is ReaderSlice.Chapter -> if (slice.paired) 0.5 else 0.0
+        is ReaderSlice.SeriesEnd -> 1.0
+        else -> 0.0
+    }
+    slice.blockIndex + offset
+}
+
+internal fun DoubleArray.readerPageAt(row: Int, offset: Int, rowHeight: Int, atEnd: Boolean): Int {
+    if (isEmpty()) return 0
+    if (atEnd) return size
+    if (row <= 0) return 1
+    val position = row - 1 + (offset.toDouble() / rowHeight.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+    val match = binarySearch(position)
+    return (if (match >= 0) match + 1 else -match - 1).coerceIn(1, size)
+}
+
+internal fun ReaderPage.progress(lines: List<String>, lineIndexOfBlock: IntArray): NovelProgress? {
+    for (slice in slices) {
+        val line = lineIndexOfBlock.getOrNull(slice.blockIndex) ?: continue
+        if (line !in lines.indices) continue
+        when (slice) {
+            is ReaderSlice.Paragraph -> return NovelProgress.capture(lines, line, slice.start, slice.extent)
+            is ReaderSlice.Chapter, is ReaderSlice.Heading -> return NovelProgress.capture(lines, line, 0, 1)
+            else -> continue
+        }
+    }
+    return null
+}
+
+internal fun List<ReaderPage>.pageForBlock(block: Int, saved: NovelProgress? = null, line: String = ""): Int {
+    var target: Int? = null
+    forEachIndexed { index, page ->
+        for (slice in page.slices) {
+            if (slice.blockIndex < block) continue
+            if (slice.blockIndex > block) return target ?: index
+            if (saved == null) return index
+            if (slice is ReaderSlice.Heading || slice is ReaderSlice.SeriesEnd) continue
+            if (slice !is ReaderSlice.Paragraph) return index
+            if (slice.start > saved.offsetFor(line, slice.extent)) return target ?: index
+            target = index
+        }
+    }
+    return target ?: lastIndex.coerceAtLeast(0)
+}
 
 /** 双语成对段落 / 章节的缩进：对话、短句不加首行缩进，避免原文条与译文错位。 */
 internal fun pairedIndentPrefix(
@@ -430,7 +504,7 @@ internal fun paginateNovel(
     pairedBodyStyle: TextStyle = bodyStyle,
 ): List<ReaderPage> {
     if (blocks.isEmpty() || widthPx <= 0 || heightPx <= 0) return emptyList()
-    val gapPx = with(density) { style.paragraphSpacing.dp.roundToPx() }
+    val gapPx = with(density) { (style.fontSize * style.paragraphSpacing).sp.roundToPx() }
     val pairGapPx = with(density) { BilingualPairGap.roundToPx() }
     val pageLimit = heightPx
     val pages = ArrayList<ReaderPage>()
@@ -469,13 +543,13 @@ internal fun paginateNovel(
                 text = headingOriginalTitle,
                 style = sourceChapterStyle,
                 constraints = Constraints(maxWidth = (contentMaxWidth - insetPx).coerceAtLeast(1)),
-            ).size.height + with(density) { 4.dp.roundToPx() }
+            ).size.height + with(density) { 8.dp.roundToPx() }
         } else {
             0
         }
-        val authorHeightPx = with(density) { 24.dp.roundToPx() }
-        val topGapPx = with(density) { 26.dp.roundToPx() }
-        val headingHeight = originalHeight + measuredTitle.size.height + topGapPx + authorHeightPx
+        // 与渲染对齐：作者行（13sp）+ 上间距 6dp + 底部留白 4dp ≈ 26dp。
+        val authorHeightPx = with(density) { 26.dp.roundToPx() }
+        val headingHeight = originalHeight + measuredTitle.size.height + authorHeightPx
         append(
             ReaderSlice.Heading(
                 title = headingTitle,
@@ -511,17 +585,28 @@ internal fun paginateNovel(
             placeholders = rendered.placeholders,
             constraints = Constraints(maxWidth = measureWidth),
         )
-        val lineHeightPx = with(density) { textStyle.lineHeight.toPx() }.coerceAtLeast(1f)
         var lineStart = 0
         var chunkIndex = 0
         while (lineStart < layout.lineCount) {
-            val gap = if (chunkIndex == 0) firstGapPx else gapPx
-            val available = pageLimit - (if (current.isEmpty()) 0 else currentHeight + gap)
-            if (available < lineHeightPx && current.isNotEmpty()) {
-                flushPage()
-                continue
-            }
+            val desiredGap = if (chunkIndex == 0) firstGapPx else gapPx
             val startTop = layout.getLineTop(lineStart)
+            val firstLineHeight = (layout.getLineBottom(lineStart) - startTop).roundToInt().coerceAtLeast(1)
+            var gap = 0
+            var available = pageLimit
+            if (current.isNotEmpty()) {
+                val spaceLeft = pageLimit - currentHeight
+                // 段距不能把最后一行挤到下一页留下大片空白：剩余空间够放一行时，把段距压缩到放得下为止。
+                gap = if (paired) {
+                    desiredGap
+                } else {
+                    minOf(desiredGap, (spaceLeft - firstLineHeight).coerceAtLeast(0))
+                }
+                available = spaceLeft - gap
+                if (available < firstLineHeight) {
+                    flushPage()
+                    continue
+                }
+            }
             var lineEnd = lineStart
             while (lineEnd + 1 < layout.lineCount && layout.getLineBottom(lineEnd + 1) - startTop <= available) {
                 lineEnd++
@@ -530,6 +615,26 @@ internal fun paginateNovel(
             val charEnd = layout.getLineEnd(lineEnd, visibleEnd = false).coerceAtLeast(charStart)
             val chunk = rendered.text.subSequence(charStart, charEnd)
             val chunkHeight = (layout.getLineBottom(lineEnd) - startTop).roundToInt().coerceAtLeast(1)
+            val gapBefore = if (current.isNotEmpty() && !paired) gap else -1
+            val lines = buildList(lineEnd - lineStart + 1) {
+                for (line in lineStart..lineEnd) {
+                    val lineStartChar = layout.getLineStart(line)
+                    val lineEndChar = layout.getLineEnd(line, visibleEnd = true).coerceAtLeast(lineStartChar)
+                    val lineText = rendered.text.subSequence(lineStartChar, lineEndChar)
+                    val justify = line < layout.lineCount - 1 && lineText.text.length > 1
+                    val extraPx = if (justify) {
+                        measureWidth - (layout.getLineRight(line) - layout.getLineLeft(line)) - 0.5f
+                    } else {
+                        0f
+                    }
+                    val letterSpacingSp = if (extraPx > 0.5f) {
+                        with(density) { (extraPx / lineText.text.length).toSp() }.value
+                    } else {
+                        0f
+                    }
+                    add(ReaderJustifiedLine(lineText, letterSpacingSp))
+                }
+            }
             append(
                 ReaderSlice.Paragraph(
                     blockIndex = blockIndex,
@@ -541,6 +646,8 @@ internal fun paginateNovel(
                     heightPx = chunkHeight,
                     original = original,
                     paired = paired,
+                    gapBeforePx = gapBefore,
+                    lines = lines,
                 ),
                 chunkHeight,
                 gap,
@@ -606,7 +713,7 @@ internal fun paginateNovel(
                         height,
                     )
                 } else {
-                    val label = block.pixivIllustId?.let { "· 插图 PID $it ·" } ?: "· 插图 ·"
+                    val label = block.pixivIllustId?.let { t(R.string.image_pid, it) } ?: t(R.string.inline_image)
                     append(ReaderSlice.Notice(index, label, noticeHeightPx), noticeHeightPx)
                 }
             }

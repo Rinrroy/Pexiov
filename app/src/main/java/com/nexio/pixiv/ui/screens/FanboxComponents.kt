@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -31,28 +29,41 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxPlan
 import com.nexio.pixiv.data.FanboxPost
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.AuthorAvatar
+import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.RetryNote
 
 /** FANBOX 图片必须带 fanbox.cc 的 Referer 才能加载。 */
+@Composable
+private fun rememberFanboxImage(url: String): ImageRequest {
+    val context = LocalContext.current
+    return remember(url, context) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .addHeader("Referer", "https://www.fanbox.cc/")
+            .build()
+    }
+}
+
+@Composable
+internal fun FanboxAvatar(name: String, url: String, size: Dp) {
+    AuthorAvatar(name, if (url.isBlank()) null else rememberFanboxImage(url), size)
+}
+
 @Composable
 internal fun FanboxImage(
     url: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
-    val context = LocalContext.current
-    val request = remember(url, context) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .addHeader("Referer", "https://www.fanbox.cc/")
-            .build()
-    }
     AsyncImage(
-        model = request,
+        model = rememberFanboxImage(url),
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier,
@@ -68,7 +79,7 @@ internal fun FanboxChip(
     val theme = NexioTheme.colorScheme
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(ContinuousCapsule)
             .background(
                 if (selected) theme.primary.copy(alpha = 0.16f) else theme.onSurface.copy(alpha = 0.07f),
             )
@@ -92,29 +103,17 @@ internal fun FanboxListTail(
     endText: String,
     error: String?,
     onMore: () -> Unit,
-    loadingNote: String = rememberLoadingNote(),
 ) {
     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
         when {
-            loadingMore -> NexioText(
-                text = loadingNote,
-                style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
-            error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                NexioText(
-                    text = error,
-                    style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                )
-                FlatTextButton(text = t("重试"), onClick = onMore)
-            }
+            loadingMore -> LoadingMoreNote()
+            error != null -> RetryNote(error, onMore)
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            else -> FlatTextButton(text = t("加载更多"), onClick = onMore)
+            else -> FlatTextButton(text = t(R.string.load_more), onClick = onMore)
         }
     }
 }
@@ -136,12 +135,12 @@ internal fun FanboxPostCard(post: FanboxPost, onClick: () -> Unit) {
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(10.dp)
-                                .clip(RoundedCornerShape(50))
+                                .clip(ContinuousCapsule)
                                 .background(theme.primary.copy(alpha = 0.9f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             NexioText(
-                                text = t("置顶"),
+                                text = t(R.string.pinned),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = theme.onPrimary,
                             )
@@ -206,9 +205,7 @@ internal fun FanboxCreatorTile(c: FanboxCreator, onClick: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (c.iconUrl.isNotBlank()) {
-                    FanboxImage(c.iconUrl, Modifier.size(44.dp).clip(CircleShape))
-                }
+                FanboxAvatar(c.name, c.iconUrl, 44.dp)
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         NexioText(
@@ -253,9 +250,7 @@ internal fun FanboxCreatorRow(c: FanboxCreator, onClick: () -> Unit) {
     val category = fanboxCategoryLabel(c.category)
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c.iconUrl.isNotBlank()) {
-                FanboxImage(c.iconUrl, Modifier.size(42.dp).clip(CircleShape))
-            }
+            FanboxAvatar(c.name, c.iconUrl, 42.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NexioText(
@@ -307,7 +302,7 @@ internal fun FanboxPlanCard(plan: FanboxPlan, onClick: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 NexioText(
-                    text = "¥${plan.fee} / " + t("月"),
+                    text = "¥${plan.fee} / " + t(R.string.month),
                     style = NexioTheme.textStyles.footnote1,
                     color = theme.primary,
                     maxLines = 1,
@@ -323,26 +318,9 @@ internal fun FanboxPlanCard(plan: FanboxPlan, onClick: () -> Unit) {
                 )
             }
             NexioText(
-                text = t("加入会员 / 订阅") + " →",
+                text = t(R.string.join_subscribe) + " →",
                 style = NexioTheme.textStyles.footnote2,
                 color = theme.primary,
-            )
-        }
-    }
-}
-
-/** 首页入口卡：搜索 / 我关注的作者。 */
-@Composable
-internal fun FanboxEntryCard(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val theme = NexioTheme.colorScheme
-    Card(modifier = modifier, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(
-                text = text,
-                style = NexioTheme.textStyles.footnote1,
-                color = theme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

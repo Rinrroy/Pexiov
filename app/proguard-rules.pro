@@ -30,3 +30,9 @@
 -keep class com.nexio.pixiv.data.PixShaftArtists { *; }
 -keep class com.nexio.pixiv.data.PixShaftArtistRank { *; }
 -keep class com.nexio.pixiv.data.PixShaftArtistRankFeed { *; }
+
+# Room 生成的工作数据库实现（WorkManager 的 WorkDatabase_Impl）由 Room 反射实例化；
+# Room 2.6.1 只保留了类本身，R8 full mode 仍会裁掉无参构造，启动 WorkManager 时直接崩。
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,20 +19,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.core.content.edit
 import com.haooz.nexioui.tabletnav.TabletNavItem
 import com.haooz.nexioui.tabletnav.TabletNavState
 import com.haooz.nexioui.tabletnav.TabletNavigation
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.HomeTab
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PrefsKeys
 import com.nexio.pixiv.ui.navigationItem
 import kotlin.math.roundToInt
@@ -83,10 +85,10 @@ private fun savedExpanded(): Boolean? {
 
 private fun saveNavState(expanded: Boolean, topBarMode: Boolean) {
     try {
-        AppSettings.prefs().edit()
-            .putBoolean(KEY_SIDEBAR_EXPANDED, expanded)
-            .putBoolean(KEY_TOP_BAR_MODE, topBarMode)
-            .apply()
+        AppSettings.prefs().edit {
+            putBoolean(KEY_SIDEBAR_EXPANDED, expanded)
+            putBoolean(KEY_TOP_BAR_MODE, topBarMode)
+        }
     } catch (_: RuntimeException) {
         // prefs 还没初始化时存不下，导航状态退回默认即可，不该因此崩掉
     }
@@ -96,7 +98,7 @@ private fun saveNavState(expanded: Boolean, topBarMode: Boolean) {
 private const val TABLET_NAV_RESTORE_FRAMES = 8
 
 @Composable
-fun rememberTabletNavStatePersistence() {
+fun TabletNavStatePersistence() {
     LaunchedEffect(Unit) {
         val saved = savedExpanded()
         if (saved != null) {
@@ -189,19 +191,19 @@ fun rememberMainContentMustRecord(
  * 竖屏：展开是纯叠层，内容恒按折叠轨避让；横屏：展开仍让位给侧栏。
  */
 @Composable
-fun tabletNavRailStartPadding(): Modifier {
+fun Modifier.tabletNavRailStartPadding(): Modifier {
     // 手机横屏（短边 < 600dp 且宽 > 高）不走侧栏，内容不应左侧避让。
     // 口径与 [rememberPexiovWindowForm] 一致：短边 ≥ 600dp 才算平板。
     val windowForm = rememberPexiovWindowForm()
-    if (!windowForm.isWideUi) return Modifier
-    val config = LocalConfiguration.current
-    val widthDp = config.screenWidthDp
-    val isPortrait = config.screenHeightDp > widthDp
+    if (!windowForm.isWideUi) return this
+    val size = LocalWindowInfo.current.containerSize
+    val isPortrait = size.height > size.width
     val density = LocalDensity.current
+    val widthDp = with(density) { size.width.toDp().value }
     val collapsedTotalPx = with(density) { (TabletNavSideInset + TabletNavIconRailWidth).toPx() }
-    val expandedWidthPx = with(density) { tabletNavExpandedWidthDp(widthDp.toFloat()).toPx() }
+    val expandedWidthPx = with(density) { tabletNavExpandedWidthDp(widthDp).toPx() }
     if (isPortrait) {
-        return TabletNavRailTargetPaddingElement(collapsedTotalPx, collapsedTotalPx)
+        return then(TabletNavRailTargetPaddingElement(collapsedTotalPx, collapsedTotalPx))
             .offset {
                 val morph = tabletNavSlideProgress()
                 val layoutPad = if (TabletNavSideState.topBarMode) 0f else collapsedTotalPx
@@ -211,7 +213,7 @@ fun tabletNavRailStartPadding(): Modifier {
                 )
             }
     }
-    return TabletNavRailTargetPaddingElement(collapsedTotalPx, expandedWidthPx)
+    return then(TabletNavRailTargetPaddingElement(collapsedTotalPx, expandedWidthPx))
         .offset {
             val p = TabletNavSideState.expandProgress.floatValue
             val basePad = if (TabletNavSideState.expanded) expandedWidthPx else collapsedTotalPx
@@ -285,7 +287,7 @@ fun PexiovNavigationRail(
         TabletNavItem(icon = item.icon, label = item.label, inTopBar = true)
     },
 ) {
-    rememberTabletNavStatePersistence()
+    TabletNavStatePersistence()
 
     TabletNavigation(
         items = items,
@@ -299,7 +301,7 @@ fun PexiovNavigationRail(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Left)),
         screenCornerRadiusPx = 0f,
-        navigationLabel = "导航",
+        navigationLabel = t(R.string.navigation),
         backToNow = null,
     )
 }

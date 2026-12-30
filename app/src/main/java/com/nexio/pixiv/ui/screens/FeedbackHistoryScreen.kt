@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -46,15 +43,19 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackAttachments
 import com.nexio.pixiv.data.FeedbackRecord
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.FeedbackHistoryViewModel
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.stateItem
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -80,7 +81,7 @@ internal fun FeedbackHistoryScreen(
         popupHost = { NexioPopupHost() },
     ) {
         NexioSubPage(
-            title = t("我的反馈"),
+            title = t(R.string.my_feedback),
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(vm.loading, vm.records, vm.error),
@@ -96,45 +97,22 @@ internal fun FeedbackHistoryScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = subPageTopPadding(hasSmallTitle = false),
-                    bottom = 32.dp,
+                    bottom = SubPageBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when {
-                    vm.loading && vm.records.isEmpty() -> item(key = "loading") {
-                        FeedbackPlaceholder(text = rememberLoadingNote())
-                    }
-
-                    vm.error != null && vm.records.isEmpty() -> item(key = "error") {
-                        FeedbackPlaceholder(
-                            text = vm.error.orEmpty(),
-                            actionText = t("重试"),
-                            onAction = vm::load,
-                        )
-                    }
-
-                    vm.records.isEmpty() -> item(key = "empty") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            NexioText(
-                                text = t("还没有提交过反馈喵"),
-                                style = NexioTheme.textStyles.body1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            NexioText(
-                                text = t("在这里查看回复和处理进度喵"),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            FlatTextButton(
-                                text = t("写反馈"),
-                                onClick = onWriteFeedback,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                            )
+                    vm.records.isEmpty() -> stateItem(listState) {
+                        when {
+                            vm.loading -> LoadingNote()
+                            vm.error != null -> LoadFailure(vm.error.orEmpty(), onRetry = vm::load)
+                            else -> EmptyState(t(R.string.local_ui_0125), detail = t(R.string.local_ui_0045)) {
+                                FlatTextButton(
+                                    text = t(R.string.write_feedback),
+                                    onClick = onWriteFeedback,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
                         }
                     }
 
@@ -150,8 +128,8 @@ internal fun FeedbackHistoryScreen(
             val target = pendingDelete
             OverlayDialog(
                 show = target != null,
-                title = t("删除这条反馈？"),
-                summary = t("删除后不可恢复，开发进度里的这条也会一起移除喵。"),
+                title = t(R.string.delete_this_feedback),
+                summary = t(R.string.this_cannot_be_undone_roadmap),
                 liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
                 renderInRootScaffold = false,
                 onDismissRequest = { if (!vm.deleting) pendingDelete = null },
@@ -163,12 +141,12 @@ internal fun FeedbackHistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FlatTextButton(
-                        text = t("取消"),
+                        text = t(R.string.cancel),
                         onClick = { pendingDelete = null },
                         modifier = Modifier.weight(1f),
                     )
                     FlatTextButton(
-                        text = t("删除"),
+                        text = t(R.string.delete),
                         textColor = Color(0xFFF44336),
                         onClick = {
                             val id = target?.id ?: return@FlatTextButton
@@ -179,7 +157,7 @@ internal fun FeedbackHistoryScreen(
                                     } else {
                                         Toast.makeText(
                                             context,
-                                            result.exceptionOrNull()?.message ?: t("删除失败喵"),
+                                            result.exceptionOrNull()?.message ?: t(R.string.delete_failed),
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                     }
@@ -217,7 +195,7 @@ private fun FeedbackHistoryCard(
         }
         Spacer(Modifier.height(6.dp))
         NexioText(
-            text = record.title.ifBlank { t("（无标题）") },
+            text = record.title.ifBlank { t(R.string.untitled) },
             style = NexioTheme.textStyles.body1,
             fontWeight = FontWeight.Medium,
             color = theme.onSurface,
@@ -237,11 +215,11 @@ private fun FeedbackHistoryCard(
         if (record.attachments.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             val summary = record.attachments.joinToString("、") { info ->
-                val kind = if (info.kind == FeedbackAttachments.KIND_IMAGE) t("图片") else t("压缩包")
+                val kind = if (info.kind == FeedbackAttachments.KIND_IMAGE) t(R.string.image) else t(R.string.archive)
                 "$kind ${info.name}"
             }
             NexioText(
-                text = "${t("附件")}：$summary",
+                text = "${t(R.string.attachments)}：$summary",
                 style = NexioTheme.textStyles.footnote2,
                 color = theme.onSurfaceVariant,
                 maxLines = 2,
@@ -257,7 +235,7 @@ private fun FeedbackHistoryCard(
         if (record.version.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             NexioText(
-                text = "${t("版本")} ${record.version}",
+                text = "${t(R.string.version)} ${record.version}",
                 style = NexioTheme.textStyles.footnote1,
                 color = theme.onSurfaceVariant,
             )
@@ -279,46 +257,12 @@ private fun FeedbackHistoryCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = t("删除"),
+                        text = t(R.string.delete),
                         style = NexioTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFFF44336),
                     )
                 }
-            }
-        }
-    }
-}
-
-/** 加载 / 错误提示；有 actionText 时提供重试按钮。 */
-@Composable
-internal fun FeedbackPlaceholder(
-    text: String,
-    actionText: String = "",
-    onAction: () -> Unit = {},
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(top = 18.dp, bottom = 14.dp, start = 14.dp, end = 14.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            NexioText(
-                text = text,
-                fontSize = 14.sp,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (actionText.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                FlatTextButton(
-                    text = actionText,
-                    onClick = onAction,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }

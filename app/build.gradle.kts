@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.google.services) apply false
@@ -25,12 +26,29 @@ fun buildSecret(name: String): String =
 fun String.asBuildConfigString(): String =
     "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// 本地签名：用环境变量传入，避免把密钥信息写进仓库
-//   PEXIOV_KEYSTORE   keystore 绝对路径
-//   PEXIOV_STOREPASS  store 与 key 密码
-val sharedKeystore = System.getenv("PEXIOV_KEYSTORE")?.let { file(it) }
-val sharedPass = System.getenv("PEXIOV_STOREPASS")
-val hasSharedKey = sharedKeystore?.isFile == true && !sharedPass.isNullOrBlank()
+// 本地 / CI 签名：优先读环境变量（CI），本地默认读根目录 keystore.properties（已 gitignore）：
+//   PEXIOV_KEYSTORE   keystore 路径（环境变量优先，其次 storeFile）
+//   PEXIOV_STOREPASS  store 密码（缺 Key 密码时也用它）
+//   KEY_ALIAS         key 别名，缺省 pexiov（CI 对应 GitHub secrets）
+//   KEY_PASSWORD      key 密码，缺省同 PEXIOV_STOREPASS
+// 没配置 storeFile 时回退到 keystore/pexiov-release.jks；只要密钥存在且拿到密码，
+// Debug 与 Release 都默认用这份签名。
+val signingProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun signingValue(envName: String, propName: String): String? =
+    System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: signingProps.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+
+val sharedKeystore = signingValue("PEXIOV_KEYSTORE", "storeFile")
+    ?.let { rootProject.file(it) }
+    ?: rootProject.file("keystore/pexiov-release.jks")
+val sharedPass = signingValue("PEXIOV_STOREPASS", "storePassword")
+val signingAlias = signingValue("KEY_ALIAS", "keyAlias") ?: "pexiov"
+val signingKeyPass = signingValue("KEY_PASSWORD", "keyPassword") ?: sharedPass
+val hasSharedKey = sharedKeystore.isFile && !sharedPass.isNullOrBlank()
 
 android {
     namespace = "com.nexio.pixiv"
@@ -46,8 +64,8 @@ android {
         applicationId = "com.nexio.pixiv"
         minSdk = 33
         targetSdk = 37
-        versionCode = 305
-        versionName = "1.6.135"
+        versionCode = 309
+        versionName = "1.7.0.1"
         // 借号直连 pixshaft.com 用：缺省空串时客户端退回 VPS 中转的占位凭据。
         buildConfigField("String", "PIXSHAFT_CLIENT_ID", buildSecret("PIXSHAFT_CLIENT_ID").asBuildConfigString())
         buildConfigField("String", "PIXSHAFT_CLIENT_SECRET", buildSecret("PIXSHAFT_CLIENT_SECRET").asBuildConfigString())
@@ -58,8 +76,8 @@ android {
             create("shared") {
                 storeFile = sharedKeystore
                 storePassword = sharedPass
-                keyAlias = "pexiov"
-                keyPassword = sharedPass
+                keyAlias = signingAlias
+                keyPassword = signingKeyPass
             }
         }
     }
@@ -90,6 +108,11 @@ android {
         buildConfig = true
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
+
+    // 应用内语言切换需要所有译文随安装包一起提供。
+    bundle.language.enableSplit = false
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -101,21 +124,27 @@ android {
 ktlint {
     // ktlint CLI 版本（独立于插件版本）
     version.set("1.8.0")
-    // 规则集见 .editorconfig 的 ktlint_code_style = android_studio
-    // 既有历史违规记录在基线里（CI 只拦新增）；改完代码后可执行 :app:ktlintGenerateBaseline 刷新
-    baseline = file("config/ktlint/baseline.xml")
+}
+
+// Git 索引和仓库根目录的文件不在 AGP 的输入中。仅重新运行报告阶段，复用源码分析结果。
+tasks.matching { it.name.startsWith("lintReport") }.configureEach {
+    outputs.upToDateWhen { false }
 }
 
 dependencies {
+    lintChecks(project(":lint-rules"))
+    baselineProfile(project(":baselineprofile"))
+    implementation(libs.androidx.profileinstaller)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.collection)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons)
 
     // NexioUI 组件 + SoftGlass 玻璃引擎（底栏拖动滑块来自这里）
     implementation(libs.nexioui)
@@ -124,14 +153,18 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.gson)
     implementation(libs.coil.compose)
+    implementation(libs.compottie)
     implementation(libs.androidx.palette)
     implementation(libs.kotlinx.datetime)
     // miuix 下拉刷新（PullToRefresh 标准动画）；0.9.5 要求 compileSdk >= 37.2，与 NexioUI 并存
     implementation(libs.miuix.ui)
+    // 关于页玻璃卡片文字/卡片纹理模糊（NexioSchedule 同款 textureBlur）
+    implementation(libs.miuix.blur)
     // 真·会员热度搜索：PixShaft 借号会话库（缺密钥时自动降级回 popular-preview）
     implementation(libs.pixiv.premium.session)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.config)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="onboarding_columns">
+        <item quantity="other">%1$d 列</item>
+    </plurals>
+</resources>

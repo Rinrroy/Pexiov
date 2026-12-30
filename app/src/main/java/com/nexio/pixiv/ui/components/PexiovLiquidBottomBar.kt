@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,14 +29,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -71,6 +66,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.G2CapsuleField
 import com.haooz.softglass.shape.G2CapsuleGeometry
 import com.haooz.softglass.shape.G2SdfCommon
+import com.haooz.softglass.shape.continuousBorder
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlin.math.abs
 import kotlin.math.sign
@@ -220,18 +216,23 @@ fun LiquidGlassBottomBar(
             listOf(currentIndex, isLightTheme, glassBlur, glassEffectsOn)
         }
         val recordProbe = remember { FloatArray(4) }
-        val mustRecord: () -> Boolean = {
-            val p = recordProbe
-            val value = dampedDragAnimation.value
-            val press = dampedDragAnimation.pressProgress
-            val highlight = interactiveHighlight.pressProgress
-            val offset = panelOffset
-            val changed = value != p[0] || press != p[1] || highlight != p[2] || offset != p[3]
-            p[0] = value
-            p[1] = press
-            p[2] = highlight
-            p[3] = offset
-            changed
+        // mustRecord 用 remember 固定引用，避免每次重组使 LayerBackdropElement.equals 不等而 markNeedsRecord；
+        // 内部完整跟踪 value / press / highlight / offset 四个值，与原先逐像素等价、静止时绝不重录。
+        val mustRecord: () -> Boolean = remember(dampedDragAnimation, interactiveHighlight, recordProbe) {
+            var lastOffset = Float.NaN
+            {
+                val p = recordProbe
+                val value = dampedDragAnimation.value
+                val press = dampedDragAnimation.pressProgress
+                val highlight = interactiveHighlight.pressProgress
+                val offset = panelOffset
+                val changed = value != p[0] || press != p[1] || highlight != p[2] || offset != lastOffset
+                p[0] = value
+                p[1] = press
+                p[2] = highlight
+                lastOffset = offset
+                changed
+            }
         }
 
         // 录制副本：与可见底栏同位置，仅它使用 tabsBackdrop；静止时绝不重录
@@ -280,11 +281,13 @@ fun LiquidGlassBottomBar(
                     shape = shape,
                     effects = barEffects,
                     shadow = null,
-                    layerBlock = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                        scaleX = scale
-                        scaleY = scale
+                    layerBlock = remember(dampedDragAnimation) {
+                        {
+                            val progress = dampedDragAnimation.pressProgress
+                            val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, progress)
+                            scaleX = scale
+                            scaleY = scale
+                        }
                     },
                     onDrawSurface = if (glassEffectsOn) null else surface,
                 )
@@ -312,25 +315,31 @@ fun LiquidGlassBottomBar(
             .drawBackdrop(
                 backdrop = sliderBackdrop,
                 shape = shape,
-                effects = {
-                    val progress = dampedDragAnimation.pressProgress
-                    liquidLens(
-                        key = LIQUID_SLIDER_LENS_KEY,
-                        heightPx = 10f * densityScale * progress,
-                        amountPx = 14f * densityScale * progress,
-                        dispersion = progress,
-                    )
+                effects = remember(densityScale, dampedDragAnimation) {
+                    {
+                        val progress = dampedDragAnimation.pressProgress
+                        liquidLens(
+                            key = LIQUID_SLIDER_LENS_KEY,
+                            heightPx = 10f * densityScale * progress,
+                            amountPx = 14f * densityScale * progress,
+                            dispersion = progress,
+                        )
+                    }
                 },
-                shadow = {
-                    val progress = dampedDragAnimation.pressProgress
-                    if (progress > 0.001f) Shadow(alpha = progress) else null
+                shadow = remember(dampedDragAnimation) {
+                    {
+                        val progress = dampedDragAnimation.pressProgress
+                        if (progress > 0.001f) Shadow(alpha = progress) else null
+                    }
                 },
-                layerBlock = {
-                    scaleX = dampedDragAnimation.scaleX
-                    scaleY = dampedDragAnimation.scaleY
-                    val velocity = dampedDragAnimation.velocity / 10f
-                    scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                    scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                layerBlock = remember(dampedDragAnimation) {
+                    {
+                        scaleX = dampedDragAnimation.scaleX
+                        scaleY = dampedDragAnimation.scaleY
+                        val velocity = dampedDragAnimation.velocity / 10f
+                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                    }
                 },
                 onDrawSurface = {
                     val progress = dampedDragAnimation.pressProgress
@@ -342,11 +351,13 @@ fun LiquidGlassBottomBar(
                     drawRect(Color.Black.copy(alpha = 0.03f * progress))
                 },
             )
-            .sliderBorder(
-                width = 1.2.dp,
-                color = if (isLightTheme) Color.White else Color.Gray,
-                progress = { dampedDragAnimation.pressProgress },
-                shape = ContinuousCapsule(),
+            .continuousBorder(
+                width = { 1.2.dp },
+                color = {
+                    val ink = if (isLightTheme) Color.White else Color.Gray
+                    ink.copy(alpha = 0.5f * dampedDragAnimation.pressProgress.coerceIn(0f, 1f))
+                },
+                shape = ContinuousCapsule,
             )
             .height(sliderHeight)
             .fillMaxWidth(1f / tabsCount)
@@ -415,23 +426,6 @@ fun RowScope.LiquidGlassBottomTabRow(
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         content = content,
     )
-}
-
-private fun Modifier.sliderBorder(
-    width: Dp,
-    color: Color,
-    progress: () -> Float,
-    shape: Shape,
-): Modifier = drawWithContent {
-    drawContent()
-    val alpha = 0.5f * progress()
-    if (alpha <= 0.001f) return@drawWithContent
-    val path = when (val outline = shape.createOutline(size, layoutDirection, this)) {
-        is Outline.Generic -> outline.path
-        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-        is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
-    }
-    drawPath(path, color = color, alpha = alpha, style = Stroke(width.toPx()))
 }
 
 private val CAPTURE_GLASS_INSET_X = 2.5.dp

@@ -1,6 +1,9 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -8,11 +11,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,28 +30,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.dropdown.DropdownDefaults
-import com.haooz.nexioui.dropdown.DropdownEntry
-import com.haooz.nexioui.dropdown.DropdownItem
-import com.haooz.nexioui.dropdown.OverlayDropdownPopup
+import com.haooz.nexioui.dropdown.MorphDropdownMenu
+import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.ArrowUpDown
+import com.haooz.nexioui.icon.basic.Search
+import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
+import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.RetryNote
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -57,103 +81,218 @@ import okhttp3.Request
 import okhttp3.Response
 
 /** 时间范围选项文案，菜单收起态也用它当摘要。 */
+internal fun targetScopeLabel(target: Int): String = when (SearchTarget.fromId(target)) {
+    SearchTarget.PARTIAL_TAG -> t(R.string.search_target_partial_tag)
+    SearchTarget.EXACT_TAG -> t(R.string.search_target_exact_tag)
+    SearchTarget.TITLE_CAPTION -> t(R.string.search_target_title_caption)
+    SearchTarget.KEYWORD -> t(R.string.search_target_keyword)
+}
+
 internal fun periodLabel(period: Int): String = when (period) {
-    SearchPeriod.WEEK -> "最近一周"
-    SearchPeriod.MONTH -> "最近一月"
-    SearchPeriod.YEAR -> "最近一年"
-    else -> "全部时间"
+    SearchPeriod.WEEK -> t(R.string.last_week)
+    SearchPeriod.MONTH -> t(R.string.last_month)
+    SearchPeriod.YEAR -> t(R.string.last_year)
+    else -> t(R.string.all_time)
 }
 
 /**
- * 搜索筛选菜单：顶栏图标点开走 OverlayDropdownPopup 的窗口层弹层。
- *
- * 不用 MorphDropdownMenu —— 它是「按钮自己长成面板」，绘制能溢出 42dp 壳、点击却只落在壳里；
- * OverlayDropdownPopup 自带锚点定位、点空白关闭、限高滚动和二级子菜单。
+ * 搜索筛选菜单：照更新页同一套 MorphDropdownMenu（按钮自己长成玻璃面板），
+ * 支持二级子菜单、点空白关闭；位置由调用方按顶栏右侧占位槽对齐。
  */
 @Composable
 internal fun SearchFilterMenu(
     show: Boolean,
     backdrop: GlassBackdrop,
+    fraction: Animatable<Float, *>,
+    materialAlpha: Float,
     sortMode: Int,
     /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
     novelMode: Boolean = false,
+    /** 插画与小说搜索显示「检索范围」，用户搜索不显示。 */
+    showTargetScope: Boolean = true,
     onShowChange: (Boolean) -> Unit,
+    onExpand: () -> Unit = {},
     onSort: (Int) -> Unit,
     onMinBookmarks: (Int) -> Unit,
     onMinViews: (Int) -> Unit,
     onPeriod: (Int) -> Unit,
-    onRefresh: () -> Unit,
+    onTargetScope: (Int) -> Unit = {},
 ) {
-    val density = LocalDensity.current
-    val triggerPx = with(density) { 42.dp.roundToPx() }
-    val entry = DropdownEntry(
-        items = buildList {
-            add(DropdownItem(text = "日期递减", selected = sortMode == 1, onClick = { onSort(1) }))
-            add(DropdownItem(text = "日期递增", selected = sortMode == 2, onClick = { onSort(2) }))
-            add(
-                DropdownItem(
-                    text = "热门排序",
-                    summary = "每台设备 5 小时 5 次",
-                    selected = sortMode == 0,
-                    onClick = { onSort(0) },
-                ),
-            )
-            if (AuthManager.isLoggedIn && !novelMode) {
-                add(
-                    DropdownItem(
-                        text = "收藏筛选",
-                        summary = com.nexio.pixiv.data.SearchRules.bookmarkLabel(AppSettings.minBookmarks),
-                        children = com.nexio.pixiv.data.SearchRules.BOOKMARK_LEVELS.map { value ->
-                            DropdownItem(
-                                text = com.nexio.pixiv.data.SearchRules.bookmarkLabel(value),
-                                selected = AppSettings.minBookmarks == value,
-                                onClick = { onMinBookmarks(value) },
-                            )
-                        },
-                    ),
-                )
-                add(
-                    DropdownItem(
-                        text = "浏览筛选",
-                        summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else "不限",
-                        children = listOf(0, 1000, 5000, 10000).map { value ->
-                            DropdownItem(
-                                text = if (value == 0) "不限" else "$value+",
-                                selected = AppSettings.minViews == value,
-                                onClick = { onMinViews(value) },
-                            )
-                        },
-                    ),
-                )
-            }
-            add(
-                DropdownItem(
-                    text = "时间范围",
-                    summary = periodLabel(AppSettings.searchPeriod),
-                    children = listOf("全部时间", "最近一周", "最近一月", "最近一年")
-                        .mapIndexed { index, label ->
-                            DropdownItem(
-                                text = label,
-                                selected = AppSettings.searchPeriod == index,
-                                onClick = { onPeriod(index) },
-                            )
-                        },
-                ),
-            )
-            add(DropdownItem(text = "刷新当前结果", onClick = onRefresh))
-        },
-    )
-    OverlayDropdownPopup(
-        entry = entry,
+    MorphDropdownMenu(
         show = show,
+        backdrop = backdrop,
+        fraction = fraction,
         onDismiss = { onShowChange(false) },
-        onDismissFinished = {},
-        maxHeight = 460.dp,
-        dropdownColors = DropdownDefaults.dropdownColors(),
-        renderInRootScaffold = false,
-        liquidGlassBackdrop = backdrop,
-        collapseSize = IntSize(triggerPx, triggerPx),
-    )
+        onExpand = onExpand,
+        triggerIcon = NexioIcons.Filter,
+        triggerContentDescription = t(R.string.filters),
+        materialAlpha = materialAlpha,
+        baseStyle = NexioGlassStyle,
+    ) {
+        MorphDropdownMenuItem(
+            text = "日期递减",
+            selected = sortMode == 1,
+            onClick = { onSort(1) },
+        )
+        MorphDropdownMenuItem(
+            text = "日期递增",
+            selected = sortMode == 2,
+            onClick = { onSort(2) },
+        )
+        MorphDropdownMenuItem(
+            text = t(R.string.popular),
+            summary = t(R.string.local_ui_0079),
+            selected = sortMode == 0,
+            onClick = { onSort(0) },
+        )
+        if (AuthManager.isLoggedIn && !novelMode) {
+            MorphDropdownMenuItem(
+                text = t(R.string.bookmark_filter),
+                summary = com.nexio.pixiv.data.SearchRules.bookmarkLabel(AppSettings.minBookmarks),
+                children = {
+                    com.nexio.pixiv.data.SearchRules.BOOKMARK_LEVELS.forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = com.nexio.pixiv.data.SearchRules.bookmarkLabel(value),
+                            selected = AppSettings.minBookmarks == value,
+                            onClick = { onMinBookmarks(value) },
+                        )
+                    }
+                },
+            )
+            MorphDropdownMenuItem(
+                text = t(R.string.views_filter),
+                summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
+                children = {
+                    listOf(0, 1000, 5000, 10000).forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = if (value == 0) t(R.string.any) else "$value+",
+                            selected = AppSettings.minViews == value,
+                            onClick = { onMinViews(value) },
+                        )
+                    }
+                },
+            )
+        }
+        if (showTargetScope) {
+            MorphDropdownMenuItem(
+                text = t(R.string.search_target_scope),
+                summary = targetScopeLabel(AppSettings.searchTarget),
+                children = {
+                    SearchTarget.values().forEach { scope ->
+                        MorphDropdownMenuItem(
+                            text = targetScopeLabel(scope.id),
+                            selected = AppSettings.searchTarget == scope.id,
+                            onClick = { onTargetScope(scope.id) },
+                        )
+                    }
+                },
+            )
+        }
+        MorphDropdownMenuItem(
+            text = t(R.string.time_range),
+            summary = periodLabel(AppSettings.searchPeriod),
+            children = {
+                listOf(t(R.string.all_time), t(R.string.last_week), t(R.string.last_month), t(R.string.last_year))
+                    .forEachIndexed { index, label ->
+                        MorphDropdownMenuItem(
+                            text = label,
+                            selected = AppSettings.searchPeriod == index,
+                            onClick = { onPeriod(index) },
+                        )
+                    }
+            },
+        )
+    }
+}
+
+/**
+ * 搜索框内右部的类型胶囊：显示当前类型（插画 / 小说 / 用户），点开浮层里的 [SearchTypeMenu]。
+ * 胶囊本身画在 InputField 的 trailingIcon 槽里，不自己弹层；菜单由浮层复用
+ * MorphDropdownMenu 面板，并按这里上报的占位槽定位到胶囊下方。
+ */
+@Composable
+internal fun SearchTypeCapsule(
+    label: String,
+    enabled: Boolean,
+    onMeasure: (bottomPx: Float, rightPx: Float) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .padding(start = 6.dp, end = 7.dp)
+            .onGloballyPositioned { coordinates ->
+                val pos = coordinates.positionInRoot()
+                onMeasure(pos.y + coordinates.size.height, pos.x + coordinates.size.width)
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .height(33.dp)
+                .clip(ContinuousCapsule())
+                .background(
+                    if (NexioTheme.isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f),
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick,
+                )
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            NexioText(
+                text = label,
+                style = NexioTheme.textStyles.footnote1,
+                color = NexioTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = NexioIcons.Basic.ArrowUpDown,
+                contentDescription = null,
+                tint = NexioTheme.colorScheme.onSurface,
+                modifier = Modifier.size(width = 10.dp, height = 14.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 搜索类型下拉（插画 / 小说 / 用户）：复用 [MorphDropdownMenu] 的玻璃形变面板与跟手滑选。
+ *
+ * 收起态那颗 42dp 圆钮不在这里出现（triggerIcon = null，materialAlpha 收起时为 0），
+ * 可见的触发器就是搜索框内的 [SearchTypeCapsule]；浮层按胶囊占位槽定位，面板从胶囊下方展开。
+ */
+@Composable
+internal fun SearchTypeMenu(
+    show: Boolean,
+    backdrop: GlassBackdrop,
+    fraction: Animatable<Float, *>,
+    selectedIndex: Int,
+    onShowChange: (Boolean) -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    MorphDropdownMenu(
+        show = show,
+        backdrop = backdrop,
+        fraction = fraction,
+        onDismiss = { onShowChange(false) },
+        // 没有内置圆钮：收起态不画任何玻璃，展开后材质由形变进度接管
+        materialAlpha = 0f,
+        baseStyle = NexioGlassStyle,
+    ) {
+        listOf(t(R.string.illustration), t(R.string.novel), t(R.string.users)).forEachIndexed { index, label ->
+            MorphDropdownMenuItem(
+                text = label,
+                selected = selectedIndex == index,
+                onClick = { onSelect(index) },
+            )
+        }
+    }
 }
 
 /** 搜索结果列表尾部：加载中 / 加载更多 / 到底文案，单列与多列共用。 */
@@ -171,9 +310,9 @@ internal fun SearchResultTail(
     ) {
         when {
             loadingMore -> LoadingMoreNote()
-            failed -> FlatTextButton(text = "加载失败，点此重试", onClick = onLoadMore)
+            failed -> RetryNote(onRetry = onLoadMore)
             !endReached -> NexioText(
-                text = "继续上滑加载更多",
+                text = t(R.string.local_ui_0011),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -315,40 +454,56 @@ internal fun TagSuggestions(
                         onClick = onDismiss,
                     ),
                 )
-                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(0.dp)) {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                        if (remote == null) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    NexioText(
-                                        text = if (loggedIn) {
-                                            muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
-                                        } else {
-                                            muteText(
-                                                "登录后就能用在线标签联想啦",
-                                                "登入後就能用線上標籤聯想啦",
-                                                "Sign in for online tag suggestions",
-                                                "ログインでオンライン候補を表示",
-                                            )
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        style = NexioTheme.textStyles.footnote2,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FlatTextButton(text = I18n.t("关闭"), onClick = onDismiss)
-                                }
+                // 推荐直接铺在页面背景上，不用卡片；每条之间用细分隔线隔开
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    if (remote == null) {
+                        item(key = "offline-note") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NexioText(
+                                    text = if (loggedIn) {
+                                        muteText("在线联想暂时用不了，先找本地标签喵", "線上聯想暫時用不了，先找本機標籤喵", "Offline suggestions only", "ローカル候補のみ表示中")
+                                    } else {
+                                        muteText(
+                                            "登录后就能用在线标签联想啦",
+                                            "登入後就能用線上標籤聯想啦",
+                                            "Sign in for online tag suggestions",
+                                            "ログインでオンライン候補を表示",
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    style = NexioTheme.textStyles.footnote2,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlatTextButton(text = I18n.t(R.string.close), onClick = onDismiss)
                             }
                         }
-                        items(suggestions, key = { it.name }) { tag ->
+                    }
+                    itemsIndexed(suggestions, key = { _, tag -> tag.name }) { index, tag ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // 左侧：搜索按钮（点按直接搜索这个标签）
                             Row(
-                                modifier = Modifier.fillMaxWidth().clickable { onPick(tag.name, true) }
-                                    .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onPick(tag.name, true) }
+                                    .padding(start = 0.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                Icon(
+                                    imageVector = NexioIcons.Basic.Search,
+                                    contentDescription = null,
+                                    tint = NexioTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Column(Modifier.weight(1f)) {
                                     NexioText(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (tag.translation.isNotBlank()) {
@@ -361,11 +516,47 @@ internal fun TagSuggestions(
                                         )
                                     }
                                 }
-                                FlatTextButton(
-                                    text = muteText("填入", "填入", "Insert", "入力"),
-                                    onClick = { onPick(tag.name, false) },
-                                )
                             }
+                            // 右侧：往左上角指的箭头，填入搜索框（不直接搜索）
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { onPick(tag.name, false) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val arrowColor = NexioTheme.colorScheme.onSurfaceVariant
+                                Canvas(modifier = Modifier.size(width = 16.dp, height = 16.dp)) {
+                                    val stroke = 1.5.dp.toPx()
+                                    val tip = Offset(size.width * 0.18f, size.height * 0.18f)
+                                    val tail = Offset(size.width * 0.72f, size.height * 0.72f)
+                                    drawLine(arrowColor, tip, tail, stroke, StrokeCap.Round)
+                                    drawLine(
+                                        arrowColor,
+                                        tip,
+                                        Offset(tip.x, tip.y + size.height * 0.42f),
+                                        stroke,
+                                        StrokeCap.Round,
+                                    )
+                                    drawLine(
+                                        arrowColor,
+                                        tip,
+                                        Offset(tip.x + size.width * 0.42f, tip.y),
+                                        stroke,
+                                        StrokeCap.Round,
+                                    )
+                                }
+                            }
+                        }
+                        if (index != suggestions.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(NexioTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)),
+                            )
                         }
                     }
                 }
@@ -388,7 +579,7 @@ internal fun BorrowFallbackNotice(text: String) {
 @Composable
 internal fun BorrowLimitNote() {
     NexioText(
-        text = com.nexio.pixiv.data.I18n.t("热门搜索每台设备 5 小时可借 5 次，用完先显示热门预览（前 30 条）喵"),
+        text = com.nexio.pixiv.data.I18n.t(R.string.popular_search_borrows_5_times),
         style = NexioTheme.textStyles.footnote2,
         color = NexioTheme.colorScheme.onSurfaceVariant,
     )

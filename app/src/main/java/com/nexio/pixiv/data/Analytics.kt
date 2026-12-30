@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import android.os.Build
+import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -22,13 +23,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * 匿名使用统计：只记事件名和少量分类属性（搜索类型、作品类型等），
  * 不记搜索词、不记账号、不记具体作品或作者。
  *
- * 与反馈系统共用一个后端（VPS 23533 的 /api/analytics/events）：
+ * 与反馈系统共用一个后端（pexiov.top 的 /api/analytics/events）：
  * - 事件先在本地攒批（最多 [MAX_PENDING] 条，落盘防丢），够 [FLUSH_THRESHOLD] 条或到点自动上传；
  * - 每批最多 [MAX_BATCH] 条，服务端按事件 id 幂等去重，失败后 60 秒再试；
  * - 关掉「匿名使用统计」后立刻停止记录并清空待发送队列。
  */
 object Analytics {
-    private const val BASE_URL = "https://103.236.70.241:23533/api/analytics/events"
+    private const val BASE_URL = "https://pexiov.top/api/analytics/events"
     private const val MAX_PENDING = 200
     private const val MAX_BATCH = 50
     private const val FLUSH_THRESHOLD = 20
@@ -101,7 +102,7 @@ object Analytics {
     private fun persistLocked() {
         val array = JsonArray()
         pending.forEach { array.add(it) }
-        AppSettings.prefs().edit().putString(PrefsKeys.ANALYTICS_PENDING, array.toString()).apply()
+        AppSettings.prefs().edit { putString(PrefsKeys.ANALYTICS_PENDING, array.toString()) }
     }
 
     private fun scheduleFlushLocked(delayMs: Long) {

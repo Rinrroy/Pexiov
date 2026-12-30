@@ -39,7 +39,13 @@ internal object UpdateInstaller {
 
     internal fun allowed(url: HttpUrl): Boolean = url.isHttps && url.port == 443 &&
         url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
-        url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+        url.host in
+        setOf(
+            "github.com",
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        )
 
     internal fun copyVerified(input: InputStream, output: OutputStream, asset: UpdateAsset, progress: (Long) -> Unit) {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -146,8 +152,12 @@ internal object UpdateInstaller {
     fun intent(context: Context, file: File): Intent {
         check(file.isFile)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
+        // 国产魔改安卓（MIUI/ColorOS/EMUI 等）上，直接 startActivity 安装器可能被系统回收/立即退出。
+        // 加 NEW_TASK 启动到独立任务栈并授予读权限，确保安装界面弹出且不被回收。
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }

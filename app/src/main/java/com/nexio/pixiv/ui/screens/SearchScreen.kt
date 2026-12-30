@@ -1,5 +1,13 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,10 +17,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,21 +47,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ceui.pixiv.nana7mi.session.BorrowTelemetryFlow
 import ceui.pixiv.nana7mi.session.BorrowedSession
 import ceui.pixiv.nana7mi.session.PixShaftAccountPayload
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Close
 import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Filter
+import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
@@ -58,16 +75,18 @@ import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
-import com.haooz.softglass.melt.GlassMeltConfig
-import com.haooz.softglass.melt.GlassMeltGroup
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
+import com.nexio.pixiv.data.I18n
+import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
@@ -77,22 +96,30 @@ import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.UserPreviewThumb
+import com.nexio.pixiv.ui.PagedItems
+import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.EditSelectAllIcon
+import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
-import com.nexio.pixiv.ui.components.IllustEditHeader
 import com.nexio.pixiv.ui.components.IllustTile
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
-import com.nexio.pixiv.ui.components.StateCard
+import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagInfoCard
+import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.UserPreviewCard
-import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.stateItem
+import com.nexio.pixiv.ui.rankedIllustPages
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -106,12 +133,14 @@ internal object SearchSession {
     var pendingQuery by mutableStateOf<String?>(null)
     var lastQuery by mutableStateOf("")
     var searched by mutableStateOf(false)
-    var results by mutableStateOf<List<Illust>>(emptyList())
+    val resultPages = rankedIllustPages()
+    val results: List<Illust> get() = resultPages.items
     var users by mutableStateOf<List<PixivUser>>(emptyList())
     /** 「画师」分类里按题材找的 PixShaft 代表画师。 */
     var topicArtists by mutableStateOf<List<PixShaftArtist>>(emptyList())
     /** 小说搜索结果（searchType == 2）。 */
-    var novels by mutableStateOf<List<Novel>>(emptyList())
+    val novelPages = PagedItems(Novel::id)
+    val novels: List<Novel> get() = novelPages.items
     var page by mutableIntStateOf(1)
     /** 会员热度分页游标（响应 next_url），为空时按页码翻。 */
     var nextUrl by mutableStateOf<String?>(null)
@@ -138,10 +167,10 @@ internal object SearchSession {
     fun resetResults() {
         searched = false
         lastQuery = ""
-        results = emptyList()
+        resultPages.clear()
         users = emptyList()
         topicArtists = emptyList()
-        novels = emptyList()
+        novelPages.clear()
         error = null
         page = 1
         nextUrl = null
@@ -167,12 +196,12 @@ internal object SearchSession {
 fun SearchScreen(
     onBack: () -> Unit,
     onOpenDetail: (Illust) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenNovel: (Novel) -> Unit = {},
     /** 点画师行进应用内画师主页（不再甩到浏览器）。 */
     onOpenUser: (Long) -> Unit = {},
     /** 结果卡片左上角的收藏按钮；null 时不显示。 */
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -186,6 +215,28 @@ fun SearchScreen(
     var expanded by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
+    // 右上角筛选槽位与浮层定位（MorphDropdownMenu 触发器由浮层按槽位坐标绘制）
+    val filterFraction = remember { Animatable(0f) }
+    val filterSlotTopPx = remember { mutableFloatStateOf(0f) }
+    val filterSlotRightPx = remember { mutableFloatStateOf(0f) }
+    val overlayLeftPx = remember { mutableFloatStateOf(0f) }
+    val overlayTopPx = remember { mutableFloatStateOf(0f) }
+    val overlayWidthPx = remember { mutableFloatStateOf(0f) }
+    val shadowPaddingPx = with(density) { MorphDropdownShadowPadding.toPx() }
+    // 搜索框内右部类型胶囊下拉（插画 / 小说 / 用户）：复用 MorphDropdownMenu 面板，
+    // 按胶囊占位槽定位到胶囊下方
+    var kindMenuOpen by remember { mutableStateOf(false) }
+    val kindFraction = remember { Animatable(0f) }
+    val kindSlotBottomPx = remember { mutableFloatStateOf(0f) }
+    val kindSlotRightPx = remember { mutableFloatStateOf(0f) }
+    val kindOverlayLeftPx = remember { mutableFloatStateOf(0f) }
+    val kindOverlayTopPx = remember { mutableFloatStateOf(0f) }
+    val kindOverlayWidthPx = remember { mutableFloatStateOf(0f) }
+    val kindMenuGapPx = with(density) { 4.dp.toPx() }
+    // 搜索历史管理态：图标点开变「全部删除 | 完成」，每条历史右侧出叉号
+    var historyDeleteMode by remember { mutableStateOf(false) }
+    // 我的标签同款管理态
+    var favoriteDeleteMode by remember { mutableStateOf(false) }
     // 搜索流程（发起搜索、翻页、借号会话、标签墙 / 推荐用户加载）在 SearchController 里；
     // 界面只读它暴露的状态、调它的方法，不再直接写网络流程。
     val latestOnOpenDetail = rememberUpdatedState(onOpenDetail)
@@ -198,6 +249,7 @@ fun SearchScreen(
             onStartSearch = {
                 editing = false
                 expanded = false
+                kindMenuOpen = false
                 focus.clearFocus()
             },
         )
@@ -211,7 +263,6 @@ fun SearchScreen(
     val recUsers = controller.recUsers
     val recUsersLoading = controller.recUsersLoading
     val recUsersEnd = controller.recUsersEnd
-    val recUsersState = rememberLazyListState()
     // 手机横屏（参考 MGAide）：宽度变大后沿用竖屏列数会显得稀疏，至少 3 列
     val isPhoneLandscape = rememberIsPhoneLandscape()
     fun searchGridColumns(user: Int, landscape: Boolean): Int =
@@ -230,6 +281,7 @@ fun SearchScreen(
         AppSettings.minBookmarks,
         AppSettings.minViews,
         AppSettings.searchPeriod,
+        AppSettings.searchTarget,
     ) { rememberLazyStaggeredGridState() }
 
     // 退出搜索页就清空，回主页面后不需要保留搜索词
@@ -243,9 +295,22 @@ fun SearchScreen(
     val sortMode = AppSettings.searchSort
 
     val novelCategory = SearchSession.searchType == 2
+    // 搜索类型胶囊 / 下拉：插画 / 小说 / 用户（顺序同分段控件）
+    val typeLabels = listOf(t(R.string.illustration), t(R.string.novel), t(R.string.users))
+    val typeSelectedIndex = when (SearchSession.searchType) {
+        2 -> 1
+        1 -> 2
+        else -> 0
+    }
 
     LaunchedEffect(AuthManager.isLoggedIn, novelCategory) {
         controller.ensureTagWall(novel = novelCategory)
+    }
+    LaunchedEffect(SearchSession.searched, history.items.isEmpty()) {
+        if (SearchSession.searched || history.items.isEmpty()) historyDeleteMode = false
+    }
+    LaunchedEffect(SearchSession.searched, tagFavorites.items.isEmpty()) {
+        if (SearchSession.searched || tagFavorites.items.isEmpty()) favoriteDeleteMode = false
     }
 
     // 推荐用户：切到「用户」分类且还没搜过时拉一次；登录后才有
@@ -253,9 +318,9 @@ fun SearchScreen(
         controller.ensureRecommendedUsers()
     }
     // 推荐用户触底续页
-    LaunchedEffect(recUsersState, SearchSession.searchType) {
+    LaunchedEffect(tagListState, SearchSession.searchType) {
         snapshotFlow {
-            val info = recUsersState.layoutInfo
+            val info = tagListState.layoutInfo
             (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             if (SearchSession.searchType == 1 && !SearchSession.searched && total > 0 && last >= total - 3) {
@@ -269,13 +334,13 @@ fun SearchScreen(
     /** 把标签拼进当前搜索词：标签写成 #标签，多个标签空格分隔即同时满足。 */
     fun searchWithTag(tag: String) = controller.searchWithTag(tag)
 
-    // 从排行页点热门标签进来：自动按这个标签搜（热度已在跳转前切好）
-    LaunchedEffect(Unit) {
-        SearchSession.pendingQuery?.let { pending ->
-            SearchSession.pendingQuery = null
-            SearchSession.query = pending
-            doSearch(pending)
-        }
+    // 从其它页面带搜索词过来（排行页热门标签、详情/小说的标签、复用的搜索页）：到词就立刻搜。
+    // 搜索页已在页面栈里复用时会再次收到新的待搜索词，所以监听值变化而不是只跑一次启动。
+    LaunchedEffect(SearchSession.pendingQuery) {
+        val pending = SearchSession.pendingQuery ?: return@LaunchedEffect
+        SearchSession.pendingQuery = null
+        SearchSession.query = pending
+        doSearch(pending)
     }
 
     // 搜完就把光标收掉，文字保留；搜索栏收起，右侧取消键跟着缩回
@@ -291,6 +356,7 @@ fun SearchScreen(
         editing = false
         expanded = false
         showFilter = false
+        kindMenuOpen = false
         focus.clearFocus()
         controller.cancelSearchInput()
     }
@@ -298,14 +364,38 @@ fun SearchScreen(
     /** 排序 / 时间 / 筛选变了就重跑同一次搜索；现读设置，避免拿到旧值。 */
     fun rerunSearch() = controller.rerunSearch()
 
-    /** 菜单里的「刷新当前结果」：搜过就重搜，没搜过就重拉一遍标签墙。 */
+    /** 顶栏刷新按钮：搜过就重搜，没搜过就重拉一遍标签墙。 */
     fun refreshResults() = controller.refreshResults(novelCategory)
+
+    /** 落地页类型切换（插画·漫画 / 小说 / 用户）：标签墙与推荐用户列表共用。 */
+    fun selectSearchType(index: Int) {
+        val type = when (index) {
+            0 -> 0
+            1 -> 2
+            else -> 1
+        }
+        showFilter = false
+        kindMenuOpen = false
+        editing = false
+        if (type != SearchSession.searchType) {
+            SearchSession.searchType = type
+            if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
+                doSearch(SearchSession.lastQuery)
+            }
+        }
+    }
+
+    /** 落地页搜索历史 / 标签点击：写进搜索框并立刻搜。 */
+    fun pickLandingWord(word: String) {
+        SearchSession.query = word
+        doSearch(word)
+    }
 
     fun loadMore() = controller.loadMore()
 
     // 筛选可能把整页都滤掉，结果条数与列表下标都不变，靠下标变化不会再触发；
     // 这里接住用户在列表底部的上滑手势，只有真的上滑才取下一页，不自动反复刷新。
-    val swipeLoadMore = remember {
+    val swipeLoadMore = remember(controller) {
         var lastAt = 0L
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -313,11 +403,13 @@ fun SearchScreen(
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
                 if (available.y > -0.5f) return androidx.compose.ui.geometry.Offset.Zero
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastAt < 600L) return androidx.compose.ui.geometry.Offset.Zero
-                if (loading || loadingMore || loadMoreFailed || !SearchSession.searched ||
+                if (controller.loading || controller.loadingMore || controller.loadMoreFailed || !SearchSession.searched ||
                     SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
                 ) return androidx.compose.ui.geometry.Offset.Zero
                 lastAt = now
@@ -328,9 +420,7 @@ fun SearchScreen(
     }
 
     val muteVersion = MuteStore.version
-    val shown = remember(SearchSession.results, muteVersion, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visible(SearchSession.results)
-    }
+    val shown = rememberVisibleWorks(SearchSession.results)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
     val novels = remember(
         SearchSession.novels,
@@ -349,6 +439,9 @@ fun SearchScreen(
     // 换搜索词 / 切类型 / 重搜（结果整份换掉）时退出编辑，避免选中集混到另一份结果里
     LaunchedEffect(SearchSession.lastQuery, SearchSession.searchType, SearchSession.searched) {
         if (selection.editing) selection.exit()
+    }
+    LaunchedEffect(selection.editing) {
+        if (selection.editing) kindMenuOpen = false
     }
     val selectedWorks = remember(selection.selectedIds, shown) { selection.selectedFrom(shown) }
     val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
@@ -375,7 +468,7 @@ fun SearchScreen(
             val info = listState.layoutInfo
             (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
     // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
@@ -385,7 +478,8 @@ fun SearchScreen(
             (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
             val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape).coerceIn(1, 5)
-            if (SearchSession.searchType == 0 && !loadMoreFailed && total > 0 && last >= total - maxOf(3, columns * 2)) loadMore()
+            val nearEnd = total > 0 && last >= total - maxOf(3, columns * 2)
+            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && nearEnd) loadMore()
         }
     }
     // 小说结果按页续接，滑到尾部自动取下一页。
@@ -394,13 +488,37 @@ fun SearchScreen(
             val info = novelListState.layoutInfo
             (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
         }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 2 && !loadMoreFailed && total > 0 && last >= total - 3) loadMore()
+            if (SearchSession.searchType == 2 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
         }
     }
 
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val headerHeight = with(density) { headerHeightPx.toDp() }
-    val topInset = statusBar + headerHeight
+    val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    // 顶栏自带状态栏内边距，实测高度即整页顶部避让高度（未量到前按状态栏 + 折叠顶栏兜底）
+    val headerHeight = if (headerHeightPx > 0) {
+        with(density) { headerHeightPx.toDp() }
+    } else {
+        statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight
+    }
+    val topInset = headerHeight
+    val statePadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 8.dp, bottom = 60.dp)
+    val suggestQuery = SearchSession.query
+    val suggestWord = TagCompletion.lastWord(suggestQuery)
+    val suggestionsActive = editing && expanded && !showFilter && !selection.editing &&
+        SearchSession.searchType != 1 && suggestWord.isNotBlank()
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (suggestionsActive) 0f else 1f,
+        animationSpec = tween(durationMillis = if (suggestionsActive) 180 else 220),
+        label = "searchContentFade",
+    )
+    val continueSearch: @Composable () -> Unit = {
+        if (!SearchSession.endReached) {
+            when {
+                loadingMore -> LoadingMoreNote(text = I18n.t(R.string.legacy_searching))
+                loadMoreFailed -> RetryNote { loadMore() }
+                else -> FlatTextButton(text = t(R.string.keep_searching), onClick = { loadMore() })
+            }
+        }
+    }
 
     // 采样层结构指纹：搜索态 / 结果 / 标签 / 登录态 / 搜索类型变化时补录一帧
     val recordKey = remember(
@@ -468,500 +586,16 @@ fun SearchScreen(
     ) {
         DetailPageBackdrop(
             modifier = Modifier.fillMaxSize(),
-            recordKey = recordKey,
+            recordKey = recordKey to headerHeightPx,
             overlayTopBar = false,
             // 联想层在采样层外，位置独立于头部实测高度，不挤动筛选锚点和结果列表。
-            overlay = { _, backdrop ->
-                if (editing && expanded && !showFilter && !selection.editing && SearchSession.searchType != 1 && headerHeightPx > 0) {
-                    val query = SearchSession.query
-                    val word = TagCompletion.lastWord(query)
-                    if (word.isNotBlank()) {
-                        TagSuggestions(
-                            query = query,
-                            word = word,
-                            localTags = tagFavorites.items + wallTags.map { it.tag } + FallbackTags,
-                            modifier = Modifier.fillMaxSize().padding(top = topInset).imePadding(),
-                            onDismiss = { editing = false },
-                            onPick = { name, submit ->
-                                if (query == SearchSession.query && !MuteStore.hiddenTag(name)) {
-                                    editing = false
-                                    val next = TagCompletion.replaceLastTag(query, name)
-                                    if (submit) doSearch(next) else SearchSession.query = "$next "
-                                }
-                            },
-                        )
-                    }
+            overlay = { scrollBehavior, backdrop ->
+                // 点击搜索框展开输入时自动折叠大标题；退出输入后不自动恢复。
+                LaunchedEffect(expanded) {
+                    if (expanded) scrollBehavior.collapse()
                 }
-                // 多选编辑底栏：画在内容采样层之外，采页面内容层；返回键由 IllustEditBottomBar 接管先退出编辑
-                IllustEditBottomBar(
-                    selection = selection,
-                    actionSet = actionSet,
-                    backdrop = backdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            },
-            headerBlur = { scrollBehavior, backdrop ->
-                // 顶栏渐进模糊：采搜索页内容层，位于头部玻璃控件之下，只糊穿过的列表内容
-                ProgressiveBlurTopBar(
-                    backdrop = backdrop,
-                    height = statusBar + headerHeight + 4.dp,
-                    tintIntensity = 0.10f,
-                    resampleKey = resampleEpoch.intValue,
-                    sampleTrack = {
-                        scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
-                    },
-                    edgeFadeStart = 0.86f,
-                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-                ) {}
-            },
-            content = { scrollBehavior, _ ->
-                when {
-                    loading -> Box(
-                        modifier = Modifier.fillMaxSize().padding(top = topInset),
-                        contentAlignment = Alignment.Center,
-                    ) { LoadingNote() }
-
-                    SearchSession.error != null -> Box(
-                        modifier = Modifier.fillMaxSize().padding(top = topInset).padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            StateCard(text = SearchSession.error ?: "搜索失败")
-                            FlatTextButton(
-                                text = "再试一次",
-                                onClick = {
-                                    val retry = SearchSession.lastQuery.ifBlank { SearchSession.query }
-                                    if (retry.isNotBlank()) doSearch(retry)
-                                },
-                            )
-                        }
-                    }
-
-                    SearchSession.searchType == 1 && !SearchSession.searched && AuthManager.isLoggedIn -> {
-                        // 官方同款：还没输入关键词时，先给当前账号的「推荐用户」
-                        val shownRecUsers = remember(recUsers, muteVersion) {
-                            recUsers.filterNot { MuteStore.hiddenUser(it.userId) }
-                        }
-                        LazyColumn(
-                            state = recUsersState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scrollEdge(recUsersState, scrollBehavior)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = topInset + 8.dp,
-                                bottom = 24.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            item(key = "rec-users-head") {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    NexioText(
-                                        text = "推荐用户",
-                                        style = NexioTheme.textStyles.headline2,
-                                        color = NexioTheme.colorScheme.onSurface,
-                                    )
-                                    NexioText(
-                                        text = "按你的口味挑的，点进去逛逛吧喵",
-                                        style = NexioTheme.textStyles.footnote1,
-                                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            when {
-                                recUsersLoading && shownRecUsers.isEmpty() -> item(key = "rec-users-loading") {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) { LoadingNote() }
-                                }
-                                shownRecUsers.isEmpty() -> item(key = "rec-users-empty") {
-                                    StateCard(text = "暂时没有推荐用户，待会儿再来看看")
-                                }
-                                else -> {
-                                    items(shownRecUsers, key = { "ru-${it.userId}" }) { user ->
-                                        UserPreviewCard(
-                                            name = user.name,
-                                            userId = user.userId,
-                                            avatarUrl = user.avatarUrl,
-                                            previews = user.previews,
-                                            isFollowed = user.isFollowed,
-                                            onClick = { onOpenUser(user.userId) },
-                                        )
-                                    }
-                                    item(key = "rec-users-tail") {
-                                        Box(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            when {
-                                                recUsersLoading -> LoadingMoreNote()
-                                                recUsersEnd -> NexioText(
-                                                    text = "推荐用户都在这儿了喵",
-                                                    style = NexioTheme.textStyles.footnote1,
-                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                else -> NexioText(
-                                                    text = "继续上滑看更多推荐用户喵",
-                                                    style = NexioTheme.textStyles.footnote1,
-                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    !SearchSession.searched -> TagWall(
-                        tags = wallTags,
-                        history = history,
-                        favorites = tagFavorites,
-                        onToggleFavorite = { tagFavorites.toggle(it) },
-                        onPickFavorite = { searchWithTag(it) },
-                        onPickTag = { tag ->
-                            SearchSession.query = tag
-                            // 沿用上次选择的排序与时间范围，不因点标签回到默认热门。
-                            doSearch(tag)
-                        },
-                        state = tagListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEdge(tagListState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
-                            top = topInset + 8.dp,
-                            bottom = 24.dp,
-                        ),
-                    )
-
-                    SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
-                        val topicArtists = remember(SearchSession.topicArtists, muteVersion) {
-                            SearchSession.topicArtists.filterNot { MuteStore.hiddenUser(it.id) }
-                        }
-                        if (users.isEmpty() && topicArtists.isEmpty()) {
-                            Box(modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp)) {
-                                StateCard(text = "没有找到相关画师")
-                            }
-                        } else {
-                            LazyColumn(
-                                state = userListState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEdge(userListState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                                contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = topInset + 8.dp,
-                                    bottom = 24.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (topicArtists.isNotEmpty()) {
-                                    item(key = "topic-artists-head") {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            NexioText(
-                                                text = "题材画师",
-                                                style = NexioTheme.textStyles.headline2,
-                                                color = NexioTheme.colorScheme.onSurface,
-                                            )
-                                            NexioText(
-                                                text = "按题材标签从 PixShaft 挑的代表画师，点进去逛逛喵",
-                                                style = NexioTheme.textStyles.footnote1,
-                                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                    items(topicArtists, key = { "ta-${it.id}" }) { artist ->
-                                        UserPreviewCard(
-                                            name = artist.name,
-                                            userId = artist.id,
-                                            avatarUrl = artist.avatar,
-                                            previews = artist.samples.mapNotNull { work ->
-                                                val url = work.url?.takeIf { it.isNotBlank() }
-                                                    ?: work.originalUrl?.takeIf { it.isNotBlank() }
-                                                url?.let { UserPreviewThumb(url = it) }
-                                            },
-                                            isFollowed = null,
-                                            onClick = { onOpenUser(artist.id) },
-                                        )
-                                    }
-                                }
-                                if (users.isNotEmpty() && topicArtists.isNotEmpty()) {
-                                    item(key = "users-head") {
-                                        NexioText(
-                                            text = "画师",
-                                            style = NexioTheme.textStyles.headline2,
-                                            color = NexioTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
-                                items(users, key = { "u-${it.userId}" }) { user ->
-                                    // 照「关注的作者」页：头像 + 名字 + UID + 最多 3 张作品预览，整卡进画师主页
-                                    UserPreviewCard(
-                                        name = user.name,
-                                        userId = user.userId,
-                                        avatarUrl = user.avatarUrl,
-                                        previews = user.previews,
-                                        isFollowed = user.isFollowed,
-                                        onClick = { onOpenUser(user.userId) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    SearchSession.searchType == 2 -> {
-                        val novelEndText = when {
-                            sortMode == 0 && AuthManager.isLoggedIn -> when {
-                                SearchSession.borrowPaginationEnded -> "借号会话已失效 · 重新搜索可继续查看完整热度"
-                                AuthManager.isPremium || SearchSession.usedBorrow -> "已加载全部热度结果"
-                                !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热门小说前 30 条"
-                                else -> "热门小说前 30 条已加载完 · 会员可看全部"
-                            }
-                            sortMode == 1 -> "已按最新排序加载到底"
-                            sortMode == 2 -> "已按最早排序加载到底"
-                            else -> "没有更多小说了"
-                        }
-                        if (novels.isEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                StateCard(
-                                    text = if (SearchSession.novels.isNotEmpty()) {
-                                        "本页作品已被当前设置过滤"
-                                    } else {
-                                        "没有找到相关小说"
-                                    },
-                                )
-                                if (!SearchSession.endReached) {
-                                    FlatTextButton(
-                                        text = if (loadingMore) {
-                                            "继续查找中…"
-                                        } else if (loadMoreFailed) {
-                                            "加载失败，点此重试"
-                                        } else {
-                                            "继续往后找"
-                                        },
-                                        onClick = { loadMore() },
-                                    )
-                                }
-                            }
-                        } else {
-                            LazyColumn(
-                                state = novelListState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEdge(novelListState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .nestedScroll(swipeLoadMore),
-                                contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = topInset + 8.dp,
-                                    bottom = 24.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
-                                    item(key = "novel-borrow-limit") { BorrowLimitNote() }
-                                }
-                                SearchSession.borrowFallbackNotice?.let { notice ->
-                                    item(key = "novel-borrow-notice") { BorrowFallbackNotice(notice) }
-                                }
-                                items(novels, key = { "n-${it.id}" }) { novel ->
-                                    NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
-                                }
-                                item(key = "novel-tail") {
-                                    SearchResultTail(
-                                        loadingMore = loadingMore,
-                                        endReached = SearchSession.endReached,
-                                        endText = novelEndText,
-                                        failed = loadMoreFailed,
-                                        onLoadMore = { loadMore() },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    shown.isEmpty() -> Column(
-                        modifier = Modifier.fillMaxSize().padding(top = topInset).padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        StateCard(
-                            text = when {
-                                SearchSession.results.isNotEmpty() -> "本页作品已被当前设置过滤"
-                                AppSettings.minBookmarks > 0 || AppSettings.minViews > 0 -> {
-                                    if (AppSettings.searchSort != 0) {
-                                        "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
-                                    } else {
-                                        "没有满足筛选条件的作品，试试放宽门槛"
-                                    }
-                                }
-                                else -> "没有找到相关作品"
-                            },
-                        )
-                        if (!SearchSession.endReached) {
-                            FlatTextButton(
-                                text = when {
-                                    loadingMore -> "继续查找中…"
-                                    loadMoreFailed -> "加载失败，点此重试"
-                                    else -> "继续往后找"
-                                },
-                                onClick = { loadMore() },
-                            )
-                        }
-                    }
-
-                    else -> {
-                        val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
-                        val endText = when {
-                            !AuthManager.isLoggedIn -> "到底啦"
-                            sortMode == 1 -> "已按最新排序加载到底"
-                            sortMode == 2 -> "已按最早排序加载到底"
-                            SearchSession.borrowPaginationEnded -> "借号会话已失效 · 重新搜索可继续查看完整热度"
-                            AuthManager.isPremium || SearchSession.usedBorrow -> "已加载全部热度结果"
-                            !AuthManager.premiumKnown -> "会员状态未确认 · 已显示热度前 30 条"
-                            else -> "热度前 30 条已加载完 · 会员可看全部"
-                        }
-                        if (columns <= 1) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEdge(listState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .nestedScroll(swipeLoadMore),
-                                contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = topInset + 8.dp,
-                                    // 编辑态底部给编辑底栏让位，避免压住最后一排
-                                    bottom = if (selection.editing) bottomBarContentPadding() else 24.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
-                                    item(key = "borrow-limit") { BorrowLimitNote() }
-                                }
-                                SearchSession.borrowFallbackNotice?.let { notice ->
-                                    item(key = "borrow-notice") { BorrowFallbackNotice(notice) }
-                                }
-                                tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
-                                    item(key = "tag-info") {
-                                        TagInfoCard(
-                                            info = info,
-                                            favorite = tagFavorites.contains(info.tag),
-                                            onToggleFavorite = { tagFavorites.toggle(info.tag) },
-                                            onPickTag = { tag ->
-                                                val token = SearchQuery.tagToken(tag)
-                                                SearchSession.query = token
-                                                doSearch(token)
-                                            },
-                                        )
-                                    }
-                                }
-                                items(shown, key = { it.id }) { illust ->
-                                    IllustCard(
-                                        illust = illust,
-                                        showRank = false,
-                                        showBookmarks = true,
-                                        favorites = favorites,
-                                        onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
-                                        selectionMode = selection.editing,
-                                        selected = illust.id in selection.selectedIds,
-                                        onLongClick = { selection.onLongPress(illust) },
-                                    )
-                                }
-                                item(key = "tail") {
-                                    SearchResultTail(
-                                        loadingMore = loadingMore,
-                                        endReached = SearchSession.endReached,
-                                        endText = endText,
-                                        failed = loadMoreFailed,
-                                        onLoadMore = { loadMore() },
-                                    )
-                                }
-                            }
-                        } else {
-                            // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
-                            LazyVerticalStaggeredGrid(
-                                columns = StaggeredGridCells.Fixed(columns),
-                                state = gridState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scrollEdge(gridState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                    .nestedScroll(swipeLoadMore),
-                                contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = topInset + 8.dp,
-                                    // 编辑态底部给编辑底栏让位，避免压住最后一排
-                                    bottom = if (selection.editing) bottomBarContentPadding() else 24.dp,
-                                ),
-                                verticalItemSpacing = 10.dp,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (sortMode == 0 && AuthManager.isLoggedIn && !AuthManager.isPremium) {
-                                    item(key = "borrow-limit", span = StaggeredGridItemSpan.FullLine) { BorrowLimitNote() }
-                                }
-                                SearchSession.borrowFallbackNotice?.let { notice ->
-                                    item(key = "borrow-notice", span = StaggeredGridItemSpan.FullLine) {
-                                        BorrowFallbackNotice(notice)
-                                    }
-                                }
-                                tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
-                                    item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
-                                        TagInfoCard(
-                                            info = info,
-                                            favorite = tagFavorites.contains(info.tag),
-                                            onToggleFavorite = { tagFavorites.toggle(info.tag) },
-                                            onPickTag = { tag ->
-                                                val token = SearchQuery.tagToken(tag)
-                                                SearchSession.query = token
-                                                doSearch(token)
-                                            },
-                                        )
-                                    }
-                                }
-                                items(shown, key = { it.id }) { illust ->
-                                    IllustTile(
-                                        illust = illust,
-                                        favorites = favorites,
-                                        onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
-                                        selectionMode = selection.editing,
-                                        selected = illust.id in selection.selectedIds,
-                                        onLongClick = { selection.onLongPress(illust) },
-                                    )
-                                }
-                                item(key = "tail", span = StaggeredGridItemSpan.FullLine) {
-                                    SearchResultTail(
-                                        loadingMore = loadingMore,
-                                        endReached = SearchSession.endReached,
-                                        endText = endText,
-                                        failed = loadMoreFailed,
-                                        onLoadMore = { loadMore() },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            headerOverlay = { _, backdrop ->
-                // 共用二级页的滚动阈值与弹簧，只读取当前显示的列表，避免切类型后沿用上一页的状态。
+                // 顶栏：标准 startAction / endAction 槽位；搜索框在顶栏内紧接左侧返回槽位；
+                // 右端两个按钮：刷新 + 筛选（筛选触发器由浮层里的 MorphDropdownMenu 按占位槽绘制）。
                 val threshold = with(density) { TopBarMaterialThreshold.toPx() }
                 val material = rememberTopBarMaterialState {
                     val activeList = when {
@@ -985,41 +619,31 @@ fun SearchScreen(
                     activeList.firstVisibleItemIndex > 0 || activeList.firstVisibleItemScrollOffset > threshold
                 }
                 val actionAlpha = material.alpha().coerceIn(0f, 1f)
-                // 顶栏两行：搜索 / 类型。模糊只由 DetailPageBackdrop 的 headerBlur 出一层，
-                // 这里不再叠第二条渐进模糊，否则两层叠色会发灰发脏。
-                // NexioUI 0.1.13 起，间距 8dp 内的玻璃控件会融球粘连；搜索页头部这几个控件刚好都挨着 8dp，
-                // 这里单独分组关掉融球，保持搜索框 / 返回 / 筛选 / 类型切换各自独立的胶囊。
-                if (selection.editing) {
-                    // 编辑态头部：取消 / 已选计数 / 全选，替换搜索框与类型分段（避免编辑中途改搜索词 / 筛选）
-                    IllustEditHeader(
-                        count = selectedWorks.size,
-                        allSelected = selection.allSelected(shown),
-                        onCancel = selection::exit,
-                        onToggleAll = { selection.toggleAll(shown) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // 编辑头替换原搜索头部后要重新量高度：topInset 与顶栏渐进模糊都读它
-                            .onSizeChanged { headerHeightPx = it.height }
-                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                    )
-                } else {
-                    GlassMeltGroup(
-                        modifier = Modifier.fillMaxWidth(),
-                        config = GlassMeltConfig(enabled = false),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onSizeChanged { headerHeightPx = it.height },
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, top = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { headerHeightPx = it.height },
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CollapsibleTopAppBar(
+                            title = t(R.string.search),
+                            showLargeTitle = true,
+                            scrollBehavior = scrollBehavior,
+                            materialState = material,
+                            startAction = { backdropAlpha, shadowAlpha ->
+                                if (selection.editing) {
+                                    TopBarEditIconButton(
+                                        icon = PexiovIcons.Close,
+                                        contentDescription = t(R.string.cancel),
+                                        onClick = {
+                                            showFilter = false
+                                            selection.exit()
+                                        },
+                                        backdrop = backdrop,
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                } else {
                                     IconButton(
                                         onClick = {
                                             showFilter = false
@@ -1027,138 +651,700 @@ fun SearchScreen(
                                         },
                                         backdrop = backdrop,
                                         icon = NexioIcons.ChevronBackward,
-                                        contentDescription = "返回",
+                                        contentDescription = t(R.string.back),
                                         performHapticFeedback = false,
-                                        buttonHeight = 40.dp,
-                                        iconSize = (24f - 3f * actionAlpha).dp,
-                                        iconOffset = DpOffset((-1).dp, 0.dp),
-                                        backdropAlpha = actionAlpha,
-                                        shadowAlpha = actionAlpha,
+                                        iconSize = 25.dp,
+                                        iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
                                     )
-                                    SearchBar(
-                                        inputField = {
-                                            InputField(
-                                                query = SearchSession.query,
-                                                onQueryChange = { text ->
-                                                    // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
-                                                    if (!(text.isEmpty() && !expanded)) {
-                                                        editing = text.isNotBlank()
-                                                        SearchSession.query = text
-                                                        // 点输入框里的清除叉＝回到标签墙
-                                                        if (text.isBlank()) controller.clearInput()
-                                                    }
+                                }
+                            },
+                            endAction = { backdropAlpha, shadowAlpha ->
+                                if (selection.editing) {
+                                    TopBarEditIconButton(
+                                        icon = EditSelectAllIcon,
+                                        contentDescription = t(
+                                            if (selection.allSelected(shown)) R.string.deselect_all else R.string.select_all,
+                                        ),
+                                        onClick = { selection.toggleAll(shown) },
+                                        backdrop = backdrop,
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                } else {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        // 刷新当前结果：从筛选菜单拆出来，右端第一颗按钮
+                                        IconButton(
+                                            onClick = {
+                                                showFilter = false
+                                                kindMenuOpen = false
+                                                refreshResults()
+                                            },
+                                            backdrop = backdrop,
+                                            icon = NexioIcons.Refresh,
+                                            contentDescription = t(R.string.refresh_results),
+                                            backdropAlpha = backdropAlpha,
+                                            shadowAlpha = shadowAlpha,
+                                        )
+                                        // 筛选占位槽：只量位置，触发器由浮层里的 MorphDropdownMenu 画
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .onGloballyPositioned {
+                                                    val pos = it.positionInRoot()
+                                                    filterSlotTopPx.floatValue = pos.y
+                                                    filterSlotRightPx.floatValue = pos.x + it.size.width
                                                 },
-                                                onSearch = { doSearch(it) },
-                                                expanded = expanded,
-                                                onExpandedChange = {
-                                                    expanded = it
-                                                    showFilter = false
-                                                },
-                                                label = "关键词 / #标签 / PID",
-                                                // 输入框自带的清除叉已经由右侧水滴取消键代替，这里不再重复显示
-                                                trailingIcon = {},
-                                                backdrop = backdrop,
-                                                backdropAlpha = 1f,
-                                                shadowAlpha = 1f,
-                                            )
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        // 搜索框单独一行，放在顶栏下一行（同 NexioSchedule 设置页：
+                        // SearchBar 自带 10dp 内边距，左右补 16 - 10 = 6dp，胶囊与页面正文对齐）
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, top = 8.dp, end = 6.dp, bottom = 6.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            SearchBar(
+                                inputField = {
+                                    InputField(
+                                        query = SearchSession.query,
+                                        onQueryChange = { text ->
+                                            // SearchBar 收起时会主动清空输入，别让它把保存的词也抹掉
+                                            if (!(text.isEmpty() && !expanded)) {
+                                                editing = text.isNotBlank()
+                                                kindMenuOpen = false
+                                                SearchSession.query = text
+                                                // 点输入框里的清除叉＝回到标签墙
+                                                if (text.isBlank()) controller.clearInput()
+                                            }
                                         },
+                                        onSearch = { doSearch(it) },
+                                        expanded = expanded,
                                         onExpandedChange = {
                                             expanded = it
                                             showFilter = false
+                                            if (it) kindMenuOpen = false
                                         },
-                                        expanded = expanded,
-                                        actionIcon = NexioIcons.Basic.Close,
-                                        onActionClick = { cancelSearchInput() },
+                                        label = t(R.string.keyword_tag_pid),
+                                        // 右部类型胶囊：插画 / 小说 / 用户，菜单由浮层里的 SearchTypeMenu 画
+                                        trailingIcon = {
+                                            SearchTypeCapsule(
+                                                label = typeLabels[typeSelectedIndex],
+                                                enabled = !selection.editing,
+                                                onMeasure = { bottom, right ->
+                                                    kindSlotBottomPx.floatValue = bottom
+                                                    kindSlotRightPx.floatValue = right
+                                                },
+                                                onClick = {
+                                                    showFilter = false
+                                                    editing = false
+                                                    focus.clearFocus()
+                                                    kindMenuOpen = !kindMenuOpen
+                                                },
+                                            )
+                                        },
                                         backdrop = backdrop,
-                                        // 与输入框同一份材质透明度，玻璃水滴与投影随材质一起生效
-                                        backdropAlpha = 1f,
-                                        // 右侧给筛选圆留位，搜索框不会钻到它下面
-                                        modifier = Modifier.weight(1f).padding(end = 62.dp),
+                                        backdropAlpha = actionAlpha,
+                                        shadowAlpha = actionAlpha,
                                     )
-                                }
-                                // 类型切换：照 pixiv 官方 App 的顺序 —— 插画·漫画 / 小说 / 用户
-                                SegmentedControl(
-                                    options = listOf("插画·漫画", "小说", "用户"),
-                                    selectedIndex = when (SearchSession.searchType) {
-                                        2 -> 1
-                                        1 -> 2
-                                        else -> 0
-                                    },
-                                    selectOnPress = true,
-                                    onSelect = { index ->
-                                        val type = when (index) {
-                                            0 -> 0
-                                            1 -> 2
-                                            else -> 1
-                                        }
-                                        showFilter = false
-                                        editing = false
-                                        if (type != SearchSession.searchType) {
-                                            SearchSession.searchType = type
-                                            if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) {
-                                                doSearch(SearchSession.lastQuery)
-                                            }
-                                        }
-                                    },
-                                    backdrop = backdrop,
-                                    surfaceAlpha = actionAlpha,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                                )
+                                },
+                                onExpandedChange = {
+                                    expanded = it
+                                    showFilter = false
+                                    if (it) kindMenuOpen = false
+                                },
+                                expanded = expanded,
+                                actionIcon = PexiovIcons.Close,
+                                onActionClick = { cancelSearchInput() },
+                                backdrop = backdrop,
+                                backdropAlpha = actionAlpha,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                // 筛选玻璃下拉：按右侧筛选占位槽定位
+                if (!selection.editing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned {
+                                val pos = it.positionInRoot()
+                                overlayLeftPx.floatValue = pos.x
+                                overlayTopPx.floatValue = pos.y
+                                overlayWidthPx.floatValue = it.size.width.toFloat()
                             }
-                            // 保留原筛选浮层锚点，圆底和图标缩放跟随返回键。
+                            .graphicsLayer {
+                                clip = false
+                                val measured = filterSlotTopPx.floatValue - overlayTopPx.floatValue - shadowPaddingPx
+                                translationY = if (measured > 0f) measured else 0f
+                            }
+                            .offset {
+                                IntOffset(
+                                    x = (
+                                        filterSlotRightPx.floatValue -
+                                            (overlayLeftPx.floatValue + overlayWidthPx.floatValue)
+                                        ).roundToInt() + MorphDropdownShadowPadding.roundToPx(),
+                                    y = 0,
+                                )
+                            },
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        if (showFilter) {
+                            // 点空白收起
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 12.dp)
-                                    .size(42.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        editing = false
-                                        showFilter = true
-                                    },
-                                    backdrop = backdrop,
-                                    icon = NexioIcons.Filter,
-                                    contentDescription = "筛选",
-                                    buttonHeight = 40.dp,
-                                    iconSize = (24f - 3f * actionAlpha).dp,
-                                    backdropAlpha = actionAlpha,
-                                    shadowAlpha = actionAlpha,
+                                    .fillMaxSize()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { showFilter = false },
+                            )
+                        }
+                        SearchFilterMenu(
+                            show = showFilter,
+                            backdrop = backdrop,
+                            fraction = filterFraction,
+                            materialAlpha = actionAlpha,
+                            sortMode = sortMode,
+                            novelMode = novelCategory,
+                            showTargetScope = SearchSession.searchType != 1,
+                            onShowChange = { showFilter = it },
+                            onExpand = {
+                                editing = false
+                                kindMenuOpen = false
+                                showFilter = true
+                            },
+                            onSort = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchSort(value)
+                                rerunSearch()
+                            },
+                            onMinBookmarks = { value ->
+                                showFilter = false
+                                AppSettings.updateMinBookmarks(value)
+                                rerunSearch()
+                            },
+                            onMinViews = { value ->
+                                showFilter = false
+                                AppSettings.updateMinViews(value)
+                                rerunSearch()
+                            },
+                            onPeriod = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchPeriod(value)
+                                rerunSearch()
+                            },
+                            onTargetScope = { value ->
+                                showFilter = false
+                                AppSettings.updateSearchTarget(value)
+                                rerunSearch()
+                            },
+                        )
+                    }
+                }
+                // 类型玻璃下拉：复用 MorphDropdownMenu 面板，触发器是搜索框内右部的胶囊；
+                // 按胶囊占位槽定位，面板从胶囊下方展开
+                if (!selection.editing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned {
+                                val pos = it.positionInRoot()
+                                kindOverlayLeftPx.floatValue = pos.x
+                                kindOverlayTopPx.floatValue = pos.y
+                                kindOverlayWidthPx.floatValue = it.size.width.toFloat()
+                            }
+                            .graphicsLayer {
+                                clip = false
+                                val measured = kindSlotBottomPx.floatValue - kindOverlayTopPx.floatValue -
+                                    shadowPaddingPx + kindMenuGapPx
+                                translationY = if (measured > 0f) measured else 0f
+                            }
+                            .offset {
+                                IntOffset(
+                                    x = (
+                                        kindSlotRightPx.floatValue -
+                                            (kindOverlayLeftPx.floatValue + kindOverlayWidthPx.floatValue)
+                                        ).roundToInt() + MorphDropdownShadowPadding.roundToPx(),
+                                    y = 0,
                                 )
-                                SearchFilterMenu(
-                                    show = showFilter,
-                                    backdrop = backdrop,
-                                    sortMode = sortMode,
-                                    novelMode = novelCategory,
-                                    onShowChange = { showFilter = it },
-                                    onSort = { value ->
-                                        showFilter = false
-                                        AppSettings.updateSearchSort(value)
-                                        rerunSearch()
-                                    },
-                                    onMinBookmarks = { value ->
-                                        showFilter = false
-                                        AppSettings.updateMinBookmarks(value)
-                                        rerunSearch()
-                                    },
-                                    onMinViews = { value ->
-                                        showFilter = false
-                                        AppSettings.updateMinViews(value)
-                                        rerunSearch()
-                                    },
-                                    onPeriod = { value ->
-                                        showFilter = false
-                                        AppSettings.updateSearchPeriod(value)
-                                        rerunSearch()
-                                    },
-                                    onRefresh = {
-                                        showFilter = false
-                                        refreshResults()
-                                    },
-                                )
+                            },
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        if (kindMenuOpen) {
+                            // 点空白收起
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { kindMenuOpen = false },
+                            )
+                        }
+                        SearchTypeMenu(
+                            show = kindMenuOpen,
+                            backdrop = backdrop,
+                            fraction = kindFraction,
+                            selectedIndex = typeSelectedIndex,
+                            onShowChange = { kindMenuOpen = it },
+                            onSelect = { index ->
+                                kindMenuOpen = false
+                                selectSearchType(index)
+                            },
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = suggestionsActive && headerHeightPx > 0,
+                    enter = fadeIn(tween(220)),
+                    exit = fadeOut(tween(160)),
+                    modifier = Modifier.fillMaxSize().padding(top = topInset).imePadding(),
+                ) {
+                    TagSuggestions(
+                        query = suggestQuery,
+                        word = suggestWord,
+                        localTags = tagFavorites.items + wallTags.map { it.tag } + FallbackTags,
+                        modifier = Modifier.fillMaxSize(),
+                        onDismiss = { editing = false },
+                        onPick = { name, submit ->
+                            if (suggestQuery == SearchSession.query && !MuteStore.hiddenTag(name)) {
+                                editing = false
+                                val next = TagCompletion.replaceLastTag(suggestQuery, name)
+                                if (submit) doSearch(next) else SearchSession.query = "$next "
+                            }
+                        },
+                    )
+                }
+                // 多选编辑底栏：画在内容采样层之外，采页面内容层；返回键由 IllustEditBottomBar 接管先退出编辑
+                IllustEditBottomBar(
+                    selection = selection,
+                    actionSet = actionSet,
+                    backdrop = backdrop,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            },
+            headerBlur = { scrollBehavior, backdrop ->
+                // 顶栏渐进模糊：采搜索页内容层，位于头部玻璃控件之下，只糊穿过的列表内容
+                ProgressiveBlurTopBar(
+                    backdrop = backdrop,
+                    height = headerHeight + 4.dp,
+                    tintIntensity = 0.8f,
+                    resampleKey = resampleEpoch.intValue,
+                    sampleTrack = {
+                        scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
+                    },
+                    edgeFadeStart = 0.86f,
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                ) {}
+            },
+            content = { scrollBehavior, _ ->
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
+                    when {
+                        loading -> ScrollablePageState(behavior = scrollBehavior, padding = statePadding) { LoadingNote() }
+
+                        SearchSession.error != null -> ScrollablePageState(behavior = scrollBehavior, padding = statePadding) {
+                            LoadFailure(SearchSession.error, title = t(R.string.search_failed)) {
+                                val retry = SearchSession.lastQuery.ifBlank { SearchSession.query }
+                                if (retry.isNotBlank()) doSearch(retry)
+                            }
+                        }
+
+                        !SearchSession.searched -> {
+                            val isUserLanding = SearchSession.searchType == 1 && AuthManager.isLoggedIn
+                            val shownRecUsers = remember(recUsers, muteVersion) {
+                                recUsers.filterNot { MuteStore.hiddenUser(it.userId) }
+                            }
+                            TagWall(
+                                pending = when {
+                                    isUserLanding -> false
+                                    novelCategory -> controller.novelTagsPending
+                                    else -> controller.tagsPending
+                                },
+                                tags = if (isUserLanding) emptyList() else wallTags,
+                                history = history,
+                                favorites = tagFavorites,
+                                onToggleFavorite = { tagFavorites.toggle(it) },
+                                onPickFavorite = { searchWithTag(it) },
+                                onPickTag = { tag ->
+                                    SearchSession.query = tag
+                                    // 沿用上次选择的排序与时间范围，不因点标签回到默认热门。
+                                    doSearch(tag)
+                                },
+                                state = tagListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scrollEdge(tagListState, scrollBehavior)
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                contentPadding = PaddingValues(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = topInset + if (history.items.isEmpty() && tagFavorites.items.isEmpty()) 12.dp else 2.dp,
+                                    bottom = 60.dp,
+                                ),
+                                historyDeleteMode = historyDeleteMode,
+                                onHistoryDeleteModeChange = { historyDeleteMode = it },
+                                favoriteDeleteMode = favoriteDeleteMode,
+                                onFavoriteDeleteModeChange = { favoriteDeleteMode = it },
+                                userSection = if (isUserLanding) {
+                                    {
+                                        item(key = "rec-users-head") {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(
+                                                    top = if (history.items.isEmpty() && tagFavorites.items.isNotEmpty()) 4.dp else 0.dp,
+                                                ),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                NexioText(
+                                                    text = t(R.string.recommended_users),
+                                                    style = NexioTheme.textStyles.body1,
+                                                    color = NexioTheme.colorScheme.onSurface,
+                                                    fontSize = 17.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.padding(start = 12.dp),
+                                                )
+                                                NexioText(
+                                                    text = t(R.string.picked_taste_tap_explore),
+                                                    style = NexioTheme.textStyles.footnote1,
+                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(start = 12.dp),
+                                                )
+                                            }
+                                        }
+                                        when {
+                                            shownRecUsers.isEmpty() -> stateItem(tagListState) {
+                                                if (recUsersLoading || !controller.recUsersLoaded) {
+                                                    LoadingNote()
+                                                } else {
+                                                    EmptyState(t(R.string.local_ui_0059))
+                                                }
+                                            }
+                                            else -> {
+                                                items(shownRecUsers, key = { "ru-${it.userId}" }) { user ->
+                                                    UserPreviewCard(
+                                                        name = user.name,
+                                                        userId = user.userId,
+                                                        avatarUrl = user.avatarUrl,
+                                                        previews = user.previews,
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                                        isFollowed = user.isFollowed,
+                                                        onClick = { onOpenUser(user.userId) },
+                                                    )
+                                                }
+                                                item(key = "rec-users-tail") {
+                                                    Box(
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 14.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        when {
+                                                            recUsersLoading -> LoadingMoreNote()
+                                                            recUsersEnd -> NexioText(
+                                                                text = t(R.string.local_ui_0031),
+                                                                style = NexioTheme.textStyles.footnote1,
+                                                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                            else -> NexioText(
+                                                                text = t(R.string.local_ui_0011),
+                                                                style = NexioTheme.textStyles.footnote1,
+                                                                color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else null,
+                            )
+                        }
+
+                        SearchSession.searchType == 1 && AuthManager.isLoggedIn -> {
+                            val topicArtists = remember(SearchSession.topicArtists, muteVersion) {
+                                SearchSession.topicArtists.filterNot { MuteStore.hiddenUser(it.id) }
+                            }
+                            if (users.isEmpty() && topicArtists.isEmpty()) {
+                                ScrollablePageState(behavior = scrollBehavior, padding = statePadding) {
+                                    EmptyState(t(R.string.local_ui_0085))
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = userListState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scrollEdge(userListState, scrollBehavior)
+                                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topInset + 8.dp,
+                                        bottom = 60.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (topicArtists.isNotEmpty()) {
+                                        item(key = "topic-artists-head") {
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                NexioText(
+                                                    text = t(R.string.theme_artists),
+                                                    style = NexioTheme.textStyles.headline2,
+                                                    color = NexioTheme.colorScheme.onSurface,
+                                                )
+                                                NexioText(
+                                                    text = t(R.string.theme_artists_summary),
+                                                    style = NexioTheme.textStyles.footnote1,
+                                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        items(topicArtists, key = { "ta-${it.id}" }) { artist ->
+                                            UserPreviewCard(
+                                                name = artist.name,
+                                                userId = artist.id,
+                                                avatarUrl = artist.avatar,
+                                                previews = artist.samples.mapNotNull { work ->
+                                                    val url = work.url?.takeIf { it.isNotBlank() }
+                                                        ?: work.originalUrl?.takeIf { it.isNotBlank() }
+                                                    url?.let { UserPreviewThumb(url = it) }
+                                                },
+                                                isFollowed = null,
+                                                onClick = { onOpenUser(artist.id) },
+                                            )
+                                        }
+                                    }
+                                    if (users.isNotEmpty() && topicArtists.isNotEmpty()) {
+                                        item(key = "users-head") {
+                                            NexioText(
+                                                text = t(R.string.artist),
+                                                style = NexioTheme.textStyles.headline2,
+                                                color = NexioTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                    items(users, key = { "u-${it.userId}" }) { user ->
+                                        // 照「关注的作者」页：头像 + 名字 + UID + 最多 3 张作品预览，整卡进画师主页
+                                        UserPreviewCard(
+                                            name = user.name,
+                                            userId = user.userId,
+                                            avatarUrl = user.avatarUrl,
+                                            previews = user.previews,
+                                            isFollowed = user.isFollowed,
+                                            onClick = { onOpenUser(user.userId) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SearchSession.searchType == 2 -> {
+                            val novelEndText = when {
+                                sortMode == 0 && AuthManager.isLoggedIn -> when {
+                                    SearchSession.borrowPaginationEnded -> t(R.string.search_session_expired)
+                                    AuthManager.isPremium || SearchSession.usedBorrow -> t(R.string.all_popularity_results_loaded)
+                                    !AuthManager.premiumKnown -> t(R.string.membership_unknown_preview)
+                                    else -> t(R.string.top_30_popular_novels_loaded)
+                                }
+                                sortMode == 1 -> t(R.string.reached_end_newest_first)
+                                sortMode == 2 -> t(R.string.reached_end_oldest_first)
+                                else -> t(R.string.local_ui_0031)
+                            }
+                            if (novels.isEmpty()) {
+                                ScrollablePageState(behavior = scrollBehavior, padding = statePadding) {
+                                    EmptyState(
+                                        text = if (SearchSession.novels.isNotEmpty()) {
+                                            t(R.string.local_ui_0133)
+                                        } else {
+                                            t(R.string.local_ui_0084)
+                                        },
+                                        action = continueSearch,
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = novelListState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scrollEdge(novelListState, scrollBehavior)
+                                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                        .nestedScroll(swipeLoadMore),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topInset + 8.dp,
+                                        bottom = 60.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SearchSession.borrowFallbackNotice?.let { notice ->
+                                        item(key = "novel-borrow-notice") { BorrowFallbackNotice(notice) }
+                                    }
+                                    items(novels, key = { "n-${it.id}" }) { novel ->
+                                        NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+                                    }
+                                    item(key = "novel-tail") {
+                                        SearchResultTail(
+                                            loadingMore = loadingMore,
+                                            endReached = SearchSession.endReached,
+                                            endText = novelEndText,
+                                            failed = loadMoreFailed,
+                                            onLoadMore = { loadMore() },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        shown.isEmpty() -> ScrollablePageState(behavior = scrollBehavior, padding = statePadding) {
+                            val hidden = SearchSession.results.isNotEmpty()
+                            val filtered = AppSettings.minBookmarks > 0 || AppSettings.minViews > 0
+                            EmptyState(
+                                text = when {
+                                    hidden -> t(R.string.local_ui_0133)
+                                    filtered -> t(R.string.local_ui_0086)
+                                    else -> t(R.string.local_ui_0082)
+                                },
+                                detail = when {
+                                    hidden || !filtered -> null
+                                    AppSettings.searchSort != 0 -> t(R.string.local_ui_0104)
+                                    else -> t(R.string.local_ui_0105)
+                                },
+                                action = continueSearch,
+                            )
+                        }
+
+                        else -> {
+                            val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape)
+                            val endText = when {
+                                !AuthManager.isLoggedIn -> t(R.string.local_ui_0031)
+                                sortMode == 1 -> t(R.string.reached_end_newest_first)
+                                sortMode == 2 -> t(R.string.reached_end_oldest_first)
+                                SearchSession.borrowPaginationEnded -> t(R.string.search_session_expired)
+                                AuthManager.isPremium || SearchSession.usedBorrow -> t(R.string.all_popularity_results_loaded)
+                                !AuthManager.premiumKnown -> t(R.string.membership_unknown_top_results)
+                                else -> t(R.string.top_30_popular_loaded_members)
+                            }
+                            if (columns <= 1) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scrollEdge(listState, scrollBehavior)
+                                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                        .nestedScroll(swipeLoadMore),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topInset + 8.dp,
+                                        bottom = 60.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SearchSession.borrowFallbackNotice?.let { notice ->
+                                        item(key = "borrow-notice") { BorrowFallbackNotice(notice) }
+                                    }
+                                    tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
+                                        item(key = "tag-info") {
+                                            TagInfoCard(
+                                                info = info,
+                                                favorite = tagFavorites.contains(info.tag),
+                                                onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                                onPickTag = { tag ->
+                                                    val token = SearchQuery.tagToken(tag)
+                                                    SearchSession.query = token
+                                                    doSearch(token)
+                                                },
+                                            )
+                                        }
+                                    }
+                                    items(shown, key = { it.id }) { illust ->
+                                        IllustCard(
+                                            illust = illust,
+                                            showRank = false,
+                                            showBookmarks = true,
+                                            favorites = favorites,
+                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                            selectionMode = selection.editing,
+                                            selected = illust.id in selection.selectedIds,
+                                            onLongClick = { selection.onLongPress(illust) },
+                                        )
+                                    }
+                                    item(key = "tail") {
+                                        SearchResultTail(
+                                            loadingMore = loadingMore,
+                                            endReached = SearchSession.endReached,
+                                            endText = endText,
+                                            failed = loadMoreFailed,
+                                            onLoadMore = { loadMore() },
+                                        )
+                                    }
+                                }
+                            } else {
+                                // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例
+                                LazyVerticalStaggeredGrid(
+                                    columns = StaggeredGridCells.Fixed(columns),
+                                    state = gridState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scrollEdge(gridState, scrollBehavior)
+                                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                        .nestedScroll(swipeLoadMore),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topInset + 8.dp,
+                                        bottom = 60.dp,
+                                    ),
+                                    verticalItemSpacing = 10.dp,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SearchSession.borrowFallbackNotice?.let { notice ->
+                                        item(key = "borrow-notice", span = StaggeredGridItemSpan.FullLine) {
+                                            BorrowFallbackNotice(notice)
+                                        }
+                                    }
+                                    tagInfo?.takeIf { it.hasPixpedia && !MuteStore.hiddenTag(it.tag) }?.let { info ->
+                                        item(key = "tag-info", span = StaggeredGridItemSpan.FullLine) {
+                                            TagInfoCard(
+                                                info = info,
+                                                favorite = tagFavorites.contains(info.tag),
+                                                onToggleFavorite = { tagFavorites.toggle(info.tag) },
+                                                onPickTag = { tag ->
+                                                    val token = SearchQuery.tagToken(tag)
+                                                    SearchSession.query = token
+                                                    doSearch(token)
+                                                },
+                                            )
+                                        }
+                                    }
+                                    items(shown, key = { it.id }) { illust ->
+                                        IllustTile(
+                                            illust = illust,
+                                            gridState = gridState,
+                                            favorites = favorites,
+                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                            selectionMode = selection.editing,
+                                            selected = illust.id in selection.selectedIds,
+                                            onLongClick = { selection.onLongPress(illust) },
+                                        )
+                                    }
+                                    item(key = "tail", span = StaggeredGridItemSpan.FullLine) {
+                                        SearchResultTail(
+                                            loadingMore = loadingMore,
+                                            endReached = SearchSession.endReached,
+                                            endText = endText,
+                                            failed = loadMoreFailed,
+                                            onLoadMore = { loadMore() },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

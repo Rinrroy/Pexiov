@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -22,7 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.FeedbackKind
 import com.nexio.pixiv.data.I18n.t
 
@@ -43,12 +44,12 @@ internal enum class FeedbackStage(val index: Int) {
     ;
 
     fun label(kind: FeedbackKind): String = when (this) {
-        Received -> t("已收到")
-        Planned -> t("已排期")
-        InProgress -> if (kind == FeedbackKind.Bug) t("修复中") else t("开发中")
-        PendingRelease -> t("待发版")
-        Released -> t("已发布")
-        Closed -> t("已关闭")
+        Received -> t(R.string.received)
+        Planned -> t(R.string.planned)
+        InProgress -> if (kind == FeedbackKind.Bug) t(R.string.fixing) else t(R.string.progress)
+        PendingRelease -> t(R.string.pending_release)
+        Released -> t(R.string.released)
+        Closed -> t(R.string.closed)
     }
 
     companion object {
@@ -68,16 +69,16 @@ internal enum class FeedbackStage(val index: Int) {
 
 /** 状态 → 展示文案；`in_progress` 在 Bug 和新功能上措辞不同。 */
 internal fun feedbackStatusLabel(status: String, kind: FeedbackKind): String = when (status) {
-    "pending" -> t("待处理")
-    "received" -> t("已收到")
-    "reviewing" -> t("评估中")
-    "planned" -> t("已排期")
-    "in_progress" -> if (kind == FeedbackKind.Bug) t("修复中") else t("开发中")
-    "done" -> t("开发完成")
-    "pending_release" -> t("开发完成待发版")
-    "released" -> t("已发版")
-    "rejected" -> t("暂不采纳")
-    "duplicate" -> t("重复提交")
+    "pending" -> t(R.string.pending)
+    "received" -> t(R.string.received)
+    "reviewing" -> t(R.string.under_review)
+    "planned" -> t(R.string.planned)
+    "in_progress" -> if (kind == FeedbackKind.Bug) t(R.string.fixing) else t(R.string.progress)
+    "done" -> t(R.string.development_completed)
+    "pending_release" -> t(R.string.awaiting_release)
+    "released" -> t(R.string.version_released)
+    "rejected" -> t(R.string.not_planned)
+    "duplicate" -> t(R.string.duplicate)
     else -> status
 }
 
@@ -106,11 +107,11 @@ internal fun FeedbackStageBar(
 ) {
     val theme = NexioTheme.colorScheme
     val stage = FeedbackStage.of(status)
-    val label = if (status == "pending") t("待处理") else stage.label(kind)
+    val label = if (status == "pending") t(R.string.pending) else stage.label(kind)
 
     if (stage == FeedbackStage.Closed) {
         NexioText(
-            text = "${t("已结束")} · ${feedbackStatusLabel(status, kind)}",
+            text = "${t(R.string.ended)} · ${feedbackStatusLabel(status, kind)}",
             style = NexioTheme.textStyles.body2,
             color = theme.onSurfaceVariant,
             modifier = modifier.fillMaxWidth(),
@@ -135,7 +136,7 @@ internal fun FeedbackStageBar(
                     modifier = Modifier
                         .weight(1f)
                         .height(4.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (i < filled) activeColor else trackColor),
                 )
             }
@@ -157,7 +158,7 @@ internal fun FeedbackKindLabel(
     modifier: Modifier = Modifier,
 ) {
     NexioText(
-        text = if (kind == FeedbackKind.Bug) t("Bug 反馈") else t("功能建议"),
+        text = if (kind == FeedbackKind.Bug) t(R.string.bug_report) else t(R.string.feature_request),
         modifier = modifier,
         style = NexioTheme.textStyles.body2,
         color = NexioTheme.colorScheme.onSurfaceVariant,
@@ -181,7 +182,7 @@ internal fun FeedbackReplyBlock(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         NexioText(
-            text = t("官方回复"),
+            text = t(R.string.official_reply),
             style = NexioTheme.textStyles.footnote1,
             fontWeight = FontWeight.Medium,
             color = theme.primary,

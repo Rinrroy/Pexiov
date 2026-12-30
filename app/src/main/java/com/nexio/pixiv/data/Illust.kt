@@ -1,6 +1,8 @@
 package com.nexio.pixiv.data
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.nexio.pixiv.R
 import java.util.concurrent.atomic.AtomicReferenceArray
 
 private val pageSuffix = Regex("_p\\d+_")
@@ -49,6 +51,8 @@ data class Illust(
     val titleTranslation: String = "",
     /** 官方简介译文（网页详情 `titleCaptionTranslation.workCaption`，没有为空）。 */
     val captionTranslation: String = "",
+    /** 列表/引文卡片里已经加载过的封面地址（如 pixivision 作品卡），详情页主图就绪前直接复用这张图。 */
+    val previewCoverUrl: String = "",
 ) {
     val isManga: Boolean get() = type == 1
     val isUgoira: Boolean get() = type == 2
@@ -56,9 +60,9 @@ data class Illust(
     /** 类型文案：插画 / 漫画 / 动图。 */
     val typeLabel: String
         get() = when (type) {
-            1 -> "漫画"
-            2 -> "动图"
-            else -> "插画"
+            1 -> I18n.t(R.string.manga)
+            2 -> I18n.t(R.string.ugoira)
+            else -> I18n.t(R.string.illustration)
         }
 
     /** 发布时间只留日期（`2026-02-08`）。 */
@@ -68,8 +72,8 @@ data class Illust(
     /** 系列行文案：`系列「标题」第 3 话`。 */
     val seriesLabel: String?
         get() = if (seriesId == 0L) null else {
-            val name = seriesTitle.ifBlank { "连载" }
-            if (seriesOrder > 0) "系列「$name」第 $seriesOrder 话" else "系列「$name」"
+            val name = seriesTitle.ifBlank { I18n.t(R.string.serial) }
+            if (seriesOrder > 0) I18n.t(R.string.series_episode, name, seriesOrder) else I18n.t(R.string.series_title, name)
         }
 
     /** 分级角标：R-18 / R-18G，全年龄为 null。 */
@@ -185,16 +189,25 @@ data class TrendingTagPreview(
     val rating: Int = 0,
 )
 
-enum class RankingMode(val apiValue: String, val label: String, val r18: Boolean = false) {
-    DAILY("daily", "日排行"),
-    WEEKLY("weekly", "周排行"),
-    MONTHLY("monthly", "月排行"),
-    ROOKIE("rookie", "新人"),
-    ORIGINAL("original", "原创"),
-    MALE("male", "男性向"),
-    FEMALE("female", "女性向"),
-    DAILY_R18("daily_r18", "日", r18 = true),
-    WEEKLY_R18("weekly_r18", "周", r18 = true),
-    MALE_R18("male_r18", "男性向", r18 = true),
-    FEMALE_R18("female_r18", "女性向", r18 = true),
+enum class RankingMode(val apiValue: String, @StringRes val label: Int, val r18: Boolean = false) {
+    DAILY("daily", R.string.daily_ranking),
+    WEEKLY("weekly", R.string.weekly_ranking),
+    MONTHLY("monthly", R.string.monthly_ranking),
+    ROOKIE("rookie", R.string.rookie),
+    ORIGINAL("original", R.string.original),
+    MALE("male", R.string.male_oriented),
+    FEMALE("female", R.string.female_oriented),
+    DAILY_R18("daily_r18", R.string.ranking_daily, r18 = true),
+    WEEKLY_R18("weekly_r18", R.string.ranking_weekly, r18 = true),
+    MALE_R18("male_r18", R.string.male_oriented, r18 = true),
+    FEMALE_R18("female_r18", R.string.female_oriented, r18 = true),
 }
+
+/** 一页排行榜数据与 pixiv 返回的期号元数据（日期均为 YYYYMMDD）。 */
+data class RankingPage(
+    val items: List<Illust>,
+    val date: String? = null,
+    val prevDate: String? = null,
+    val nextDate: String? = null,
+    val rangeText: String? = null,
+)

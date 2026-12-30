@@ -1,31 +1,34 @@
 package com.nexio.pixiv.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
+import com.nexio.pixiv.data.RankingPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自带一排筛选选项。
+ * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自拥有独立的筛选项。
  * [options] 的顺序就是筛选下标（见 [RankingViewModel.selectFeatureFilter]）。
  */
-internal enum class FeaturedRanking(val label: String, val options: List<String>) {
-    CONVERSION("一眼沦陷", listOf("全部", "小众佳作")),
-    CONSISTENT("无废片", listOf("中位数", "达标率", "下四分位")),
-    WALLPAPER("壁纸", listOf("手机", "桌面")),
-    SINGLE("单图", listOf("全部", "原创", "近180天")),
-    GALLERY("多图", listOf("至少8页", "至少15页", "故事")),
+internal enum class FeaturedRanking(@StringRes val label: Int, val options: List<Int>) {
+    CONVERSION(R.string.instant_love, listOf(R.string.all, R.string.hidden_gems)),
+    CONSISTENT(R.string.no_duds, listOf(R.string.median, R.string.hit_rate, R.string.p25)),
+    WALLPAPER(R.string.wallpapers, listOf(R.string.phone, R.string.desktop)),
+    SINGLE(R.string.single_image, listOf(R.string.all, R.string.original, R.string.last_180_days)),
+    GALLERY(R.string.multi_image, listOf(R.string.label_8_pages, R.string.label_15_pages, R.string.story)),
 }
 
 class RankingViewModel(
@@ -35,11 +38,12 @@ class RankingViewModel(
     var mode by mutableStateOf(RankingMode.DAILY)
         private set
 
-    /** 主分段（列表首项）上一次停的普通榜单下标：R-18 / 特色榜期间滑块仍停在它上面。 */
-    internal var lastNormalIndex by mutableIntStateOf(0)
-
     /** null = 最新一期；否则 YYYYMMDD。 */
     var date by mutableStateOf<String?>(null)
+        private set
+
+    /** pixiv 接口返回的最新一期日期（YYYYMMDD）；未加载时界面按东京时间中午规则兜底。 */
+    var latestDate by mutableStateOf<String?>(null)
         private set
 
     var items by mutableStateOf<List<Illust>>(emptyList())
@@ -68,6 +72,8 @@ class RankingViewModel(
         private set
     var featuredEndReached by mutableStateOf(false)
         private set
+    private val seenWorks = HashSet<Long>()
+    private val seenArtists = HashSet<Long>()
     private var featuredCursor: String? = null
     private var featuredJob: Job? = null
 
@@ -90,6 +96,10 @@ class RankingViewModel(
 
     private var job: Job? = null
 
+    /** 首屏是否已成功加载过：排行页在滑向它的途中就会预组合，未加载时界面要显示骨架，不能显示成「被设置过滤」。 */
+    var loadedOnce by mutableStateOf(false)
+        private set
+
     /**
      * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
      * 切 tab 回来时页面会重新组合，不能每次都滚顶，否则看起来像刷新了。
@@ -101,20 +111,25 @@ class RankingViewModel(
         pendingScrollReset = false
     }
 
-    init {
+    /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
+    fun ensureLoaded() {
+        if (featured != null || loadedOnce || isLoading || job?.isActive == true) return
         refresh()
     }
 
     fun selectMode(mode: RankingMode) {
         if (featured == null && mode == this.mode) return
+        featuredJob?.cancel()
         featured = null
+        items = emptyList()
         this.mode = mode
         pendingScrollReset = true
         refresh()
     }
 
     fun selectDate(date: String?) {
-        if (featured == null && date == this.date) return
+        if (featured != null || date == this.date) return
+        items = emptyList()
         this.date = date
         pendingScrollReset = true
         refresh()
@@ -123,6 +138,8 @@ class RankingViewModel(
     /** 选特色榜；重复点同一个且已有数据时不动。 */
     internal fun selectFeatured(ranking: FeaturedRanking) {
         if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
+        job?.cancel()
+        isLoading = false
         val changed = featured != ranking
         featured = ranking
         if (changed) featuredFilter = 0
@@ -150,10 +167,17 @@ class RankingViewModel(
             isLoading = true
             error = null
             val result = runCatching {
-                if (mode.r18) repository.rankingR18(mode, date = date) else repository.ranking(mode, date = date)
+                if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date)
             }
             if (!isActive) return@launch
-            result.onSuccess { items = it }.onFailure { error = ErrorText.of(it) }
+            result.onSuccess { page ->
+                page.date?.let { fetchedDate ->
+                    // 最新一期请求，或接口明确没有下一期时，同步最新期号。
+                    if (date == null || page.nextDate == null) latestDate = fetchedDate
+                }
+                items = page.items
+                loadedOnce = true
+            }.onFailure { error = ErrorText.of(it) }
             isLoading = false
         }
     }
@@ -173,6 +197,8 @@ class RankingViewModel(
             featuredError = null
             featuredEndReached = false
             featuredCursor = null
+            seenWorks.clear()
+            seenArtists.clear()
             featuredItems = emptyList()
             featuredArtists = emptyList()
         } else {
@@ -188,10 +214,10 @@ class RankingViewModel(
                 if (reset) {
                     featuredItems = page.works
                     featuredArtists = page.artists
+                    page.works.mapTo(seenWorks) { it.id }
+                    page.artists.mapTo(seenArtists) { it.artistId ?: 0L }
                 } else {
-                    val seenWorks = featuredItems.mapTo(HashSet()) { it.id }
                     featuredItems = featuredItems + page.works.filter { it.id == 0L || seenWorks.add(it.id) }
-                    val seenArtists = featuredArtists.mapTo(HashSet()) { it.artistId ?: 0L }
                     featuredArtists = featuredArtists + page.artists.filter { seenArtists.add(it.artistId ?: 0L) }
                 }
                 featuredCursor = page.cursor

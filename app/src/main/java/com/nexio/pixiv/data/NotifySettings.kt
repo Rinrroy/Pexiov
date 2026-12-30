@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import java.time.LocalTime
 
 /**
@@ -38,7 +40,7 @@ object NotifySettings {
         private set
     var quietHours by mutableStateOf(false)
         private set
-    var intervalMinutes by mutableStateOf(DEFAULT_INTERVAL)
+    var intervalMinutes by mutableIntStateOf(DEFAULT_INTERVAL)
         private set
 
     /** 至少开着一个后台检查项才排闹钟。 */
@@ -78,7 +80,7 @@ object NotifySettings {
     fun setDownloadNotify(context: Context, value: Boolean) {
         downloadNotify = value
         putBoolean(context, PrefsKeys.DOWNLOAD_NOTIFY, value)
-        DownloadNotify.sync(context.applicationContext, DownloadQueue.state.value)
+        DownloadQueue.refreshNotification()
     }
 
     fun setAppUpdates(context: Context, value: Boolean) {
@@ -102,7 +104,7 @@ object NotifySettings {
     fun setIntervalMinutes(context: Context, minutes: Int) {
         val normalized = normalizeInterval(minutes)
         intervalMinutes = normalized
-        prefs(context).edit().putInt(PrefsKeys.NOTIFY_INTERVAL, normalized).apply()
+        prefs(context).edit { putInt(PrefsKeys.NOTIFY_INTERVAL, normalized) }
         FollowNotify.sync(context.applicationContext)
     }
 
@@ -148,7 +150,7 @@ object NotifySettings {
         !time.isBefore(QUIET_START) || time.isBefore(QUIET_END)
 
     private fun putBoolean(context: Context, key: String, value: Boolean) {
-        prefs(context).edit().putBoolean(key, value).apply()
+        prefs(context).edit { putBoolean(key, value) }
     }
 
     private fun prefs(context: Context): SharedPreferences =

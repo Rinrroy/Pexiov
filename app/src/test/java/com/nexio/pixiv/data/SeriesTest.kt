@@ -210,7 +210,7 @@ class SeriesTest {
             val requests = mutableListOf<Long>()
             val successes = mutableListOf<Long>()
             val failures = mutableMapOf<Long, Exception>()
-            SeriesLibrary.checkShelf(
+            val outcome = SeriesLibrary.checkShelf(
                 items,
                 active = { true },
                 load = { item ->
@@ -224,6 +224,7 @@ class SeriesTest {
                 success = { item, _ -> successes += item.ref.id },
                 failure = { item, reason -> failures[item.ref.id] = reason },
             )
+            assertEquals(FollowCheckResult.Failed, outcome)
             assertEquals(listOf(1L, 2L, 3L), requests)
             assertEquals(listOf(2L), successes)
             assertEquals(setOf(1L, 3L, 4L, 5L), failures.keys)
@@ -234,7 +235,7 @@ class SeriesTest {
     @Test
     fun cancellationAndUnfollowDiscardLateResults() = runBlocking {
         var active = true
-        SeriesLibrary.checkShelf(
+        val outcome = SeriesLibrary.checkShelf(
             listOf(entry),
             active = { active },
             load = {
@@ -244,6 +245,7 @@ class SeriesTest {
             success = { _, _ -> error("Unfollowed") },
             failure = { _, _ -> error("Unfollowed") },
         )
+        assertEquals(FollowCheckResult.Skipped, outcome)
         val result = runCatching {
             SeriesLibrary.checkShelf(
                 listOf(entry),

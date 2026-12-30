@@ -46,6 +46,14 @@ object PrefsKeys {
     const val WIDGET_UPDATED_AT = "updated_at"
     const val WIDGET_CARD_COLOR = "card_color"
 
+    /** 小米小部件一键添加待确认记录：`过期时间戳|原有 widget id 列表`。 */
+    const val XIAOMI_PIN_COMPACT = "xiaomi_pin_compact"
+    const val XIAOMI_PIN_WIDE = "xiaomi_pin_wide"
+    const val XIAOMI_PIN_LARGE = "xiaomi_pin_large"
+
+    /** 小组件主图指定为某个作品 PID（> 0 时不再被日榜刷新覆盖）。 */
+    const val WIDGET_CUSTOM_PID = "custom_pid"
+
     /** 全局浏览历史（作品 / 画师 / 特辑 / 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"
 
@@ -57,24 +65,33 @@ object PrefsKeys {
     const val ANNOUNCEMENT_SEEN = "announcement_seen_ids"
     const val AUTO_UPDATE_CHECK = "auto_update_check"
     const val UPDATE_REMINDER = "update_reminder"
+    /** 最近一次成功检查更新的日期（yyyy-MM-dd），同一天只自动查一次。 */
+    const val UPDATE_LAST_CHECK_DATE = "update_last_check_date"
+    /** 最近一次查到的 Release 缓存（更新页与启动提醒共用同一份）。 */
+    const val UPDATE_LATEST_TAG = "update_latest_tag"
+    const val UPDATE_LATEST_NOTES = "update_latest_notes"
+    const val UPDATE_LATEST_ASSET_URL = "update_latest_asset_url"
+    const val UPDATE_LATEST_ASSET_SIZE = "update_latest_asset_size"
+    const val UPDATE_LATEST_ASSET_SHA = "update_latest_asset_sha"
+    /** 用户点过「忽略本次」的版本 tag；出现更新的版本会重新提醒。 */
+    const val UPDATE_IGNORED_VERSION = "update_ignored_version"
     const val START_TAB = "home_start_tab"
     const val GUIDE_INSTALL = "initial_guide_install"
     const val GUIDE_STATE = "initial_guide_state"
+    const val GUIDE_VERSION = "initial_guide_version"
     const val DIRECT_ECH = "direct_ech"
     const val AI_ENABLED = "ai_translate_enabled"
     const val AI_TARGET = "ai_translate_target"
     const val AI_NO_THINKING = "ai_translate_no_thinking"
     const val AI_ENGINE = "ai_translate_engine"
-    // 第一个兼容服务沿用旧版键名。
+    const val AI_PROVIDER = "ai_translate_provider"
+    // 连接配置继续沿用旧版主服务 keys。
     const val AI_ENDPOINT = "ai_translate_endpoint"
     const val AI_KEY = "ai_translate_key"
     const val AI_MODEL = "ai_translate_model"
     const val AI_SECOND_ENDPOINT = "ai_translate_second_endpoint"
     const val AI_SECOND_KEY = "ai_translate_second_key"
     const val AI_SECOND_MODEL = "ai_translate_second_model"
-    const val AI_OLLAMA_ENDPOINT = "ai_translate_ollama_endpoint"
-    const val AI_OLLAMA_KEY = "ai_translate_ollama_key"
-    const val AI_OLLAMA_MODEL = "ai_translate_ollama_model"
     const val TRANSLATION_RULES = "translation_rules"
     const val TRANSLATION_RULES_ENABLED = "translation_rules_enabled"
     const val MASTER_IMAGE = "master_image"
@@ -92,10 +109,13 @@ object PrefsKeys {
     const val FEED_SHOW_NEW = "feed_show_new"
     /** 动态页是否显示「追更列表」标签。 */
     const val FEED_SHOW_SHELF = "feed_show_shelf"
+    /** 动态页「关注者」分类顺序：true = 小说 · 插画 · 漫画，false = 插画 · 漫画 · 小说。 */
+    const val FEED_NOVEL_FIRST = "feed_novel_first"
     const val MIN_BOOKMARKS = "min_bookmarks"
     const val MIN_VIEWS = "min_views"
     const val SEARCH_SORT = "search_sort"
     const val SEARCH_PERIOD = "search_period"
+    const val SEARCH_TARGET = "search_target"
     const val RENAME_ON_SAVE = "rename_on_save"
 
     /** 允许应用接管外部 pixiv 链接（关掉就交给浏览器）。 */
@@ -115,6 +135,9 @@ object PrefsKeys {
 
     /** 保存时按类型分目录：插画 / 漫画 / 动图 / 小说。 */
     const val SAVE_BY_TYPE = "save_by_type"
+
+    /** 保存到相册后的页序：0 = 正序（和软件页序一致），1 = 倒序。 */
+    const val SAVE_ORDER = "save_order"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
     const val APP_MATERIAL = "app_material"
@@ -126,7 +149,7 @@ object PrefsKeys {
     /** 主题模式：system / light / dark。 */
     const val THEME_MODE = "theme_mode"
 
-    /** 作品详情页信息卡默认展开（标签、PID、简介不用再点「展开」）。 */
+    /** 作品详情默认展开说明和标签，点击标题可切换。 */
     const val DETAIL_DEFAULT_EXPANDED = "detail_default_expanded"
 
     /** 作品详情页评论区默认折叠（先收起，点评论标题行的按钮再摊开）。 */
@@ -135,12 +158,15 @@ object PrefsKeys {
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     const val READ_MODE = "read_mode"
 
+    /** 桌面应用图标：0 = 默认粉，1 = 旧版青。 */
+    const val APP_ICON = "app_icon"
+
     /** 关闭预测性返回：全局不再跟手预览（页面转场、弹层、形变详情页都直接返回）。 */
     const val DISABLE_PREDICTIVE_BACK = "disable_predictive_back"
 
     // ── 小说阅读器排版（app_settings）──────────────────────────
     const val READER_FONT_SIZE = "reader_font_size"
-    const val READER_LINE_SPACING = "reader_line_spacing"
+    const val READER_LINE_SPACING_LEVEL = "reader_line_spacing_level"
     const val READER_WEIGHT = "reader_weight"
     const val READER_FONT = "reader_font"
     const val READER_PAPER = "reader_paper"
@@ -149,9 +175,10 @@ object PrefsKeys {
     const val READER_PAGE_ANIM = "reader_page_anim"
     /** 小说阅读器上次选的翻译显示模式（off / translated / bilingual）；没选过则没有这个键。 */
     const val READER_TRANSLATION = "reader_translation_mode"
-    const val READER_H_MARGIN = "reader_h_margin"
-    const val READER_V_MARGIN = "reader_v_margin"
-    const val READER_PARAGRAPH_GAP = "reader_paragraph_gap"
+    /** 左右 / 上下边距档位（small / smaller / medium / larger / large）。 */
+    const val READER_H_MARGIN_LEVEL = "reader_h_margin_level"
+    const val READER_V_MARGIN_LEVEL = "reader_v_margin_level"
+    const val READER_PARAGRAPH_GAP_LEVEL = "reader_paragraph_gap_level"
     const val READER_INDENT = "reader_indent"
     const val READER_RUBY = "reader_ruby"
     const val READER_KEEP_ON = "reader_keep_on"
@@ -160,11 +187,11 @@ object PrefsKeys {
     /** 关注画师新作提醒总开关。 */
     const val FOLLOW_NOTIFY = "follow_notify"
 
-    /** 已经提醒过的作品 id 集合。 */
-    const val FOLLOW_SEEN = "follow_seen"
+    /** 按账号保存，最新作品排在前面。 */
+    fun followSeen(owner: Long) = "follow_seen_$owner"
 
     /** 上次检查时间（毫秒）。 */
-    const val FOLLOW_LAST_CHECK = "follow_last_check"
+    fun followLastCheck(owner: Long) = "follow_last_check_$owner"
 
     /** 追更连载更新提醒开关。 */
     const val SERIES_NOTIFY = "series_notify"
@@ -173,13 +200,14 @@ object PrefsKeys {
     const val SERIES_SEEN = "series_seen"
 
     /** 追更上次检查时间（毫秒）。 */
-    const val SERIES_LAST_CHECK = "series_last_check"
+    fun seriesLastCheck(owner: Long) = "series_last_check_$owner"
 
     /** Pixivision 特辑更新提醒开关。 */
     const val PIXIVISION_NOTIFY = "pixivision_notify"
 
     /** 已见过的特辑 id 集合。 */
     const val PIXIVISION_SEEN = "pixivision_seen"
+    const val PIXIVISION_RECENT = "pixivision_recent"
 
     /** Pixivision 上次检查时间（毫秒）。 */
     const val PIXIVISION_LAST_CHECK = "pixivision_last_check"

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
@@ -13,12 +15,15 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalContentFrozen
+import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.LocalGlassInTransit
+import com.nexio.pixiv.R
+import com.nexio.pixiv.data.I18n.t
 
 /**
  * 二级页统一骨架：DetailPageBackdrop + 渐进模糊顶栏 + 折叠标题栏。
@@ -43,32 +48,36 @@ fun NexioSubPage(
     bottomOverlay: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     content: @Composable (scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop, resample: Int) -> Unit,
 ) {
-    // 整页平移时复用相对位置不变的玻璃采样，滚动仍由 sampleTrack 驱动。
-    CompositionLocalProvider(LocalGlassInTransit provides LocalContentFrozen.current) {
-        val resampleEpoch = 0
+    val inTransit = LocalContentFrozen.current
+    val epoch = remember { mutableIntStateOf(0) }
+    // 首次显示、转场落定和从下一级返回时，内容层和顶栏用同一份新坐标补采一次。
+    // 平移过程中保持原采样，避免跟随动画逐帧重建模糊层。
+    if (!inTransit && LocalPageVisible.current) {
+        ResampleOnChange(epoch)
+    }
+    CompositionLocalProvider(LocalGlassInTransit provides inTransit) {
+        val resampleEpoch = epoch.intValue
         DetailPageBackdrop(
             modifier = modifier,
-            recordKey = recordKey ?: resampleEpoch,
+            recordKey = recordKey to resampleEpoch,
             headerOverlay = headerOverlay,
-            content = { sb, pageBackdrop ->
-                content(sb, pageBackdrop, resampleEpoch)
-            },
-            overlay = { sb, backdrop ->
+            // 顶栏与渐进模糊放在固定头部槽位：头部有额外控件时糊带按标准加高，且始终压在玻璃控件之下。
+            headerBlur = { sb, backdrop ->
                 val material = checkNotNull(LocalTopBarMaterial.current)
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
-                    height = documentTopBarBlurHeight(),
-                    tintIntensity = 0.12f,
+                    height = documentTopBarBlurHeight(headerOverlay = headerOverlay != null),
+                    tintIntensity = 0.8f,
                     resampleKey = resampleEpoch,
                     sampleTrack = {
-                        sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx
+                        backdrop.contentVersion + sb.state.heightOffset + sb.edge.scrolledPx + sb.edge.overScrollPx
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     CollapsibleTopAppBar(
                         title = title,
                         largeTitle = title,
-                        showLargeTitle = false,
+                        showLargeTitle = true,
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = sb,
                         materialState = material,
@@ -77,7 +86,7 @@ fun NexioSubPage(
                                 onClick = onBack,
                                 backdrop = backdrop,
                                 icon = NexioIcons.ChevronBackward,
-                                contentDescription = "返回",
+                                contentDescription = t(R.string.back),
                                 performHapticFeedback = false,
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
@@ -94,6 +103,11 @@ fun NexioSubPage(
                         },
                     )
                 }
+            },
+            content = { sb, pageBackdrop ->
+                content(sb, pageBackdrop, resampleEpoch)
+            },
+            overlay = { sb, backdrop ->
                 bottomOverlay?.invoke(this, sb, backdrop)
             },
         )

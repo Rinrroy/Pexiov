@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /** 本机共用，不修改账号的关注、收藏或远端屏蔽列表。 */
 internal object MuteStore {
@@ -14,6 +15,8 @@ internal object MuteStore {
     var version by mutableIntStateOf(0)
         private set
     val entries get() = rules.entries
+    /** 过滤一整页时只读取一次当前规则，空规则不必逐项查询索引。 */
+    val activeRules: MuteRules? get() = rules.takeIf { it.entries.isNotEmpty() }
 
     @Synchronized
     fun init(context: Context) {
@@ -35,7 +38,7 @@ internal object MuteStore {
     fun applyChanges(changes: Map<MuteEntry, Boolean>) {
         val next = changes.entries.fold(rules) { current, (entry, muted) -> current.update(entry, muted) }
         if (next === rules) return
-        prefs.edit().putString(PrefsKeys.ITEMS, next.encode()).apply()
+        prefs.edit { putString(PrefsKeys.ITEMS, next.encode()) }
         rules = next
         version++
     }

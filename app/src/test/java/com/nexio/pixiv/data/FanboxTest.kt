@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** FANBOX 数据层纯逻辑：链接识别、URL 拼接、公开接口 JSON 解析。 */
-class FanboxTest {
+class FanboxTest : LocalizedTest() {
 
     @Test
     fun linkParse_recognizesCreatorPostTagSearchAndOldSubdomain() {

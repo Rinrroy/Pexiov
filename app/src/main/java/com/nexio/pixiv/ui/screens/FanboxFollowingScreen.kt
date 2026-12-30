@@ -1,18 +1,14 @@
 package com.nexio.pixiv.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,14 +28,17 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FanboxCreator
 import com.nexio.pixiv.data.FanboxErrors
 import com.nexio.pixiv.data.FanboxFollowing
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
+import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
-import com.nexio.pixiv.ui.components.StateCard
-import com.nexio.pixiv.ui.components.rememberLoadingNote
+import com.nexio.pixiv.ui.components.stateItem
 
 /**
  * FANBOX「我关注的作者」：像官网的「从 pixiv 的已关注用户中搜索」一样，
@@ -50,11 +48,10 @@ import com.nexio.pixiv.ui.components.rememberLoadingNote
 internal fun FanboxFollowingScreen(
     onBack: () -> Unit,
     onOpenCreator: (String) -> Unit,
-    onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenLogin: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
-    val loadingNote = rememberLoadingNote()
     var creators by remember { mutableStateOf<List<FanboxCreator>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -77,7 +74,7 @@ internal fun FanboxFollowingScreen(
     }
 
     NexioSubPage(
-        title = t("我关注的作者"),
+        title = t(R.string.artists_followed),
         onBack = onBack,
         modifier = modifier,
         recordKey = listOf(loggedIn, loading, error, creators.size),
@@ -89,41 +86,34 @@ internal fun FanboxFollowingScreen(
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
                 .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = subPageTopPadding(hasSmallTitle = false), bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = subPageTopPadding(hasSmallTitle = false),
+                bottom = SubPageBottomPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!loggedIn) {
-                item(key = "login") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = t("登录 pixiv 后，这里会列出你在 pixiv 关注的、开了 FANBOX 的作者喵"))
-                        FlatTextButton(text = t("登录"), onClick = onOpenLogin)
+                stateItem(listState) {
+                    EmptyState(t(R.string.local_ui_0093)) {
+                        FlatTextButton(text = t(R.string.sign_in), onClick = onOpenLogin)
                     }
                 }
                 return@LazyColumn
             }
             if (loading) {
-                item(key = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                        NexioText(
-                            text = loadingNote,
-                            style = NexioTheme.textStyles.footnote1,
-                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                stateItem(listState) { LoadingNote() }
                 return@LazyColumn
             }
             if (error != null) {
-                item(key = "error") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StateCard(text = error.orEmpty())
-                        FlatTextButton(text = t("重试"), onClick = { attempt += 1 })
-                    }
+                stateItem(listState) {
+                    LoadFailure(error.orEmpty()) { attempt += 1 }
                 }
                 return@LazyColumn
             }
             if (creators.isEmpty()) {
-                item(key = "empty") { StateCard(text = t("你关注的作者里还没有开 FANBOX 的喵")) }
+                stateItem(listState) { EmptyState(text = t(R.string.local_ui_0018)) }
             } else {
                 items(creators, key = { "fc-${it.creatorId}" }) { c ->
                     FanboxFollowedCreatorRow(c = c, onClick = { onOpenCreator(c.creatorId) })
@@ -139,9 +129,7 @@ private fun FanboxFollowedCreatorRow(c: FanboxCreator, onClick: () -> Unit) {
     val category = fanboxCategoryLabel(c.category)
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c.iconUrl.isNotBlank()) {
-                FanboxImage(c.iconUrl, Modifier.size(42.dp).clip(CircleShape))
-            }
+            FanboxAvatar(c.name, c.iconUrl, 42.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NexioText(

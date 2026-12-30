@@ -4,104 +4,89 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.haooz.nexioui.button.Button
-import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.card.CardDefaults
 import com.haooz.nexioui.checkbox.Checkbox
 import com.haooz.nexioui.checkbox.CheckboxDefaults
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.Check
-import com.haooz.nexioui.icon.extended.ChevronBackward
-import com.haooz.nexioui.icon.extended.Favorites
-import com.haooz.nexioui.icon.extended.FavoritesFill
-import com.haooz.nexioui.icon.extended.Link
-import com.haooz.nexioui.icon.extended.Promotions
-import com.haooz.nexioui.icon.extended.Lock
-import com.haooz.nexioui.icon.extended.Notes
-import com.haooz.nexioui.icon.extended.Translate
-import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppHttp
-import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.BookmarkVisibility
 import com.nexio.pixiv.data.ExternalOpen
@@ -109,22 +94,18 @@ import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.LangSettings
 import com.nexio.pixiv.data.ThemeMode
-import com.nexio.pixiv.ui.components.AppIcon
+import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.navigationItem
 import com.nexio.pixiv.ui.screens.OnboardingText as Words
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
+import com.nexio.pixiv.ui.theme.PexiovLightColorScheme
 
 private enum class Step { Language, Notice, Privacy, Home, Setup, Gestures, Finish }
 
-private val accent: Color
-    @Composable get() = if (NexioTheme.isDark) Color(0xFF82E4E2) else Color(0xFF006D77)
-
-private val ink: Color
-    @Composable get() = if (NexioTheme.isDark) Color(0xFFF0F7FF) else Color(0xFF142D40)
-
-private val paper: Color
-    @Composable get() = if (NexioTheme.isDark) Color(0xDF202E3C) else Color(0xDFFFFFFF)
+private val ink = Color(0xFF1A1A1A)
+private val summaryColor = Color(0x80000000)
 
 @Composable
 internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean = false) {
@@ -144,12 +125,18 @@ internal fun OnboardingScreen(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         }
     }
     NexioPixivTheme(isDark = false) {
-        OnboardingContent(onFinish, onExit, startAtPrivacy)
+        // 不让壁纸取色将中间步骤的开关和主按钮染成另一套颜色，固定用 Pexiov 暖色语板。
+        NexioTheme(isDark = false, colorScheme = PexiovLightColorScheme) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val layout = GuideLayout(maxWidth, maxHeight, WindowInsets.safeDrawing.asPaddingValues())
+                OnboardingContent(layout, onFinish, onExit, startAtPrivacy)
+            }
+        }
     }
 }
 
 @Composable
-private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean) {
+private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit: () -> Unit, startAtPrivacy: Boolean) {
     var opened by rememberSaveable { mutableStateOf(startAtPrivacy) }
     var step by rememberSaveable { mutableStateOf(if (startAtPrivacy) Step.Privacy else Step.Language) }
     var agreed by rememberSaveable { mutableStateOf(startAtPrivacy) }
@@ -165,9 +152,10 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     var feedNew by rememberSaveable { mutableStateOf(AppSettings.feedShowNew) }
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
+    val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+    val motion = rememberActivationMotion(opened, reduced)
+    val backdrop = rememberLayerBackdrop()
     val context = LocalContext.current
-    // 引导页下拉菜单的玻璃采样层：只录背景光场，菜单浮在上面才有磨砂玻璃和投影
-    val menuBand = rememberLayerBackdrop()
 
     fun back() {
         if (finished) return
@@ -180,11 +168,14 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
         }
     }
 
+    fun canContinue() = opened && !finished && when (step) {
+        Step.Language -> motion.ready
+        Step.Notice -> agreed
+        else -> agreed && privacyAgreed
+    }
+
     fun advance() {
-        if (!opened || finished || pages.currentState != step) return
-        if (step != Step.Language && !agreed) return
-        // 离开隐私政策页之前必须先勾选同意
-        if (step >= Step.Privacy && !privacyAgreed) return
+        if (!canContinue() || pages.currentState != step) return
         // 只从隐私页进入（更新后重新同意 / 撤回同意）：同意完直接完成，不必再把首次引导走一遍
         if (startAtPrivacy && step == Step.Privacy) {
             finished = true
@@ -217,345 +208,280 @@ private fun OnboardingContent(onFinish: () -> Unit, onExit: () -> Unit, startAtP
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { com.haooz.nexioui.overlaydialog.NexioPopupHost() },
-    ) { _ ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            WelcomeGlow(step, Modifier.fillMaxSize().layerBackdrop(menuBand, recordKey = step))
-            ActivationScreen(
-                opened = opened,
-                onOpen = { opened = true },
-                firstRowColor = if (LangSettings.current == AppLanguage.System) accent else paper,
-            ) { motion ->
-                val height = maxHeight
-                val interactive = opened && motion.ready
-                val wide = maxWidth >= 620.dp && maxWidth > maxHeight
-                val compact = maxHeight < 540.dp
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .then(if (interactive) Modifier else Modifier.clearAndSetSemantics { })
-                        .widthIn(max = if (wide) 960.dp else 560.dp)
-                        .fillMaxSize()
-                        .padding(horizontal = if (maxWidth < 360.dp) 16.dp else 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    StepBar(step, with(motion) { Modifier.chrome(bottom = false) }) { if (opened) back() }
-                    pages.AnimatedContent(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        transitionSpec = {
-                            val direction = if (targetState > initialState) 1 else -1
-                            val enter = fadeIn(tween(260, 60)) + scaleIn(tween(350), initialScale = 0.96f) +
-                                slideInHorizontally(tween(350)) { direction * it / 6 }
-                            val exit = fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.98f) +
-                                slideOutHorizontally(tween(200)) { -direction * it / 9 }
-                            enter togetherWith exit
-                        },
-                    ) { page ->
-                        PageLayout(page, wide, motion, height, interactive) {
-                            when (page) {
-                                Step.Language -> LanguageChoices(motion, interactive) { language ->
-                                    if (opened && page == step && language != LangSettings.current) {
-                                        agreed = false
-                                        privacyAgreed = false
-                                        LangSettings.select(context.applicationContext, language)
-                                    }
-                                }
-                                Step.Notice -> Notice(agreed) { if (page == step) agreed = it }
-                                Step.Privacy -> PrivacyPolicy(privacyAgreed) { if (page == step) privacyAgreed = it }
-                                Step.Home -> StartPageChoices(tab) { if (step == page) tab = it }
-                                Step.Gestures -> GestureLesson()
-                                Step.Setup -> Setup(
-                                    columns,
-                                    material,
-                                    ech,
-                                    ThemeMode.fromId(themeId),
-                                    feedColumns,
-                                    feedShelf,
-                                    feedUsers,
-                                    feedNew,
-                                    backdrop = menuBand,
-                                    onColumns = { columns = it },
-                                    onMaterial = { material = it },
-                                    onEch = { ech = it },
-                                    onTheme = { themeId = it.id },
-                                    onFeedColumns = { feedColumns = it },
-                                    onFeedShelf = { feedShelf = it },
-                                    onFeedUsers = { feedUsers = it },
-                                    onFeedNew = { feedNew = it },
-                                )
-                                Step.Finish -> Summary(
-                                    tab,
-                                    columns,
-                                    material,
-                                    ech,
-                                    ThemeMode.fromId(themeId),
-                                    feedColumns,
-                                    feedShelf,
-                                    feedUsers,
-                                    feedNew,
-                                )
-                            }
-                        }
-                    }
-                    val enabled = !finished && (
-                        step == Step.Language ||
-                            (agreed && (step < Step.Privacy || privacyAgreed))
-                        )
-                    Button(
-                        onClick = { if (interactive) advance() },
-                        enabled = enabled,
-                        modifier = with(motion) { Modifier.chrome(bottom = true) }
-                            .padding(vertical = if (compact) 6.dp else 20.dp).widthIn(max = 480.dp).fillMaxWidth(),
-                        cornerRadius = 30.dp,
-                        minHeight = if (compact) 48.dp else 56.dp,
-                        colors = ButtonDefaults.buttonColors(
-                            color = accent,
-                            contentColor = if (NexioTheme.isDark) Color(0xFF092C34) else Color.White,
-                            disabledColor = ink.copy(alpha = 0.09f),
-                            disabledContentColor = ink.copy(alpha = 0.5f),
-                        ),
-                    ) {
-                        NexioText(
-                            text = if (step == Step.Finish) Words.start else Words.next,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WelcomeGlow(step: Step, modifier: Modifier = Modifier) {
-    val dark = NexioTheme.isDark
-    val position = animateFloatAsState(step.ordinal.toFloat() / Step.entries.lastIndex, tween(650), label = "glow")
-    Spacer(
-        modifier.drawWithCache {
-            val base = if (dark) listOf(Color(0xFF162338), Color(0xFF0C131F)) else listOf(Color(0xFFE5EFFF), Color(0xFFF8FBFF))
-            val sky = Brush.verticalGradient(base)
-            val x = position.value
-            val radius = size.minDimension * 0.95f
-            val aqua = Brush.radialGradient(
-                listOf(Color(0xFF72E5DD).copy(alpha = if (dark) 0.19f else 0.48f), Color.Transparent),
-                center = Offset(size.width * (0.12f + x * 0.76f), size.height * 0.24f),
-                radius = radius.coerceAtLeast(1f),
-            )
-            val iris = Brush.radialGradient(
-                listOf(Color(0xFFB098FF).copy(alpha = if (dark) 0.2f else 0.34f), Color.Transparent),
-                center = Offset(size.width * (1f - x), size.height * 0.46f),
-                radius = (radius * 1.15f).coerceAtLeast(1f),
-            )
-            onDrawBehind {
-                drawRect(sky)
-                drawRect(aqua)
-                drawRect(iris)
+        // 顶栏和底栏共享正文的采样层，玻璃按钮不参与换页时的缩放和模糊。
+        topBar = {
+            if (opened || motion.showPage) {
+                GuideBackButton(
+                    layout = layout,
+                    backdrop = backdrop,
+                    onBack = { if (opened) back() },
+                    modifier = Modifier.graphicsLayer {
+                        alpha = ActivationFade.transform(motion.page.value.segment(100, 200)) * motion.pageAlpha
+                    },
+                )
             }
         },
-    )
-}
-
-@Composable
-private fun StepBar(step: Step, modifier: Modifier, onBack: () -> Unit) {
-    Box(modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(NexioIcons.ChevronBackward, Words.back, tint = ink, modifier = Modifier.size(25.dp))
-        }
-        Row(
-            Modifier.semantics { contentDescription = "${step.ordinal + 1} / ${Step.entries.size}" },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Step.entries.forEach { item ->
-                val width by animateDpAsState(if (item == step) 24.dp else 6.dp, tween(280), label = "step")
-                Spacer(Modifier.size(width, 6.dp).background(if (item == step) accent else ink.copy(alpha = 0.18f), CircleShape))
+        bottomBar = {
+            if (opened || motion.showPage) {
+                GuideFooter(
+                    layout = layout,
+                    enabled = canContinue(),
+                    onContinue = ::advance,
+                    modifier = with(motion) { Modifier.footer(layout.screenHeight) },
+                    finishBackdrop = if (step == Step.Finish) backdrop else null,
+                ) {
+                    pages.AnimatedContent(
+                        contentAlignment = Alignment.BottomCenter,
+                        transitionSpec = {
+                            (fadeIn(tween(140, delayMillis = 130)) togetherWith fadeOut(tween(130)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(270) })
+                        },
+                    ) { page ->
+                        when (page) {
+                            Step.Notice -> ConsentRow(agreed, Words.consent) { if (page == step) agreed = it }
+                            Step.Privacy -> ConsentRow(privacyAgreed, Words.privacyConsent) { if (page == step) privacyAgreed = it }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        pages.AnimatedContent(
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop, alwaysRecord = true).background(GuideBackground),
+            transitionSpec = {
+                (fadeIn(tween(270)) + scaleIn(tween(270), initialScale = 0.98f)) togetherWith
+                    (fadeOut(tween(270)) + scaleOut(tween(270), targetScale = 0.98f))
+            },
+        ) { page ->
+            if (page == Step.Language) {
+                ActivationScreen(
+                    layout = layout,
+                    motion = motion,
+                    reduced = reduced,
+                    opened = opened,
+                    onOpen = { opened = true },
+                    onSelect = { language ->
+                        if (opened && step == Step.Language && language != LangSettings.current) {
+                            agreed = false
+                            privacyAgreed = false
+                            LangSettings.select(context.applicationContext, language)
+                        }
+                    },
+                )
+                return@AnimatedContent
+            }
+            val blur by transition.animateFloat(transitionSpec = { tween(270) }, label = "stepBlur") {
+                if (it == EnterExitState.Visible) 0f else 8f
+            }
+            SetupPage(
+                page = page,
+                layout = layout,
+                padding = padding,
+                modifier = Modifier.graphicsLayer {
+                    val radius = blur.dp.toPx()
+                    renderEffect = if (radius > 0.01f) BlurEffect(radius, radius) else null
+                }.then(if (page == step) Modifier else Modifier.clearAndSetSemantics { }),
+            ) {
+                when (page) {
+                    Step.Language -> Unit
+                    Step.Notice -> Notice()
+                    Step.Privacy -> PrivacyPolicy()
+                    Step.Home -> StartPageChoices(tab) { if (step == page) tab = it }
+                    Step.Gestures -> GestureLesson()
+                    Step.Setup -> Setup(
+                        columns,
+                        material,
+                        ech,
+                        ThemeMode.fromId(themeId),
+                        feedColumns,
+                        feedShelf,
+                        feedUsers,
+                        feedNew,
+                        backdrop = backdrop,
+                        onColumns = { columns = it },
+                        onMaterial = { material = it },
+                        onEch = { ech = it },
+                        onTheme = { themeId = it.id },
+                        onFeedColumns = { feedColumns = it },
+                        onFeedShelf = { feedShelf = it },
+                        onFeedUsers = { feedUsers = it },
+                        onFeedNew = { feedNew = it },
+                    )
+                    Step.Finish -> Summary(
+                        tab,
+                        columns,
+                        material,
+                        ech,
+                        ThemeMode.fromId(themeId),
+                        feedColumns,
+                        feedShelf,
+                        feedUsers,
+                        feedNew,
+                    )
+                }
             }
         }
     }
 }
 
+/** 正文向上滚入透明顶栏，底部为操作区留出空间。 */
 @Composable
-private fun PageLayout(
-    step: Step,
-    wide: Boolean,
-    motion: ActivationMotion,
-    height: Dp,
-    interactive: Boolean,
+private fun SetupPage(
+    page: Step,
+    layout: GuideLayout,
+    padding: PaddingValues,
+    modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    val header = with(motion) { Modifier.header(height) }
-    val scroll = rememberScrollState()
-    // 先占据视口再允许内容滚动。短页面垂直居中，长页面从顶部开始。
-    val body = Modifier.fillMaxSize().verticalScroll(scroll, enabled = interactive).padding(vertical = 12.dp)
-    if (wide) {
-        Row(body, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            Box(Modifier.weight(0.8f)) { PageHeader(step, header) }
-            Box(Modifier.weight(1.2f)) { content() }
+    val finish = page == Step.Finish
+    Box(modifier.fillMaxSize()) {
+        if (finish) {
+            val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+            val glow = remember { ActivationMotion(opened = false, reduced = true) }
+            ActivationGlow(glow, 0.dp, 0.dp, reduced, Modifier.fillMaxSize())
         }
-    } else {
-        Column(body, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            PageHeader(step, header)
-            Spacer(Modifier.height(24.dp))
-            content()
+        Column(
+            modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())
+                .guideScroll(rememberScrollState(), layout.contentTop),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (finish) Arrangement.Center else Arrangement.Top,
+        ) {
+            if (finish) {
+                FinishHero(layout, content)
+            } else {
+                PageHeader(page, layout)
+                Column(Modifier.width(layout.width)) { content() }
+                Spacer(Modifier.height(34.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun PageHeader(step: Step, modifier: Modifier) {
-    val brand = step == Step.Finish
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (brand) {
-            Box(contentAlignment = Alignment.Center) {
-                AppIcon(84.dp, Modifier.continuousClip(24.dp))
-                Icon(
-                    NexioIcons.Basic.Check,
-                    null,
-                    tint = paper.copy(alpha = 1f),
-                    modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
-                        .background(accent, CircleShape).border(2.dp, paper, CircleShape).padding(5.dp),
-                )
+private fun PageHeader(step: Step, layout: GuideLayout) {
+    val (title, hint) = when (step) {
+        Step.Notice -> Words.notice to Words.rights
+        Step.Privacy -> Words.privacy to Words.privacyIntro
+        Step.Home -> Words.home to Words.homeHint
+        Step.Setup -> Words.setup to Words.setupHint
+        Step.Gestures -> Words.gestures to Words.practiceHint
+        else -> return
+    }
+    val icon = Modifier.padding(top = 10.dp, bottom = 6.dp).size(layout.icon)
+    when (step) {
+        Step.Notice -> GuideAnimation(R.raw.onboarding_terms, icon)
+        Step.Setup -> GuideAnimation(R.raw.onboarding_settings, icon)
+        else -> {
+            val vector = when (step) {
+                Step.Privacy -> PexiovIcons.Privacy
+                Step.Home -> PexiovIcons.Startup
+                else -> PexiovIcons.Heart
             }
-        } else {
+            val enter = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 130f)) }
             Icon(
-                when (step) {
-                    Step.Language -> NexioIcons.Translate
-                    Step.Notice -> NexioIcons.Lock
-                    Step.Privacy -> NexioIcons.Notes
-                    Step.Home -> NexioIcons.Promotions
-                    Step.Gestures -> NexioIcons.FavoritesFill
-                    else -> NexioIcons.Tune
-                },
+                vector,
                 contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(60.dp).background(paper, CircleShape).padding(14.dp),
+                tint = GuideAccent,
+                modifier = icon.graphicsLayer {
+                    scaleX = 0.65f + 0.35f * enter.value
+                    scaleY = scaleX
+                    alpha = enter.value.coerceIn(0f, 1f)
+                    if (step == Step.Home) rotationZ = (enter.value - 1f) * 55f
+                },
             )
         }
-        Spacer(Modifier.height(14.dp))
-        if (brand) {
-            NexioText(Words.ready, color = ink.copy(alpha = 0.76f), fontSize = 16.sp)
-        }
+    }
+    Column(
+        Modifier.width(layout.width + 32.dp).heightIn(min = layout.titleHeight),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        GuideTitle(title)
         NexioText(
-            text = when (step) {
-                Step.Language -> Words.language
-                Step.Finish -> "Pexiov"
-                Step.Notice -> Words.notice
-                Step.Privacy -> Words.privacy
-                Step.Home -> Words.home
-                Step.Gestures -> Words.gestures
-                Step.Setup -> Words.setup
-            },
-            modifier = Modifier.semantics { heading() },
-            color = ink,
-            fontSize = if (brand) 40.sp else 28.sp,
-            lineHeight = if (brand) 48.sp else 36.sp,
-            fontWeight = FontWeight.SemiBold,
+            hint,
+            Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
+            color = summaryColor,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
             textAlign = TextAlign.Center,
         )
-        val hint = when (step) {
-            Step.Language, Step.Notice, Step.Privacy -> null
-            Step.Home -> Words.homeHint
-            Step.Gestures -> Words.practiceHint
-            Step.Setup -> Words.setupHint
-            Step.Finish -> Words.readyHint
-        }
-        if (hint != null) {
-            NexioText(
-                hint,
-                Modifier.padding(top = 8.dp),
-                color = ink.copy(alpha = 0.76f),
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-                textAlign = TextAlign.Center,
-            )
+    }
+    Spacer(Modifier.height(layout.gap))
+}
+
+@Composable
+private fun FinishHero(layout: GuideLayout, summary: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.width(layout.width).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        GuideBrand(minOf(layout.icon * 1.4f, layout.width * 0.32f))
+        NexioText(
+            Words.readyHint,
+            Modifier.padding(top = 12.dp),
+            color = ink.copy(alpha = 0.64f),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(22.dp))
+        NexioText(
+            if (expanded) Words.collapse else Words.review,
+            Modifier.clip(ContinuousCapsule).clickable(role = Role.Button) { expanded = !expanded }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            fontSize = 15.sp,
+            color = GuideBrandInk,
+            fontWeight = FontWeight.Medium,
+        )
+        AnimatedVisibility(visible = expanded) {
+            Box(Modifier.padding(top = 10.dp)) { summary() }
         }
     }
 }
 
 @Composable
-private fun LanguageChoices(motion: ActivationMotion, interactive: Boolean, onSelect: (AppLanguage) -> Unit) {
-    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppLanguage.entries.forEachIndexed { index, language ->
-            val selected = language == LangSettings.current
-            Row(
-                modifier = with(motion) { Modifier.languageRow(index) }
-                    .fillMaxWidth().heightIn(min = 60.dp).continuousClip(20.dp)
-                    .background(if (selected) accent else paper)
-                    .selectable(selected, enabled = interactive, role = Role.RadioButton, onClick = { onSelect(language) })
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val color = if (selected) {
-                    if (NexioTheme.isDark) Color(0xFF092C34) else Color.White
-                } else {
-                    ink
-                }
-                NexioText(
-                    if (language == AppLanguage.System) Words.system else language.nativeLabel,
-                    modifier = Modifier.weight(1f),
-                    color = color,
-                    fontSize = 17.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                if (selected) Icon(NexioIcons.Basic.Check, null, tint = color, modifier = Modifier.size(22.dp))
-            }
-        }
-    }
+private fun GuideCard(
+    padding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().guideGlass().continuousClip(20.dp).padding(padding), content = content)
 }
 
 @Composable
-private fun Notice(agreed: Boolean, onAgree: (Boolean) -> Unit) {
+private fun Notice() {
     val context = LocalContext.current
     val japanese = I18n.locale.language == "ja"
     val policy = if (japanese) "https://policies.pixiv.net/" else "https://policies.pixiv.net/en.html"
     val privacy = if (japanese) "https://policies.pixiv.net/ja/privacy_policy.html" else "https://policies.pixiv.net/en/privacy_policy.html"
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = paper),
-            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        ) {
-            NoticeParagraph(null, Words.rights)
+        GuideCard(PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
             NoticeParagraph(Words.dataTitle, Words.data)
             NoticeParagraph(Words.optionalTitle, Words.optional)
-            HorizontalDivider(Modifier.padding(top = 12.dp))
-            listOf(Words.termsLink to policy, Words.privacyLink to privacy).forEach { (title, url) ->
+        }
+        GuideCard {
+            listOf(Words.termsLink to policy, Words.privacyLink to privacy).forEachIndexed { index, (title, url) ->
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp))
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) {
-                            if (!ExternalOpen.open(context, url)) {
-                                Toast.makeText(context, Words.linkError, Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) {
+                        if (!ExternalOpen.open(context, url)) {
+                            Toast.makeText(context, Words.linkError, Toast.LENGTH_SHORT).show()
+                        }
+                    }.padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NexioText(title, Modifier.weight(1f), color = accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Icon(NexioIcons.Link, null, tint = accent, modifier = Modifier.size(20.dp))
+                    NexioText(title, Modifier.weight(1f), color = ink, fontSize = 17.sp)
+                    Icon(PexiovIcons.Links, null, tint = summaryColor, modifier = Modifier.size(20.dp))
                 }
             }
         }
-        ConsentRow(agreed, Words.consent, onAgree)
     }
 }
 
-/** 隐私政策：说明匿名统计、本机数据与联网请求，勾选同意后才能继续。 */
 @Composable
-private fun PrivacyPolicy(agreed: Boolean, onAgree: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = paper),
-            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        ) {
-            NoticeParagraph(null, Words.privacyIntro)
-            NoticeParagraph(Words.privacyStatsTitle, Words.privacyStats)
-            NoticeParagraph(Words.privacyLocalTitle, Words.privacyLocal)
-            NoticeParagraph(Words.privacyFeedbackTitle, Words.privacyFeedback)
-        }
-        ConsentRow(agreed, Words.privacyConsent, onAgree)
+private fun PrivacyPolicy() {
+    GuideCard(PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+        NoticeParagraph(Words.privacyStatsTitle, Words.privacyStats)
+        NoticeParagraph(Words.privacyLocalTitle, Words.privacyLocal)
+        NoticeParagraph(Words.privacyFeedbackTitle, Words.privacyFeedback)
     }
 }
 
@@ -563,54 +489,50 @@ private fun PrivacyPolicy(agreed: Boolean, onAgree: (Boolean) -> Unit) {
 @Composable
 private fun ConsentRow(agreed: Boolean, label: String, onAgree: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).continuousClip(18.dp)
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).heightIn(min = 48.dp).continuousClip(18.dp)
             .toggleable(value = agreed, role = Role.Checkbox, onValueChange = onAgree)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(
             state = if (agreed) ToggleableState.On else ToggleableState.Off,
             onClick = null,
             colors = CheckboxDefaults.colors(
-                checkedBackgroundColor = accent,
-                checkedForegroundColor = if (NexioTheme.isDark) Color(0xFF092C34) else Color.White,
-                uncheckedBackgroundColor = ink.copy(alpha = 0.24f),
+                checkedBackgroundColor = GuideAccent,
+                checkedForegroundColor = Color.White,
+                uncheckedBackgroundColor = Color(0xFFEDEDED),
+                uncheckedForegroundColor = summaryColor,
             ),
         )
-        Spacer(Modifier.width(10.dp))
-        NexioText(label, color = ink, fontSize = 15.sp, lineHeight = 22.sp)
+        Spacer(Modifier.width(8.dp))
+        NexioText(label, color = ink, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 
 @Composable
 private fun NoticeParagraph(title: String?, text: String) {
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     if (title != null) {
-        NexioText(title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
+        NexioText(title, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(5.dp))
     }
-    NexioText(text, color = ink.copy(alpha = 0.82f), fontSize = 15.sp, lineHeight = 22.sp)
+    NexioText(text, color = Color(0xA6000000), fontSize = 14.sp, lineHeight = 21.sp)
+    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
 private fun StartPageChoices(tab: HomeTab, choose: (HomeTab) -> Unit) {
-    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(CardGap)) {
         HomeTab.entries.forEach { page ->
             val item = page.navigationItem()
-            val selected = page == tab
-            val color = if (!selected) ink else if (NexioTheme.isDark) Color(0xFF092C34) else Color.White
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).continuousClip(20.dp)
-                    .background(if (selected) accent else paper)
-                    .selectable(selected, role = Role.RadioButton, onClick = { choose(page) })
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(item.icon, null, tint = color, modifier = Modifier.size(24.dp))
-                NexioText(item.label, Modifier.weight(1f), color = color, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                if (selected) Icon(NexioIcons.Basic.Check, null, tint = color, modifier = Modifier.size(22.dp))
-            }
+            GuideChoice(
+                text = item.label,
+                selected = page == tab,
+                icon = item.icon,
+                modifier = Modifier.guideGlass(),
+                onSelect = { choose(page) },
+            )
         }
     }
 }
@@ -621,30 +543,31 @@ private fun GestureLesson() {
     var starred by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(BookmarkVisibility.PRIVATE) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = paper),
-            insideMargin = PaddingValues(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val segmentBackdrop = rememberLayerBackdrop()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GuideCard(PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            Row(
+                Modifier.padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f))
+                    Modifier.size(56.dp).clip(ContinuousCapsule).background(GuideAccent.copy(alpha = 0.12f))
                         .combinedClickable(
                             role = Role.Button,
                             onClick = {
                                 starred = !starred
                                 expanded = false
                             },
-                            onLongClickLabel = Words.holdStar,
+                            onLongClickLabel = Words.holdStarAction,
                             onLongClick = { expanded = !expanded },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (starred) NexioIcons.FavoritesFill else NexioIcons.Favorites,
-                        if (starred) I18n.t("取消星标") else I18n.t("加星标"),
-                        tint = accent,
+                        if (starred) PexiovIcons.HeartFilled else PexiovIcons.Heart,
+                        if (starred) I18n.t(R.string.liked) else I18n.t(R.string.like),
+                        tint = GuideAccent,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -659,23 +582,42 @@ private fun GestureLesson() {
             }
             if (expanded) {
                 val modes = BookmarkVisibility.entries
-                BookmarkOptions(modes.map { it.label }, modes.indexOf(mode)) { mode = modes[it] }
+                SegmentedControl(
+                    options = modes.map { it.label },
+                    selectedIndex = modes.indexOf(mode),
+                    onSelect = { mode = modes[it] },
+                    backdrop = segmentBackdrop,
+                    surfaceAlpha = 0f,
+                    selectOnPress = true,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
             }
-            NoticeParagraph(null, Words.tapStar)
-            NoticeParagraph(Words.holdStar, Words.visibilityHint)
+            HorizontalDivider()
+            GestureTip(Words.tapStarTitle, Words.tapStar)
+            HorizontalDivider()
+            GestureTip(Words.holdStar, Words.visibilityHint)
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = paper),
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            NoticeParagraph(null, Words.muteTip)
-            NoticeParagraph(Words.tagGestures, Words.tagHint)
-            NoticeParagraph(Words.readerGestures, Words.readerHint)
-            NoticeParagraph(Words.mangaTranslate, Words.mangaTranslateHint)
-            NoticeParagraph(Words.moreTitle, Words.moreHint)
-            Spacer(Modifier.height(6.dp))
+        GuideCard(PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            GestureTip(Words.muteTitle, Words.muteTip)
+            HorizontalDivider()
+            GestureTip(Words.tagGestures, Words.tagHint)
+            HorizontalDivider()
+            GestureTip(Words.readerGestures, Words.readerHint)
+            HorizontalDivider()
+            GestureTip(Words.mangaTranslate, Words.mangaTranslateHint)
+            HorizontalDivider()
+            GestureTip(Words.moreTitle, Words.moreHint)
         }
+    }
+}
+
+/** 手势页统一的「小标题 + 一行说明」排版。 */
+@Composable
+private fun GestureTip(title: String, text: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+        NexioText(title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(3.dp))
+        NexioText(text, color = Color(0xA6000000), fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 
@@ -706,16 +648,16 @@ private fun Setup(
             listOf(AppMaterialSettings.level)
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GuideCard {
             SetupMenu(Words.theme, ThemeMode.entries, theme, Words::themeLabel, backdrop, onTheme)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SetupMenu(Words.columns, (1..5).toList(), columns, Words::columnLabel, backdrop, onColumns)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SetupMenu(Words.material, materials, material, Words::materialLabel, backdrop, onMaterial)
         }
-        SmallTitle(Words.feed, textColor = ink.copy(alpha = 0.72f))
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
+        SmallTitle(Words.feed, textColor = summaryColor)
+        GuideCard {
             SetupMenu(Words.feedColumns, (1..4).toList(), feedColumns, Words::feedColumnLabel, backdrop, onFeedColumns)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SwitchPreference(title = Words.feedShelf, checked = feedShelf, onCheckedChange = onFeedShelf)
@@ -724,7 +666,7 @@ private fun Setup(
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SwitchPreference(title = Words.feedNew, checked = feedNew, onCheckedChange = onFeedNew)
         }
-        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = paper)) {
+        GuideCard {
             SwitchPreference(
                 title = Words.ech,
                 summary = if (AppHttp.supported) Words.echHint else Words.echUnsupported,
@@ -770,11 +712,7 @@ private fun Summary(
     feedUsers: Boolean,
     feedNew: Boolean,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = paper),
-        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-    ) {
+    GuideCard(PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
         SummaryRow(Words.home, I18n.t(tab.label))
         SummaryRow(Words.theme, Words.themeLabel(theme))
         SummaryRow(Words.columns, Words.columnLabel(columns))

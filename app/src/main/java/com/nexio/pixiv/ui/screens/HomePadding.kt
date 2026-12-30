@@ -3,7 +3,6 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,7 +12,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.nexioui.window.isTabletWidth
+import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 
 /** 与 NexioUI topBarContentTopPadding 相同，列表测量时才读取逐帧变化的高度。 */
 @Composable
@@ -37,13 +36,17 @@ internal fun homePadding(
     }
 }
 
+/** 二级页统一底部留白。 */
+internal val SubPageBottomPadding: Dp = 60.dp
+
 /**
  * 二级页顶栏下方到第一块内容的额外留白，口径同 Nexio 文档页 `pageTopExtra`：
  * 有 `SmallTitle` 分组标题：平板 12 / 手机 0；无小标题：平板 24 / 手机 12。
+ * 平板判据用窗口短边 ≥ 600dp（[rememberPexiovWindowForm]），全屏手机横屏与分屏窗口都按实际窗口形态取档。
  */
 @Composable
 internal fun pageTopExtra(hasSmallTitle: Boolean): Dp =
-    pageTopExtra(isTabletWidth(), hasSmallTitle)
+    pageTopExtra(rememberPexiovWindowForm().isWideUi, hasSmallTitle)
 
 internal fun pageTopExtra(isTablet: Boolean, hasSmallTitle: Boolean): Dp =
     if (hasSmallTitle) {
@@ -60,6 +63,6 @@ internal fun pageTopExtra(isTablet: Boolean, hasSmallTitle: Boolean): Dp =
  */
 @Composable
 internal fun subPageTopPadding(hasSmallTitle: Boolean, extra: Dp = 0.dp): Dp {
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return statusBar + CollapsibleTopAppBarDefaults.CollapsedHeight + pageTopExtra(hasSmallTitle) + extra
+    val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    return topInset + CollapsibleTopAppBarDefaults.CollapsedHeight + pageTopExtra(hasSmallTitle) + extra
 }

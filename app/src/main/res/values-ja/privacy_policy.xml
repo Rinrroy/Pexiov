@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="privacy_updated">最終更新：2026 年 12 月 26 日</string>
+    <string name="privacy_scope_title">1. 適用範囲</string>
+    <string name="privacy_scope_paragraph_1">本ポリシーは、Pexiov（非公式 pixiv クライアント）が扱う情報、その目的、そしてお客様が制御する方法を説明します。Pexiov にはアカウント制度も広告もサードパーティ製の統計 SDK もありません。</string>
+    <string name="privacy_analytics_title">2. 匿名利用統計（既定でオン）</string>
+    <string name="privacy_analytics_paragraph_1">機能の利用状況を把握して体験を改善するため、アプリは次の情報を記録します：ランダムに生成した端末識別子（UUID、フィードバックと共用）、アプリのバージョン、OS バージョン、機種名、表示言語、およびアプリ起動・検索・詳細閲覧・ブックマークの追加と解除・ダウンロード・フィードバック送信といったイベントと分類属性（検索の種類・並び順・期間・作品の種類）。</string>
+    <string name="privacy_analytics_paragraph_2">この匿名統計は検索語、アカウント、個別の作品や作者を記録せず、広告 ID も含みません。データは開発者が運用するサーバーに送られ、生のイベントは 90 日間保存されます。「設定 → その他 → プライバシーと統計」でオフにすると、即座に収集を止め未送信分も破棄します。なお、非会員の人気順検索で pixshaft.com から共有セッションを借りるときは検索語と pixiv アカウント UID が送信されます。それはこの匿名統計には含まれず、第 5 節で説明しています。</string>
+    <string name="privacy_storage_title">3. 端末内に保存されるデータ</string>
+    <string name="privacy_storage_paragraph_1">ログイン用トークン、閲覧・検索履歴、ブックマーク、ダウンロード履歴、ミュート設定、新着チェック、翻訳キーは端末内にのみ保存され、翻訳キーはシステムの Keystore で暗号化します。アプリをアンインストールするとすべて消去されます。</string>
+    <string name="privacy_in_app_feedback_title">4. アプリ内フィードバック</string>
+    <string name="privacy_in_app_feedback_paragraph_1">フィードバックには入力したタイトル・内容・任意のメールアドレスと、アプリのバージョン・OS バージョン・機種名が添えられ、対応のために開発者のサーバーに保存されます。メールアドレスは空欄でも構いません（その場合は端末識別子のみに関連付けられます）。</string>
+    <string name="privacy_network_title">5. 通信とサードパーティサービス</string>
+    <string name="privacy_network_paragraph_1">閲覧・検索・ブックマークは pixiv（pixiv.net）にリクエストを送ります。ログイン済みの非会員が人気順（既定の並び順を含む）で検索すると、アプリはその検索のために pixshaft.com から共有会員セッションを直接借ります（開発者のサーバーは経由しません。1 端末あたり 5 時間に最大 5 回）。その際、pixshaft.com に pixiv アカウントの UID、検索キーワード原文、アプリのバージョンとチャネル、借りたリクエストの種別・結果・所要時間を送信します（借用枠の精算、無効なアカウントの隔離、レート制限の調査のため）。借りられない場合は人気プレビュー先頭 30 件のみ表示します。翻訳では設定したサービスに原文を送ります。ECH 直結では AliDNS（223.5.5.5）に暗号化設定を問い合わせます。自動更新チェックは既定で GitHub に接続し、設定でオフにできます。</string>
+    <string name="privacy_your_choices_title">6. お客様の選択</string>
+    <string name="privacy_your_choices_paragraph_1">「設定 → その他 → プライバシーと統計」からいつでも匿名利用統計をオフにしたり、プライバシーポリシーへの同意を取り消したりできます。取り消すと統計を停止し未送信データを破棄し、続けて利用するには再度同意が必要です。</string>
+    <string name="privacy_contact_title">7. お問い合わせ</string>
+    <string name="privacy_contact_paragraph_1">本ポリシーやデータの取り扱いについてご質問がある場合は、アプリ内の「フィードバック」から送信するか、GitHub（github.com/Rinrroy/Pexiov）で issue を作成してください。</string>
+</resources>

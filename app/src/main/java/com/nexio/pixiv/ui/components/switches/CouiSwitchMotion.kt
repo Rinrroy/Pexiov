@@ -111,7 +111,10 @@ internal class CouiSwitchMotion(
             SwitchDefaults.toggleResponse,
             SwitchDefaults.toggleBounce,
             onFrame = { updatePosition(it, toggling = true) },
-            onEnd = { stretch = 1f; settled++ },
+            onEnd = {
+                stretch = 1f
+                settled++
+            },
         )
     }
 

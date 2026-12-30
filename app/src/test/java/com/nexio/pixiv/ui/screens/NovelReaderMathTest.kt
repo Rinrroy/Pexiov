@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.text.AnnotatedString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -7,6 +8,33 @@ import org.junit.Test
 
 /** 小说翻页手势与翻页动画的纯计算函数。 */
 class NovelReaderMathTest {
+
+    @Test
+    fun restore_uses_the_matching_slice_even_when_the_paragraph_starts_mid_page() {
+        fun slice(start: Int, paired: Boolean = false) = ReaderSlice.Paragraph(
+            1,
+            1,
+            AnnotatedString("text"),
+            emptyMap(),
+            start,
+            if (paired) 40 else 100,
+            original = !paired,
+            paired = paired,
+        )
+        val pages = listOf(
+            ReaderPage(0, listOf(ReaderSlice.Chapter(0, "chapter"), slice(0))),
+            ReaderPage(1, listOf(slice(30))),
+            ReaderPage(1, listOf(slice(80), slice(0, paired = true))),
+            ReaderPage(1, listOf(slice(20, paired = true))),
+            ReaderPage(1, listOf(ReaderSlice.SeriesEnd(1))),
+        )
+        val lines = listOf("chapter", "paragraph")
+        assertEquals(0, pages.pageForBlock(1))
+        for (index in 1..3) {
+            val saved = checkNotNull(pages[index].progress(lines, intArrayOf(0, 1)))
+            assertEquals(index, pages.pageForBlock(1, saved, lines[1]))
+        }
+    }
 
     @Test
     fun tap_zones_split_screen_in_thirds_and_flip_in_rtl() {

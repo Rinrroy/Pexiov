@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 评论区与云端追更解析的纯 JVM 单测。 */
-class CommentsTest {
+class CommentsTest : LocalizedTest() {
 
     private val rootsBody = """
         {"error":false,"message":"","body":{"comments":[
@@ -64,6 +64,28 @@ class CommentsTest {
         val noBody = CommentsApi.parseComments("{\"error\":false,\"body\":{}}")
         assertTrue(noBody.items.isEmpty())
         assertFalse(noBody.hasNext)
+    }
+
+    @Test
+    fun parseComments_marks_closed_comments_as_closed_state() {
+        val ja = CommentsApi.parseComments("{\"error\":true,\"message\":\"コメントは締め切られています\",\"body\":[]}")
+        assertTrue(ja.closed)
+        assertTrue(ja.items.isEmpty())
+        assertFalse(ja.hasNext)
+
+        val zh = CommentsApi.parseComments("{\"error\":true,\"message\":\"评论区已关闭\",\"body\":[]}")
+        assertTrue(zh.closed)
+
+        val flag = CommentsApi.parseComments(
+            "{\"error\":false,\"message\":\"\",\"body\":{\"comments\":[],\"hasNext\":false,\"commentsClosed\":true}}",
+        )
+        assertTrue(flag.closed)
+        assertTrue(flag.items.isEmpty())
+
+        val open = CommentsApi.parseComments("{\"error\":false,\"message\":\"\",\"body\":{\"comments\":[],\"hasNext\":false}}")
+        assertFalse(open.closed)
+        assertTrue(CommentsApi.isCommentsClosedBody("{\"error\":true,\"message\":\"Comments are closed\"}"))
+        assertFalse(CommentsApi.isCommentsClosedBody("{\"error\":true,\"message\":\"404\"}"))
     }
 
     @Test
@@ -148,17 +170,21 @@ class CommentsTest {
 
     @Test
     fun parseCsrfToken_reads_ssr_token() {
-        val html = """{"props":{"pageProps":{"serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"56d0d08d0d7dcbff1f0ed77c4ad984d5\",\"services\":{}}"}}}"""
-        assertEquals("56d0d08d0d7dcbff1f0ed77c4ad984d5", PixivWeb.parseCsrfToken(html))
+        val token = "56d0d08d0d7dcbff1f0ed77c4ad984d5"
+        val html =
+            """
+            {"props":{"pageProps":{
+                "serverSerializedPreloadedState":"{\"ads\":{\"config\":{}},\"api\":{\"token\":\"$token\",\"services\":{}}"}}}
+            """.trimIndent()
+        assertEquals(token, PixivWeb.parseCsrfToken(html))
         assertNull(PixivWeb.parseCsrfToken("<html>no token here</html>"))
     }
 
     @Test
-    fun parseWebUid_reads_self_status() {
-        val body = "{\"error\":false,\"message\":\"\",\"body\":{\"user_status\":{\"user_id\":\"74558551\",\"user_name\":\"LingLuoYi\"}}}"
-        assertEquals(74558551L, PixivWeb.parseWebUid(body))
-        assertEquals(0L, PixivWeb.parseWebUid("{\"error\":true,\"body\":[]}"))
-        assertEquals(0L, PixivWeb.parseWebUid("not json"))
+    fun webLoginChecksTheAccountBeforeWriting() {
+        val body = """{"error":false,"body":{"user_status":{"is_logged_in":true,"user_id":"123"}}}"""
+        assertEquals(PixivWeb.WebLoginState.Ok, PixivWeb.parseLoginState(body, 123L))
+        assertEquals(PixivWeb.WebLoginState.Mismatch(123L), PixivWeb.parseLoginState(body, 456L))
     }
 
     @Test
@@ -182,15 +208,21 @@ class CommentsTest {
         )
         assertEquals(
             listOf(
-                "type" to "comment", "novel_id" to "299", "author_user_id" to "7",
-                "comment" to "hi", "parent_id" to "42",
+                "type" to "comment",
+                "novel_id" to "299",
+                "author_user_id" to "7",
+                "comment" to "hi",
+                "parent_id" to "42",
             ),
             CommentsApi.commentFields(novel = true, id = 299L, uid = 7L, text = "hi", parentId = 42L),
         )
         assertEquals(
             listOf(
-                "type" to "stamp", "illust_id" to "151", "author_user_id" to "7",
-                "stamp_id" to "203", "parent_id" to "42",
+                "type" to "stamp",
+                "illust_id" to "151",
+                "author_user_id" to "7",
+                "stamp_id" to "203",
+                "parent_id" to "42",
             ),
             CommentsApi.stampFields(novel = false, id = 151L, uid = 7L, stampId = "203", parentId = 42L),
         )
