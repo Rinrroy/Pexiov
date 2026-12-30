@@ -192,14 +192,18 @@ internal fun SearchFilterMenu(
             text = t(R.string.time_range),
             summary = periodLabel(AppSettings.searchPeriod),
             children = {
-                listOf(t(R.string.all_time), t(R.string.last_week), t(R.string.last_month), t(R.string.last_year))
-                    .forEachIndexed { index, label ->
-                        MorphDropdownMenuItem(
-                            text = label,
-                            selected = AppSettings.searchPeriod == index,
-                            onClick = { onPeriod(index) },
-                        )
-                    }
+                listOf(
+                    t(R.string.all_time),
+                    t(R.string.last_week),
+                    t(R.string.last_month),
+                    t(R.string.last_year),
+                ).forEachIndexed { index, label ->
+                    MorphDropdownMenuItem(
+                        text = label,
+                        selected = AppSettings.searchPeriod == index,
+                        onClick = { onPeriod(index) },
+                    )
+                }
             },
         )
     }
