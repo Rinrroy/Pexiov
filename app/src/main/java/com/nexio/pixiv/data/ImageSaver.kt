@@ -152,6 +152,16 @@ object ImageSaver {
             var reason = downloadKey(R.string.no_original_image_url_available)
             for (url in candidates) {
                 ensureActive()
+                if (ShaftImg.eligibleUrl(url)) {
+                    when (tryShaftSave(context, url, subDir, name(url), onCall, onPending, onProgress)) {
+                        ShaftDownloadResult.DONE -> return@withContext Result.success(Unit)
+                        ShaftDownloadResult.NOT_FOUND -> {
+                            reason = "HTTP 404"
+                            continue
+                        }
+                        ShaftDownloadResult.UNAVAILABLE -> Unit
+                    }
+                }
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", PixivRepository.UA)
@@ -209,6 +219,66 @@ object ImageSaver {
             throw cancel
         } catch (failure: Exception) {
             Result.failure(failure)
+        }
+    }
+
+    /**
+     * 走 ShaftImg 双 CDN 保存一张原图。
+     *
+     * 404 表示该扩展名原图不存在（继续试下一个候选）；其它失败返回 UNAVAILABLE，
+     * 由调用方退回 `i.pximg.net` 原通道再试一次。
+     */
+    private suspend fun tryShaftSave(
+        context: Context,
+        url: String,
+        subDir: String,
+        fileName: String,
+        onCall: (Call) -> Unit,
+        onPending: suspend (String) -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ): ShaftDownloadResult {
+        val resolver = context.contentResolver
+        val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            else -> "image/jpeg"
+        }
+        val values = ContentValues().apply {
+            put(Media.DISPLAY_NAME, fileName)
+            put(Media.MIME_TYPE, mime)
+            put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+            put(Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))
+        try {
+            onPending(uri.toString())
+            val job = currentCoroutineContext()
+            val result = resolver.openOutputStream(uri).use { output ->
+                requireNotNull(output) { downloadKey(R.string.couldnt_write_gallery) }
+                ShaftImgDownloader.download(
+                    url = url,
+                    output = output,
+                    tempDir = context.cacheDir,
+                    onCall = onCall,
+                    onProgress = onProgress,
+                    checkActive = { job.ensureActive() },
+                )
+            }
+            if (result != ShaftDownloadResult.DONE) {
+                runCatching { resolver.delete(uri, null, null) }
+                return result
+            }
+            job.ensureActive()
+            val publish = ContentValues().apply { put(Media.IS_PENDING, 0) }
+            check(resolver.update(uri, publish, null, null) == 1) { downloadKey(R.string.gallery_publish_failed) }
+            return ShaftDownloadResult.DONE
+        } catch (cancel: CancellationException) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw cancel
+        } catch (failure: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            return ShaftDownloadResult.UNAVAILABLE
         }
     }
 

@@ -57,5 +57,6 @@ class PexiovApplication : Application(), ImageLoaderFactory {
                 },
             )
             .crossfade(true)
+            .components { add(com.nexio.pixiv.data.ShaftImg.keyer) }
             .build()
 }
