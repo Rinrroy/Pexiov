@@ -474,6 +474,7 @@
     <string name="contact">お問い合わせ</string>
     <string name="official_site">公式サイト</string>
     <string name="author_github">作者のページ</string>
+    <string name="telegram_group">Telegramグループ</string>
     <string name="feedback_ideas">フィードバックと提案</string>
     <string name="report_github">GitHub で報告</string>
     <string name="app_feedback">アプリ内フィードバック</string>

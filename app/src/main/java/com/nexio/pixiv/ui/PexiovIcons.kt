@@ -189,6 +189,7 @@ internal object PexiovIcons {
         "M12 2.5A9.5 9.5 0 1 1 12 21.5A9.5 9.5 0 1 1 12 2.5ZM2.5 12H21.5M12 2.5C6 7 6 17 12 21.5C18 17 18 7 12 2.5",
     )
     val Links = glyph("Links", "M9 8L13 4A5 5 0 0 1 20 11L16 15M8 9L4 13A5 5 0 0 0 11 20L15 16M9 15L15 9")
+    val Telegram = glyph("Telegram", "M21 4L3 11L9.5 13.5L11.5 20L15 16L20 6L9.5 13.5")
     val Notifications = glyph(
         "Notifications",
         "M5.5 10C5.5 1 18.5 1 18.5 10Q18.5 13 20.5 15.8Q21.5 17.5 19 17.5H5Q2.5 17.5 3.5 15.8Q5.5 13 5.5 10ZM10 20.5Q12 22.5 14 20.5",

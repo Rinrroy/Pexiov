@@ -59,9 +59,17 @@ internal fun FeedbackHubScreen(
             }
             SettingsGroup(title = t(R.string.contact)) {
                 SettingsLink(
+                    t(R.string.telegram_group),
+                    PexiovIcons.Telegram,
+                    RowPosition.First,
+                    { uriHandler.openUri("https://t.me/+K7UMTH3UdI5hNDdl") },
+                    detail = "Telegram",
+                    iconTint = icons.blue,
+                )
+                SettingsLink(
                     t(R.string.official_site),
                     PexiovIcons.Network,
-                    RowPosition.First,
+                    RowPosition.Middle,
                     { uriHandler.openUri("https://pexiov.top/") },
                     detail = "pexiov.top",
                     iconTint = icons.blue,
