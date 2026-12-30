@@ -71,6 +71,7 @@ import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EditBarAction
@@ -345,6 +346,8 @@ internal fun DetailBottomBar(
 ) {
     val dark = NexioTheme.isDark
     val starred = favorites.contains(detail.id)
+    // 长按收藏开关：关掉后底栏只剩点按（收藏 / 点赞 / 下载 / 分享各管各的），长按不再进标签编辑弹层
+    val longPressBookmark = AppSettings.longPressBookmark
     val haptics = LocalHapticFeedback.current
     fun enqueueDownload(allPages: Boolean) {
         if (detail.thumbUrl.isBlank()) {
@@ -415,7 +418,7 @@ internal fun DetailBottomBar(
             },
             onLongClick = { index ->
                 when (index) {
-                    0 -> {
+                    0 -> if (longPressBookmark) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         openBookmarkEditor(favorites, detail, backdrop)
                     }
