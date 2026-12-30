@@ -67,11 +67,11 @@ import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EditBarAction

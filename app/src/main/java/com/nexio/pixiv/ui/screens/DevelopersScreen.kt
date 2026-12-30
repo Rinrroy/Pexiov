@@ -58,7 +58,11 @@ internal fun DevelopersScreen(
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 PexiovDevelopers.forEach { developer ->
                     DeveloperRow(developer) {
-                        val url = if (developer.github == "SystemTemp") "https://systemtemp.pages.dev" else "https://github.com/${developer.github}"
+                        val url = if (developer.github == "SystemTemp") {
+                            "https://systemtemp.pages.dev"
+                        } else {
+                            "https://github.com/${developer.github}"
+                        }
                         uriHandler.openUri(url)
                     }
                 }
