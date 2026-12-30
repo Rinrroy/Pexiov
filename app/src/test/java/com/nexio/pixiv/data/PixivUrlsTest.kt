@@ -476,4 +476,65 @@ class PixivUrlsTest {
             PixivUrls.illustCacheParams("猫", "popular_desc", null, null).map { it.first },
         )
     }
+
+    @Test
+    fun userProfile_urls_support_type_cursor_and_reject_foreign_next_urls() {
+        assertEquals(
+            "https://app-api.pixiv.net/v2/user/detail?user_id=42&filter=for_ios",
+            PixivUrls.appUserDetail(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=manga&filter=for_android",
+            PixivUrls.userIllusts(42L, type = "manga"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android&offset=30",
+            PixivUrls.userIllusts(
+                42L,
+                type = "illust",
+                nextUrl = "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android&offset=30",
+            ),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android",
+            PixivUrls.userIllusts(42L, type = "illust", nextUrl = "https://evil.example/steal"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android",
+            PixivUrls.userIllusts(42L, type = "illust", nextUrl = "https://app-api.pixiv.net/v1/user/illusts-other?x=1"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/illust-series?user_id=42&filter=for_android",
+            PixivUrls.userMangaSeries(42L, nextUrl = "https://evil.example/x"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/novel-series?user_id=42&filter=for_android",
+            PixivUrls.userNovelSeries(42L, nextUrl = "https://evil.example/x"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_android",
+            PixivUrls.userBookmarksIllust(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/bookmarks/novel?user_id=42&restrict=public",
+            PixivUrls.userBookmarksNovel(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/request-plans?user_id=42",
+            PixivUrls.userRequestPlans(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/following?user_id=42&restrict=public&filter=for_android",
+            PixivUrls.userFollowing(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/mypixiv?user_id=42&filter=for_android",
+            PixivUrls.userMypixiv(42L),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/user/related?seed_user_id=42&filter=for_android",
+            PixivUrls.userRelated(42L),
+        )
+        assertEquals("https://www.pixiv.net/ajax/user/7?full=1&lang=ja", PixivUrls.userInfo(7L, "ja"))
+    }
 }

@@ -54,6 +54,7 @@ import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
@@ -157,6 +158,7 @@ import com.nexio.pixiv.ui.screens.StorageSettingsScreen
 import com.nexio.pixiv.ui.screens.TokenScreen
 import com.nexio.pixiv.ui.screens.UpdateScreen
 import com.nexio.pixiv.ui.screens.UpdateSettingsScreen
+import com.nexio.pixiv.ui.screens.UserRelationsScreen
 import com.nexio.pixiv.ui.screens.UserScreen
 import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.XiaomiWidgetSettingsScreen
@@ -339,6 +341,15 @@ sealed interface Page {
     /** 画师主页。 */
     data class User(val userId: Long) : Page {
         override val key get() = "user-$userId"
+    }
+
+    /** 画师的关注 / 好P友 / 相关画师列表。 */
+    data class UserRelations(
+        val userId: Long,
+        val userName: String,
+        val kind: com.nexio.pixiv.data.UserRelationKind,
+    ) : Page {
+        override val key get() = "user-relations-$userId-${kind.name.lowercase()}"
     }
 
     /** 小说详情页。 */
@@ -1729,16 +1740,30 @@ private fun NexioPixivAppContent(
                                             modifier = Modifier.fillMaxSize(),
                                             containerColor = Color.Transparent,
                                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                            popupHost = { NexioPopupHost() },
                                         ) {
                                             UserScreen(
                                                 userId = page.userId,
                                                 onBack = { pop() },
                                                 onOpenDetail = { push(Page.Detail(it)) },
                                                 onOpenNovel = { push(Page.Novel(it)) },
+                                                onOpenSeries = { push(Page.Series(it)) },
+                                                onOpenUser = { push(Page.User(it)) },
+                                                onOpenUserRelations = { uid, name, kind ->
+                                                    push(Page.UserRelations(uid, name, kind))
+                                                },
                                                 onOpenLogin = { push(Page.Login) },
                                                 favorites = favorites,
                                             )
                                         }
+                                        is Page.UserRelations -> UserRelationsScreen(
+                                            userId = page.userId,
+                                            userName = page.userName,
+                                            kind = page.kind,
+                                            onBack = { pop() },
+                                            onOpenUser = { push(Page.User(it)) },
+                                            onOpenLogin = { push(Page.Login) },
+                                        )
                                         Page.Shiro -> ShiroScreen(onBack = { pop() })
                                         Page.About -> AboutScreen(
                                             onBack = { pop() },
