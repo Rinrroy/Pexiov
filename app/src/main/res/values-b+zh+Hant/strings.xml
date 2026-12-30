@@ -659,7 +659,7 @@
     <string name="progressive_blur_style">漸進模糊樣式</string>
     <string name="log_recording_instructions">點選開始錄製後請復現問題，結束後點分享。</string>
     <string name="bookmark_quick_action">輕點愛心時</string>
-    <string name="long_press_bookmark">長按編輯標籤</string>
+    
     <string name="long_press_bookmark_summary">關閉後，收藏按鈕長按無動作</string>
     <string name="remove_bookmark">取消喜歡</string>
     <string name="bookmark_publicly">公開喜歡</string>
