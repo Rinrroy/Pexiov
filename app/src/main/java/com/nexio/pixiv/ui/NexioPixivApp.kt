@@ -730,6 +730,12 @@ private fun NexioPixivAppContent(
                 }
                     .distinctUntilChanged()
                     .collect { (settled, epoch, currentStack) ->
+                        // 转场落稳后清空 lastPopped，避免刚弹出的页面在退场动画结束后仍被当作“活跃窗口”
+                        // 保留住页面实例，导致下次压栈/返回时短暂闪出之前页面（闪烁问题）。
+                        if (settled && lastPopped != null) {
+                            lastPopped = null
+                            return@collect
+                        }
                         if (!settled || currentStack.size <= RetainedViewModelStores.DefaultMaxRetainedStores) return@collect
                         val pinned = buildSet {
                             currentStack.takeLast(2).forEach { p ->
