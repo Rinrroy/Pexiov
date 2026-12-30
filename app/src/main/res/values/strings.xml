@@ -1313,4 +1313,17 @@
     <string name="series_sync_need_web">Sign in to pixiv in-app first to sync cloud follows, nya~</string>
     <string name="series_sync_failed">Couldn’t sync cloud follows, nya~</string>
     <string name="detail_intro_loading">Loading the description, nya~</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_default">Default pink</string>
+    <string name="app_icon_dark">Dark</string>
+    <string name="app_icon_mint">Mint</string>
+    <string name="app_icon_changed">Home icon switched; give the launcher a moment to refresh, nya~</string>
+    <string name="app_icon_failed">Couldn’t switch the app icon, nya~</string>
+    <string name="viewing_mode">Multi-page viewing</string>
+    <string name="viewing_mode_paged">Swipe pages</string>
+    <string name="viewing_mode_scroll">Vertical scroll</string>
+    <string name="novel_page_mode">Novel reading mode</string>
+    <string name="novel_page_paged">Swipe pages</string>
+    <string name="novel_page_scroll">Vertical scroll</string>
+    <string name="viewing_mode_summary">How multi-page works and novels turn pages, nya~</string>
 </resources>

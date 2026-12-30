@@ -1287,4 +1287,17 @@
     <string name="series_sync_need_web">クラウド追いかけを同期するには、アプリ内でpixivにWebログインしてにゃ</string>
     <string name="series_sync_failed">クラウド追いかけの同期に失敗したにゃ</string>
     <string name="detail_intro_loading">説明を読み込み中にゃ…</string>
+    <string name="app_icon">アプリアイコン</string>
+    <string name="app_icon_default">デフォルトピンク</string>
+    <string name="app_icon_dark">ダーク</string>
+    <string name="app_icon_mint">ミント</string>
+    <string name="app_icon_changed">ホームアイコンを切り替えました。ランチャーの更新を少し待ってにゃ～</string>
+    <string name="app_icon_failed">アプリアイコンの切り替えに失敗したにゃ</string>
+    <string name="viewing_mode">複数ページの表示方式</string>
+    <string name="viewing_mode_paged">左右めくり</string>
+    <string name="viewing_mode_scroll">縦スクロール</string>
+    <string name="novel_page_mode">小説の読書方式</string>
+    <string name="novel_page_paged">左右めくり</string>
+    <string name="novel_page_scroll">縦スクロール</string>
+    <string name="viewing_mode_summary">複数ページ作品のめくり方と小説のページ送りをここで選べるにゃ</string>
 </resources>

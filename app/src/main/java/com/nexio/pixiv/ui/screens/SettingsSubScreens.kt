@@ -19,6 +19,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AccountSettings
+import com.nexio.pixiv.data.AppIconManager
+import com.nexio.pixiv.data.AppIconStyle
 import com.nexio.pixiv.data.AppLanguage
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
@@ -28,6 +30,8 @@ import com.nexio.pixiv.data.GallerySaveOrder
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.LangSettings
+import com.nexio.pixiv.data.NovelReaderSettings
+import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.SystemSettings
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -90,6 +94,7 @@ internal fun AppearanceSettingsScreen(
             rowScale,
             AppMaterialSettings.level,
             AppMaterialSettings.trueProgressiveBlur,
+            AppSettings.appIcon,
         ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.theme_language)) {
@@ -198,6 +203,33 @@ internal fun AppearanceSettingsScreen(
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
+        SettingsGroup(title = t(R.string.app_icon)) {
+            val currentIcon = AppIconManager.current()
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = AppIconStyle.entries.map { style ->
+                            DropdownItem(
+                                text = t(style.label),
+                                selected = currentIcon == style,
+                                onClick = {
+                                    val changed = AppIconManager.apply(context, style)
+                                    Toast.makeText(
+                                        context,
+                                        t(if (changed) R.string.app_icon_changed else R.string.app_icon_failed),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.app_icon),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.Single),
+            )
+        }
     }
 }
 
@@ -295,6 +327,8 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.detailDefaultExpanded,
             AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
+            AppSettings.readMode,
+            NovelReaderSettings.style.pageAnimation,
         ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.settings_filters)) {
@@ -363,6 +397,59 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 checked = AppSettings.detailCommentsCollapsed,
                 onCheckedChange = { AppSettings.updateDetailCommentsCollapsed(it) },
                 title = t(R.string.collapse_comments_by_default),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        SettingsGroup(title = t(R.string.viewing_mode)) {
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            "0" to t(R.string.viewing_mode_paged),
+                            "1" to t(R.string.viewing_mode_scroll),
+                        ).map { (value, name) ->
+                            DropdownItem(
+                                text = name,
+                                selected = value == AppSettings.readMode.toString(),
+                                onClick = { AppSettings.updateReadMode(value.toInt()) },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.viewing_mode),
+                summary = t(R.string.viewing_mode_summary),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = listOf(
+                            "0" to t(R.string.novel_page_paged),
+                            "1" to t(R.string.novel_page_scroll),
+                        ).map { (value, name) ->
+                            DropdownItem(
+                                text = name,
+                                selected = (value == "1") == (NovelReaderSettings.style.pageAnimation == ReaderPageAnimation.SCROLL),
+                                onClick = {
+                                    NovelReaderSettings.update {
+                                        it.copy(
+                                            pageAnimation = if (value == "1") {
+                                                ReaderPageAnimation.SCROLL
+                                            } else {
+                                                ReaderPageAnimation.SLIDE
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.novel_page_mode),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
