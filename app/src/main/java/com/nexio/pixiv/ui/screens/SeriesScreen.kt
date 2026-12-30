@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -195,14 +196,21 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     val busy by SeriesStore.busy.collectAsState()
     val issues by SeriesStore.issues.collectAsState()
     val syncing by SeriesSync.syncing.collectAsState()
-    val syncStatus by SeriesSync.status.collectAsState()
     val rows = remember(owner, filter, entries) { SeriesLibrary.shelf(entries.values, owner, filter) }
     // 仅在进入追更架或切换账号、过滤规则时检查，避免新快照触发重复请求。
     LaunchedEffect(owner, filter) {
         if (owner > 0 && rows.isNotEmpty()) SeriesStore.checkUpdates()
     }
+    val context = LocalContext.current
     key(owner, filter) {
         val scope = rememberCoroutineScope()
+        val syncCloud: () -> Unit = {
+            scope.launch {
+                SeriesSync.sync(owner)
+                val message = SeriesSync.status.value ?: t(R.string.series_sync_failed)
+                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+            }
+        }
         SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues)) { list ->
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty() && (busy || syncing)) {
@@ -215,7 +223,16 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 return@SeriesList
             }
             if (rows.isEmpty()) {
-                stateItem(list) { EmptyState(t(R.string.local_ui_0131), detail = t(R.string.local_ui_0029)) }
+                stateItem(list) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        EmptyState(t(R.string.local_ui_0131), detail = t(R.string.local_ui_0029))
+                        FlatTextButton(
+                            text = t(R.string.series_sync_cloud),
+                            onClick = syncCloud,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 return@SeriesList
             }
             item(key = "summary") {
@@ -233,11 +250,10 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                         syncing -> SeriesCaption(t(R.string.series_syncing))
                         else -> FlatTextButton(
                             text = t(R.string.series_sync_cloud),
-                            onClick = { scope.launch { SeriesSync.sync(owner) } },
+                            onClick = syncCloud,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    syncStatus?.takeIf { it.isNotBlank() && !syncing }?.let { SeriesCaption(it) }
                 }
             }
             items(rows, key = { it.key }) { row ->

@@ -521,6 +521,7 @@ private fun NexioPixivAppContent(
                 // AppSettings 持有 app_settings 偏好句柄（AppMaterialSettings.load 等会直接读它），
                 // 依赖别的初始化之前先等它完成，别把顺序藏在协程调度里。
                 com.nexio.pixiv.data.AppSettings.init(app)
+                com.nexio.pixiv.data.AppIconManager.ensure(app)
                 // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程。
                 val favorites = async { FavoritesStore(app, scope) }
                 // 互不依赖的存储并行初始化，缩短冷启动首帧前的串行等待。

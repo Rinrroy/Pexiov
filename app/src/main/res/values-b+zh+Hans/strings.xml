@@ -1290,7 +1290,7 @@
     <string name="app_icon">应用图标</string>
     <string name="app_icon_default">默认粉</string>
     <string name="app_icon_dark">深色</string>
-    <string name="app_icon_mint">薄荷</string>
+    <string name="app_icon_old">旧版青</string>
     <string name="app_icon_changed">桌面图标已切换，等桌面刷新一下喵～</string>
     <string name="app_icon_failed">应用图标切换失败喵</string>
     <string name="viewing_mode">多图查看方式</string>
@@ -1299,5 +1299,5 @@
     <string name="novel_page_mode">小说阅读方式</string>
     <string name="novel_page_paged">左右翻页</string>
     <string name="novel_page_scroll">上下滚动（卷轴）</string>
-    <string name="viewing_mode_summary">多图作品怎么看、小说怎么翻页都在这儿选喵</string>
+    <string name="viewing_reading_group">查看与阅读</string>
 </resources>

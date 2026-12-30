@@ -1290,7 +1290,7 @@
     <string name="app_icon">アプリアイコン</string>
     <string name="app_icon_default">デフォルトピンク</string>
     <string name="app_icon_dark">ダーク</string>
-    <string name="app_icon_mint">ミント</string>
+    <string name="app_icon_old">旧版ティール</string>
     <string name="app_icon_changed">ホームアイコンを切り替えました。ランチャーの更新を少し待ってにゃ～</string>
     <string name="app_icon_failed">アプリアイコンの切り替えに失敗したにゃ</string>
     <string name="viewing_mode">複数ページの表示方式</string>
@@ -1299,5 +1299,5 @@
     <string name="novel_page_mode">小説の読書方式</string>
     <string name="novel_page_paged">左右めくり</string>
     <string name="novel_page_scroll">縦スクロール</string>
-    <string name="viewing_mode_summary">複数ページ作品のめくり方と小説のページ送りをここで選べるにゃ</string>
+    <string name="viewing_reading_group">表示と読書</string>
 </resources>

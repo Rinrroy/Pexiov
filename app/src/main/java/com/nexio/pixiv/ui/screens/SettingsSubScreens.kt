@@ -400,7 +400,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
-        SettingsGroup(title = t(R.string.viewing_mode)) {
+        SettingsGroup(title = t(R.string.viewing_reading_group)) {
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
@@ -417,7 +417,6 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                     ),
                 ),
                 title = t(R.string.viewing_mode),
-                summary = t(R.string.viewing_mode_summary),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.First),

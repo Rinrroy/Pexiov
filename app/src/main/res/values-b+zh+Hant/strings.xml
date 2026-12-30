@@ -1290,7 +1290,7 @@
     <string name="app_icon">應用圖示</string>
     <string name="app_icon_default">預設粉</string>
     <string name="app_icon_dark">深色</string>
-    <string name="app_icon_mint">薄荷</string>
+    <string name="app_icon_old">舊版青</string>
     <string name="app_icon_changed">桌面圖示已切換，等桌面刷新一下喵～</string>
     <string name="app_icon_failed">應用圖示切換失敗喵</string>
     <string name="viewing_mode">多圖查看方式</string>
@@ -1299,5 +1299,5 @@
     <string name="novel_page_mode">小說閱讀方式</string>
     <string name="novel_page_paged">左右翻頁</string>
     <string name="novel_page_scroll">上下捲動（捲軸）</string>
-    <string name="viewing_mode_summary">多圖作品怎麼看、小說怎麼翻頁都在這兒選喵</string>
+    <string name="viewing_reading_group">查看與閱讀</string>
 </resources>
