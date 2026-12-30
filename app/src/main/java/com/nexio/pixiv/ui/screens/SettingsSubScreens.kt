@@ -327,6 +327,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.detailDefaultExpanded,
             AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
+            AppSettings.longPressBookmark,
             AppSettings.readMode,
             NovelReaderSettings.style.pageAnimation,
         ),
@@ -468,7 +469,14 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 title = t(R.string.bookmark_quick_action),
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.longPressBookmark,
+                onCheckedChange = { AppSettings.updateLongPressBookmark(it) },
+                title = t(R.string.long_press_bookmark),
+                summary = t(R.string.long_press_bookmark_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
         }
     }

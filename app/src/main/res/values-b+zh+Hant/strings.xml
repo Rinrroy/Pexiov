@@ -20,6 +20,8 @@
     <string name="retry_sync">重試同步</string>
     <string name="syncing">同步中…</string>
     <string name="bookmark_edit_hint">選擇公開或私人，編輯收藏標籤</string>
+    <string name="long_press_bookmark">長按編輯收藏標籤</string>
+    <string name="long_press_bookmark_summary">關閉後，詳情頁底欄長按收藏按鈕無動作，輕點收藏與點讚互不牽連</string>
     <string name="feed">動態</string>
     <string name="start_page">預設啟動頁</string>
     <string name="setup_guide">使用引導</string>
@@ -657,6 +659,8 @@
     <string name="progressive_blur_style">漸進模糊樣式</string>
     <string name="log_recording_instructions">點選開始錄製後請復現問題，結束後點分享。</string>
     <string name="bookmark_quick_action">輕點愛心時</string>
+    <string name="long_press_bookmark">長按編輯標籤</string>
+    <string name="long_press_bookmark_summary">關閉後，收藏按鈕長按無動作</string>
     <string name="remove_bookmark">取消喜歡</string>
     <string name="bookmark_publicly">公開喜歡</string>
     <string name="bookmark_privately">私密喜歡</string>
@@ -1277,7 +1281,7 @@
     <string name="developers_subtitle">感謝每一位為 Pexiov 付出過的成員</string>
     <string name="developer_role_ui_design">UI 設計</string>
     <string name="developer_role_standards_tests">規範與測試</string>
-    <string name="developer_role_performance">效能最佳化</string>
+    <string name="developer_role_performance">效能最佳化並寫一點點功能</string>
     <string name="feed_kind_order">追蹤者分類順序</string>
     <string name="feed_kind_order_default">插畫 · 漫畫 · 小說</string>
     <string name="feed_kind_order_novel_first">小說 · 插畫 · 漫畫</string>
