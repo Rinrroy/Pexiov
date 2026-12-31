@@ -35,30 +35,52 @@ private fun <T> FilterSnapshot<T>.filterPage(items: List<T>, filter: (List<T>) -
 }
 
 @Composable
-internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null, searchR18Mode: Int? = null): List<Illust> {
-    val cache = remember(kind, searchR18Mode, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<Illust> {
+    val cache = remember(
+        kind,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
+        AppSettings.showAi,
+    ) {
         FilterSnapshot<Illust>()
     }
     return cache.filterPage(works) { page ->
-        val visible = if (searchR18Mode == null) ContentFilter.visible(page) else ContentFilter.searchVisible(page, searchR18Mode)
+        val visible = ContentFilter.visible(page)
         if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
     }
 }
 
-/** 推荐、动态、作者页的小说只按本地屏蔽过滤。作者页按主页 ID 判断，搜索仍走完整的内容过滤。 */
+/** 推荐、动态、作者页的小说也走完整内容过滤（分级 \/ AI \/ 屏蔽）；作者页按主页 ID 判屏蔽。 */
 @Composable
-internal fun rememberUnmutedNovels(novels: List<Novel>, authorId: Long? = null): List<Novel> {
-    val rules = MuteStore.activeRules ?: return novels
-    val cache = remember(MuteStore.version, authorId) { FilterSnapshot<Novel>() }
+internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null): List<Novel> {
+    val cache = remember(
+        MuteStore.version,
+        authorId,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
+        AppSettings.showAi,
+    ) {
+        FilterSnapshot<Novel>()
+    }
     return cache.filterPage(novels) { page ->
-        page.filterNot { rules.hidden(it.id, authorId ?: it.userId, it.tags, novel = true) }
+        if (authorId == null) ContentFilter.visibleNovels(page) else ContentFilter.visibleNovels(page, authorId)
     }
 }
 
 /** 动态页关注者条目：翻页只增量过滤新追加的一段，避免触底加载时把累计条目全量重算。 */
 @Composable
 internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int): List<FeedEntry> {
-    val cache = remember(kind, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+    val cache = remember(
+        kind,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
+        AppSettings.showAi,
+    ) {
         FilterSnapshot<FeedEntry>()
     }
     return cache.filterPage(entries) { page ->

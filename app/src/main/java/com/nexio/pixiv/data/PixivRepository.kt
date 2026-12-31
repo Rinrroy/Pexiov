@@ -304,10 +304,10 @@ class PixivRepository(
             .firstOrNull { ContentFilter.ratingAllowed(ContentFilter.ratingOf(it)) }?.coverUrl.orEmpty()
     }
 
-    /** 插画与小说的同名标签封面各存各的；R-18 开关不同选出来的封面也不同，缓存键跟着分。 */
+    /** 插画与小说的同名标签封面各存各的；R-18 开关与「R-18 限制」口径不同选出来的封面也不同，缓存键跟着分。 */
     private fun coverKey(tag: String, novel: Boolean): String {
         val base = if (novel) "novel:$tag" else tag
-        val mode = "${if (AppSettings.r18Enabled) 1 else 0}${if (AppSettings.r18gEnabled) 1 else 0}"
+        val mode = "${if (AppSettings.r18Enabled) 1 else 0}${if (AppSettings.r18gEnabled) 1 else 0}s${AppSettings.r18Scope}"
         return "$base|r$mode"
     }
 
