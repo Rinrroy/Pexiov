@@ -447,7 +447,12 @@ internal object PixivParsers {
                 val url = listOf("medium", "square_medium", "large")
                     .mapNotNull { k -> images.get(k)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
                     .firstOrNull() ?: return@mapNotNull null
-                val pages = if (withPages) work.intOrZero("page_count").coerceAtLeast(1) else 1
+                val pages = if (withPages) {
+                    work.get("page_count")?.takeIf { it.isJsonPrimitive }?.asString
+                        ?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+                } else {
+                    1
+                }
                 UserPreviewThumb(url, previewRating(work), pages)
             }
             .orEmpty()

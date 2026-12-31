@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,6 +97,14 @@ fun IllustTile(
     }
     val dense = AppSettings.gridColumns >= 4
     val narrowRank = rankBadge && AppSettings.gridColumns == 5
+    val heartSize = if (narrowRank) 27.dp else if (dense) 32.dp else 46.dp
+    val badgeInset = if (dense) 4.dp else 6.dp
+    val topClearance = when {
+        selectionMode -> if (dense) 30.dp else 32.dp
+        favorites != null -> heartSize
+        rankBadge || (showRank && !dense && illust.rank > 0) -> if (dense) 25.dp else 36.dp
+        else -> badgeInset
+    }
     val bandHeight = (if (dense) 42.dp else 56.dp) * scale
     val master = AppSettings.masterImage
     val art = remember(illust.thumbUrl, master) { WorkArt(if (master) illust.masterUrl else illust.coverUrl) }
@@ -111,11 +120,11 @@ fun IllustTile(
     val isDark = NexioTheme.isDark
     val morphContentKey = remember(
         art.url, placeholderColor, starredForMorph, selectionMode, selected, isDark,
-        illust.bookmarkCount, illust.pageCount, bandHeight, dense,
+        illust.bookmarkCount, illust.pageCount, bandHeight, dense, topClearance,
     ) {
         listOf(
             art.url, placeholderColor, starredForMorph, selectionMode, selected, isDark,
-            illust.bookmarkCount, illust.pageCount, bandHeight, dense,
+            illust.bookmarkCount, illust.pageCount, bandHeight, dense, topClearance,
         )
     }
     // 沿用连续圆角遮罩。瀑布流不使用按压缩放，不为每个格子创建按压动画和交互收集器。
@@ -139,18 +148,22 @@ fun IllustTile(
             ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().aspectRatio(targetRatio)) {
+                Box(Modifier.fillMaxWidth()) {
+                    // 常规封面沿用原比例。窄列横图由角标实测高度和顶部按钮共同撑高，避免互相遮挡。
+                    Spacer(Modifier.fillMaxWidth().aspectRatio(targetRatio))
                     WorkCover(
                         art = art,
                         title = illust.title,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.matchParentSize(),
+                        scale = if (illust.pageCount > 1) ContentScale.Fit else ContentScale.Crop,
                         gridState = gridState,
                         allowRetry = !selectionMode,
                         onReady = { coverReady.complete(Unit) },
                     )
                     PageCountBadge(
                         illust.pageCount,
-                        Modifier.align(Alignment.BottomEnd).padding(if (dense) 4.dp else 6.dp),
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(start = badgeInset, top = topClearance, end = badgeInset, bottom = badgeInset),
                         compact = dense,
                     )
                 }
@@ -208,7 +221,7 @@ fun IllustTile(
                 WorkHeart(
                     illust,
                     favorites,
-                    Modifier.align(Alignment.TopEnd).size(if (narrowRank) 27.dp else if (dense) 32.dp else 46.dp),
+                    Modifier.align(Alignment.TopEnd).size(heartSize),
                     overImage = true,
                     dense = dense,
                 )

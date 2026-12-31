@@ -306,6 +306,28 @@ class PixivParsersTest {
     }
 
     @Test
+    fun malformedPreviewPageCountPreservesUsersAndOtherThumbnails() {
+        val body = """
+            {"user_previews":[
+              {"user":{"id":1},"illusts":[
+                {"page_count":"","image_urls":{"medium":"a"}},
+                {"page_count":{},"image_urls":{"medium":"b"}},
+                {"page_count":9,"image_urls":{"medium":"c"}}
+              ]},
+              {"user":{"id":2},"illusts":[
+                {"page_count":2.5,"image_urls":{"medium":"d"}},
+                {"page_count":-2,"image_urls":{"medium":"e"}},
+                {"page_count":2147483649,"image_urls":{"medium":"f"}}
+              ]}
+            ]}
+        """.trimIndent()
+        val users = PixivParsers.parseUserPreviews(body)
+        assertEquals(listOf(1L, 2L), users.map { it.userId })
+        assertEquals(listOf(1, 1, 9), users.first().previews.map { it.pageCount })
+        assertEquals(listOf(1, 1, 1), users.last().previews.map { it.pageCount })
+    }
+
+    @Test
     fun parseUserPreviews_reads_pages_for_illusts_only() {
         val body = """
             {"user_previews":[
