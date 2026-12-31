@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中央 72dp 视区放大至 120%，占 108dp 图层的 80%。
+     1024pt 画板下移 18.8pt，相当于整层下移 18.8 / 1024 × 72 / 108 ≈ 1.224%。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_spring_art"
+    android:insetLeft="10%"
+    android:insetTop="11.224%"
+    android:insetRight="10%"
+    android:insetBottom="8.776%" />

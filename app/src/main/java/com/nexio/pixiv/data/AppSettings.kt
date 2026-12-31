@@ -207,8 +207,8 @@ object AppSettings {
     var saveByType by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableIntStateOf(0)
-    /** 桌面应用图标：0 = 默认粉，1 = 旧版青。 */
-    var appIcon by mutableIntStateOf(0)
+    /** 桌面应用图标，保存 [AppIconStyle.id]。 */
+    var appIcon by mutableIntStateOf(AppIconStyle.DEFAULT.id)
         private set
     /** 莫奈取色：跟随系统壁纸配色（Android 12+ 才有实际效果）。默认关，不盖应用自己的配色。 */
     var monetColor by mutableStateOf(false)
@@ -341,7 +341,7 @@ object AppSettings {
         linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
-        appIcon = prefs.getInt(PrefsKeys.APP_ICON, 0).coerceIn(0, 1)
+        appIcon = AppIconStyle.load(prefs).id
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
@@ -414,7 +414,7 @@ object AppSettings {
     }
 
     fun updateAppIcon(value: Int) {
-        appIcon = value.coerceIn(0, 1)
+        appIcon = AppIconStyle.fromId(value).id
         prefs.edit { putInt(PrefsKeys.APP_ICON, appIcon) }
     }
 
