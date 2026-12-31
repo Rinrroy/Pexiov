@@ -526,6 +526,16 @@
     <string name="filtered_r18_only">R-18 restriction is set to \"R-18 only\". Switch it to \"All\" in Settings to see all-ages works.</string>
     <string name="filtered_ai">All works on this page are AI-made. Turn on \"Show AI works\" to see them.</string>
     <string name="filtered_muted">Works on this page are hidden by your mute rules. Check Mute settings.</string>
+    <string name="followed_only_filter">Followed artists only</string>
+    <string name="followed_only_summary">Show only works by artists you follow</string>
+    <string name="followed_only_summary_count">Followed artists (%1$d)</string>
+    <string name="followed_only_login_hint">Sign in to use this filter</string>
+    <string name="followed_only_syncing">Syncing followed artists…</string>
+    <string name="followed_only_sync_failed">Could not sync followed artists. Try again.</string>
+    <string name="followed_only_sync_failed_cached">Sync failed. Using saved list (%1$d)</string>
+    <string name="followed_only_empty_hint">You have not followed any artists yet</string>
+    <string name="followed_only_no_matches">No works by artists you follow in this list</string>
+    <string name="followed_only_retry">Retry</string>
     <string name="manga_translation">Manga translation</string>
     <string name="this_ugoira_already_downloads">This ugoira is already in downloads</string>
     <string name="animated_gif">Animated GIF</string>

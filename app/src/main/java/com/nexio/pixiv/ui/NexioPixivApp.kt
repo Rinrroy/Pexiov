@@ -543,6 +543,7 @@ private fun NexioPixivAppContent(
                 // AppSettings 持有 app_settings 偏好句柄（AppMaterialSettings.load 等会直接读它），
                 // 依赖别的初始化之前先等它完成，别把顺序藏在协程调度里。
                 com.nexio.pixiv.data.AppSettings.init(app)
+                com.nexio.pixiv.data.FollowedArtistsStore.init(app)
                 com.nexio.pixiv.data.AppIconManager.ensure(app)
                 // 星标和导入副本可能很大，和其他存档一起在后台解码，不占主线程。
                 val favorites = async { FavoritesStore(app, scope) }
@@ -616,6 +617,12 @@ private fun NexioPixivAppContent(
     LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
     var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }
+    // 未使用过滤的用户不做启动同步；开关打开时也顺手补一次完整快照。
+    LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId, AppSettings.followedOnly) {
+        if (AuthManager.isLoggedIn && AuthManager.userId > 0L && AppSettings.followedOnly) {
+            withContext(Dispatchers.IO) { com.nexio.pixiv.data.FollowedArtistsStore.sync(repository) }
+        }
+    }
 
     NexioPixivTheme(isDark = isDark) {
         // 材质档由 AppMaterialSettings 统一持有：init 时已 load + 同步到 NexioMaterial，

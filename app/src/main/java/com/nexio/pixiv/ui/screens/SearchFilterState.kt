@@ -51,3 +51,28 @@ internal fun toggleExpandedFilterGroup(
     if (clicked !in visibleGroups) return current?.takeIf { it in visibleGroups }
     return if (current == clicked) null else clicked
 }
+
+/**
+ * 搜索面板「只看已关注」开关的展示与触发决策。
+ *
+ * 开关与 R-18 组一起内联在父面板中，但不属于 [SearchFilterGroup] 手风琴：
+ * 展开/收起其他组不会影响它的可见性或点击结果。
+ */
+internal data class FollowedOnlyFilterControl(
+    val visible: Boolean,
+    /** 点击后应写回的新值；隐藏或未登录时为 null，不触发回调。 */
+    val toggleValue: Boolean?,
+)
+
+/** 仅在 [SearchFilterGroup.R18] 可见（插画/小说搜索）时展示；未登录时可见但点击不触发。 */
+internal fun followedOnlyFilterControl(
+    visibleGroups: List<SearchFilterGroup>,
+    loggedIn: Boolean,
+    current: Boolean,
+): FollowedOnlyFilterControl {
+    val visible = SearchFilterGroup.R18 in visibleGroups
+    return FollowedOnlyFilterControl(
+        visible = visible,
+        toggleValue = if (visible && loggedIn) !current else null,
+    )
+}

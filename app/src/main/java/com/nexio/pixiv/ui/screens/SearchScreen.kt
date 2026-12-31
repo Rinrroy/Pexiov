@@ -84,7 +84,6 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
-import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
@@ -123,6 +122,7 @@ import com.nexio.pixiv.ui.components.stateItem
 import com.nexio.pixiv.ui.rankedIllustPages
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * 搜索页状态放在外面：详情页会把二级页盖住，回来时页面会重建，
@@ -384,19 +384,12 @@ fun SearchScreen(
     fun loadMore() = controller.loadMore()
 
     val muteVersion = MuteStore.version
-    // R-18 限制三档走全局口径（ContentFilter）：渲染期按分级重筛，切档不用重发请求
-    val shown = rememberVisibleWorks(SearchSession.results)
+    val followedIds = rememberFollowedIds()
+    val followedActive = followedIds != null
+    // R-18 限制三档与「只看已关注画师」均在渲染期重筛，切档不用重发请求
+    val shown = rememberVisibleWorks(SearchSession.results, followed = true)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
-    val novels = remember(
-        SearchSession.novels,
-        muteVersion,
-        AppSettings.r18Enabled,
-        AppSettings.r18gEnabled,
-        AppSettings.r18Scope,
-        AppSettings.showAi,
-    ) {
-        ContentFilter.visibleNovels(SearchSession.novels)
-    }
+    val novels = rememberVisibleNovels(SearchSession.novels, followed = true)
     val wallSource = if (novelCategory) novelTags else tags
     val wallTags = remember(wallSource, muteVersion) { wallSource.filterNot { MuteStore.hiddenTag(it.tag) } }
 
@@ -416,19 +409,21 @@ fun SearchScreen(
     OnR18FeedModeChange { if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) rerunSearch() }
     // 过滤（R-18 限制 / AI / 屏蔽）把整页滤空时自动再补几页，避免屏上一直空着
     AutoRefillWhenHidden(
-        key = SearchSession.lastQuery to 0,
+        key = listOf(SearchSession.lastQuery, 0, followedIds),
         rawCount = SearchSession.results.size,
         shownCount = shown.size,
         canLoadMore = SearchSession.searched && SearchSession.searchType == 0 && !controller.loading &&
             !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        fillPage = followedActive,
         onLoadMore = ::loadMore,
     )
     AutoRefillWhenHidden(
-        key = SearchSession.lastQuery to 2,
+        key = listOf(SearchSession.lastQuery, 2, followedIds),
         rawCount = SearchSession.novels.size,
         shownCount = novels.size,
         canLoadMore = SearchSession.searched && SearchSession.searchType == 2 && !controller.loading &&
             !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        fillPage = followedActive,
         onLoadMore = ::loadMore,
     )
 
@@ -450,10 +445,19 @@ fun SearchScreen(
         animationSpec = tween(durationMillis = if (suggestionsActive) 180 else 220),
         label = "searchContentFade",
     )
+    // 自动补页到达上限后列表可能非空但不足一屏，尾部同样给出继续加载入口。
+    val followedManualMore = followedActive && SearchSession.searched && SearchSession.searchType != 1 &&
+        !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed &&
+        !controller.loading && !controller.loadingMore
+    val followedMoreAction: (@Composable () -> Unit)? = if (followedManualMore) {
+        { FlatTextButton(text = t(R.string.load_more), onClick = { loadMore() }) }
+    } else {
+        null
+    }
     val continueSearch: (@Composable () -> Unit)? = if (!SearchSession.endReached && loadMoreFailed) {
         { RetryNote { loadMore() } }
     } else {
-        null
+        followedMoreAction
     }
 
     // 采样层结构指纹：搜索态 / 结果 / 标签 / 登录态 / 搜索类型变化时补录一帧
@@ -474,6 +478,7 @@ fun SearchScreen(
         tagFavorites.items.size,
         selection.editing,
         selection.selectedIds.size,
+        followedIds,
     ) {
         listOf(
             muteVersion,
@@ -491,6 +496,7 @@ fun SearchScreen(
             AuthManager.isLoggedIn,
             selection.editing,
             selection.selectedIds.size,
+            followedIds,
         )
     }
     // 顶栏渐进模糊补录指纹：滚动开始/结束或结果变化时自增，糊层才会重建采样
@@ -796,6 +802,10 @@ fun SearchScreen(
                                 showFilter = false
                                 // 全局 R-18 口径：纯渲染期筛选，改完原地重筛，不重发请求
                                 AppSettings.updateR18Scope(value)
+                            },
+                            onFollowedOnly = { value ->
+                                showFilter = false
+                                AppSettings.updateFollowedOnly(value)
                             },
                         )
                     }
@@ -1109,10 +1119,11 @@ fun SearchScreen(
                             if (novels.isEmpty()) {
                                 ScrollablePageState(behavior = scrollBehavior, padding = statePadding) {
                                     EmptyState(
-                                        text = if (SearchSession.novels.isNotEmpty()) {
-                                            t(R.string.local_ui_0133)
-                                        } else {
-                                            t(R.string.local_ui_0084)
+                                        text = when {
+                                            followedActive && followedIds.isEmpty() -> t(R.string.followed_only_empty_hint)
+                                            followedActive -> t(R.string.followed_only_no_matches)
+                                            SearchSession.novels.isNotEmpty() -> t(R.string.local_ui_0133)
+                                            else -> t(R.string.local_ui_0084)
                                         },
                                         action = continueSearch,
                                     )
@@ -1151,6 +1162,7 @@ fun SearchScreen(
                                             endReached = SearchSession.endReached,
                                             endText = novelEndText,
                                             failed = loadMoreFailed,
+                                            manualMore = followedManualMore,
                                             onLoadMore = { loadMore() },
                                         )
                                     }
@@ -1163,12 +1175,14 @@ fun SearchScreen(
                             val filtered = AppSettings.minBookmarks > 0 || AppSettings.minViews > 0
                             EmptyState(
                                 text = when {
+                                    followedActive && followedIds.isEmpty() -> t(R.string.followed_only_empty_hint)
+                                    hidden && followedActive -> t(R.string.followed_only_no_matches)
                                     hidden -> t(R.string.local_ui_0133)
                                     filtered -> t(R.string.local_ui_0086)
                                     else -> t(R.string.local_ui_0082)
                                 },
                                 detail = when {
-                                    hidden || !filtered -> null
+                                    hidden || followedActive || !filtered -> null
                                     AppSettings.searchSort != 0 -> t(R.string.local_ui_0104)
                                     else -> t(R.string.local_ui_0105)
                                 },
@@ -1244,6 +1258,7 @@ fun SearchScreen(
                                             endReached = SearchSession.endReached,
                                             endText = endText,
                                             failed = loadMoreFailed,
+                                            manualMore = followedManualMore,
                                             onLoadMore = { loadMore() },
                                         )
                                     }
@@ -1309,6 +1324,7 @@ fun SearchScreen(
                                             endReached = SearchSession.endReached,
                                             endText = endText,
                                             failed = loadMoreFailed,
+                                            manualMore = followedManualMore,
                                             onLoadMore = { loadMore() },
                                         )
                                     }

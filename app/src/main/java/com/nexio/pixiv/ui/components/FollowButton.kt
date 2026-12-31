@@ -35,6 +35,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.FollowStatus
+import com.nexio.pixiv.data.FollowedArtistsStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivRepository
 import kotlinx.coroutines.launch
@@ -94,16 +95,29 @@ fun FollowButton(
                     Toast.makeText(context, t(R.string.local_ui_0107), Toast.LENGTH_SHORT).show()
                     return@clickable
                 }
+                val requestSession = AuthManager.currentSessionSnapshot()
+                if (!requestSession.isLoggedIn) {
+                    Toast.makeText(context, t(R.string.local_ui_0107), Toast.LENGTH_SHORT).show()
+                    return@clickable
+                }
                 busy = true
                 val target = !followed
                 scope.launch {
-                    if (repository.setFollowing(userId, target).isSuccess) {
-                        FollowStatus.set(userId, target)
-                        unavailable = false
-                    } else {
-                        Toast.makeText(context, t(R.string.action_failed_please_try_again), Toast.LENGTH_SHORT).show()
+                    try {
+                        val succeeded = repository.setFollowing(userId, target).isSuccess
+                        // 网络请求可能跨过退出、换号或同账号重新登录，旧会话的结果不能写入新会话缓存。
+                        if (AuthManager.isCurrentSession(requestSession)) {
+                            if (succeeded) {
+                                FollowStatus.set(userId, target)
+                                FollowedArtistsStore.applyLocal(userId, target)
+                                unavailable = false
+                            } else {
+                                Toast.makeText(context, t(R.string.action_failed_please_try_again), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } finally {
+                        busy = false
                     }
-                    busy = false
                 }
             }
             .padding(horizontal = 10.dp, vertical = 4.dp),

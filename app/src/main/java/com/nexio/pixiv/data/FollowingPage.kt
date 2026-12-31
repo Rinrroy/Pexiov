@@ -9,9 +9,18 @@ internal enum class FollowVisibility(val value: String) { PUBLIC("public"), PRIV
 
 internal data class FollowedAuthor(val user: PixivUser, val account: String, val works: List<Illust>)
 
-internal data class FollowingPage(val authors: List<FollowedAuthor>, val nextOffset: Int?) {
+internal data class FollowingPage(
+    val authors: List<FollowedAuthor>,
+    val nextOffset: Int?,
+    /** 有 next_url，但偏移量重复/不可前进或本页没有可保留的作者；同步不能当作正常末页。 */
+    val invalidNextCursor: Boolean = false,
+) {
     fun append(page: FollowingPage): FollowingPage =
-        FollowingPage((authors + page.authors).distinctBy { it.user.userId }, page.nextOffset)
+        FollowingPage(
+            (authors + page.authors).distinctBy { it.user.userId },
+            page.nextOffset,
+            page.invalidNextCursor,
+        )
 
     companion object {
         fun parse(body: String, owner: Long, visibility: FollowVisibility, offset: Int): FollowingPage {
@@ -34,12 +43,13 @@ internal data class FollowingPage(val authors: List<FollowedAuthor>, val nextOff
                 FollowedAuthor(profile, user.text("account"), works)
             }.distinctBy { it.user.userId }
             check(entries.size() == 0 || authors.isNotEmpty()) { "Invalid author data" }
-            val next = root.text("next_url").toHttpUrlOrNull()?.takeIf {
+            val nextUrl = root.text("next_url").toHttpUrlOrNull()?.takeIf {
                 it.isHttps && it.host == "app-api.pixiv.net" && it.port == 443 && it.encodedPath == "/v1/user/following" &&
                     it.queryParameter("user_id")?.let { uid -> uid.toLongOrNull() == owner } != false &&
                     it.queryParameter("restrict")?.let { mode -> mode == visibility.value } != false
-            }?.queryParameter("offset")?.toIntOrNull()?.takeIf { it > offset && authors.isNotEmpty() }
-            return FollowingPage(authors, next)
+            }
+            val next = nextUrl?.queryParameter("offset")?.toIntOrNull()?.takeIf { it > offset && authors.isNotEmpty() }
+            return FollowingPage(authors, next, root.get("next_url")?.isJsonNull == false && next == null)
         }
 
         private fun JsonObject.text(name: String) = get(name)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()

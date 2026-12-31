@@ -71,6 +71,18 @@ object AuthManager {
         ""
     }
 
+    /** 在异步请求开始时记录账号和会话代际，完成时拒收属于旧会话的回调。 */
+    internal fun currentSessionSnapshot(): AuthSessionSnapshot = synchronized(this) {
+        AuthSessionSnapshot(
+            accountId = if (isLoggedIn) userId else 0L,
+            generation = generation,
+        )
+    }
+
+    internal fun isCurrentSession(expected: AuthSessionSnapshot): Boolean = synchronized(this) {
+        expected.isStillCurrent(currentSessionSnapshot())
+    }
+
     var isLoggedIn by mutableStateOf(false)
         private set
     var userName by mutableStateOf("")
@@ -311,6 +323,7 @@ object AuthManager {
         userAvatar = ""
         info = AccountInfo()
         FollowStatus.clear()
+        FollowedArtistsStore.clear()
         // 退出登录顺手清理受限借号会话（后台 best-effort）
         PremiumBorrowManager.logoutAsync()
     }
@@ -380,6 +393,7 @@ object AuthManager {
             // 新账号 / 首次登录：清掉之前（未登录或别的账号）留下的 API HTTP 缓存
             AppHttp.clearCache()
             FollowStatus.clear()
+            FollowedArtistsStore.clear()
         }
         userName = name
         userId = id

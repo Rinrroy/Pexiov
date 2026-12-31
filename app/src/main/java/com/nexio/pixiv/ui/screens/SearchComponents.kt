@@ -81,6 +81,7 @@ import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.SearchRules
 import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.followedOnlySummary
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -141,6 +142,7 @@ internal fun SearchFilterMenu(
     onPeriod: (Int) -> Unit,
     onTargetScope: (Int) -> Unit = {},
     onR18Mode: (Int) -> Unit = {},
+    onFollowedOnly: (Boolean) -> Unit = {},
 ) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     val visibleGroups = visibleSearchFilterGroups(
@@ -195,6 +197,21 @@ internal fun SearchFilterMenu(
                 selected = sortMode == 0,
                 onClick = { onSort(0) },
             )
+            val loggedIn = AuthManager.isLoggedIn
+            val followed = AppSettings.followedOnly
+            val followedControl = followedOnlyFilterControl(
+                visibleGroups = visibleGroups,
+                loggedIn = loggedIn,
+                current = followed,
+            )
+            if (followedControl.visible) {
+                SearchFilterRow(
+                    text = t(R.string.followed_only_filter),
+                    summary = followedOnlySummary(),
+                    selected = followed,
+                    onClick = { followedControl.toggleValue?.let(onFollowedOnly) },
+                )
+            }
             if (SearchFilterGroup.R18 in visibleGroups) {
                 SearchFilterExpandableHeader(
                     title = t(R.string.r18_restriction),
@@ -531,6 +548,7 @@ internal fun SearchResultTail(
     endReached: Boolean,
     endText: String,
     failed: Boolean,
+    manualMore: Boolean = false,
     onLoadMore: () -> Unit,
 ) {
     Box(
@@ -546,6 +564,7 @@ internal fun SearchResultTail(
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
+            manualMore && !loadingMore -> FlatTextButton(text = t(R.string.load_more), onClick = onLoadMore)
         }
     }
 }

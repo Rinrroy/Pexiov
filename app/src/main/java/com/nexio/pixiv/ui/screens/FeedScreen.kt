@@ -72,6 +72,7 @@ import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.DefaultKindOrder
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.FollowedOnlyFilterRow
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustMultiSelectState
 import com.nexio.pixiv.ui.components.IllustSelectedScrim
@@ -177,6 +178,13 @@ internal fun FeedScreen(
         val listState = viewModel.scroll
         val gridState = rememberLazyStaggeredGridState()
         val scope = rememberCoroutineScope()
+        val followedIds = rememberFollowedIds()
+        val followedActive = followedIds != null
+        val followedEmptyText = if (followedActive && followedIds.isEmpty()) {
+            R.string.followed_only_empty_hint
+        } else {
+            R.string.followed_only_no_matches
+        }
 
         // 切标签回到顶部（与排行页切榜单一致）；切主页 tab 回来时 remember 重新初始化，不会误重置
         var lastTab by remember { mutableIntStateOf(tab) }
@@ -191,11 +199,11 @@ internal fun FeedScreen(
 
         // ── 关注者 ────────────────────────────────────────────
         val page = viewModel.page
-        val entries = rememberVisibleEntries(page?.entries.orEmpty(), followSub)
+        val entries = rememberVisibleEntries(page?.entries.orEmpty(), followSub, followed = true)
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
-        val followNovels = rememberVisibleNovels(viewModel.followNovels)
+        val followNovels = rememberVisibleNovels(viewModel.followNovels, followed = true)
 
         // ── 追更列表 ──────────────────────────────────────────
         val shelfOwner = SeriesApi.owner
@@ -222,16 +230,16 @@ internal fun FeedScreen(
             if (tab == 3) viewModel.ensureNewLoaded()
         }
         val mypixivSub = viewModel.mypixivTab
-        val mypixivWorks = rememberVisibleWorks(viewModel.mypixivWorks, mypixivSub)
-        val mypixivNovels = rememberVisibleNovels(viewModel.mypixivNovels)
+        val mypixivWorks = rememberVisibleWorks(viewModel.mypixivWorks, mypixivSub, followed = true)
+        val mypixivNovels = rememberVisibleNovels(viewModel.mypixivNovels, followed = true)
         val mypixivLoading = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
         val mypixivEmpty = if (mypixivSub != WorkKind.NOVEL) mypixivWorks.isEmpty() else mypixivNovels.isEmpty()
 
         val newSub = viewModel.newTab
-        val newWorks = rememberVisibleWorks(viewModel.newWorks, newSub)
-        val newNovels = rememberVisibleNovels(viewModel.newNovels)
+        val newWorks = rememberVisibleWorks(viewModel.newWorks, newSub, followed = true)
+        val newNovels = rememberVisibleNovels(viewModel.newNovels, followed = true)
 
         // R-18 请求口径变了：旧列表是旧 filter 拉的，按当前标签重拉
         OnR18FeedModeChange {
@@ -243,30 +251,33 @@ internal fun FeedScreen(
         }
         // 过滤（R-18 限制 / AI / 屏蔽）把整页滤空时自动往后补页，四个标签各算各的
         AutoRefillWhenHidden(
-            key = Triple(0, followSub, viewModel.owner),
+            key = listOf(0, followSub, viewModel.owner, followedIds),
             rawCount = page?.entries?.size ?: 0,
             shownCount = entries.size,
             canLoadMore = tab == 0 && followSub != WorkKind.NOVEL && next != null && failure == null &&
                 !viewModel.loadingMore && !viewModel.refreshing,
+            fillPage = followedActive,
             onLoadMore = viewModel::loadMore,
         )
         AutoRefillWhenHidden(
-            key = Triple(1, 0, viewModel.owner),
+            key = listOf(1, 0, viewModel.owner, followedIds),
             rawCount = viewModel.followNovels.size,
             shownCount = followNovels.size,
             canLoadMore = tab == 0 && followSub == WorkKind.NOVEL && viewModel.followNovelsLoaded &&
                 !viewModel.followNovelsLoading && !viewModel.followNovelsLoadingMore &&
                 !viewModel.followNovelsEnd && !viewModel.followNovelsFailed && !viewModel.followNovelsRefreshing,
+            fillPage = followedActive,
             onLoadMore = viewModel::loadMoreFollowNovels,
         )
         val mypixivLoaded = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoaded else viewModel.mypixivNovelsLoaded
         val mypixivFailed = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksFailed else viewModel.mypixivNovelsFailed
         AutoRefillWhenHidden(
-            key = Triple(2, mypixivSub, viewModel.owner),
+            key = listOf(2, mypixivSub, viewModel.owner, followedIds),
             rawCount = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorks.size else viewModel.mypixivNovels.size,
             shownCount = if (mypixivSub != WorkKind.NOVEL) mypixivWorks.size else mypixivNovels.size,
             canLoadMore = tab == 2 && mypixivLoaded && !mypixivLoading && !mypixivLoadingMore &&
                 !mypixivEnd && !mypixivFailed && !viewModel.mypixivRefreshing,
+            fillPage = followedActive,
             onLoadMore = viewModel::loadMoreMypixiv,
         )
         val newLoaded = if (newSub != WorkKind.NOVEL) viewModel.newWorksLoaded else viewModel.newNovelsLoaded
@@ -275,11 +286,12 @@ internal fun FeedScreen(
         val newLoadingMore = if (newSub != WorkKind.NOVEL) viewModel.newWorksLoadingMore else viewModel.newNovelsLoadingMore
         val newEnd = if (newSub != WorkKind.NOVEL) viewModel.newWorksEnd else viewModel.newNovelsEnd
         AutoRefillWhenHidden(
-            key = Triple(3, newSub, viewModel.owner),
+            key = listOf(3, newSub, viewModel.owner, followedIds),
             rawCount = if (newSub != WorkKind.NOVEL) viewModel.newWorks.size else viewModel.newNovels.size,
             shownCount = if (newSub != WorkKind.NOVEL) newWorks.size else newNovels.size,
             canLoadMore = tab == 3 && newLoaded && !newLoading && !newLoadingMore &&
                 !newEnd && !newFailed && !viewModel.newRefreshing,
+            fillPage = followedActive,
             onLoadMore = viewModel::loadMoreNew,
         )
 
@@ -376,10 +388,15 @@ internal fun FeedScreen(
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
                                 item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
                             }
+                            if (tab != 1) {
+                                item(key = "followed-filter") { FollowedOnlyFilterRow(compact = true) }
+                            }
                             feedItems(
                                 emit = LazyEmit(this, listState),
                                 tab = tab,
                                 columns = columns,
+                                followedActive = followedActive,
+                                followedEmptyText = followedEmptyText,
                                 viewModel = viewModel,
                                 favorites = favorites,
                                 selection = selection,
@@ -436,11 +453,18 @@ internal fun FeedScreen(
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
                                 item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
                             }
+                            if (tab != 1) {
+                                item(key = "followed-filter", span = StaggeredGridItemSpan.FullLine) {
+                                    FollowedOnlyFilterRow(compact = true)
+                                }
+                            }
                             feedItems(
                                 emit = LazyEmit(this, gridState),
                                 gridState = gridState,
                                 tab = tab,
                                 columns = columns,
+                                followedActive = followedActive,
+                                followedEmptyText = followedEmptyText,
                                 viewModel = viewModel,
                                 favorites = favorites,
                                 selection = selection,
@@ -535,6 +559,8 @@ private fun feedItems(
     gridState: LazyStaggeredGridState? = null,
     tab: Int,
     columns: Int,
+    followedActive: Boolean,
+    followedEmptyText: Int,
     viewModel: FeedViewModel,
     favorites: FavoritesStore,
     selection: IllustMultiSelectState,
@@ -575,7 +601,8 @@ private fun feedItems(
                 loading = viewModel.followNovelsLoading && !viewModel.followNovelsRefreshing,
                 loadingMore = viewModel.followNovelsLoadingMore,
                 end = viewModel.followNovelsEnd,
-                emptyText = R.string.no_new_novels_from_artists,
+                emptyText = if (followedActive) followedEmptyText else R.string.no_new_novels_from_artists,
+                canMore = followedActive && !viewModel.followNovelsEnd,
                 onMore = viewModel::loadMoreFollowNovels,
             )
         } else {
@@ -583,9 +610,14 @@ private fun feedItems(
                 emit.stateItem {
                     when {
                         failure != null -> LoadFailure(title = I18n.t(R.string.feed_couldnt_load_feed), onRetry = viewModel::retry)
-                        viewModel.page == null || viewModel.loadingMore -> LoadingNote()
-                        next == null -> EmptyState(I18n.t(R.string.local_ui_0061))
-                        viewModel.manualMore -> EmptyState(I18n.t(R.string.local_ui_0061))
+                        viewModel.page == null || viewModel.loadingMore || viewModel.refreshing -> LoadingNote()
+                        next == null -> EmptyState(I18n.t(if (followedActive) followedEmptyText else R.string.local_ui_0061))
+                        viewModel.manualMore -> EmptyState(I18n.t(if (followedActive) followedEmptyText else R.string.local_ui_0061)) {
+                            FlatTextButton(text = I18n.t(R.string.load_more), onClick = viewModel::loadMore)
+                        }
+                        followedActive -> EmptyState(I18n.t(followedEmptyText)) {
+                            FlatTextButton(text = I18n.t(R.string.load_more), onClick = viewModel::loadMore)
+                        }
                         !viewModel.refreshing -> {
                             LaunchedEffect(next) { viewModel.loadMore() }
                             LoadingNote()
@@ -625,7 +657,7 @@ private fun feedItems(
             }
             if (failure != 0) {
                 emit.item(key = "tail-$next", fullSpan = true) {
-                    FollowTail(viewModel, failure, next)
+                    FollowTail(viewModel, failure, next, followedActive)
                 }
             }
         }
@@ -702,7 +734,8 @@ private fun feedItems(
                 loading = mypixivLoading && !viewModel.mypixivRefreshing,
                 loadingMore = mypixivLoadingMore,
                 end = mypixivEnd,
-                emptyText = R.string.my_pixiv_friends_havent_posted,
+                emptyText = if (followedActive) followedEmptyText else R.string.my_pixiv_friends_havent_posted,
+                canMore = followedActive && !mypixivEnd,
                 onMore = viewModel::loadMoreMypixiv,
             )
         }
@@ -745,7 +778,8 @@ private fun feedItems(
                 loading = !viewModel.newRefreshing && loading,
                 loadingMore = if (!isNovel) viewModel.newWorksLoadingMore else viewModel.newNovelsLoadingMore,
                 end = if (!isNovel) viewModel.newWorksEnd else viewModel.newNovelsEnd,
-                emptyText = R.string.local_ui_0061,
+                emptyText = if (followedActive) followedEmptyText else R.string.local_ui_0061,
+                canMore = followedActive && if (!isNovel) !viewModel.newWorksEnd else !viewModel.newNovelsEnd,
                 onMore = viewModel::loadMoreNew,
             )
         }
@@ -758,6 +792,7 @@ private fun FollowTail(
     viewModel: FeedViewModel,
     failure: Int?,
     next: Int?,
+    followedActive: Boolean = false,
 ) {
     val color = NexioTheme.colorScheme.onSurfaceVariant
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
@@ -769,6 +804,8 @@ private fun FollowTail(
                 fontSize = 14.sp,
                 color = color,
             )
+            followedActive && viewModel.loadingMore -> LoadingNote()
+            followedActive -> FlatTextButton(text = I18n.t(R.string.load_more), onClick = viewModel::loadMore)
         }
     }
 }
@@ -917,6 +954,7 @@ private fun LazyEmit.feedTail(
     loadingMore: Boolean,
     end: Boolean,
     emptyText: Int,
+    canMore: Boolean = false,
     onMore: () -> Unit,
 ) {
     if (empty) {
@@ -925,6 +963,10 @@ private fun LazyEmit.feedTail(
                 LoadingNote()
             } else if (failed) {
                 LoadFailure(onRetry = onMore)
+            } else if (canMore) {
+                EmptyState(I18n.t(emptyText)) {
+                    FlatTextButton(text = I18n.t(R.string.load_more), onClick = onMore)
+                }
             } else {
                 EmptyState(I18n.t(emptyText))
             }
@@ -934,12 +976,14 @@ private fun LazyEmit.feedTail(
             Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                 when {
                     failed -> RetryNote(onRetry = onMore)
+                    canMore && loadingMore -> LoadingNote()
                     end -> NexioText(
                         text = I18n.t(R.string.local_ui_0031),
                         style = NexioTheme.textStyles.footnote2,
                         fontSize = 14.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
+                    canMore -> FlatTextButton(text = I18n.t(R.string.load_more), onClick = onMore)
                 }
             }
         }
