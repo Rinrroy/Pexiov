@@ -200,6 +200,32 @@ fun UserScreen(
         }
     }
 
+    // R-18 请求口径变了：画师页各分页是旧 filter 拉的，整体重拉
+    OnR18FeedModeChange { viewModel.refresh() }
+    // 过滤（R-18 限制 / AI / 屏蔽）把当前分页整页滤空时自动往后补页
+    val autoFeed = when (activeTab) {
+        UserTab.ILLUST -> viewModel.illustFeed
+        UserTab.MANGA -> viewModel.mangaFeed
+        UserTab.NOVEL -> viewModel.novelFeed
+        UserTab.BOOKMARKS -> if (bookmarkKind == 0) viewModel.bookmarkIllustFeed else viewModel.bookmarkNovelFeed
+        else -> null
+    }
+    val autoShown = when (activeTab) {
+        UserTab.ILLUST -> shownIllusts.size
+        UserTab.MANGA -> shownManga.size
+        UserTab.NOVEL -> shownNovels.size
+        UserTab.BOOKMARKS -> if (bookmarkKind == 0) shownBookmarkIllusts.size else shownBookmarkNovels.size
+        else -> 0
+    }
+    AutoRefillWhenHidden(
+        key = Triple(activeTab, bookmarkKind, userId),
+        rawCount = autoFeed?.items?.size ?: 0,
+        shownCount = autoShown,
+        canLoadMore = autoFeed != null && autoFeed.loaded && !autoFeed.loading && !autoFeed.loadingMore &&
+            !autoFeed.endReached && !autoFeed.failed && !viewModel.refreshing,
+        onLoadMore = viewModel::loadMoreActiveTab,
+    )
+
     // 触底续页：按当前分页状态自动追加下一页
     LaunchedEffect(gridState, viewModel, activeTab, bookmarkKind) {
         snapshotFlow {

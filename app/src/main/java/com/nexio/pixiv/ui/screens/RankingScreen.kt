@@ -19,7 +19,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +55,15 @@ import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.PixShaftArtistRank
+import com.nexio.pixiv.data.R18Scope
+import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.FeaturedMenuState
 import com.nexio.pixiv.ui.FeaturedRanking
 import com.nexio.pixiv.ui.MainRankingNormalModes
@@ -160,6 +167,46 @@ internal fun RankingScreen(
             else -> null
         }
     }
+
+    // R-18 限制选「仅 R-18」时普通榜过滤后几乎为空：排行页自动切到对应的 R-18 榜，
+    // 切回其他档时把 R-18 榜对回普通榜（只响应档位变化，不干扰手动选榜）
+    val r18ScopeId = AppSettings.r18Scope
+    var lastR18Scope by rememberSaveable { mutableIntStateOf(r18ScopeId) }
+    LaunchedEffect(r18ScopeId) {
+        val previous = lastR18Scope
+        lastR18Scope = r18ScopeId
+        if (!AuthManager.isLoggedIn || viewModel.featured != null) return@LaunchedEffect
+        val mode = viewModel.mode
+        val target = when {
+            r18ScopeId == R18Scope.R18_ONLY.id && !mode.r18 -> when (mode) {
+                RankingMode.DAILY -> RankingMode.DAILY_R18
+                RankingMode.WEEKLY -> RankingMode.WEEKLY_R18
+                // 没有 R-18 月榜 \/ 原创榜：取最接近的普通榜位对应的 R-18 榜
+                RankingMode.MONTHLY -> RankingMode.WEEKLY_R18
+                RankingMode.ORIGINAL -> RankingMode.DAILY_R18
+                else -> null
+            }
+            previous == R18Scope.R18_ONLY.id && r18ScopeId != R18Scope.R18_ONLY.id && mode.r18 -> when (mode) {
+                RankingMode.DAILY_R18 -> RankingMode.DAILY
+                RankingMode.WEEKLY_R18 -> RankingMode.WEEKLY
+                RankingMode.MALE_R18 -> RankingMode.MALE
+                RankingMode.FEMALE_R18 -> RankingMode.FEMALE
+                else -> null
+            }
+            else -> null
+        }
+        if (target != null) viewModel.selectMode(target)
+    }
+
+    // 特色榜分页列表被过滤整页滤空时自动往后补页
+    AutoRefillWhenHidden(
+        key = Triple("featured", featured, viewModel.featuredFilter),
+        rawCount = viewModel.featuredItems.size,
+        shownCount = shown.size,
+        canLoadMore = featured != null && !viewModel.featuredLoading && !viewModel.featuredLoadingMore &&
+            !viewModel.featuredEndReached && viewModel.featuredError == null,
+        onLoadMore = viewModel::loadMoreFeatured,
+    )
 
     // 只在切模式 / 切日期 / 换特色榜筛选后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {

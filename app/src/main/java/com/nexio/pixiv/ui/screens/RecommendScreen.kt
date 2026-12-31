@@ -171,6 +171,26 @@ fun RecommendScreen(
     }
 
     val empty = if (tab == 2) shownNovels.isEmpty() else items.isEmpty()
+    // R-18 请求口径（filter=for_ios / for_android）变了：旧列表是旧口径拉的要重拉
+    OnR18FeedModeChange {
+        when (tab) {
+            0 -> viewModel.load()
+            1 -> viewModel.loadManga()
+            else -> viewModel.loadNovels()
+        }
+    }
+    // R-18 限制等过滤把整页滤空时自动往后补页，直到屏上有可见内容
+    AutoRefillWhenHidden(
+        key = tab to account,
+        rawCount = when (tab) {
+            0 -> viewModel.items.size
+            1 -> viewModel.mangaItems.size
+            else -> viewModel.novels.size
+        },
+        shownCount = if (tab == 2) shownNovels.size else items.size,
+        canLoadMore = loaded && !loading && !loadingMore && !refreshing && !endReached && error == null && !viewModel.moreFailed,
+        onLoadMore = viewModel::loadMore,
+    )
     val stateContent: @Composable () -> Unit = {
         when {
             loading || (error == null && !loaded) -> LoadingNote()

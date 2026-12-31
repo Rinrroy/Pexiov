@@ -448,21 +448,25 @@ fun SearchScreen(
     val selectedWorks = remember(selection.selectedIds, shown) { selection.selectedFrom(shown) }
     val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
 
-    // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
-    LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion, loadMoreFailed) {
-        if (SearchSession.searchType == 0 && shown.isEmpty() && SearchSession.results.isNotEmpty() &&
-            !SearchSession.endReached && !loadMoreFailed
-        ) {
-            loadMore()
-        }
-    }
-    LaunchedEffect(SearchSession.lastQuery, novels.isEmpty(), SearchSession.novels.isEmpty(), muteVersion, loadMoreFailed) {
-        if (SearchSession.searchType == 2 && novels.isEmpty() && SearchSession.novels.isNotEmpty() &&
-            !SearchSession.endReached && !loadMoreFailed
-        ) {
-            loadMore()
-        }
-    }
+    // R-18 请求口径变了：已有结果按旧 filter 拉的要重搜一次
+    OnR18FeedModeChange { if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) rerunSearch() }
+    // 过滤（R-18 限制 / AI / 屏蔽）把整页滤空时自动再补几页，避免屏上一直空着
+    AutoRefillWhenHidden(
+        key = SearchSession.lastQuery to 0,
+        rawCount = SearchSession.results.size,
+        shownCount = shown.size,
+        canLoadMore = SearchSession.searched && SearchSession.searchType == 0 && !controller.loading &&
+            !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        onLoadMore = ::loadMore,
+    )
+    AutoRefillWhenHidden(
+        key = SearchSession.lastQuery to 2,
+        rawCount = SearchSession.novels.size,
+        shownCount = novels.size,
+        canLoadMore = SearchSession.searched && SearchSession.searchType == 2 && !controller.loading &&
+            !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        onLoadMore = ::loadMore,
+    )
 
     // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
     LaunchedEffect(listState, SearchSession.searched, SearchSession.lastQuery) {
