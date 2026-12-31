@@ -245,13 +245,14 @@ fun UserScreen(
 
     val shownIllusts = if (muted) emptyList() else rememberVisibleWorks(viewModel.illustFeed.items)
     val shownManga = if (muted) emptyList() else rememberVisibleWorks(viewModel.mangaFeed.items)
-    val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(viewModel.novelFeed.items, userId)
+    val shownNovels = if (muted) emptyList() else rememberVisibleNovels(viewModel.novelFeed.items, userId)
     val shownBookmarkIllusts = rememberVisibleWorks(viewModel.bookmarkIllustFeed.items)
     val shownBookmarkNovels = remember(
         viewModel.bookmarkNovelFeed.items,
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
         AppSettings.showAi,
     ) {
         ContentFilter.visibleNovels(viewModel.bookmarkNovelFeed.items)
@@ -314,6 +315,38 @@ fun UserScreen(
             Toast.makeText(context, t(R.string.local_ui_0048), Toast.LENGTH_SHORT).show()
         }
     }
+
+    // R-18 请求口径变了：画师页各分页是旧 filter 拉的，整体重拉
+    OnR18FeedModeChange { viewModel.refresh() }
+    // 过滤（R-18 限制 / AI / 屏蔽）把当前分页整页滤空时自动往后补页
+    val autoRawCount = when (activeTab) {
+        UserTab.ILLUST -> viewModel.illustFeed.items.size
+        UserTab.MANGA -> viewModel.mangaFeed.items.size
+        UserTab.MANGA_SERIES -> viewModel.mangaSeriesFeed.items.size
+        UserTab.NOVEL -> viewModel.novelFeed.items.size
+        UserTab.NOVEL_SERIES -> viewModel.novelSeriesFeed.items.size
+        UserTab.BOOKMARKS -> if (bookmarkKind == 0) viewModel.bookmarkIllustFeed.items.size else viewModel.bookmarkNovelFeed.items.size
+        UserTab.REQUESTS -> viewModel.requestPlans.size
+        UserTab.PROFILE -> viewModel.relatedArtists.size
+    }
+    val autoShownCount = when (activeTab) {
+        UserTab.ILLUST -> shownIllusts.size
+        UserTab.MANGA -> shownManga.size
+        UserTab.MANGA_SERIES -> shownMangaSeries.size
+        UserTab.NOVEL -> shownNovels.size
+        UserTab.NOVEL_SERIES -> shownNovelSeries.size
+        UserTab.BOOKMARKS -> if (bookmarkKind == 0) shownBookmarkIllusts.size else shownBookmarkNovels.size
+        UserTab.REQUESTS -> shownRequests.size
+        UserTab.PROFILE -> shownRelated.size
+    }
+    AutoRefillWhenHidden(
+        key = Triple(activeTab, bookmarkKind, userId),
+        rawCount = autoRawCount,
+        shownCount = autoShownCount,
+        canLoadMore = viewModel.activeCanLoadMore && !viewModel.activeLoadingMore &&
+            !viewModel.activeFeedFailed && !viewModel.refreshing,
+        onLoadMore = viewModel::loadMoreActiveTab,
+    )
 
     val worksCount = if (viewModel.totalWorks > 0) {
         viewModel.totalWorks

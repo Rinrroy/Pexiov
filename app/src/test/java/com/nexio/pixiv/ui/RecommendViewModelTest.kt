@@ -178,4 +178,29 @@ class RecommendViewModelTest {
         assertTrue(vm.items.isEmpty() && vm.pixivision.isEmpty())
         assertNull(vm.mangaError)
     }
+
+    @Test
+    fun r18TopFillsRecommendWhenR18ScopeIsOn() {
+        val previous = com.nexio.pixiv.data.AppSettings.r18Scope
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.R18_ONLY.id
+        try {
+            val r18 = Illust(1, 9, "r18", "", 9, emptyList(), 1, 1, 0, "", xRestrict = 1)
+            val vm = RecommendViewModel(
+                account = { 1L },
+                illustrations = { page(1) },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { listOf(r18) },
+                r18Mangas = { listOf(r18) },
+                scope = scope,
+            )
+            vm.selectTab(0)
+            assertEquals(listOf(9L, 1L), vm.items.map { it.id })
+            vm.selectTab(1)
+            assertEquals(listOf(9L, 10L), vm.mangaItems.map { it.id })
+        } finally {
+            com.nexio.pixiv.data.AppSettings.r18Scope = previous
+        }
+    }
 }

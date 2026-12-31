@@ -20,7 +20,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +56,7 @@ import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
@@ -60,6 +65,7 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.PixShaftArtistRank
+import com.nexio.pixiv.data.R18Scope
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.FeaturedMenuState
 import com.nexio.pixiv.ui.FeaturedRanking
@@ -153,9 +159,21 @@ internal fun RankingScreen(
     OnPageVisibility(onHidden = { if (selection.editing) selection.exit() })
     BackHandler(enabled = selection.editing) { selection.exit() }
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
-    val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+    val filteredHint = remember(
+        rawItems,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
+        AppSettings.showAi,
+    ) {
+        val scope = com.nexio.pixiv.data.R18Scope.fromId(AppSettings.r18Scope)
         when {
             shown.isNotEmpty() || rawItems.isEmpty() -> null
+            scope == com.nexio.pixiv.data.R18Scope.SAFE_ONLY && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
+                R.string.filtered_r18_safe_only
+            scope == com.nexio.pixiv.data.R18Scope.R18_ONLY && rawItems.any { ContentFilter.ratingOf(it) == 0 } ->
+                R.string.filtered_r18_only
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
                 R.string.filtered_r18
             !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->
@@ -167,6 +185,57 @@ internal fun RankingScreen(
             else -> null
         }
     }
+
+    // R-18 限制选「仅 R-18」时普通榜过滤后几乎为空：排行页自动切到对应的 R-18 榜，
+    // 切回其他档时把 R-18 榜对回普通榜（只响应档位变化，不干扰手动选榜）
+    val r18ScopeId = AppSettings.r18Scope
+    var lastR18Scope by rememberSaveable { mutableIntStateOf(r18ScopeId) }
+    LaunchedEffect(r18ScopeId) {
+        val previous = lastR18Scope
+        lastR18Scope = r18ScopeId
+        if (!AuthManager.isLoggedIn || viewModel.featured != null) return@LaunchedEffect
+        val mode = viewModel.mode
+        val target = when {
+            r18ScopeId == R18Scope.R18_ONLY.id && !mode.r18 -> when (mode) {
+                RankingMode.DAILY -> RankingMode.DAILY_R18
+                RankingMode.WEEKLY -> RankingMode.WEEKLY_R18
+                // 没有 R-18 月榜 / 原创榜：取最接近的普通榜位对应的 R-18 榜
+                RankingMode.MONTHLY -> RankingMode.WEEKLY_R18
+                RankingMode.ORIGINAL -> RankingMode.DAILY_R18
+                else -> null
+            }
+            previous == R18Scope.R18_ONLY.id && r18ScopeId != R18Scope.R18_ONLY.id && mode.r18 -> when (mode) {
+                RankingMode.DAILY_R18 -> RankingMode.DAILY
+                RankingMode.WEEKLY_R18 -> RankingMode.WEEKLY
+                RankingMode.MALE_R18 -> RankingMode.MALE
+                RankingMode.FEMALE_R18 -> RankingMode.FEMALE
+                else -> null
+            }
+            else -> null
+        }
+        if (target != null) viewModel.selectMode(target)
+    }
+
+    // 特色榜分页列表被过滤整页滤空时自动往后补页
+    AutoRefillWhenHidden(
+        key = Triple("featured", featured, viewModel.featuredFilter),
+        rawCount = viewModel.featuredItems.size,
+        shownCount = shown.size,
+        canLoadMore = featured != null && !viewModel.featuredLoading && !viewModel.featuredLoadingMore &&
+            !viewModel.featuredEndReached && viewModel.featuredError == null,
+        onLoadMore = viewModel::loadMoreFeatured,
+    )
+
+    // 小说榜分页列表被过滤整页滤空时自动往后补页
+    AutoRefillWhenHidden(
+        key = Triple("novel", viewModel.novelMode, viewModel.novelDate),
+        rawCount = viewModel.novelItems.size,
+        shownCount = shownNovels.size,
+        canLoadMore = kind == RankingKind.NOVEL && viewModel.novelLoadedOnce && !viewModel.novelLoading &&
+            !viewModel.novelLoadingMore && viewModel.novelHasMore && viewModel.novelError == null &&
+            !viewModel.novelMoreFailed,
+        onLoadMore = viewModel::loadMoreNovel,
+    )
 
     // 只在切模式 / 切日期 / 换特色榜筛选 / 换插画或小说后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {

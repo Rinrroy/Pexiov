@@ -260,7 +260,7 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
         return
     }
     val board = viewModel.featured
-    val adult = AuthManager.isLoggedIn && AppSettings.r18Enabled
+    val adult = AuthManager.isLoggedIn && com.nexio.pixiv.data.ContentFilter.r18Wanted()
     LaunchedEffect(adult, board, viewModel.mode) {
         if (!adult && board == null && viewModel.mode.r18) viewModel.selectMode(RankingMode.DAILY)
     }

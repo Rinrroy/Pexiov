@@ -14,6 +14,13 @@ internal object PixivUrls {
     private fun encode(query: String): String = URLEncoder.encode(query, "UTF-8")
 
     /**
+     * app-api 的 `filter`：`for_android` 会滤掉 R-18（Google Play 口径），`for_ios` 才带 R-18。
+     * 当前口径要看 R-18（开了「R-18 作品」或「R-18 限制」选了仅 R-18）时改用 for_ios，
+     * 否则保持 for_android；默认状态与原行为一致。
+     */
+    private fun apiFilter(): String = if (ContentFilter.r18Wanted()) "for_ios" else "for_android"
+
+    /**
      * 网页排行：date 为 YYYYMMDD，可翻历史。
      * 原创榜（mode=original）只接受 content=all，带 content=illust 会 404。
      */
@@ -40,7 +47,7 @@ internal object PixivUrls {
             ""
         }
         return "$APP_API_BASE/v1/illust/ranking?mode=${r18ApiMode(mode)}" +
-            "&filter=for_android&offset=$offset$datePart"
+            "&filter=${apiFilter()}&offset=$offset$datePart"
     }
 
     /**
@@ -49,25 +56,25 @@ internal object PixivUrls {
      */
     fun recommended(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/illust/recommended") }
-            ?: "$APP_API_BASE/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
+            ?: "$APP_API_BASE/v1/illust/recommended?filter=${apiFilter()}&include_ranking_illusts=false"
 
     fun following(owner: Long, visibility: FollowVisibility, offset: Int): String {
         require(owner > 0 && offset >= 0)
-        return "$APP_API_BASE/v1/user/following?user_id=$owner&restrict=${visibility.value}&filter=for_android&offset=$offset"
+        return "$APP_API_BASE/v1/user/following?user_id=$owner&restrict=${visibility.value}&filter=${apiFilter()}&offset=$offset"
     }
 
     fun bookmarks(userId: Long): String =
-        "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
+        "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=${apiFilter()}"
 
     fun related(illustId: Long, nextUrl: String? = null): String {
         val prefix = "$APP_API_BASE/v2/illust/related?"
         val cursor = nextUrl?.takeIf { it.startsWith(prefix) }
-        return cursor ?: "${prefix}illust_id=$illustId&filter=for_android"
+        return cursor ?: "${prefix}illust_id=$illustId&filter=${apiFilter()}"
     }
 
     /** 热门标签：`illust` 插画·漫画 / `novel` 小说。 */
     fun trendingTags(kind: String = "illust"): String =
-        "$APP_API_BASE/v1/trending-tags/$kind?filter=for_android"
+        "$APP_API_BASE/v1/trending-tags/$kind?filter=${apiFilter()}"
 
     /**
      * 小说排行（网页 HTML，未登录可用）：`date` 为 YYYYMMDD，可翻历史；`page` 1 起（每页 50 条）。
@@ -93,30 +100,30 @@ internal object PixivUrls {
     /** 推荐页 · 漫画：`next_url` 只接受 `/v1/manga/recommended` 前缀，其余回落首屏。 */
     fun recommendedManga(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/manga/recommended") }
-            ?: "$APP_API_BASE/v1/manga/recommended?filter=for_android&include_ranking_label=false"
+            ?: "$APP_API_BASE/v1/manga/recommended?filter=${apiFilter()}&include_ranking_label=false"
 
     /** 推荐页 · 小说：`next_url` 只接受 `/v1/novel/recommended` 前缀。 */
     fun recommendedNovels(nextUrl: String? = null): String {
         val cursor = nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/recommended") }
         if (cursor != null) return cursor
-        return "$APP_API_BASE/v1/novel/recommended?filter=for_android&include_ranking_label=false" +
+        return "$APP_API_BASE/v1/novel/recommended?filter=${apiFilter()}&include_ranking_label=false" +
             "&include_ranking_novels=false"
     }
 
     /** 推荐用户（按账号口味，需登录）：`next_url` 只接受 `/v1/user/recommended` 前缀。 */
     fun recommendedUsers(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/recommended") }
-            ?: "$APP_API_BASE/v1/user/recommended?filter=for_android"
+            ?: "$APP_API_BASE/v1/user/recommended?filter=${apiFilter()}"
 
     /** 好P友（MyPixiv 互关好友）的新作 · 插画漫画：`next_url` 只接受 `/v2/illust/mypixiv` 前缀。 */
     fun mypixivIllusts(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v2/illust/mypixiv") }
-            ?: "$APP_API_BASE/v2/illust/mypixiv?filter=for_android"
+            ?: "$APP_API_BASE/v2/illust/mypixiv?filter=${apiFilter()}"
 
     /** 好P友的新小说：`next_url` 只接受 `/v1/novel/mypixiv` 前缀。 */
     fun mypixivNovels(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/novel/mypixiv") }
-            ?: "$APP_API_BASE/v1/novel/mypixiv?filter=for_android"
+            ?: "$APP_API_BASE/v1/novel/mypixiv?filter=${apiFilter()}"
 
     /** 关注者的新小说：`next_url` 只接受 `/v1/novel/follow` 前缀（游标是整页 offset）。 */
     fun followNovels(nextUrl: String? = null): String =
@@ -126,13 +133,13 @@ internal object PixivUrls {
     /** 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 是上一批最后一条的 id。 */
     fun newIllusts(contentType: String, maxId: Long? = null): String {
         val tail = if (maxId != null && maxId > 0) "&max_illust_id=$maxId" else ""
-        return "$APP_API_BASE/v1/illust/new?content_type=$contentType&filter=for_android$tail"
+        return "$APP_API_BASE/v1/illust/new?content_type=$contentType&filter=${apiFilter()}$tail"
     }
 
     /** 最新小说：`maxId` 是上一批最后一条的 id。 */
     fun newNovels(maxId: Long? = null): String {
         val tail = if (maxId != null && maxId > 0) "&max_novel_id=$maxId" else ""
-        return "$APP_API_BASE/v1/novel/new?filter=for_android$tail"
+        return "$APP_API_BASE/v1/novel/new?filter=${apiFilter()}$tail"
     }
 
     /** 默认关键词搜索；`#标签` 走标签完全一致，多个标签空格分隔即同时满足。 */
@@ -281,7 +288,7 @@ internal object PixivUrls {
     fun popularPreviewNovel(query: String): String {
         val (word, target) = appSearchWord(query)
         return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
-            "&search_target=$target&filter=for_android"
+            "&search_target=$target&filter=${apiFilter()}"
     }
 
     /**
@@ -298,7 +305,7 @@ internal object PixivUrls {
         val (word, target) = illustSearchParams(query, searchTarget)
         val targetPart = if (target != null) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/illust?word=${encode(word)}" +
-            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "$targetPart&filter=${apiFilter()}&include_translated_tag_results=true" +
             "&merge_plain_keyword_results=true&search_ai_type=0" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
@@ -317,19 +324,19 @@ internal object PixivUrls {
         val (word, target) = novelSearchParams(query, searchTarget)
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/popular-preview/novel?word=${encode(word)}" +
-            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "$targetPart&filter=${apiFilter()}&include_translated_tag_results=true" +
             "&merge_plain_keyword_results=true&search_ai_type=0" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
 
     fun searchUsers(query: String): String =
-        "$APP_API_BASE/v1/search/user?word=${encode(query)}&filter=for_android"
+        "$APP_API_BASE/v1/search/user?word=${encode(query)}&filter=${apiFilter()}"
 
     fun illustDetail(illustId: Long): String = "$WEB_BASE/ajax/illust/$illustId"
 
     /** App API 作品详情（需登录）：网页接口对部分作品只返回「不可见」占位时用来补全。 */
     fun appIllustDetail(illustId: Long): String =
-        "$APP_API_BASE/v1/illust/detail?illust_id=$illustId&filter=for_android"
+        "$APP_API_BASE/v1/illust/detail?illust_id=$illustId&filter=${apiFilter()}"
 
     /** 标签信息（pixpedia 简介 + 官方封面），未登录可用。 */
     fun tagInfo(tag: String): String = "$WEB_BASE/ajax/search/tags/${encode(tag)}"
@@ -359,23 +366,23 @@ internal object PixivUrls {
     fun userIllusts(userId: Long, type: String? = null, nextUrl: String? = null): String {
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/illusts?") }?.let { return it }
         val typePart = if (!type.isNullOrBlank()) "&type=$type" else ""
-        return "$APP_API_BASE/v1/user/illusts?user_id=$userId$typePart&filter=for_android"
+        return "$APP_API_BASE/v1/user/illusts?user_id=$userId$typePart&filter=${apiFilter()}"
     }
 
     /** 画师漫画系列列表（app-api，支持 `next_url` 游标）。 */
     fun userMangaSeries(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/illust-series?") }
-            ?: "$APP_API_BASE/v1/user/illust-series?user_id=$userId&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/illust-series?user_id=$userId&filter=${apiFilter()}"
 
     /** 画师小说系列列表（app-api，支持 `next_url` 游标）。 */
     fun userNovelSeries(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/novel-series?") }
-            ?: "$APP_API_BASE/v1/user/novel-series?user_id=$userId&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/novel-series?user_id=$userId&filter=${apiFilter()}"
 
     /** 画师公开插画/漫画收藏（app-api，支持 `next_url` 游标）。 */
     fun userBookmarksIllust(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/bookmarks/illust?") }
-            ?: "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/bookmarks/illust?user_id=$userId&restrict=public&filter=${apiFilter()}"
 
     /** 画师公开小说收藏（app-api，支持 `next_url` 游标）。 */
     fun userBookmarksNovel(userId: Long, nextUrl: String? = null): String =
@@ -389,17 +396,17 @@ internal object PixivUrls {
     /** 画师公开关注列表（app-api，支持 `next_url` 游标）。 */
     fun userFollowing(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/following?") }
-            ?: "$APP_API_BASE/v1/user/following?user_id=$userId&restrict=public&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/following?user_id=$userId&restrict=public&filter=${apiFilter()}"
 
     /** 画师的好P友列表（app-api，支持 `next_url` 游标）。 */
     fun userMypixiv(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/mypixiv?") }
-            ?: "$APP_API_BASE/v1/user/mypixiv?user_id=$userId&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/mypixiv?user_id=$userId&filter=${apiFilter()}"
 
     /** 相关画师推荐（app-api，支持 `next_url` 游标）。 */
     fun userRelated(userId: Long, nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/user/related?") }
-            ?: "$APP_API_BASE/v1/user/related?seed_user_id=$userId&filter=for_android"
+            ?: "$APP_API_BASE/v1/user/related?seed_user_id=$userId&filter=${apiFilter()}"
 
     /**
      * 登录态搜索接口。
@@ -431,7 +438,7 @@ internal object PixivUrls {
         val targetPart = if (target != null) "&search_target=$target" else ""
         val bookmarkPart = if (isPremium && minBookmarks > 0) "&bookmark_num_min=$minBookmarks" else ""
         return "$APP_API_BASE/v1/search/illust?word=${encode(word)}&sort=$order" +
-            "$targetPart$bookmarkPart&filter=for_android&include_translated_tag_results=true" +
+            "$targetPart$bookmarkPart&filter=${apiFilter()}&include_translated_tag_results=true" +
             "&merge_plain_keyword_results=true&search_ai_type=0$offsetPart" +
             dateRange("start_date", "end_date", startDate, endDate)
     }
@@ -466,7 +473,7 @@ internal object PixivUrls {
         val (word, target) = novelSearchParams(query, searchTarget)
         val targetPart = if (includeSearchTarget) "&search_target=$target" else ""
         return "$APP_API_BASE/v1/search/novel?word=${encode(word)}&sort=$order" +
-            "$targetPart&filter=for_android&include_translated_tag_results=true" +
+            "$targetPart&filter=${apiFilter()}&include_translated_tag_results=true" +
             "&merge_plain_keyword_results=true&search_ai_type=0$offsetPart" +
             dateRange("start_date", "end_date", startDate, endDate)
     }

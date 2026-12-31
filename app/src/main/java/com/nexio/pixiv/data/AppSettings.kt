@@ -170,6 +170,8 @@ object AppSettings {
     var searchPeriod by mutableIntStateOf(0)
     /** 搜索「检索范围」（普通关键词匹配方式）：见 [SearchTarget]，默认 [SearchTarget.DEFAULT]（标签完全一致）。 */
     var searchTarget by mutableIntStateOf(SearchTarget.DEFAULT.id)
+    /** 全局「R-18 限制」档位：见 [R18Scope]，默认 [R18Scope.DEFAULT]（跟随 R-18 / R-18G 开关）。 */
+    var r18Scope by mutableIntStateOf(R18Scope.DEFAULT.id)
     /** 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。 */
     var renameOnSave by mutableStateOf(true)
     /** 保存到相册后的页序：见 [GallerySaveOrder]。只影响之后新入队的页，已经排队的任务不改。 */
@@ -304,6 +306,7 @@ object AppSettings {
         searchSort = prefs.getInt(PrefsKeys.SEARCH_SORT, 0).coerceIn(0, 2)
         searchPeriod = prefs.getInt(PrefsKeys.SEARCH_PERIOD, 0).coerceIn(0, 3)
         searchTarget = SearchTarget.fromId(prefs.getInt(PrefsKeys.SEARCH_TARGET, SearchTarget.DEFAULT.id)).id
+        r18Scope = R18Scope.fromId(prefs.getInt(PrefsKeys.R18_SCOPE, R18Scope.DEFAULT.id)).id
         renameOnSave = prefs.getBoolean(PrefsKeys.RENAME_ON_SAVE, true)
         saveOrder = GallerySaveOrder.normalize(prefs.getInt(PrefsKeys.SAVE_ORDER, GallerySaveOrder.PAGE_ORDER))
         saveByType = prefs.getBoolean(PrefsKeys.SAVE_BY_TYPE, true)
@@ -422,6 +425,11 @@ object AppSettings {
     fun updateSearchTarget(value: Int) {
         searchTarget = SearchTarget.fromId(value).id
         prefs.edit { putInt(PrefsKeys.SEARCH_TARGET, searchTarget) }
+    }
+
+    fun updateR18Scope(value: Int) {
+        r18Scope = R18Scope.fromId(value).id
+        prefs.edit { putInt(PrefsKeys.R18_SCOPE, r18Scope) }
     }
 
     fun updateMinBookmarks(value: Int) {

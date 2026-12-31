@@ -518,6 +518,8 @@
     <string name="open_settings">Open settings</string>
     <string name="filtered_r18">Works on this page are R-18. Turn on \"R-18 works\" in Settings to see them.</string>
     <string name="filtered_r18g">Works on this page are R-18G. Turn on \"R-18G works\" in Settings to see them.</string>
+    <string name="filtered_r18_safe_only">R-18 restriction is set to \"Safe only\". Switch it to \"All\" in Settings to see R-18 works.</string>
+    <string name="filtered_r18_only">R-18 restriction is set to \"R-18 only\". Switch it to \"All\" in Settings to see all-ages works.</string>
     <string name="filtered_ai">All works on this page are AI-made. Turn on \"Show AI works\" to see them.</string>
     <string name="filtered_muted">Works on this page are hidden by your mute rules. Check Mute settings.</string>
     <string name="manga_translation">Manga translation</string>
@@ -739,6 +741,9 @@
     <string name="bookmark_filter">Bookmark filter</string>
     <string name="time_range">Time range</string>
     <string name="search_target_scope">Search target</string>
+    <string name="r18_restriction">R-18 restriction</string>
+    <string name="r18_mode_safe_only">Safe only</string>
+    <string name="r18_mode_r18_only">R-18 only</string>
     <string name="search_target_partial_tag">Tag (partial match)</string>
     <string name="search_target_exact_tag">Tag (exact match)</string>
     <string name="search_target_title_caption">Title, caption</string>

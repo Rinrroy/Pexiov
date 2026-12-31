@@ -513,6 +513,8 @@
     <string name="open_settings">設定へ</string>
     <string name="filtered_r18">このページの作品は R-18 です。表示するには設定で「R-18 作品」をオンにしてください。</string>
     <string name="filtered_r18g">このページの作品は R-18G です。表示するには設定で「R-18G 作品」もオンにしてください。</string>
+    <string name="filtered_r18_safe_only">「R-18 制限」が「全年齢のみ」になっています。R-18 作品を見るには設定で「すべて」に変更してください</string>
+    <string name="filtered_r18_only">「R-18 制限」が「R-18 のみ」になっています。全年齢作品を見るには設定で「すべて」に変更してください</string>
     <string name="filtered_ai">このページの作品はすべて AI 作品です。表示するには「AI 作品を表示」をオンにしてください。</string>
     <string name="filtered_muted">このページの作品はミュート設定で非表示になっています。「ミュート管理」を確認してください。</string>
     <string name="manga_translation">漫画翻訳</string>
@@ -734,6 +736,9 @@
     <string name="bookmark_filter">お気に入りで絞り込み</string>
     <string name="time_range">期間</string>
     <string name="search_target_scope">検索対象</string>
+    <string name="r18_restriction">R-18 制限</string>
+    <string name="r18_mode_safe_only">全年齢のみ</string>
+    <string name="r18_mode_r18_only">R-18 のみ</string>
     <string name="search_target_partial_tag">タグ（部分一致）</string>
     <string name="search_target_exact_tag">タグ（完全一致）</string>
     <string name="search_target_title_caption">タイトル・説明文</string>

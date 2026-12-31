@@ -179,9 +179,12 @@ object FollowNotify {
             illust.tags.any { it.equals("R-18", ignoreCase = true) } -> 1
             else -> 0
         }
-        if (rating >= 1 && !prefs.getBoolean(PrefsKeys.R18_ENABLED, false)) return false
-        if (rating >= 2 && !prefs.getBoolean(PrefsKeys.R18G_ENABLED, false)) return false
-        return true
+        val range = ContentFilter.allowedRange(
+            r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false),
+            r18gEnabled = prefs.getBoolean(PrefsKeys.R18G_ENABLED, false),
+            scopeId = prefs.getInt(PrefsKeys.R18_SCOPE, R18Scope.DEFAULT.id),
+        )
+        return rating in range
     }
 
     // ── 追更小说 / 漫画连载 ──────────────────────────────────

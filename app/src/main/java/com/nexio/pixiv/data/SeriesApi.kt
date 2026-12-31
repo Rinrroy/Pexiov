@@ -49,7 +49,15 @@ internal data class SeriesFilter(
     }
 
     companion object {
-        fun current() = SeriesFilter(AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi, MuteStore.version)
+        fun current(): SeriesFilter {
+            val range = ContentFilter.allowedRange()
+            return SeriesFilter(
+                mature = 1 in range,
+                explicit = 2 in range,
+                ai = AppSettings.showAi,
+                muteVersion = MuteStore.version,
+            )
+        }
     }
 }
 

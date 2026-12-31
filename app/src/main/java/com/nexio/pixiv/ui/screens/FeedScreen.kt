@@ -196,7 +196,7 @@ internal fun FeedScreen(
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
-        val followNovels = rememberUnmutedNovels(viewModel.followNovels)
+        val followNovels = rememberVisibleNovels(viewModel.followNovels)
 
         // ── 追更列表 ──────────────────────────────────────────
         val shelfOwner = SeriesApi.owner
@@ -224,7 +224,7 @@ internal fun FeedScreen(
         }
         val mypixivSub = viewModel.mypixivTab
         val mypixivWorks = rememberVisibleWorks(viewModel.mypixivWorks, mypixivSub)
-        val mypixivNovels = rememberUnmutedNovels(viewModel.mypixivNovels)
+        val mypixivNovels = rememberVisibleNovels(viewModel.mypixivNovels)
         val mypixivLoading = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
@@ -232,7 +232,57 @@ internal fun FeedScreen(
 
         val newSub = viewModel.newTab
         val newWorks = rememberVisibleWorks(viewModel.newWorks, newSub)
-        val newNovels = rememberUnmutedNovels(viewModel.newNovels)
+        val newNovels = rememberVisibleNovels(viewModel.newNovels)
+
+        // R-18 请求口径变了：旧列表是旧 filter 拉的，按当前标签重拉
+        OnR18FeedModeChange {
+            when (tab) {
+                0 -> if (viewModel.followSub == WorkKind.NOVEL) viewModel.refreshFollowNovels() else viewModel.refresh()
+                2 -> viewModel.refreshMypixiv()
+                3 -> viewModel.refreshNew()
+            }
+        }
+        // 过滤（R-18 限制 / AI / 屏蔽）把整页滤空时自动往后补页，四个标签各算各的
+        AutoRefillWhenHidden(
+            key = Triple(0, followSub, viewModel.owner),
+            rawCount = page?.entries?.size ?: 0,
+            shownCount = entries.size,
+            canLoadMore = tab == 0 && followSub != WorkKind.NOVEL && next != null && failure == null &&
+                !viewModel.loadingMore && !viewModel.refreshing,
+            onLoadMore = viewModel::loadMore,
+        )
+        AutoRefillWhenHidden(
+            key = Triple(1, 0, viewModel.owner),
+            rawCount = viewModel.followNovels.size,
+            shownCount = followNovels.size,
+            canLoadMore = tab == 0 && followSub == WorkKind.NOVEL && viewModel.followNovelsLoaded &&
+                !viewModel.followNovelsLoading && !viewModel.followNovelsLoadingMore &&
+                !viewModel.followNovelsEnd && !viewModel.followNovelsFailed && !viewModel.followNovelsRefreshing,
+            onLoadMore = viewModel::loadMoreFollowNovels,
+        )
+        val mypixivLoaded = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoaded else viewModel.mypixivNovelsLoaded
+        val mypixivFailed = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksFailed else viewModel.mypixivNovelsFailed
+        AutoRefillWhenHidden(
+            key = Triple(2, mypixivSub, viewModel.owner),
+            rawCount = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorks.size else viewModel.mypixivNovels.size,
+            shownCount = if (mypixivSub != WorkKind.NOVEL) mypixivWorks.size else mypixivNovels.size,
+            canLoadMore = tab == 2 && mypixivLoaded && !mypixivLoading && !mypixivLoadingMore &&
+                !mypixivEnd && !mypixivFailed && !viewModel.mypixivRefreshing,
+            onLoadMore = viewModel::loadMoreMypixiv,
+        )
+        val newLoaded = if (newSub != WorkKind.NOVEL) viewModel.newWorksLoaded else viewModel.newNovelsLoaded
+        val newFailed = if (newSub != WorkKind.NOVEL) viewModel.newWorksFailed else viewModel.newNovelsFailed
+        val newLoading = if (newSub != WorkKind.NOVEL) viewModel.newWorksLoading else viewModel.newNovelsLoading
+        val newLoadingMore = if (newSub != WorkKind.NOVEL) viewModel.newWorksLoadingMore else viewModel.newNovelsLoadingMore
+        val newEnd = if (newSub != WorkKind.NOVEL) viewModel.newWorksEnd else viewModel.newNovelsEnd
+        AutoRefillWhenHidden(
+            key = Triple(3, newSub, viewModel.owner),
+            rawCount = if (newSub != WorkKind.NOVEL) viewModel.newWorks.size else viewModel.newNovels.size,
+            shownCount = if (newSub != WorkKind.NOVEL) newWorks.size else newNovels.size,
+            canLoadMore = tab == 3 && newLoaded && !newLoading && !newLoadingMore &&
+                !newEnd && !newFailed && !viewModel.newRefreshing,
+            onLoadMore = viewModel::loadMoreNew,
+        )
 
         val tabFollowLoadingMore = when (tab) {
             0 -> if (followSub == WorkKind.NOVEL) viewModel.followNovelsLoadingMore else viewModel.loadingMore

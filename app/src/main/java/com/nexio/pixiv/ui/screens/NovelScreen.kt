@@ -307,6 +307,7 @@ fun NovelScreen(
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
         AppSettings.showAi,
     ) {
         ContentFilter.visibleNovels(viewModel.otherNovels).filterNot { it.id == shown.id }.distinctBy { it.id }

@@ -446,6 +446,17 @@ private fun DetailContent(
     LaunchedEffect(detail.pageCount) {
         if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
+    // R-18 请求口径变了：相关推荐按新 filter 重拉
+    OnR18FeedModeChange { viewModel.refreshRelated() }
+    // 相关推荐被过滤（R-18 限制 / AI / 屏蔽）整页滤空时自动往后补页
+    AutoRefillWhenHidden(
+        key = viewModel.detail.id,
+        rawCount = viewModel.recommendations.size,
+        shownCount = relatedState.value.size,
+        canLoadMore = !viewModel.relatedLoading && !viewModel.relatedLoadingMore &&
+            !viewModel.relatedEndReached && !viewModel.relatedFailed,
+        onLoadMore = viewModel::loadMoreRelated,
+    )
     // 首图加载/占位切换后补录一帧采样层；页码变化也在绘制期补录，不订阅组合。
     val artworkVersion = remember { mutableIntStateOf(0) }
     val onArtworkLoaded: () -> Unit = remember(artworkVersion) { { artworkVersion.intValue++ } }

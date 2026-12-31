@@ -63,6 +63,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.data.R18Scope
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.SearchTarget
@@ -94,6 +95,9 @@ internal fun periodLabel(period: Int): String = when (period) {
     else -> t(R.string.all_time)
 }
 
+/** 「R-18 限制」三档的菜单文案（[R18Scope] 的 id → 文案）。 */
+internal fun r18ModeLabel(mode: Int): String = R18Scope.fromId(mode).label()
+
 /**
  * 搜索筛选菜单：照更新页同一套 MorphDropdownMenu（按钮自己长成玻璃面板），
  * 支持二级子菜单、点空白关闭；位置由调用方按顶栏右侧占位槽对齐。
@@ -109,6 +113,8 @@ internal fun SearchFilterMenu(
     novelMode: Boolean = false,
     /** 插画与小说搜索显示「检索范围」，用户搜索不显示。 */
     showTargetScope: Boolean = true,
+    /** 插画与小说搜索显示「R-18 限制」三档，用户搜索不显示。 */
+    showR18Mode: Boolean = true,
     onShowChange: (Boolean) -> Unit,
     onExpand: () -> Unit = {},
     onSort: (Int) -> Unit,
@@ -116,6 +122,7 @@ internal fun SearchFilterMenu(
     onMinViews: (Int) -> Unit,
     onPeriod: (Int) -> Unit,
     onTargetScope: (Int) -> Unit = {},
+    onR18Mode: (Int) -> Unit = {},
 ) {
     MorphDropdownMenu(
         show = show,
@@ -144,6 +151,21 @@ internal fun SearchFilterMenu(
             selected = sortMode == 0,
             onClick = { onSort(0) },
         )
+        if (showR18Mode) {
+            MorphDropdownMenuItem(
+                text = t(R.string.r18_restriction),
+                summary = r18ModeLabel(AppSettings.r18Scope),
+                children = {
+                    R18Scope.entries.forEach { mode ->
+                        MorphDropdownMenuItem(
+                            text = r18ModeLabel(mode.id),
+                            selected = AppSettings.r18Scope == mode.id,
+                            onClick = { onR18Mode(mode.id) },
+                        )
+                    }
+                },
+            )
+        }
         if (AuthManager.isLoggedIn && !novelMode) {
             MorphDropdownMenuItem(
                 text = t(R.string.bookmark_filter),

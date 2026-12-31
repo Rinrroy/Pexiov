@@ -383,6 +383,7 @@ fun SearchScreen(
     fun loadMore() = controller.loadMore()
 
     val muteVersion = MuteStore.version
+    // R-18 限制三档走全局口径（ContentFilter）：渲染期按分级重筛，切档不用重发请求
     val shown = rememberVisibleWorks(SearchSession.results)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
     val novels = remember(
@@ -390,6 +391,7 @@ fun SearchScreen(
         muteVersion,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
         AppSettings.showAi,
     ) {
         ContentFilter.visibleNovels(SearchSession.novels)
@@ -409,21 +411,25 @@ fun SearchScreen(
     val selectedWorks = remember(selection.selectedIds, shown) { selection.selectedFrom(shown) }
     val actionSet = rememberIllustEditActionSet(selectedWorks, favorites, onFavorited = selection::exit)
 
-    // 首批结果被过滤时再尝试一批，避免屏蔽了搜索词本身时无限翻页。
-    LaunchedEffect(SearchSession.lastQuery, shown.isEmpty(), SearchSession.results.isEmpty(), muteVersion, loadMoreFailed) {
-        if (SearchSession.searchType == 0 && shown.isEmpty() && SearchSession.results.isNotEmpty() &&
-            !SearchSession.endReached && !loadMoreFailed
-        ) {
-            loadMore()
-        }
-    }
-    LaunchedEffect(SearchSession.lastQuery, novels.isEmpty(), SearchSession.novels.isEmpty(), muteVersion, loadMoreFailed) {
-        if (SearchSession.searchType == 2 && novels.isEmpty() && SearchSession.novels.isNotEmpty() &&
-            !SearchSession.endReached && !loadMoreFailed
-        ) {
-            loadMore()
-        }
-    }
+    // R-18 请求口径变了：已有结果按旧 filter 拉的要重搜一次
+    OnR18FeedModeChange { if (SearchSession.searched && SearchSession.lastQuery.isNotBlank()) rerunSearch() }
+    // 过滤（R-18 限制 / AI / 屏蔽）把整页滤空时自动再补几页，避免屏上一直空着
+    AutoRefillWhenHidden(
+        key = SearchSession.lastQuery to 0,
+        rawCount = SearchSession.results.size,
+        shownCount = shown.size,
+        canLoadMore = SearchSession.searched && SearchSession.searchType == 0 && !controller.loading &&
+            !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        onLoadMore = ::loadMore,
+    )
+    AutoRefillWhenHidden(
+        key = SearchSession.lastQuery to 2,
+        rawCount = SearchSession.novels.size,
+        shownCount = novels.size,
+        canLoadMore = SearchSession.searched && SearchSession.searchType == 2 && !controller.loading &&
+            !controller.loadingMore && !SearchSession.endReached && SearchSession.error == null && !loadMoreFailed,
+        onLoadMore = ::loadMore,
+    )
 
     val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     // 顶栏自带状态栏内边距，实测高度即整页顶部避让高度（未量到前按状态栏 + 折叠顶栏兜底）
@@ -749,6 +755,7 @@ fun SearchScreen(
                             sortMode = sortMode,
                             novelMode = novelCategory,
                             showTargetScope = SearchSession.searchType != 1,
+                            showR18Mode = SearchSession.searchType != 1,
                             onShowChange = { showFilter = it },
                             onExpand = {
                                 editing = false
@@ -779,6 +786,11 @@ fun SearchScreen(
                                 showFilter = false
                                 AppSettings.updateSearchTarget(value)
                                 rerunSearch()
+                            },
+                            onR18Mode = { value ->
+                                showFilter = false
+                                // 全局 R-18 口径：纯渲染期筛选，改完原地重筛，不重发请求
+                                AppSettings.updateR18Scope(value)
                             },
                         )
                     }
