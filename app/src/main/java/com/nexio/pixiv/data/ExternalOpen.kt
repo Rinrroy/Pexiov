@@ -3,9 +3,9 @@ package com.nexio.pixiv.data
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.net.toUri
-import com.nexio.pixiv.MainActivity
 import com.nexio.pixiv.WebViewActivity
 
 /**
@@ -50,34 +50,61 @@ object ExternalOpen {
     }
 
     private fun browser(context: Context, uri: Uri): Boolean {
-        // 0) 先挑一个能开 https 的浏览器（需要 manifest 里的 queries 声明）
-        val pm = context.packageManager
         val probe = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        val browserPackages = pm.queryIntentActivities(probe, 0)
-            .map { it.activityInfo.packageName }
-            .filter { it != context.packageName }
-            .distinct()
-        browserPackages.forEach { pkg ->
-            val explicit = Intent(probe).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (pm.resolveActivity(explicit, 0) != null) {
-                runCatching {
-                    context.startActivity(explicit)
-                    return true
-                }
-            }
+        // 不替用户按包名钦定第一个浏览器。先看系统实际能响应 VIEW 的组件：
+        // 只有确认存在本应用之外的处理者才弹选择器；没有则返回 false 交给调用方回退。
+        val handlers = runCatching {
+            context.packageManager.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrDefault(emptyList()).map {
+            ResolvedViewHandler(it.activityInfo.packageName, it.activityInfo.name)
         }
+        val plan = planBrowserChoice(handlers, context.packageName)
+        if (!plan.hasExternalBrowser) return false
 
-        // 1) 再试：排除自己让系统自己选
-        val base = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        base.putExtra(
-            Intent.EXTRA_EXCLUDE_COMPONENTS,
-            arrayOf(ComponentName(context, MainActivity::class.java)),
-        )
-        runCatching {
-            context.startActivity(base.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return true
+        val chooser = Intent.createChooser(probe, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 本应用也声明了 pixiv 域名的 VIEW。把自己从选择器里排除，UC 等外部浏览器才会出现。
+        if (plan.ownHandlers.isNotEmpty()) {
+            chooser.putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                plan.ownHandlers.map { ComponentName(it.packageName, it.activityName) }.toTypedArray(),
+            )
         }
-
-        return false
+        return runCatching {
+            context.startActivity(chooser)
+            true
+        }.getOrDefault(false)
     }
+}
+
+/** 系统解析出的 VIEW 处理组件（只保留包名/Activity 名，便于纯 JVM 测试选择策略）。 */
+internal data class ResolvedViewHandler(val packageName: String, val activityName: String)
+
+/** 弹系统浏览器选择器所需的决策；ownHandlers 仅用于从选择器中排除自身。 */
+internal data class BrowserChoice(
+    val externalPackages: List<String>,
+    val ownHandlers: List<ResolvedViewHandler>,
+) {
+    val hasExternalBrowser: Boolean get() = externalPackages.isNotEmpty()
+}
+
+/**
+ * 不再挑选第一个浏览器：保留所有第三方处理者供系统选择器展示，同时记录本应用自己的
+ * VIEW Activity 以便排除。同一组件被 PackageManager 返回多次时只计一次。
+ */
+internal fun planBrowserChoice(
+    handlers: List<ResolvedViewHandler>,
+    ownPackage: String,
+): BrowserChoice {
+    val distinct = handlers
+        .filter { it.packageName.isNotBlank() && it.activityName.isNotBlank() }
+        .distinct()
+    return BrowserChoice(
+        externalPackages = distinct
+            .asSequence()
+            .map { it.packageName }
+            .filter { it != ownPackage }
+            .distinct()
+            .toList(),
+        ownHandlers = distinct.filter { it.packageName == ownPackage },
+    )
 }
