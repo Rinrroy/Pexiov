@@ -38,7 +38,6 @@ import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -55,6 +54,7 @@ import com.nexio.pixiv.ui.components.FeedbackStageBar
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import java.time.Instant
 import java.time.ZoneId

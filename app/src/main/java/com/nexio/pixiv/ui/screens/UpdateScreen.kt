@@ -128,7 +128,6 @@ import com.haooz.nexioui.motion.resumeTween
 import com.haooz.nexioui.motion.resumeTweenBack
 import com.haooz.nexioui.navigationback.rememberNavigationBack
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -158,7 +157,9 @@ import com.nexio.pixiv.data.UpdateInfo
 import com.nexio.pixiv.data.UpdateInstaller
 import com.nexio.pixiv.ui.UpdateViewModel
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.LocalScrollToTopController
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -573,6 +574,7 @@ private fun UpdatePageContent(
         },
         overlay = { scrollBehavior, backdrop ->
             val material = checkNotNull(LocalTopBarMaterial.current)
+            val scrollToTop = LocalScrollToTopController.current
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
@@ -590,6 +592,8 @@ private fun UpdatePageContent(
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
+                    onBarClick = { scrollToTop?.scrollToTop() },
+                    onBarClickLabel = t(R.string.back_top),
                     startAction = { backdropAlpha, shadowAlpha ->
                         IconButton(
                             onClick = onBack,
@@ -1224,6 +1228,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
         },
         overlay = { scrollBehavior, backdrop ->
             val material = checkNotNull(LocalTopBarMaterial.current)
+            val scrollToTop = LocalScrollToTopController.current
             ProgressiveBlurTopBar(
                 backdrop = backdrop,
                 height = documentTopBarBlurHeight(),
@@ -1241,6 +1246,8 @@ private fun ChangelogPage(onClose: () -> Unit) {
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
+                    onBarClick = { scrollToTop?.scrollToTop() },
+                    onBarClickLabel = t(R.string.back_top),
                     startAction = { backdropAlpha, shadowAlpha ->
                         IconButton(
                             onClick = onClose,

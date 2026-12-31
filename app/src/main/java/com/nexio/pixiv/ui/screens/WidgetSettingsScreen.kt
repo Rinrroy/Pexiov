@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -57,6 +56,7 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.widget.RankingWidget
 import com.nexio.pixiv.widget.RankingWidgetProvider
 import com.nexio.pixiv.widget.WidgetPinReceiver

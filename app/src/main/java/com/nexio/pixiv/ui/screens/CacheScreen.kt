@@ -49,7 +49,6 @@ import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -68,6 +67,7 @@ import com.nexio.pixiv.ui.CacheViewModel
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.scrollEdge
 
 /** 清理确认弹窗的目标：全部或某一类。 */
 private sealed interface CacheClearTarget {

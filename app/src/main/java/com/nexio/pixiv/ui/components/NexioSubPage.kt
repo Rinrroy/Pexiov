@@ -64,6 +64,7 @@ fun NexioSubPage(
             // 顶栏与渐进模糊放在固定头部槽位：头部有额外控件时糊带按标准加高，且始终压在玻璃控件之下。
             headerBlur = { sb, backdrop ->
                 val material = checkNotNull(LocalTopBarMaterial.current)
+                val scrollToTop = LocalScrollToTopController.current
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
                     height = documentTopBarBlurHeight(headerOverlay = headerOverlay != null),
@@ -81,6 +82,8 @@ fun NexioSubPage(
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = sb,
                         materialState = material,
+                        onBarClick = { scrollToTop?.scrollToTop() },
+                        onBarClickLabel = t(R.string.back_top),
                         startAction = { backdropAlpha, shadowAlpha ->
                             IconButton(
                                 onClick = onBack,

@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +54,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -69,7 +67,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
@@ -93,11 +90,13 @@ import com.nexio.pixiv.ui.components.WorkArt
 import com.nexio.pixiv.ui.components.WorkCover
 import com.nexio.pixiv.ui.components.coverBand
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.scrollEdge
+import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.components.stateItem
+import com.nexio.pixiv.ui.components.topBarClickToTop
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
-import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 
 /**
@@ -443,7 +442,7 @@ fun PixivisionDetailScreen(
                 backdrop = backdrop,
                 onBack = onBack,
                 onShare = ::share,
-                onReturnToTop = { scope.launch { listState.animateToTopSmooth(density) } },
+                onReturnToTop = { scope.launch { listState.smoothScrollToTop(density) } },
             )
         },
     )
@@ -623,6 +622,7 @@ private fun PixivisionTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .topBarClickToTop(t(R.string.back_top), onReturnToTop)
             .padding(start = 16.dp, end = 16.dp, bottom = (16f - 12f * solid).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -645,16 +645,7 @@ private fun PixivisionTopBar(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (solidState) {
                         Row(
-                            Modifier
-                                .heightIn(min = 42.dp)
-                                .clip(ContinuousCapsule)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClickLabel = t(R.string.back_top),
-                                    onClick = onReturnToTop,
-                                ),
+                            Modifier.heightIn(min = 42.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             NexioText(
@@ -678,41 +669,6 @@ private fun PixivisionTopBar(
             solid = solid,
             iconSize = 24.dp,
         )
-    }
-}
-
-/** 与详情页一致的连续回顶：长文滑很远时也不分段停顿。 */
-private suspend fun LazyListState.animateToTopSmooth(density: Density) {
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset <= 0) return
-    val maxSpeed = with(density) { 5200.dp.toPx() }
-    val acceleration = with(density) { 26000.dp.toPx() }
-    val deceleration = with(density) { 32000.dp.toPx() }
-    val minSpeed = with(density) { 140.dp.toPx() }
-    scroll {
-        var speed = 0f
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.032f)
-            last = now
-            val topItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
-            val remaining = topItem?.let { (-it.offset).coerceAtLeast(0).toFloat() }
-            if (remaining != null && remaining <= 0.5f) break
-            if (remaining != null) {
-                val braking = sqrt(2f * deceleration * remaining)
-                val desired = minOf(maxSpeed, maxOf(minSpeed, braking))
-                speed = if (speed > desired) {
-                    (speed - deceleration * dt).coerceAtLeast(desired)
-                } else {
-                    (speed + acceleration * dt).coerceAtMost(desired)
-                }
-            } else {
-                speed = (speed + acceleration * dt).coerceAtMost(maxSpeed)
-            }
-            if (dt <= 0f) continue
-            val consumed = scrollBy(-speed * dt)
-            if (consumed >= -0.01f) break
-        }
     }
 }
 

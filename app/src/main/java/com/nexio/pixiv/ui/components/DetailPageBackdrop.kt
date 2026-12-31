@@ -73,12 +73,15 @@ fun DetailPageBackdrop(
     val mustRecord = rememberDocumentMustRecord(scrollBehavior, extraMustRecord)
     // 全页唯一顶栏材质实例：顶栏按钮、headerOverlay 分段控件、页内搜索框都读它，同帧显隐。
     val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
+    // 页面级回顶控制器：内容层经 scrollEdge 接线的滚动容器自动登记，顶栏点击时触发。
+    val scrollToTop = remember { ScrollToTopController() }
 
     // 二级页自己的弹层采样层：根部的 LocalOverlayDialogBackdrop 指向主页采样层，
     // 不覆盖的话搜索筛选 / 弹窗会去采被盖住的主页旧帧，玻璃出现残影、错位与透出。
     CompositionLocalProvider(
         LocalOverlayDialogBackdrop provides contentBackdrop,
         LocalTopBarMaterial provides topBarMaterial,
+        LocalScrollToTopController provides scrollToTop,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
             // Box 最后测量 matchParentSize 子项，让顶栏先写入 currentHeightPx。

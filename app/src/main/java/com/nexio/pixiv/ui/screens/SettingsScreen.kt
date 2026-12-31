@@ -54,7 +54,6 @@ import com.haooz.nexioui.icon.extended.Image
 import com.haooz.nexioui.icon.extended.Update
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -76,6 +75,7 @@ import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.UpdateViewModel
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds

@@ -68,7 +68,6 @@ import com.haooz.nexioui.navstack.LocalContentFrozen
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.scrollhaptic.scrollEndHaptic
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -85,6 +84,8 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.quietClick
+import com.nexio.pixiv.ui.components.scrollEdge
+import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -126,6 +127,7 @@ internal fun AboutScreen(
     val isTablet = isTabletWidth()
     val tabletHorizontalPadding = if (isTablet) 4.dp else 0.dp
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
     val backdrop = rememberAboutBlurBackdrop()
     // 无材质档玻璃全关：卡片退回标准实色，纹理模糊一并停用（采样层此时没挂，采不到东西）
@@ -200,6 +202,8 @@ internal fun AboutScreen(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
+                    onBarClick = { scope.launch { lazyListState.smoothScrollToTop(density) } },
+                    onBarClickLabel = t(R.string.back_top),
                     contentPadding = {},
                     startAction = { backdropAlpha, shadowAlpha ->
                         IconButton(

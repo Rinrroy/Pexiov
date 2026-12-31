@@ -67,7 +67,6 @@ import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -84,9 +83,11 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
+import com.nexio.pixiv.ui.components.LocalScrollToTopController
 import com.nexio.pixiv.ui.components.ResampleOnChange
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -482,6 +483,7 @@ fun AiScreen(
             // 顶栏渐进模糊带（Nexio DocumentPageScaffold 槽位）
             headerBlur = { scrollBehavior, backdrop ->
                 val material = checkNotNull(LocalTopBarMaterial.current)
+                val scrollToTop = LocalScrollToTopController.current
                 val baseBlur = documentTopBarBlurHeight()
                 ProgressiveBlurTopBar(
                     backdrop = backdrop,
@@ -501,6 +503,8 @@ fun AiScreen(
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = scrollBehavior,
                         materialState = material,
+                        onBarClick = { scrollToTop?.scrollToTop() },
+                        onBarClickLabel = t(R.string.back_top),
                         startAction = { backdropAlpha, shadowAlpha ->
                             IconButton(
                                 onClick = onBack,

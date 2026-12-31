@@ -99,7 +99,6 @@ import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.textbutton.TextButtonDefaults
@@ -141,6 +140,9 @@ import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import com.nexio.pixiv.ui.components.scrollEdge
+import com.nexio.pixiv.ui.components.smoothScrollToTop
+import com.nexio.pixiv.ui.components.topBarClickToTop
 import com.nexio.pixiv.ui.morph.LocalNovelCoverMotion
 import com.nexio.pixiv.ui.morph.LocalRelatedNovelSessions
 import com.nexio.pixiv.ui.morph.NovelCoverSource
@@ -178,6 +180,7 @@ fun NovelScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val clipboard = LocalClipboard.current
     val repository = remember { PixivRepository() }
     val viewModel: NovelViewModel = viewModel(key = "novel-${novel.id}") { NovelViewModel(novel) }
@@ -505,7 +508,7 @@ fun NovelScreen(
                     material = material,
                     backdrop = backdrop,
                     onBack = onBack,
-                    onReturnToTop = { scope.launch { listState.animateScrollToItem(0) } },
+                    onReturnToTop = { scope.launch { listState.smoothScrollToTop(density) } },
                     onMore = { showMore = true },
                 )
 
@@ -1007,6 +1010,7 @@ private fun NovelTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .topBarClickToTop(t(R.string.back_top), onReturnToTop)
             .padding(start = 16.dp, end = 16.dp, bottom = (16f - 12f * solid).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1029,14 +1033,7 @@ private fun NovelTopBar(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (solidState) {
                         Row(
-                            Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClickLabel = t(R.string.back_top),
-                                    onClick = onReturnToTop,
-                                ),
+                            Modifier.heightIn(min = 42.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             NexioText(

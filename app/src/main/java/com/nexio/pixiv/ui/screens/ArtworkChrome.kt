@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +76,7 @@ import com.nexio.pixiv.ui.components.EditBarAction
 import com.nexio.pixiv.ui.components.PexiovGlassActionBar
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.quietClick
+import com.nexio.pixiv.ui.components.topBarClickToTop
 
 /** 让第一项跨过网格的内容边距，其他作品仍沿用双列网格的留白。 */
 internal fun Modifier.bleedArtwork(edge: Dp) = layout { measurable, constraints ->
@@ -138,6 +138,7 @@ internal fun ArtworkTopBar(
     Row(
         Modifier.fillMaxWidth().statusBarsPadding()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .topBarClickToTop(t(R.string.back_top), onReturnToTop)
             .padding(start = 16.dp, end = 16.dp, bottom = (16f - 12f * solid).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -162,14 +163,7 @@ internal fun ArtworkTopBar(
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (solidState) {
                         Row(
-                            Modifier.heightIn(min = 42.dp).clip(ContinuousCapsule)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClickLabel = t(R.string.back_top),
-                                    onClick = onReturnToTop,
-                                ),
+                            Modifier.heightIn(min = 42.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             NexioText(
