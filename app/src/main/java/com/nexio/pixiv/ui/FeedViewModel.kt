@@ -85,7 +85,7 @@ class FeedViewModel(
     private var followNovelsNext: String? = null
     private var followNovelsJob: Job? = null
 
-    // ── 追更列表 · pixiv 云端追更（小说系列的 watchedSeriesIds） ──
+    // ── 追更列表 · pixiv 云端追更（小说 / 漫画系列的 watchedSeriesIds） ──
     internal var cloudWatch by mutableStateOf<List<com.nexio.pixiv.data.WatchSeries>?>(null)
         private set
     internal var cloudWatchLoading by mutableStateOf(false)

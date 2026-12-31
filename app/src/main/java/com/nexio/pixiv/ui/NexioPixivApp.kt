@@ -166,7 +166,9 @@ import com.nexio.pixiv.ui.screens.WidgetSettingsScreen
 import com.nexio.pixiv.ui.screens.XiaomiWidgetSettingsScreen
 import com.nexio.pixiv.ui.theme.NexioPixivTheme
 import com.nexio.pixiv.ui.theme.isAppInDarkTheme
+import com.nexio.pixiv.widget.RankingWidget
 import com.nexio.pixiv.widget.XiaomiWidgetPinning
+import com.nexio.pixiv.widget.widgetConfigLinkId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -253,14 +255,17 @@ sealed interface Page {
         override val key get() = "ai-settings"
     }
 
-    /** 桌面小组件设置页；[autoPin] 为 true 时进入后自动调起系统添加确认（长按图标快捷方式用）。 */
-    data class WidgetSettings(val autoPin: Boolean = false) : Page {
-        override val key get() = "widget-settings"
+    /**
+     * 桌面小组件设置页；[autoPin] 为 true 时进入后自动调起系统添加确认（长按图标快捷方式用）。
+     * [widgetId] 为 0 时设置应用级默认主图；大于 0 时只设置该桌面小组件实例的独立主图。
+     */
+    data class WidgetSettings(val autoPin: Boolean = false, val widgetId: Int = 0) : Page {
+        override val key get() = if (widgetId > 0) "widget-settings-$widgetId" else "widget-settings"
     }
 
-    /** 小米小部件设置页（小米手机专属 2×2 / 4×2）。 */
-    data object XiaomiWidgetSettings : Page {
-        override val key get() = "xiaomi-widget-settings"
+    /** 小米小部件设置页（小米手机专属 2×2 / 4×2 / 4×4）；[widgetId] > 0 时只设置该组件实例。 */
+    data class XiaomiWidgetSettings(val widgetId: Int = 0) : Page {
+        override val key get() = if (widgetId > 0) "xiaomi-widget-settings-$widgetId" else "xiaomi-widget-settings"
     }
 
     /** pixivision 特辑正文。 */
@@ -979,14 +984,28 @@ private fun NexioPixivAppContent(
                         raw == "pexiov://downloads" -> push(Page.Downloads)
                         raw == "pexiov://ai" -> push(Page.AiSettingsPage)
                         raw == "pexiov://mutes" -> push(Page.Mutes)
-                        raw.startsWith("pexiov://xiaomi-widgets") -> push(Page.XiaomiWidgetSettings)
-                        raw.startsWith("pexiov://widgets") -> push(
-                            if (XiaomiWidgetPinning.isMiuiLauncher(context)) {
-                                Page.XiaomiWidgetSettings
+                        raw.startsWith("pexiov://xiaomi-widgets") || raw.startsWith("pexiov://widgets") -> {
+                            // 小组件右上角设置按钮会带 ?widgetId=…；只接受当前仍登记在桌面的本应用组件。
+                            // 旧入口/失效的 id 回落到应用级默认设置页（widgetId = 0）。
+                            val widgetId = widgetConfigLinkId(raw)?.takeIf { RankingWidget.widgetExists(context, it) }
+                            val xiaomi = if (widgetId != null) {
+                                RankingWidget.isXiaomiWidget(context, widgetId)
+                            } else if (raw.startsWith("pexiov://xiaomi-widgets")) {
+                                true
                             } else {
-                                Page.WidgetSettings(autoPin = raw.contains("add=1"))
-                            },
-                        )
+                                XiaomiWidgetPinning.isMiuiLauncher(context)
+                            }
+                            push(
+                                if (xiaomi) {
+                                    Page.XiaomiWidgetSettings(widgetId = widgetId ?: 0)
+                                } else {
+                                    Page.WidgetSettings(
+                                        autoPin = raw.contains("add=1"),
+                                        widgetId = widgetId ?: 0,
+                                    )
+                                },
+                            )
+                        }
                         else -> com.nexio.pixiv.data.seriesRefFromLink(raw)?.let { push(Page.Series(it)) }
                     }
                     return@LaunchedEffect
@@ -1641,9 +1660,17 @@ private fun NexioPixivAppContent(
                                                 Page.AiSettingsPage -> AiScreen(onBack = { pop() })
                                                 is Page.WidgetSettings -> WidgetSettingsScreen(
                                                     onBack = { pop() },
+                                                    favorites = favorites,
+                                                    onOpenLogin = { push(Page.Login) },
                                                     autoPin = page.autoPin,
+                                                    widgetId = page.widgetId,
                                                 )
-                                                Page.XiaomiWidgetSettings -> XiaomiWidgetSettingsScreen(onBack = { pop() })
+                                                is Page.XiaomiWidgetSettings -> XiaomiWidgetSettingsScreen(
+                                                    onBack = { pop() },
+                                                    favorites = favorites,
+                                                    onOpenLogin = { push(Page.Login) },
+                                                    widgetId = page.widgetId,
+                                                )
                                                 Page.Collections -> CollectionsScreen(
                                                     onBack = { pop() },
                                                     onOpenCollection = { item ->
@@ -1766,7 +1793,7 @@ private fun NexioPixivAppContent(
                                                     onBack = { pop() },
                                                     onOpenAiTranslate = { push(Page.AiSettingsPage) },
                                                     onOpenWidget = { push(Page.WidgetSettings()) },
-                                                    onOpenXiaomiWidget = { push(Page.XiaomiWidgetSettings) },
+                                                    onOpenXiaomiWidget = { push(Page.XiaomiWidgetSettings()) },
                                                     onOpenPrivacy = { push(Page.PrivacySettings) },
                                                     onOpenAbout = { push(Page.About) },
                                                 )

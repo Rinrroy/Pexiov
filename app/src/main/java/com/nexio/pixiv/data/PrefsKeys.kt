@@ -51,8 +51,11 @@ object PrefsKeys {
     const val XIAOMI_PIN_WIDE = "xiaomi_pin_wide"
     const val XIAOMI_PIN_LARGE = "xiaomi_pin_large"
 
-    /** 小组件主图指定为某个作品 PID（> 0 时不再被日榜刷新覆盖）。 */
+    /** 应用级默认主图 PID（旧版全局设置原位兼容；> 0 时未单独设置的组件不再被日榜刷新覆盖）。 */
     const val WIDGET_CUSTOM_PID = "custom_pid"
+
+    /** 按 appWidgetId 保存的实例覆盖，集合元素格式为 "widgetId:pid"。 */
+    const val WIDGET_INSTANCE_PIDS = "instance_custom_pids"
 
     /** 全局浏览历史（作品 / 画师 / 特辑 / 珍藏册 共用一份列表）。 */
     const val HISTORY_ENTRIES = "history_entries"

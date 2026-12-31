@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
@@ -25,12 +26,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.scrollEdge
@@ -71,6 +75,7 @@ import com.nexio.pixiv.widget.systemPinOutcome
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,7 +88,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun WidgetSettingsScreen(
     onBack: () -> Unit,
+    favorites: FavoritesStore,
+    onOpenLogin: () -> Unit,
     autoPin: Boolean = false,
+    widgetId: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,6 +101,9 @@ internal fun WidgetSettingsScreen(
     var refreshing by remember { mutableStateOf(false) }
     var autoPinDone by remember { mutableStateOf(false) }
     var pinStatus by remember { mutableStateOf<String?>(null) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val pickerState = rememberWidgetFavoritePickerState()
+    val pidController = remember(context, widgetId) { WidgetPidController(context, widgetId) { snapshot = it } }
 
     fun refresh() {
         if (refreshing) return
@@ -100,9 +111,7 @@ internal fun WidgetSettingsScreen(
         scope.launch {
             try {
                 val fresh = withContext(Dispatchers.IO) {
-                    val next = RankingWidget.refreshSnapshot(context)
-                    if (next != null) RankingWidget.renderAll(context, next)
-                    next
+                    RankingWidget.refreshSnapshot(context, widgetId)
                 }
                 if (fresh != null) snapshot = fresh
             } finally {
@@ -111,8 +120,8 @@ internal fun WidgetSettingsScreen(
         }
     }
 
-    LaunchedEffect(context) {
-        val cached = withContext(Dispatchers.IO) { RankingWidget.cached(context) }
+    LaunchedEffect(context, widgetId) {
+        val cached = withContext(Dispatchers.IO) { RankingWidget.cached(context, widgetId) }
         if (snapshot == null) snapshot = cached
         refresh()
     }
@@ -208,8 +217,21 @@ internal fun WidgetSettingsScreen(
         }
     }
 
+    if (pickerOpen) {
+        WidgetFavoritePicker(
+            favorites = favorites,
+            controller = pidController,
+            state = pickerState,
+            onBack = { pickerOpen = false },
+            onOpenLogin = onOpenLogin,
+        )
+        return
+    }
+
     NexioSubPage(
-        title = I18n.t(R.string.home_screen_widget),
+        title = I18n.t(
+            if (widgetId > 0) R.string.widget_instance_settings_title else R.string.home_screen_widget,
+        ),
         onBack = onBack,
         recordKey = listOf(snapshot?.illustId, snapshot?.updatedAt, refreshing),
     ) { behavior, _, _ ->
@@ -230,6 +252,17 @@ internal fun WidgetSettingsScreen(
             item(key = "intro") {
                 Hint(
                     I18n.t(R.string.shows_todays_1_daily_ranking),
+                )
+            }
+            item(key = "cover-scope-hint") {
+                Hint(
+                    I18n.t(
+                        if (widgetId > 0) {
+                            R.string.widget_instance_hint
+                        } else {
+                            R.string.widget_default_cover_hint
+                        },
+                    ),
                 )
             }
             item(key = "actions") {
@@ -258,7 +291,13 @@ internal fun WidgetSettingsScreen(
                 }
             }
             item(key = "cover") {
-                WidgetPidCard { snapshot = it }
+                WidgetPidCard(
+                    controller = pidController,
+                    onOpenPicker = {
+                        pidController.clearMessage()
+                        pickerOpen = true
+                    },
+                )
             }
             item(key = "preview-small") {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -542,34 +581,150 @@ private fun CoverImage(snapshot: WidgetSnapshot?, modifier: Modifier = Modifier)
 }
 
 /**
+ * 小组件主图设置状态（安卓小组件页与小米小部件页共用）：
+ * PID 输入和「从收藏选择」都通过 [apply] 走同一套 setCustomPid 保存、渲染与回传路径。
+ * 控制器挂在设置页上，开关收藏选择面板、页面重组时输入内容、忙碌状态与提示不会丢。
+ */
+@Stable
+internal class WidgetPidController(
+    context: Context,
+    val widgetId: Int = 0,
+    private val onChanged: (WidgetSnapshot?) -> Unit,
+) {
+    private val appContext = context.applicationContext
+    private var defaultPid by mutableLongStateOf(RankingWidget.customPid(appContext))
+    private var overridePid by mutableLongStateOf(
+        if (widgetId > 0 && RankingWidget.hasOwnOverride(appContext, widgetId)) {
+            RankingWidget.effectivePid(appContext, widgetId)
+        } else {
+            0L
+        },
+    )
+
+    /** 当前实际生效的主图 PID（实例覆盖优先，否则跟随应用级默认）；0 表示日榜第一。 */
+    var currentPid by mutableLongStateOf(
+        if (widgetId > 0) RankingWidget.effectivePid(appContext, widgetId) else defaultPid,
+    )
+        private set
+    var draft by mutableStateOf(
+        (if (widgetId > 0) overridePid else defaultPid).takeIf { it > 0L }?.toString().orEmpty(),
+    )
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+
+    /** 这个组件自己设置了独立主图（应用级默认设置页则看默认 PID 是否非 0）。 */
+    val hasOwnPid: Boolean get() = if (widgetId > 0) overridePid > 0L else defaultPid > 0L
+
+    fun onDraftChange(input: String) {
+        draft = input.filter { it.isDigit() }.take(12)
+    }
+
+    fun clearMessage() {
+        message = null
+    }
+
+    /** 应用指定作品 PID；成功后更新输入框并回调最新快照，失败保留原主图与 PID。 */
+    suspend fun apply(pid: Long, failureRes: Int = R.string.widget_custom_pid_failed): Boolean {
+        if (busy || pid <= 0L) return false
+        busy = true
+        message = null
+        return try {
+            val snapshot = withContext(Dispatchers.IO) {
+                if (widgetId > 0) {
+                    RankingWidget.setWidgetCustomPid(appContext, widgetId, pid)
+                } else {
+                    RankingWidget.setCustomPid(appContext, pid)
+                }
+            }
+            if (snapshot != null) {
+                if (widgetId > 0) {
+                    overridePid = pid
+                } else {
+                    defaultPid = pid
+                }
+                currentPid = pid
+                draft = pid.toString()
+                onChanged(snapshot)
+                true
+            } else {
+                message = I18n.t(failureRes)
+                false
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            message = I18n.t(failureRes)
+            false
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun reset() {
+        if (busy) return
+        busy = true
+        message = null
+        try {
+            if (widgetId > 0) {
+                val fresh = withContext(Dispatchers.IO) {
+                    RankingWidget.clearWidgetCustomPid(appContext, widgetId)
+                }
+                overridePid = 0L
+                defaultPid = RankingWidget.customPid(appContext)
+                currentPid = RankingWidget.effectivePid(appContext, widgetId)
+                draft = ""
+                onChanged(fresh)
+            } else {
+                val fresh = withContext(Dispatchers.IO) { RankingWidget.clearCustomPid(appContext) }
+                defaultPid = RankingWidget.customPid(appContext)
+                currentPid = defaultPid
+                draft = ""
+                if (fresh != null) onChanged(fresh)
+            }
+        } finally {
+            busy = false
+        }
+    }
+}
+
+/**
  * 指定 PID 作主图卡片（安卓小组件页与小米小部件页共用）：
- * 输入 pixiv 作品 PID，确认后把该作品封面设成小组件主图；之后日榜刷新不再覆盖。
+ * 继续支持手输 pixiv 作品 PID，也可「从收藏选择」搜索并选中作品；确认后把该作品封面设成小组件主图，
+ * 之后日榜刷新不再覆盖。
  */
 @Composable
-internal fun WidgetPidCard(onChanged: (WidgetSnapshot?) -> Unit) {
-    val context = LocalContext.current
+internal fun WidgetPidCard(
+    controller: WidgetPidController,
+    onOpenPicker: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var currentPid by remember { mutableLongStateOf(RankingWidget.customPid(context)) }
-    var draft by remember { mutableStateOf(currentPid.takeIf { it > 0L }?.toString().orEmpty()) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PreviewLabel(
-                title = I18n.t(R.string.widget_custom_pid),
-                summary = if (currentPid > 0L) {
-                    I18n.t(R.string.widget_custom_pid_active, currentPid.toString())
-                } else {
-                    I18n.t(R.string.widget_custom_pid_desc)
+                title = I18n.t(
+                    if (controller.widgetId > 0) R.string.widget_instance_cover_title else R.string.widget_custom_pid,
+                ),
+                summary = when {
+                    controller.hasOwnPid -> {
+                        I18n.t(R.string.widget_custom_pid_active, controller.currentPid.toString())
+                    }
+                    controller.widgetId > 0 && controller.currentPid > 0L -> {
+                        I18n.t(R.string.widget_instance_follows_default_pid, controller.currentPid.toString())
+                    }
+                    controller.widgetId > 0 -> I18n.t(R.string.widget_instance_follows_default_daily)
+                    else -> I18n.t(R.string.widget_custom_pid_desc)
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
             TextField(
-                value = draft,
-                onValueChange = { input -> draft = input.filter { it.isDigit() }.take(12) },
+                value = controller.draft,
+                onValueChange = controller::onDraftChange,
                 label = I18n.t(R.string.widget_custom_pid_hint),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -577,43 +732,34 @@ internal fun WidgetPidCard(onChanged: (WidgetSnapshot?) -> Unit) {
             FlatTextButton(
                 text = I18n.t(R.string.widget_custom_pid_apply),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
-                enabled = !busy && draft.toLongOrNull()?.let { it > 0L } == true,
+                enabled = !controller.busy && controller.draft.toLongOrNull()?.let { it > 0L } == true,
                 onClick = {
-                    val pid = draft.toLongOrNull() ?: return@FlatTextButton
-                    busy = true
-                    message = null
-                    scope.launch {
-                        val snapshot = withContext(Dispatchers.IO) { RankingWidget.setCustomPid(context, pid) }
-                        if (snapshot != null) {
-                            currentPid = pid
-                            onChanged(snapshot)
-                        } else {
-                            message = I18n.t(R.string.widget_custom_pid_failed)
-                        }
-                        busy = false
-                    }
+                    val pid = controller.draft.toLongOrNull() ?: return@FlatTextButton
+                    scope.launch { controller.apply(pid) }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (currentPid > 0L) {
+            FlatTextButton(
+                text = I18n.t(R.string.widget_favorite_pick),
+                enabled = !controller.busy,
+                onClick = onOpenPicker,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (controller.hasOwnPid) {
                 FlatTextButton(
-                    text = I18n.t(R.string.widget_custom_pid_reset),
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        message = null
-                        scope.launch {
-                            val fresh = withContext(Dispatchers.IO) { RankingWidget.clearCustomPid(context) }
-                            currentPid = RankingWidget.customPid(context)
-                            if (currentPid <= 0L) draft = ""
-                            if (fresh != null) onChanged(fresh)
-                            busy = false
-                        }
-                    },
+                    text = I18n.t(
+                        if (controller.widgetId > 0) {
+                            R.string.widget_instance_reset
+                        } else {
+                            R.string.widget_custom_pid_reset
+                        },
+                    ),
+                    enabled = !controller.busy,
+                    onClick = { scope.launch { controller.reset() } },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            message?.let { text ->
+            controller.message?.let { text ->
                 NexioText(
                     text = text,
                     style = NexioTheme.textStyles.footnote1,
