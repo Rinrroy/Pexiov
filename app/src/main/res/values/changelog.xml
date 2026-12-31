@@ -23,6 +23,7 @@
         <item>Performance &amp; stability: deep detail nesting mounts only an active window; history writes are merged in the background and Recommend / novel ranking refresh races are fixed; AuthManager init fix; NexioUI 0.2.5 and SoftGlass 0.1.15.</item>
         <item>Onboarding: Basic settings adds multi-page viewing, novel reading mode, tap top bar to scroll to top, AI works and Enable local features; fixed the glass blob on Continue / Back, pinned the back button while switching steps, and polished the top fade and Continue button transition.</item>
         <item>Feedback, announcements, donations, analytics, PixShaft relay and official site links all move to pexiov.com.</item>
+        <item>Fixed novel detail taps: the hidden home dock no longer swallows taps on the bottom action bar (Start reading / Like / Export / Share) or related works, and related works now open reliably.</item>
         <item>Thanks to everyone who helped Pexiov with PRs, feedback and suggestions (@SystemTemp, @SoxiaLiSA, @Star-ZER0, @kkj-luna and more).</item>
     </string-array>
     <string-array name="changelog_1_7_0_1">

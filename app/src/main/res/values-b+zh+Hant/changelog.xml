@@ -23,6 +23,7 @@
         <item>效能與穩定性：詳情深層巢狀改為活躍視窗掛載；歷史落盤改為背景合併寫入並修正推薦 / 小說榜刷新競態；AuthManager 初始化修正；NexioUI 0.2.5 與 SoftGlass 0.1.15 升級。</item>
         <item>引導頁：基本設定新增多圖查看方式、小說閱讀方式、點擊頂欄回到頂部、AI 作品與啟用本機功能；修正繼續 / 返回按鈕玻璃殘影，固定切頁返回鍵，並完善正文頂部漸隱與繼續按鈕切換。</item>
         <item>回饋、公告、捐款、統計、PixShaft 中轉與官網連結統一切換至 pexiov.com 網域。</item>
+        <item>修復小說詳情頁點按失靈：收起的主頁底欄不再攔截底部操作欄（開始閱讀 \/ 喜歡 \/ 匯出 \/ 分享）與相關推薦；相關推薦現在可以正常開啟。</item>
         <item>感謝所有透過 PR、回饋與建議幫助 Pexiov 的朋友（@SystemTemp、@SoxiaLiSA、@Star-ZER0、@kkj-luna 等）。</item>
     </string-array>
     <string-array name="changelog_1_7_0_1">
