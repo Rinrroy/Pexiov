@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -16,10 +17,13 @@ import com.nexio.pixiv.data.NovelBatch
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.data.R18Recommend
 import com.nexio.pixiv.data.RecommendBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -36,6 +40,10 @@ class RecommendViewModel internal constructor(
     private val manga: suspend (String?) -> RecommendBatch,
     private val novelPage: suspend (String?) -> NovelBatch,
     private val features: suspend () -> List<PixivisionItem>,
+    /** 官网 R-18 推荐（app-api 推荐流不返回 R-18）；只在一「要看 R-18」的口径下才调用。 */
+    private val r18Illusts: suspend () -> List<Illust> = { emptyList() },
+    private val r18Mangas: suspend () -> List<Illust> = { emptyList() },
+    private val r18Novels: suspend () -> List<Novel> = { emptyList() },
     scope: CoroutineScope? = null,
 ) : ViewModel() {
     constructor() : this(PixivRepository())
@@ -46,6 +54,9 @@ class RecommendViewModel internal constructor(
         repository::recommendedManga,
         repository::recommendedNovels,
         { PixivisionApi.list(10) },
+        { R18Recommend.illusts() },
+        { R18Recommend.mangas() },
+        { R18Recommend.novels() },
     )
 
     private val requests = scope ?: viewModelScope
@@ -205,7 +216,7 @@ class RecommendViewModel internal constructor(
         loading = !isRefresh
         // 特辑卡片单独拉：它挂了不影响推荐列表
         featureJob = request(features) { result -> result.onSuccess { pixivision = it } }
-        job = request({ illustrations(null) }) { result ->
+        job = request({ withR18Top({ illustrations(null) }) { r18Illusts() } }) { result ->
             result
                 .onSuccess { batch ->
                     illustPages.replace(batch.items, keepAsIs = true)
@@ -228,7 +239,7 @@ class RecommendViewModel internal constructor(
         mangaLoadingMore = false
         mangaRefreshing = isRefresh
         mangaLoading = !isRefresh
-        mangaJob = request({ manga(null) }) { result ->
+        mangaJob = request({ withR18Top({ manga(null) }) { r18Mangas() } }) { result ->
             result
                 .onSuccess { batch ->
                     mangaPages.replace(batch.items, keepAsIs = true)
@@ -251,7 +262,7 @@ class RecommendViewModel internal constructor(
         novelsLoadingMore = false
         novelsRefreshing = isRefresh
         novelsLoading = !isRefresh
-        novelsJob = request({ novelPage(null) }) { result ->
+        novelsJob = request({ withR18TopNovels({ novelPage(null) }) { r18Novels() } }) { result ->
             result
                 .onSuccess { batch ->
                     novelPages.replace(batch.items, keepAsIs = true)
@@ -263,6 +274,35 @@ class RecommendViewModel internal constructor(
             novelsLoading = false
             novelsRefreshing = false
         }
+    }
+
+    /**
+     * 请求口径要看 R-18 时，把官网 R-18 推荐并到 app-api 推荐流前面（app-api 推荐流不出 R-18）。
+     * 两路并发：官网首页整包很大，串行会把首屏拖成「app-api 时间 + 官网时间」。
+     */
+    private suspend fun withR18Top(batch: suspend () -> RecommendBatch, r18: suspend () -> List<Illust>): RecommendBatch =
+        coroutineScope {
+            val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
+            val base = batch()
+            val extra = extraTask?.await().orEmpty()
+            if (extra.isEmpty()) base else base.copy(items = (extra + base.items).distinctBy { it.id })
+        }
+
+    private suspend fun withR18TopNovels(batch: suspend () -> NovelBatch, r18: suspend () -> List<Novel>): NovelBatch =
+        coroutineScope {
+            val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
+            val base = batch()
+            val extra = extraTask?.await().orEmpty()
+            if (extra.isEmpty()) base else base.copy(items = (extra + base.items).distinctBy { it.id })
+        }
+
+    /** 官网 R-18 推荐是增强项：失败或超时就当没有，但不能吞掉协程取消。 */
+    private suspend fun <T> r18OrEmpty(block: suspend () -> List<T>): List<T> = try {
+        block()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** 触底续接：按当前分类带上一批的 next_url 拉下一页，按 id 去重追加。 */
