@@ -222,6 +222,7 @@
     <string name="confirm_sign_out">ログアウトしますか？</string>
     <string name="exit">ログアウト</string>
     <string name="sign_out_summary">端末の「好き」は残ります。同期と R-18 ランキングは利用できなくなります</string>
+    <string name="top_bar_scroll_to_top">トップバーをタップして先頭に戻る</string>
     <string name="back_top">先頭に戻る</string>
     <string name="view_cover">表紙を表示</string>
     <string name="view_full_image">拡大表示</string>

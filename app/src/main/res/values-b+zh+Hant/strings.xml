@@ -222,6 +222,7 @@
     <string name="confirm_sign_out">要登出嗎？</string>
     <string name="exit">登出</string>
     <string name="sign_out_summary">保留本機喜歡的作品。登出後無法同步或查看 R-18 排行</string>
+    <string name="top_bar_scroll_to_top">點擊頂欄回到頂部</string>
     <string name="back_top">回到頂端</string>
     <string name="view_cover">查看封面</string>
     <string name="view_full_image">查看大圖</string>

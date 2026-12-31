@@ -172,6 +172,7 @@ object PrefsKeys {
     const val DETAIL_DEFAULT_EXPANDED = "detail_default_expanded"
 
     /** 作品详情页评论区默认折叠（先收起，点评论标题行的按钮再摊开）。 */
+    const val TOP_BAR_SCROLL_TO_TOP = "top_bar_scroll_to_top"
     const val DETAIL_COMMENTS_COLLAPSED = "detail_comments_collapsed"
 
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */

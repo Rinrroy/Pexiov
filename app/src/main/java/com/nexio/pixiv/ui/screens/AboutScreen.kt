@@ -86,6 +86,7 @@ import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.smoothScrollToTop
+import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -202,7 +203,7 @@ internal fun AboutScreen(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
-                    onBarClick = { scope.launch { lazyListState.smoothScrollToTop(density) } },
+                    onBarClick = topBarScrollAction { scope.launch { lazyListState.smoothScrollToTop(density) } },
                     onBarClickLabel = t(R.string.back_top),
                     contentPadding = {},
                     startAction = { backdropAlpha, shadowAlpha ->

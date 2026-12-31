@@ -222,6 +222,7 @@
     <string name="confirm_sign_out">退出登录？</string>
     <string name="exit">退出</string>
     <string name="sign_out_summary">保留本机喜欢。退出后无法同步或查看 R-18 排行</string>
+    <string name="top_bar_scroll_to_top">点击顶栏回到顶部</string>
     <string name="back_top">回到顶部</string>
     <string name="view_cover">查看封面</string>
     <string name="view_full_image">查看大图</string>

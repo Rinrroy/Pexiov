@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.scrolledge.scrollEdge as nexioScrollEdge
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.nexio.pixiv.data.AppSettings
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 
@@ -45,17 +46,23 @@ class ScrollToTopController {
 /** 页面壳下发的回顶控制器；不在任何页面壳内时为 null，滚动容器只接边缘上报。 */
 val LocalScrollToTopController = compositionLocalOf<ScrollToTopController?> { null }
 
+/** 关闭时不注册点击动作，让顶栏按钮和滚动手势照常响应。 */
+internal fun topBarScrollAction(action: () -> Unit): (() -> Unit)? = action.takeIf { AppSettings.topBarScrollToTop }
+
 /**
  * 自定义沉浸式顶栏的「整条可点回顶」：无涟漪、不裁圆角，加在顶栏 Row 上（位于状态栏留白之后、
  * 内边距之前）；返回键、搜索等子按钮与标题自身的点击优先响应，互不影响。
  */
-internal fun Modifier.topBarClickToTop(label: String, onClick: () -> Unit): Modifier = clickable(
-    interactionSource = null,
-    indication = null,
-    role = Role.Button,
-    onClickLabel = label,
-    onClick = onClick,
-)
+internal fun Modifier.topBarClickToTop(label: String, onClick: () -> Unit): Modifier {
+    val action = topBarScrollAction(onClick) ?: return this
+    return clickable(
+        interactionSource = null,
+        indication = null,
+        role = Role.Button,
+        onClickLabel = label,
+        onClick = action,
+    )
+}
 
 /** 与 NexioUI 的 scrollEdge 同签名，额外把滚动容器登记为当前页面顶栏的回顶目标。 */
 fun Modifier.scrollEdge(

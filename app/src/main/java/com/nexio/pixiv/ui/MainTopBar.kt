@@ -31,6 +31,7 @@ import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
+import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.screens.rankingTitleAlpha
 
 /**
@@ -94,7 +95,7 @@ internal fun MainTopBar(
                 },
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,
-                onBarClick = onScrollToTop,
+                onBarClick = topBarScrollAction(onScrollToTop),
                 onBarClickLabel = t(R.string.back_top),
                 startAction = if (editingHost != null) {
                     { backdropAlpha, shadowAlpha ->

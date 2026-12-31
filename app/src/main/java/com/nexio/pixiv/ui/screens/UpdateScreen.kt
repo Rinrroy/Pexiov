@@ -160,6 +160,7 @@ import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.LocalScrollToTopController
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.scrollEdge
+import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.data.ChangelogEntry
 import com.nexio.pixiv.ui.data.changelogData
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -592,7 +593,7 @@ private fun UpdatePageContent(
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
-                    onBarClick = { scrollToTop?.scrollToTop() },
+                    onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
                     onBarClickLabel = t(R.string.back_top),
                     startAction = { backdropAlpha, shadowAlpha ->
                         IconButton(
@@ -1246,7 +1247,7 @@ private fun ChangelogPage(onClose: () -> Unit) {
                     titleModifier = Modifier.padding(horizontal = 14.dp),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
-                    onBarClick = { scrollToTop?.scrollToTop() },
+                    onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
                     onBarClickLabel = t(R.string.back_top),
                     startAction = { backdropAlpha, shadowAlpha ->
                         IconButton(

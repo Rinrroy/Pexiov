@@ -82,7 +82,7 @@ fun NexioSubPage(
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = sb,
                         materialState = material,
-                        onBarClick = { scrollToTop?.scrollToTop() },
+                        onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
                         onBarClickLabel = t(R.string.back_top),
                         startAction = { backdropAlpha, shadowAlpha ->
                             IconButton(

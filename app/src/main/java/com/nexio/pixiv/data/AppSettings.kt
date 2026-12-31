@@ -221,6 +221,9 @@ object AppSettings {
     var detailDefaultExpanded by mutableStateOf(false)
         private set
 
+    var topBarScrollToTop by mutableStateOf(true)
+        private set
+
     /** 作品详情页评论区默认折叠：进详情先把评论区收起来，点开再看。 */
     var detailCommentsCollapsed by mutableStateOf(false)
         private set
@@ -252,6 +255,11 @@ object AppSettings {
     fun updateDetailDefaultExpanded(value: Boolean) {
         detailDefaultExpanded = value
         persistBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, value)
+    }
+
+    fun updateTopBarScrollToTop(value: Boolean) {
+        topBarScrollToTop = value
+        persistBoolean(PrefsKeys.TOP_BAR_SCROLL_TO_TOP, value)
     }
 
     fun updateDetailCommentsCollapsed(value: Boolean) {
@@ -337,6 +345,7 @@ object AppSettings {
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
+        topBarScrollToTop = prefs.getBoolean(PrefsKeys.TOP_BAR_SCROLL_TO_TOP, true)
         detailCommentsCollapsed = prefs.getBoolean(PrefsKeys.DETAIL_COMMENTS_COLLAPSED, false)
         longPressBookmark = prefs.getBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, true)
         bookmarkSkipLocal = prefs.getBoolean(PrefsKeys.BOOKMARK_SKIP_LOCAL, false)

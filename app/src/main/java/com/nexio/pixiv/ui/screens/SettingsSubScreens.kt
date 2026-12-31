@@ -408,6 +408,12 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
+                checked = AppSettings.topBarScrollToTop,
+                onCheckedChange = AppSettings::updateTopBarScrollToTop,
+                title = t(R.string.top_bar_scroll_to_top),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
                 checked = AppSettings.detailDefaultExpanded,
                 onCheckedChange = { AppSettings.updateDetailDefaultExpanded(it) },
                 title = t(R.string.expand_details_by_default),

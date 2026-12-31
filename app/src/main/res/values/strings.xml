@@ -227,6 +227,7 @@
     <string name="confirm_sign_out">Sign out?</string>
     <string name="exit">Sign out</string>
     <string name="sign_out_summary">Local likes stay on this device. Sync and R-18 rankings will be unavailable.</string>
+    <string name="top_bar_scroll_to_top">Tap the top bar to scroll to the top</string>
     <string name="back_top">Back to top</string>
     <string name="view_cover">View cover</string>
     <string name="view_full_image">View full image</string>

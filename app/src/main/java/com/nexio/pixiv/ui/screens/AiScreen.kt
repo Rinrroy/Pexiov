@@ -89,6 +89,7 @@ import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
+import com.nexio.pixiv.ui.components.topBarScrollAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -503,7 +504,7 @@ fun AiScreen(
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = scrollBehavior,
                         materialState = material,
-                        onBarClick = { scrollToTop?.scrollToTop() },
+                        onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
                         onBarClickLabel = t(R.string.back_top),
                         startAction = { backdropAlpha, shadowAlpha ->
                             IconButton(
