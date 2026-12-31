@@ -1,10 +1,10 @@
 {
   "formatVersion": "1.1",
   "component": {
-    "url": "../../nexioui/0.2.4-pexiov2/nexioui-0.2.4-pexiov2.module",
+    "url": "../../nexioui/0.2.4-pexiov5/nexioui-0.2.4-pexiov5.module",
     "group": "com.github.HaoZai000.NexioUI",
     "module": "nexioui",
-    "version": "0.2.4-pexiov2",
+    "version": "0.2.4-pexiov5",
     "attributes": {
       "org.gradle.status": "release"
     }
@@ -64,12 +64,12 @@
       "files": [
         {
           "name": "nexioui.aar",
-          "url": "nexioui-android-0.2.4-pexiov2.aar",
-          "size": 4374046,
-          "sha512": "1278e02b938c951ec23c36f4e24f6bff00f5678bbe059d90a74974f824bd135bc74e7c3afe934cdf9539d23d636a87d3cd3d3484b9cca58e415a25a1fdbd1e62",
-          "sha256": "91f2c66ed516a2eec3670de6c2dece0cdb05d06fb203d362ad0749801c0accf3",
-          "sha1": "9aba5c64027702589ca5d3c03b298a6a87c05e95",
-          "md5": "5f7f580b28160fdb5f9a63d001bae22f"
+          "url": "nexioui-android-0.2.4-pexiov5.aar",
+          "size": 4375192,
+          "sha512": "7b59f4ebeb3c14fcb65ee552747cc67e923beeaf001b9ff55475fdd69e88d68a161526313989c8a96b1cd2075441aa39a450479b26fb836d7e43c6932bcf5d76",
+          "sha256": "54d3718ad9c05344effc9b7dbfb724a383ba42944c3e99f2922b33883d04a05a",
+          "sha1": "4057e64e29ac89279ed9a4a912683b9f73831c9f",
+          "md5": "f9e75ccff0567a88fb3a8f5c6706972f"
         }
       ]
     },
@@ -143,12 +143,12 @@
       "files": [
         {
           "name": "nexioui.aar",
-          "url": "nexioui-android-0.2.4-pexiov2.aar",
-          "size": 4374046,
-          "sha512": "1278e02b938c951ec23c36f4e24f6bff00f5678bbe059d90a74974f824bd135bc74e7c3afe934cdf9539d23d636a87d3cd3d3484b9cca58e415a25a1fdbd1e62",
-          "sha256": "91f2c66ed516a2eec3670de6c2dece0cdb05d06fb203d362ad0749801c0accf3",
-          "sha1": "9aba5c64027702589ca5d3c03b298a6a87c05e95",
-          "md5": "5f7f580b28160fdb5f9a63d001bae22f"
+          "url": "nexioui-android-0.2.4-pexiov5.aar",
+          "size": 4375192,
+          "sha512": "7b59f4ebeb3c14fcb65ee552747cc67e923beeaf001b9ff55475fdd69e88d68a161526313989c8a96b1cd2075441aa39a450479b26fb836d7e43c6932bcf5d76",
+          "sha256": "54d3718ad9c05344effc9b7dbfb724a383ba42944c3e99f2922b33883d04a05a",
+          "sha1": "4057e64e29ac89279ed9a4a912683b9f73831c9f",
+          "md5": "f9e75ccff0567a88fb3a8f5c6706972f"
         }
       ]
     },
@@ -165,13 +165,13 @@
       },
       "files": [
         {
-          "name": "nexioui-android-0.2.4-pexiov2-sources.jar",
-          "url": "nexioui-android-0.2.4-pexiov2-sources.jar",
-          "size": 1156690,
-          "sha512": "c0438e7858ae7e8118511b92355c28ea30db426367846af1910ff931cc20f7701d0f5d6565f518b0b8ce0d5c6e90f5469dd2df9669f4846c5011c4dc48bd4f9e",
-          "sha256": "a70bdbecf2831815bba708d0a6ed58200a3bd17a117154d08878d2672f5ffd6d",
-          "sha1": "c6a51bcdeb295533271a0a99a6a6c8d055dc27f2",
-          "md5": "48c5aeff96a9493000ade71d710b6376"
+          "name": "nexioui-android-0.2.4-pexiov5-sources.jar",
+          "url": "nexioui-android-0.2.4-pexiov5-sources.jar",
+          "size": 1157143,
+          "sha512": "38939fd047212b6983e07d15c0b001343f278959afc2fae5bc439223a544881c42707133166deb485246205080d02065ef437f6cad22429ce28b9d0aa28d828e",
+          "sha256": "a2e105caee159b4d77fd372cdcabda10483cc641876fb83864fd6133fdb3497f",
+          "sha1": "cd3713468f186a7b36cb408e484d642acc9818a6",
+          "md5": "71a3c4a9b9272e4692973b1aefdc0f0c"
         }
       ]
     }

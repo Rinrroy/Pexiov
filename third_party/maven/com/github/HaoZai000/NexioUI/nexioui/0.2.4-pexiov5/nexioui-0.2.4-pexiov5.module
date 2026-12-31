@@ -3,7 +3,7 @@
   "component": {
     "group": "com.github.HaoZai000.NexioUI",
     "module": "nexioui",
-    "version": "0.2.4-pexiov2",
+    "version": "0.2.4-pexiov5",
     "attributes": {
       "org.gradle.status": "release"
     }
@@ -61,8 +61,8 @@
       ],
       "files": [
         {
-          "name": "nexioui-metadata-0.2.4-pexiov2.jar",
-          "url": "nexioui-0.2.4-pexiov2.jar",
+          "name": "nexioui-metadata-0.2.4-pexiov5.jar",
+          "url": "nexioui-0.2.4-pexiov5.jar",
           "size": 261536,
           "sha512": "7700faebe5dd74554175c14ede82cbcfed086d43be4e01c3681196a4ed0c23dbc28c7a5e170f620fb3a9e8e2946117eee483056b2013674e966ea4a960c0d3a4",
           "sha256": "6bab0f56d1bfc6c7bbdef49dc67e21da19ddbe5954d352150df6f5f73924df27",
@@ -83,13 +83,13 @@
       },
       "files": [
         {
-          "name": "nexioui-kotlin-0.2.4-pexiov2-sources.jar",
-          "url": "nexioui-0.2.4-pexiov2-sources.jar",
-          "size": 1134137,
-          "sha512": "c1cfbcfded25c5f7de586bd164f91282ae9f621b2d2e64cfdc1018aaedc5fad8e69e5eb70b85e7a2b579f2f7ba786624143bc7d492c2df7d0d917d7a3c4033e8",
-          "sha256": "d9ee9c7944e91a843db4082f0f9498203a25c1a08676ff882b2ccf8dcf33943b",
-          "sha1": "e2d058b6b897e24aaf43134bd2528709988086bb",
-          "md5": "dfb4b928f7e0196b264004f1b38f3177"
+          "name": "nexioui-kotlin-0.2.4-pexiov5-sources.jar",
+          "url": "nexioui-0.2.4-pexiov5-sources.jar",
+          "size": 1134590,
+          "sha512": "b8254acad14cd134e1e53adcfe4a7d840456525a1fa1f5d185cb3c5ccf194abb2fa1d70699be014d9ece91b74dd798ecd7b69054d47bddbd159870d95225cf9e",
+          "sha256": "09231a967b5af0cf643de1b183f1454b1c408387fdf79305c49334194b775e25",
+          "sha1": "b3b8156740aba3de33e284f2364e379ad84a41af",
+          "md5": "b87c65733895a5e3d37729e6a83c1849"
         }
       ]
     },
@@ -103,10 +103,10 @@
         "org.jetbrains.kotlin.platform.type": "androidJvm"
       },
       "available-at": {
-        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "url": "../../nexioui-android/0.2.4-pexiov5/nexioui-android-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-android",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     },
     {
@@ -119,10 +119,10 @@
         "org.jetbrains.kotlin.platform.type": "androidJvm"
       },
       "available-at": {
-        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "url": "../../nexioui-android/0.2.4-pexiov5/nexioui-android-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-android",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     },
     {
@@ -137,10 +137,10 @@
         "org.jetbrains.kotlin.platform.type": "androidJvm"
       },
       "available-at": {
-        "url": "../../nexioui-android/0.2.4-pexiov2/nexioui-android-0.2.4-pexiov2.module",
+        "url": "../../nexioui-android/0.2.4-pexiov5/nexioui-android-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-android",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     },
     {
@@ -153,10 +153,10 @@
         "org.jetbrains.kotlin.platform.type": "jvm"
       },
       "available-at": {
-        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "url": "../../nexioui-jvm/0.2.4-pexiov5/nexioui-jvm-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-jvm",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     },
     {
@@ -169,10 +169,10 @@
         "org.jetbrains.kotlin.platform.type": "jvm"
       },
       "available-at": {
-        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "url": "../../nexioui-jvm/0.2.4-pexiov5/nexioui-jvm-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-jvm",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     },
     {
@@ -187,10 +187,10 @@
         "org.jetbrains.kotlin.platform.type": "jvm"
       },
       "available-at": {
-        "url": "../../nexioui-jvm/0.2.4-pexiov2/nexioui-jvm-0.2.4-pexiov2.module",
+        "url": "../../nexioui-jvm/0.2.4-pexiov5/nexioui-jvm-0.2.4-pexiov5.module",
         "group": "com.github.HaoZai000.NexioUI",
         "module": "nexioui-jvm",
-        "version": "0.2.4-pexiov2"
+        "version": "0.2.4-pexiov5"
       }
     }
   ]
