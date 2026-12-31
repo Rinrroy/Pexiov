@@ -1221,6 +1221,12 @@ private fun NexioPixivAppContent(
                                 maxOf(homeDockBlur, morphDock?.blurFactor ?: 0f, novelSessions.progress).coerceIn(0f, 1f)
                             }
                             val dockScale: () -> Float = { 1f - (1f - DockExitScale) * dockProgress() }
+                            // 底栏视觉上已完全收起（低于绘制阈值）就不再挂载：它画在小说封面形变浮层之上，
+                            // 留在树里会一直拦截底部操作栏与列表底部的点按。用 derivedStateOf 只在跨阈值时重组。
+                            val dockProgressLatest = rememberUpdatedState(dockProgress)
+                            val homeDockDrawn by remember {
+                                derivedStateOf { dockShouldDrawLayer(dockProgressLatest.value()) }
+                            }
                             // 底栏导航项只跟语言变；切 tab / 其它状态变化时不再每次新建 List 与回调，减少顶栏底栏无谓重组。
                             val homeNavItems = remember(I18n.locale) { HomeTab.entries.map { it.navigationItem() } }
                             val selectTabLatest = rememberUpdatedState<(Int) -> Unit>({ selectTab(it) })
@@ -1259,7 +1265,10 @@ private fun NexioPixivAppContent(
                                         // 编辑底栏同时升起；主界面有详情形变会话（一镜到底）时原底栏按卡片是否压底栏
                                         // 400ms 让位、返回跟随缩放进度恢复。
                                         if (!isTablet) {
-                                            val originalDockGone = (homeDockAway && homeDockTarget) || morphDock?.hidden == true
+                                            val originalDockGone =
+                                                (homeDockAway && homeDockTarget) ||
+                                                    morphDock?.hidden == true ||
+                                                    !homeDockDrawn
                                             Box(
                                                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                                                 contentAlignment = Alignment.BottomCenter,

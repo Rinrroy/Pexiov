@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -146,6 +147,7 @@ import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.components.topBarClickToTop
+import com.nexio.pixiv.ui.morph.LocalNovelCoverClick
 import com.nexio.pixiv.ui.morph.LocalNovelCoverMotion
 import com.nexio.pixiv.ui.morph.LocalRelatedNovelSessions
 import com.nexio.pixiv.ui.morph.NovelCoverSource
@@ -474,7 +476,17 @@ fun NovelScreen(
                             }
                         } else {
                             items(relatedNovels, key = { "related-${it.id}" }) { work ->
-                                NovelCard(novel = work, onClick = { onOpenNovel(work) })
+                                // 相关推荐走本详情自己的子会话展开封面：直接走全局 push 时本层小说形变会话
+                                // 已激活，NovelCoverSessions.open 会直接返回，点卡片没反应。
+                                val sessions = LocalRelatedNovelSessions.current
+                                val open: (NovelCoverSource, () -> Unit) -> Unit = remember(sessions, work) {
+                                    { source, fallback ->
+                                        if (sessions != null) sessions.open(Page.Novel(work), source) else fallback()
+                                    }
+                                }
+                                CompositionLocalProvider(LocalNovelCoverClick provides open) {
+                                    NovelCard(novel = work, onClick = { onOpenNovel(work) })
+                                }
                             }
                         }
                     }
