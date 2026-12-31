@@ -14,10 +14,8 @@ import com.google.gson.JsonParser
 import com.nexio.pixiv.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** 特辑与珍藏册仅保留旧路由。小说与插画的数字 ID 分属不同空间。 */
 enum class HistoryKind(val key: String, @StringRes val label: Int) {
@@ -151,8 +149,13 @@ internal object HistoryRecords {
 /** 本机浏览历史与小说断点同存同清。只在主线程打开、更新，SharedPreferences.apply 异步落盘。 */
 object HistoryStore {
     private lateinit var prefs: SharedPreferences
-    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var pending: Job? = null
+    // 单 worker 串行处理快照：连续更新只编码最新的一份，避免每次都在主线程跑 JSON 编码。
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val writeLock = Any()
+    private var pendingSnapshot: List<HistoryEntry>? = null
+    private var writeScheduled = false
+
+    @Volatile
     private var entries = emptyList<HistoryEntry>()
     var version by mutableIntStateOf(0)
         private set
@@ -170,15 +173,43 @@ object HistoryStore {
     private fun persist(next: List<HistoryEntry>) {
         if (!::prefs.isInitialized || next === entries) return
         entries = next
-        // 历史最多 200 条。后台序列化不可变快照，回到主线程才提交，清空或更新会废弃旧写入。
-        pending?.cancel()
-        pending = if (next.isEmpty()) {
-            prefs.edit { remove(PrefsKeys.HISTORY_ENTRIES) }
-            null
-        } else {
+        val startWorker = synchronized(writeLock) {
+            pendingSnapshot = next
+            if (writeScheduled) {
+                false
+            } else {
+                writeScheduled = true
+                true
+            }
+        }
+        if (startWorker) {
             writer.launch {
-                val json = withContext(Dispatchers.Default) { HistoryRecords.encode(next) }
-                if (entries === next) prefs.edit { putString(PrefsKeys.HISTORY_ENTRIES, json) }
+                try {
+                    while (true) {
+                        val snapshot = synchronized(writeLock) {
+                            val current = pendingSnapshot
+                            pendingSnapshot = null
+                            if (current == null) writeScheduled = false
+                            current
+                        } ?: break
+                        if (snapshot.isEmpty()) {
+                            prefs.edit { remove(PrefsKeys.HISTORY_ENTRIES) }
+                            continue
+                        }
+                        val json = HistoryRecords.encode(snapshot)
+                        synchronized(writeLock) {
+                            // 编码期间又有更新或清空时，旧结果不再落盘。
+                            if (pendingSnapshot == null && snapshot === entries) {
+                                prefs.edit { putString(PrefsKeys.HISTORY_ENTRIES, json) }
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(writeLock) {
+                        // 若循环异常退出时还有待写快照，重置标记让下次更新能重新拉起 worker。
+                        if (pendingSnapshot != null) writeScheduled = false
+                    }
+                }
             }
         }
         version++
