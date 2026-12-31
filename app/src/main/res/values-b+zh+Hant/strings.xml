@@ -1247,7 +1247,7 @@
     <string name="local_ui_0127">還沒有投稿喵</string>
     <string name="local_ui_0128">還沒有收藏標籤喵</string>
     <string name="local_ui_0129">還沒有瀏覽紀錄喵</string>
-    <string name="local_ui_0130">pixiv 上還沒有追更的小說系列喵</string>
+    <string name="local_ui_0130">pixiv 上還沒有追更的系列喵</string>
     <string name="local_ui_0131">還沒有追更的系列喵</string>
     <string name="local_ui_0132">這個標籤下暫時沒有投稿喵</string>
     <string name="local_ui_0133">這些作品已被過濾</string>
@@ -1289,6 +1289,7 @@
     <string name="feed_kind_order_default">插畫 · 漫畫 · 小說</string>
     <string name="feed_kind_order_novel_first">小說 · 插畫 · 漫畫</string>
     <string name="viewer_end_of_pages">已是最後一頁了喵～</string>
+    <string name="series_cloud_watch">雲端追更</string>
     <string name="series_sync_cloud">同步雲端追更</string>
     <string name="series_syncing">正在同步雲端追更喵…</string>
     <string name="series_sync_done">雲端追更已同步：匯入 %1$d 個，上傳 %2$d 個喵～</string>

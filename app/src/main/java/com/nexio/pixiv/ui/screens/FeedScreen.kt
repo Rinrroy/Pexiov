@@ -669,7 +669,7 @@ private fun feedItems(
                 CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError)
             }
             cloudWatch.orEmpty().forEach { series ->
-                emit.item(key = "cloud-watch-${series.ref.id}", fullSpan = true, contentType = "watch") {
+                emit.item(key = "cloud-watch-${series.ref.key}", fullSpan = true, contentType = "watch") {
                     CloudWatchCard(series, onOpenSeries)
                 }
             }
@@ -853,7 +853,7 @@ private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit)
     }
 }
 
-/** pixiv 云端追更（小说系列）的标题与状态行。 */
+/** pixiv 云端追更（小说 / 漫画系列）的标题与状态行。 */
 @Composable
 private fun CloudWatchHeader(
     viewModel: FeedViewModel,
@@ -881,19 +881,25 @@ private fun CloudWatchHeader(
     }
 }
 
-/** pixiv 云端追更里的一部小说系列。 */
+/** pixiv 云端追更里的一部系列（小说 / 漫画）。 */
 @Composable
 private fun CloudWatchCard(series: WatchSeries, onOpenSeries: (SeriesRef) -> Unit) {
     val color = NexioTheme.colorScheme.onSurfaceVariant
+    val kind = I18n.t(if (series.ref.novel) R.string.novel else R.string.manga)
+    val fallback = I18n.t(if (series.ref.novel) R.string.novel_series else R.string.manga_series)
     Card(
         onClick = { onOpenSeries(series.ref) },
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(text = "小说  ·  云端追更", style = NexioTheme.textStyles.footnote2, color = color)
             NexioText(
-                text = series.ref.title.ifBlank { "小说系列 #${series.ref.id}" },
+                text = "$kind  ·  ${I18n.t(R.string.series_cloud_watch)}",
+                style = NexioTheme.textStyles.footnote2,
+                color = color,
+            )
+            NexioText(
+                text = series.ref.title.ifBlank { "$fallback #${series.ref.id}" },
                 style = NexioTheme.textStyles.body1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

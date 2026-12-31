@@ -6,10 +6,48 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+
+/** 双向同步计划：待从云端导入本地的系列，以及待从本地上传到云端的系列。 */
+internal data class SeriesSyncPlan(
+    val imports: List<SeriesRef>,
+    val uploads: List<SeriesRef>,
+)
+
+/**
+ * 根据本地已追更列表和两类云端 id 规划同步。
+ *
+ * 云端集合为 null 表示该类云端列表读取失败：跳过该类的导入与上传，避免把「没读到」当成「云端没有」。
+ * 小说与漫画的 id 各自独立，数字相同也按不同类型分别处理；未追更的本地记录不参与上传。
+ */
+internal fun planSeriesSync(
+    local: List<SeriesEntry>,
+    cloudNovelIds: Collection<Long>?,
+    cloudMangaIds: Collection<Long>?,
+): SeriesSyncPlan {
+    val followed = local.filter { it.followed }
+    val imports = ArrayList<SeriesRef>()
+    val uploads = ArrayList<SeriesRef>()
+    fun plan(novel: Boolean, cloud: Collection<Long>?) {
+        if (cloud == null) return
+        val cloudSet = cloud.filter { it > 0L }.toSet()
+        val known = followed.filter { it.ref.novel == novel }.map { it.ref.id }.toMutableSet()
+        for (id in cloud) {
+            if (id > 0L && known.add(id)) imports += SeriesRef(id, "", novel)
+        }
+        for (entry in followed) {
+            if (entry.ref.novel == novel && entry.ref.id !in cloudSet) uploads += entry.ref
+        }
+    }
+    plan(novel = true, cloud = cloudNovelIds)
+    plan(novel = false, cloud = cloudMangaIds)
+    return SeriesSyncPlan(imports, uploads)
+}
 
 /** 追更列表与 pixiv 云端追更（网页「追更列表」）的双向同步。 */
 internal object SeriesSync {
@@ -53,11 +91,11 @@ internal object SeriesSync {
     }
 
     /**
-     * 双向同步：
-     * 1. 云端有、本地没有的小说系列 → 拉系列详情并加入本地追更；
-     * 2. 本地已追更、云端没有的小说系列 → 调网页接口写入云端追更。
+     * 双向同步（小说系列 + 漫画系列）：
+     * 1. 云端有、本地没有的系列 → 拉系列详情并加入本地追更；
+     * 2. 本地已追更、云端没有的系列 → 调网页接口写入云端追更。
      *
-     * 漫画系列目前只保存在本地（pixiv 网页追更列表接口只对小说开放）。
+     * 某一类云端列表读取失败时保留另一类的同步，并把这次失败计入失败数，不把读取失败当成云端为空。
      */
     suspend fun sync(account: Long): Boolean {
         if (account <= 0 || !AuthManager.isLoggedIn) {
@@ -68,17 +106,33 @@ internal object SeriesSync {
         _syncing.value = true
         _status.value = t(R.string.series_syncing)
         return try {
-            val cloud = WatchlistApi.watchedSeriesIds()
-            val cloudSet = cloud.toSet()
+            var failed = 0
+            suspend fun cloudIds(novel: Boolean): List<Long>? = try {
+                if (novel) WatchlistApi.watchedSeriesIds() else WatchlistApi.watchedMangaSeriesIds()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (login: WatchWebLoginError) {
+                throw login
+            } catch (_: Exception) {
+                failed++
+                null
+            }
+            val cloudNovels = cloudIds(novel = true)
+            val cloudManga = cloudIds(novel = false)
             val local = SeriesStore.state.value.values.filter { it.owner == account && it.followed }
-            val localNovelIds = local.filter { it.ref.novel }.map { it.ref.id }.toSet()
+            val plan = planSeriesSync(local, cloudNovels, cloudManga)
             var imported = 0
             var uploaded = 0
-            var failed = 0
             val filter = SeriesFilter.current()
-            for (id in cloud) {
-                if (id in localNovelIds) continue
-                val page = runCatching { SeriesApi.load(account, SeriesRef(id, "", novel = true), filter) }.getOrNull()
+            for (ref in plan.imports) {
+                currentCoroutineContext().ensureActive()
+                val page = try {
+                    SeriesApi.load(account, ref, filter)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
                 if (page != null) {
                     SeriesStore.follow(account, page)
                     imported++
@@ -86,9 +140,16 @@ internal object SeriesSync {
                     failed++
                 }
             }
-            for (entry in local) {
-                if (!entry.ref.novel || entry.ref.id in cloudSet) continue
-                val ok = runCatching { WatchlistApi.setWatched(entry.ref, true) }.isSuccess
+            for (ref in plan.uploads) {
+                currentCoroutineContext().ensureActive()
+                val ok = try {
+                    WatchlistApi.setWatched(ref, true)
+                    true
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    false
+                }
                 if (ok) uploaded++ else failed++
             }
             _status.value = if (failed == 0) {

@@ -1273,7 +1273,7 @@
     <string name="local_ui_0127">No posts yet</string>
     <string name="local_ui_0128">No bookmark tags yet</string>
     <string name="local_ui_0129">No browsing history yet</string>
-    <string name="local_ui_0130">No novel series followed on pixiv yet</string>
+    <string name="local_ui_0130">No series followed on pixiv yet</string>
     <string name="local_ui_0131">No series followed yet</string>
     <string name="local_ui_0132">No posts with this tag yet</string>
     <string name="local_ui_0133">These works are hidden by your filters</string>
@@ -1315,6 +1315,7 @@
     <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
     <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
     <string name="viewer_end_of_pages">You’ve reached the last page, nya~</string>
+    <string name="series_cloud_watch">Cloud follows</string>
     <string name="series_sync_cloud">Sync cloud follows</string>
     <string name="series_syncing">Syncing cloud follows, nya~</string>
     <string name="series_sync_done">Cloud follows synced: %1$d imported, %2$d uploaded, nya~</string>
