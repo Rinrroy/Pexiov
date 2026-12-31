@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.FavoritesStore
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.scrollEdge
@@ -63,13 +65,21 @@ import kotlinx.coroutines.withContext
  * 跳到系统权限页，返回后自动重试一次；成功与否由桌面 onUpdate 带回的新 widget id 确认（会弹 Toast）。
  */
 @Composable
-internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
+internal fun XiaomiWidgetSettingsScreen(
+    onBack: () -> Unit,
+    favorites: FavoritesStore,
+    onOpenLogin: () -> Unit,
+    widgetId: Int = 0,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var snapshot by remember { mutableStateOf<WidgetSnapshot?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var pendingPermission by remember { mutableStateOf<XiaomiWidgetVariant?>(null) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val pickerState = rememberWidgetFavoritePickerState()
+    val pidController = remember(context, widgetId) { WidgetPidController(context, widgetId) { snapshot = it } }
 
     fun addToHome(variant: XiaomiWidgetVariant, fromRetry: Boolean = false) {
         status = I18n.t(R.string.adding_home_screen)
@@ -124,19 +134,28 @@ internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(context) {
-        val cached = withContext(Dispatchers.IO) { RankingWidget.cached(context) }
+    LaunchedEffect(context, widgetId) {
+        val cached = withContext(Dispatchers.IO) { RankingWidget.cached(context, widgetId) }
         if (snapshot == null) snapshot = cached
-        val fresh = withContext(Dispatchers.IO) {
-            val next = RankingWidget.refreshSnapshot(context)
-            if (next != null) RankingWidget.renderAll(context, next)
-            next
-        }
+        val fresh = withContext(Dispatchers.IO) { RankingWidget.refreshSnapshot(context, widgetId) }
         if (fresh != null) snapshot = fresh
     }
 
+    if (pickerOpen) {
+        WidgetFavoritePicker(
+            favorites = favorites,
+            controller = pidController,
+            state = pickerState,
+            onBack = { pickerOpen = false },
+            onOpenLogin = onOpenLogin,
+        )
+        return
+    }
+
     NexioSubPage(
-        title = I18n.t(R.string.xiaomi_widgets),
+        title = I18n.t(
+            if (widgetId > 0) R.string.widget_instance_settings_title else R.string.xiaomi_widgets,
+        ),
         onBack = onBack,
         recordKey = listOf(snapshot?.illustId, snapshot?.updatedAt, status),
     ) { behavior, _, _ ->
@@ -157,8 +176,25 @@ internal fun XiaomiWidgetSettingsScreen(onBack: () -> Unit) {
             item(key = "intro") {
                 Hint(I18n.t(R.string.xiaomi_widget_intro))
             }
+            item(key = "cover-scope-hint") {
+                Hint(
+                    I18n.t(
+                        if (widgetId > 0) {
+                            R.string.widget_instance_hint
+                        } else {
+                            R.string.widget_default_cover_hint
+                        },
+                    ),
+                )
+            }
             item(key = "cover") {
-                WidgetPidCard { snapshot = it }
+                WidgetPidCard(
+                    controller = pidController,
+                    onOpenPicker = {
+                        pidController.clearMessage()
+                        pickerOpen = true
+                    },
+                )
             }
             if (!XiaomiWidgetPinning.isMiuiLauncher(context)) {
                 item(key = "not-miui") {

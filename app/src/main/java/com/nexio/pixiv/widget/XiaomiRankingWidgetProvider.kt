@@ -42,6 +42,10 @@ abstract class XiaomiRankingWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        runAsync { RankingWidget.deleteWidgets(context.applicationContext, appWidgetIds) }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_MIUI_UPDATE) {
             val manager = AppWidgetManager.getInstance(context)
