@@ -8,7 +8,7 @@ import com.nexio.pixiv.BuildConfig
  */
 internal object PixShaftRelay {
     /** 数据接口中转根地址，末尾带 `/`。 */
-    const val BASE_URL = "https://pexiov.top/api/pixshaft/"
+    const val BASE_URL = "https://pexiov.com/api/pixshaft/"
 
     /** 借号直连根地址。 */
     const val BORROW_DIRECT_URL = "https://pixshaft.com/"

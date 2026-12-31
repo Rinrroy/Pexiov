@@ -16,10 +16,10 @@ data class Announcement(
 
 /**
  * 公告数据层：与 VPS 上的 `/opt/pexiov-feedback/server.py` 对应（`GET /api/announcements`）。
- * 和反馈/捐赠同一后端（经 pexiov.top 转发），只读。
+ * 和反馈/捐赠同一后端（经 pexiov.com 转发），只读。
  */
 object AnnouncementsClient {
-    internal const val BASE_URL = "https://pexiov.top/api/announcements"
+    internal const val BASE_URL = "https://pexiov.com/api/announcements"
 
     /** 拉取当前启用的公告；失败返回空列表（公告弹窗静默跳过，不打扰使用）。 */
     suspend fun fetch(): List<Announcement> = withContext(Dispatchers.IO) {
