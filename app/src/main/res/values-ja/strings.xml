@@ -1008,6 +1008,15 @@
     <string name="open_with_pexiov">Pexiov で開く</string>
     <string name="widget_ranking_name">Pexiov · デイリー1位</string>
     <string name="widget_ranking_desc">デイリーランキング1位の作品をタップして表示</string>
+    <string name="widget_ranking_wide_name">Pexiov · デイリー1位（4×2）</string>
+    <string name="widget_ranking_large_name">Pexiov · デイリー1位（4×4）</string>
+    <string name="widget_add_size">このサイズを追加</string>
+    <string name="widget_manual_add_title">手動で追加する</string>
+    <string name="widget_manual_add_step_1">ホーム画面の空いている場所を長押しして編集モードに入るか、ランチャーメニューの「ウィジェット」をタップします。</string>
+    <string name="widget_manual_add_step_2">Pexiov を見つけ、お好みのサイズ（2×2 / 4×2 / 4×4）を選びます。</string>
+    <string name="widget_manual_add_step_3">ウィジェットを長押しして、ホーム画面の空いている場所までドラッグします。</string>
+    <string name="widget_manual_add_fallback">システムの追加画面を開けませんでした。下の手順で手動で追加してください。</string>
+    <string name="widget_manual_add_prompt_hint">システムの追加画面を開きました。反応しない場合は、下の手順で手動で追加してください。</string>
     <string name="share_activity_log">操作ログを共有</string>
     <string name="pexiov_activity_log">Pexiov 操作ログ</string>
     <string name="full_log_attached">(全文は添付ファイルを参照)</string>
