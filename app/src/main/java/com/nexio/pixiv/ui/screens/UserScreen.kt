@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -229,6 +230,12 @@ fun UserScreen(
     // 分类栏不再先铺 3 段默认占位再跳成真实分类：资料未就绪时只显示无字骨架
     val tabsReady = profile != null || viewModel.catalog != null ||
         (!viewModel.profileLoading && viewModel.error != null)
+    // 吸顶和回落时交接同一个横向列表，只有分类变化才主动滚到选中项。
+    val tabIndex = tabs.indexOf(activeTab)
+    val tabRowState = rememberLazyListState(initialFirstVisibleItemIndex = tabIndex.coerceAtLeast(0))
+    LaunchedEffect(tabIndex, tabs.size, tabsReady) {
+        if (tabsReady && tabs.size > 3 && tabIndex >= 0) tabRowState.animateScrollToItem(tabIndex)
+    }
     val tabsPinned by remember(gridState, pinnedTabsTopPx) {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -444,19 +451,18 @@ fun UserScreen(
                     }
 
                     item(key = TabsItemKey, span = StaggeredGridItemSpan.FullLine) {
-                        Box(Modifier.graphicsLayer { alpha = if (tabsPinned) 0f else 1f }) {
-                            if (tabsReady) {
-                                UserTabBar(
-                                    tabs = tabs,
-                                    selected = activeTab,
-                                    counts = tabCounts,
-                                    onSelect = { viewModel.selectTab(it) },
-                                    bleed = 16.dp,
-                                    horizontalPadding = 0.dp,
-                                )
-                            } else {
-                                UserTabBarSkeleton()
-                            }
+                        if (tabsPinned) {
+                            Spacer(Modifier.height(UserTabBarHeight))
+                        } else if (tabsReady) {
+                            UserTabBar(
+                                rowState = tabRowState,
+                                tabs = tabs,
+                                selected = activeTab,
+                                counts = tabCounts,
+                                onSelect = { viewModel.selectTab(it) },
+                            )
+                        } else {
+                            UserTabBarSkeleton()
                         }
                     }
 
@@ -796,6 +802,7 @@ fun UserScreen(
                     ) {
                         if (tabsReady) {
                             UserTabBar(
+                                rowState = tabRowState,
                                 tabs = tabs,
                                 selected = activeTab,
                                 counts = tabCounts,

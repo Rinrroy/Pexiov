@@ -22,16 +22,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +45,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -64,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -79,7 +75,6 @@ import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.More
-import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -87,16 +82,6 @@ import com.haooz.nexioui.surface.Surface
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.GlassEffectScope
-import com.haooz.softglass.backdrop.drawBackdrop
-import com.haooz.softglass.backdrop.effects.blur
-import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
-import com.haooz.softglass.backdrop.shadow.glassShadow
-import com.haooz.softglass.glass.BrightTone
-import com.haooz.softglass.glass.CustomizeFill
-import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
-import com.haooz.softglass.glass.ThemeFill
-import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousClip
@@ -117,17 +102,18 @@ import com.nexio.pixiv.ui.components.AuthorAvatar
 import com.nexio.pixiv.ui.components.BioText
 import com.nexio.pixiv.ui.components.ExpandableBioText
 import com.nexio.pixiv.ui.components.FollowButton
+import com.nexio.pixiv.ui.components.GlassCapsule
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.StatPill
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UserPreviewCard
+import com.nexio.pixiv.ui.components.capsuleGlassShadow
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.rememberTranslatedText
-import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import java.text.NumberFormat
 
 internal data class UserImagePreview(
@@ -140,6 +126,8 @@ internal data class UserImagePreview(
 )
 
 private val UserTabHeight = 36.dp
+private val UserTabVerticalPadding = 4.dp
+internal val UserTabBarHeight = UserTabHeight + UserTabVerticalPadding * 2
 
 /** 预览图起点的根坐标矩形与图片宽高比；滚动时原地更新，不触发重组。 */
 private class PreviewOrigin {
@@ -552,6 +540,7 @@ internal fun ProfileBadgePill(
  */
 @Composable
 internal fun UserTabBar(
+    rowState: LazyListState,
     tabs: List<UserTab>,
     selected: UserTab,
     counts: Map<UserTab, Int>,
@@ -568,7 +557,7 @@ internal fun UserTabBar(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
-                .padding(vertical = 4.dp)
+                .padding(vertical = UserTabVerticalPadding)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -589,13 +578,6 @@ internal fun UserTabBar(
         }
         return
     }
-    val selectedIndex = tabs.indexOf(selected).coerceAtLeast(0)
-    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
-    LaunchedEffect(selectedIndex, tabs.size) {
-        if (selectedIndex in tabs.indices) {
-            rowState.animateScrollToItem(selectedIndex)
-        }
-    }
     // LazyRow 会把内容裁到自己的视口边界。玻璃阴影需要 36dp 模糊范围，
     // 因此给玻璃胶囊上下各留 40dp 视口空间，再用垂直出血布局把视口向上提、
     // 把布局高度收回胶囊高度：阴影完整显示，同时不扩大可触摸/可滚动区域。
@@ -605,7 +587,7 @@ internal fun UserTabBar(
         modifier = modifier
             .then(if (bleed > 0.dp) Modifier.bleedArtwork(bleed) else Modifier)
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = UserTabVerticalPadding)
             .then(
                 if (glassShadowBleed != null) {
                     Modifier.verticalDrawBleed(glassShadowBleed)
@@ -663,7 +645,7 @@ internal fun UserTabBarSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
-            .padding(vertical = 4.dp),
+            .padding(vertical = UserTabVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -732,75 +714,6 @@ private fun UserTabPill(
         ) { content() }
         selected -> Surface(modifier = pillModifier, color = scheme.primary) { content() }
         else -> Surface(modifier = pillModifier, color = scheme.surfaceContainerHighest) { content() }
-    }
-}
-
-/** 吸顶玻璃胶囊投影：复用顶栏圆钮同一套 glassShadow（24dp 模糊、10% 黑、2dp 外扩）。 */
-private fun Modifier.capsuleGlassShadow(shape: Shape = ContinuousCapsule()): Modifier =
-    glassShadow(
-        binding = null,
-        glassShape = { shape },
-        radius = 24.dp,
-        color = Color.Black.copy(alpha = 0.1f),
-        offset = DpOffset.Zero,
-        spread = 2.dp,
-        padding = 36.dp,
-    )
-
-/** 吸顶悬浮时每个未选中分类胶囊各自的柔光玻璃底，保持内联态的独立胶囊造型。 */
-@Composable
-private fun GlassCapsule(
-    backdrop: GlassBackdrop,
-    modifier: Modifier = Modifier,
-    tinted: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    val scheme = NexioTheme.colorScheme
-    val isDark = NexioTheme.isDark
-    val effectsOn = AppMaterialSettings.glassEffectsEnabled()
-    val glassBlur = AppMaterialSettings.glassBlurDp()
-    val glassStyle = AppMaterialSettings.chromeGlassStyle(
-        base = NexioGlassStyle,
-        isDark = isDark,
-        fill = if (tinted) CustomizeFill(scheme.primary) else ThemeFill,
-        tone = BrightTone,
-    )
-    val shape = remember { ContinuousCapsule() }
-    val shapeBlock: () -> Shape = remember(shape) { { shape } }
-    val effects: GlassEffectScope.() -> Unit = remember(effectsOn, glassBlur, glassStyle) {
-        {
-            if (effectsOn) {
-                blur(glassBlur.dp.toPx())
-                runtimeShaderEffect(
-                    key = "UserTabPillGlass",
-                    shaderString = SOFT_GLASS_LIVE_SHADER,
-                    uniformShaderName = "content",
-                ) {
-                    applySoftGlass(style = glassStyle, width = size.width, height = size.height)
-                }
-            }
-        }
-    }
-    val solidSurfaceColor = when {
-        tinted -> scheme.primary
-        !isDark -> Color.White.copy(alpha = AppMaterialSettings.solidSurfaceAlpha(0.6f))
-        else -> Color(0xFF121212).copy(alpha = AppMaterialSettings.solidSurfaceAlpha(0.54f))
-    }
-    val solidSurface: DrawScope.() -> Unit = remember(solidSurfaceColor) {
-        { drawRect(solidSurfaceColor) }
-    }
-    Box(
-        modifier = modifier.drawBackdrop(
-            backdrop = backdrop,
-            shape = shapeBlock,
-            effects = effects,
-            shadow = null,
-            onDrawSurface = if (effectsOn) null else solidSurface,
-            melt = false,
-        ),
-        propagateMinConstraints = true,
-    ) {
-        content()
     }
 }
 
