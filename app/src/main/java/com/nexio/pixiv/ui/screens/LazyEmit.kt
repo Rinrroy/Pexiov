@@ -27,9 +27,9 @@ internal class LazyEmit private constructor(
     val scrollState: androidx.compose.foundation.gestures.ScrollableState?
         get() = listState ?: gridState
 
-    fun stateItem(content: @Composable () -> Unit) {
-        if (list != null) list.stateItem(checkNotNull(listState), content = content)
-        else checkNotNull(grid).stateItem(checkNotNull(gridState), content = content)
+    fun stateItem(reservedScrollPx: Int = 0, content: @Composable () -> Unit) {
+        if (list != null) list.stateItem(checkNotNull(listState), reservedScrollPx = reservedScrollPx, content = content)
+        else checkNotNull(grid).stateItem(checkNotNull(gridState), reservedScrollPx = reservedScrollPx, content = content)
     }
 
     fun item(key: Any, fullSpan: Boolean = false, contentType: Any = key, content: @Composable () -> Unit) {

@@ -45,6 +45,8 @@ internal enum class RankingKind(@StringRes val label: Int, val topics: List<Feat
     NOVEL(R.string.novel, emptyList()),
 }
 
+internal enum class RankingScrollReset { PAGE, RESULTS }
+
 /** 各类型只记选择，不保留两份分页作品。 */
 private class ImageRankingSelection {
     var mode by mutableStateOf(RankingMode.DAILY)
@@ -166,11 +168,12 @@ class RankingViewModel internal constructor(
     var loadedOnce by mutableStateOf(false)
         private set
 
-    var pendingScrollReset by mutableStateOf(false)
+    /** 换周期只重置榜单内容，保留页头的折叠进度。 */
+    internal var pendingScrollReset by mutableStateOf<RankingScrollReset?>(null)
         private set
 
     fun consumeScrollReset() {
-        pendingScrollReset = false
+        pendingScrollReset = null
     }
 
     /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
@@ -187,7 +190,7 @@ class RankingViewModel internal constructor(
     internal fun selectKind(value: RankingKind) {
         if (kind == value) return
         kind = value
-        pendingScrollReset = true
+        pendingScrollReset = RankingScrollReset.PAGE
         if (value != RankingKind.NOVEL) {
             val target = if (value == RankingKind.MANGA) manga else illustration
             if (target != image) {
@@ -212,6 +215,7 @@ class RankingViewModel internal constructor(
 
     fun selectNovelMode(mode: NovelRankingMode) {
         if (kind == RankingKind.NOVEL && mode == novelMode && (novelLoading || novelLoadedOnce)) return
+        val periodChange = kind == RankingKind.NOVEL && novelMode in MainNovelRankingModes && mode in MainNovelRankingModes
         kind = RankingKind.NOVEL
         if (mode in MainNovelRankingModes) novelPeriod = mode
         novelJob?.cancel()
@@ -222,7 +226,7 @@ class RankingViewModel internal constructor(
         novelHasMore = false
         novelError = null
         novelMoreFailed = false
-        pendingScrollReset = true
+        pendingScrollReset = if (periodChange) RankingScrollReset.RESULTS else RankingScrollReset.PAGE
         refreshNovel()
     }
 
@@ -235,7 +239,7 @@ class RankingViewModel internal constructor(
         novelHasMore = false
         novelError = null
         novelMoreFailed = false
-        pendingScrollReset = true
+        pendingScrollReset = RankingScrollReset.PAGE
         refreshNovel()
     }
 
@@ -285,13 +289,14 @@ class RankingViewModel internal constructor(
 
     fun selectMode(mode: RankingMode) {
         if (kind == RankingKind.NOVEL || (featured == null && this.mode == mode)) return
+        val periodChange = featured == null && this.mode in MainRankingNormalModes && mode in MainRankingNormalModes
         featuredJob?.cancel()
         image.featured = null
         if (mode in MainRankingNormalModes) image.period = mode
         image.mode = mode
         items = emptyList()
         loadedOnce = false
-        pendingScrollReset = true
+        pendingScrollReset = if (periodChange) RankingScrollReset.RESULTS else RankingScrollReset.PAGE
         refresh()
     }
 
@@ -300,7 +305,7 @@ class RankingViewModel internal constructor(
         items = emptyList()
         image.dates[mode] = date
         loadedOnce = false
-        pendingScrollReset = true
+        pendingScrollReset = RankingScrollReset.PAGE
         refresh()
     }
 
@@ -311,7 +316,7 @@ class RankingViewModel internal constructor(
         job?.cancel()
         isLoading = false
         image.featured = ranking
-        pendingScrollReset = true
+        pendingScrollReset = RankingScrollReset.PAGE
         loadFeatured(reset = true)
     }
 
@@ -320,7 +325,7 @@ class RankingViewModel internal constructor(
         val ranking = featured ?: return
         if (index == featuredFilter || index !in ranking.options.indices) return
         image.filters[ranking] = index
-        pendingScrollReset = true
+        pendingScrollReset = RankingScrollReset.PAGE
         loadFeatured(reset = true)
     }
 

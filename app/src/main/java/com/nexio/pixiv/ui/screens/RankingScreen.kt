@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +58,7 @@ import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RankingControls
 import com.nexio.pixiv.ui.RankingControlsState
 import com.nexio.pixiv.ui.RankingKind
+import com.nexio.pixiv.ui.RankingScrollReset
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
@@ -220,10 +223,24 @@ internal fun RankingScreen(
         onLoadMore = viewModel::loadMoreNovel,
     )
 
-    LaunchedEffect(viewModel.pendingScrollReset) {
-        if (viewModel.pendingScrollReset) {
-            if (kind == RankingKind.NOVEL || columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
-            scrollBehavior.state.heightOffset = 0f
+    // 在新数据首次测量前指定起点，避免旧列表清空时先跳到页顶，再恢复吸顶。
+    val density = LocalDensity.current
+    val reset = viewModel.pendingScrollReset
+    var savedOffset by rememberSaveable { mutableIntStateOf(0) }
+    val periodOffset = when (reset) {
+        RankingScrollReset.RESULTS -> density.rankingPeriodOffsetPx(scrollBehavior.edge.scrolledPx)
+        RankingScrollReset.PAGE -> 0
+        null -> savedOffset
+    }
+    if (reset != null) {
+        SideEffect {
+            savedOffset = periodOffset
+            if (reset == RankingScrollReset.PAGE) scrollBehavior.state.heightOffset = 0f
+            if (kind == RankingKind.NOVEL || columns <= 1) {
+                listState.requestScrollToItem(0, periodOffset)
+            } else {
+                gridState.requestScrollToItem(0, periodOffset)
+            }
             viewModel.consumeScrollReset()
         }
     }
@@ -271,7 +288,7 @@ internal fun RankingScreen(
                 ) {
                     item(key = "header") { header() }
                     when {
-                        shownNovels.isEmpty() -> stateItem(listState, key = "novel-state") {
+                        shownNovels.isEmpty() -> stateItem(listState, key = "novel-state", reservedScrollPx = periodOffset) {
                             when {
                                 novelLoading -> LoadingNote()
                                 viewModel.novelError != null -> LoadFailure(
@@ -288,6 +305,8 @@ internal fun RankingScreen(
                                 NovelCard(novel = novel, rank = novel.rank, onClick = { onOpenNovel(novel) })
                             }
                             item(key = "novel-tail") { NovelRankingFooter(viewModel) }
+                            // 筛选后可能只剩一张卡，沿用加载项补足剩余高度，避免吸顶被短列表顶回去。
+                            if (periodOffset > 0) stateItem(listState, key = "novel-state", reservedScrollPx = periodOffset) {}
                         }
                     }
                 }
@@ -312,6 +331,7 @@ internal fun RankingScreen(
                         emit = LazyEmit(this, listState),
                         viewModel = viewModel,
                         header = header,
+                        periodOffset = periodOffset,
                         featured = featured,
                         shown = shown,
                         artists = shownArtists,
@@ -351,6 +371,7 @@ internal fun RankingScreen(
                         gridState = gridState,
                         viewModel = viewModel,
                         header = header,
+                        periodOffset = periodOffset,
                         featured = featured,
                         shown = shown,
                         artists = shownArtists,
@@ -380,6 +401,7 @@ private fun rankingItems(
     gridState: LazyStaggeredGridState? = null,
     viewModel: RankingViewModel,
     header: @Composable () -> Unit,
+    periodOffset: Int,
     featured: FeaturedRanking?,
     shown: List<Illust>,
     artists: List<PixShaftArtistRank>,
@@ -412,7 +434,7 @@ private fun rankingItems(
             }
         }
 
-        shown.isEmpty() -> emit.stateItem {
+        shown.isEmpty() -> emit.stateItem(reservedScrollPx = periodOffset) {
             when {
                 loading -> LoadingNote()
                 featured != null -> FeaturedStateCard(viewModel)
@@ -452,6 +474,7 @@ private fun rankingItems(
                 }
             }
             if (featured != null) emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel) }
+            if (periodOffset > 0) emit.stateItem(reservedScrollPx = periodOffset) {}
         }
     }
 }

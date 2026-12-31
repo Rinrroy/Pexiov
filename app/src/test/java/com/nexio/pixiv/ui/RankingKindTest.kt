@@ -34,6 +34,33 @@ class RankingKindTest {
     )
 
     @Test
+    fun periodChangesResetOnlyResultsAcrossAllThreeKinds() {
+        val vm = model { _, _, _ -> RankingPage(emptyList()) }
+        vm.ensureLoaded()
+        for (kind in RankingKind.entries) {
+            if (kind != vm.kind) {
+                vm.selectKind(kind)
+                assertEquals(RankingScrollReset.PAGE, vm.pendingScrollReset)
+                vm.consumeScrollReset()
+            }
+            for (index in listOf(1, 2, 0)) {
+                if (kind == RankingKind.NOVEL) {
+                    vm.selectNovelMode(MainNovelRankingModes[index])
+                } else {
+                    vm.selectMode(MainRankingNormalModes[index])
+                }
+                assertEquals(RankingScrollReset.RESULTS, vm.pendingScrollReset)
+                vm.consumeScrollReset()
+                assertNull(vm.pendingScrollReset)
+            }
+        }
+        vm.selectNovelMode(NovelRankingMode.ROOKIE)
+        assertEquals(RankingScrollReset.PAGE, vm.pendingScrollReset)
+        vm.selectOverall()
+        assertEquals(RankingScrollReset.PAGE, vm.pendingScrollReset)
+    }
+
+    @Test
     fun mangaRequestsKeepTheirKindAcrossPeriodAndDateChanges() {
         val calls = mutableListOf<Triple<RankingMode, String?, Boolean>>()
         val vm = model { mode, date, manga ->
@@ -74,7 +101,7 @@ class RankingKindTest {
         vm.selectKind(RankingKind.MANGA)
         pending.resume(RankingPage(emptyList(), date = "20261226"))
         assertEquals("20261227", vm.latestDate)
-        assertTrue(vm.pendingScrollReset)
+        assertEquals(RankingScrollReset.PAGE, vm.pendingScrollReset)
     }
 
     @Test

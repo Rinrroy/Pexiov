@@ -753,7 +753,7 @@ private fun LazyStaggeredGridScope.bookmarkTail(
     key: String,
     content: @Composable () -> Unit,
 ) {
-    if (empty) stateItem(grid, key, content) else item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
+    if (empty) stateItem(grid, key, content = content) else item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
 }
 
 /**

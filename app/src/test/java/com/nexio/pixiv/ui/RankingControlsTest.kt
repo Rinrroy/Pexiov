@@ -5,6 +5,7 @@ import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.ui.components.rankingDateKey
 import com.nexio.pixiv.ui.components.rankingDateLabel
 import com.nexio.pixiv.ui.screens.rankingBarShiftPx
+import com.nexio.pixiv.ui.screens.rankingPeriodOffsetPx
 import com.nexio.pixiv.ui.screens.rankingTitleAlpha
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -23,6 +24,17 @@ class RankingControlsTest {
             assertEquals(54f, rankingBarShiftPx(112f))
             assertEquals(54f, rankingBarShiftPx(100_000f))
         }
+    }
+
+    @Test
+    fun periodSwitchKeepsTheCurrentCollapseButStartsAtTheFirstResult() {
+        with(Density(1f)) {
+            assertEquals(0, rankingPeriodOffsetPx(0f))
+            assertEquals(37, rankingPeriodOffsetPx(37f))
+            assertEquals(86, rankingPeriodOffsetPx(86f))
+            assertEquals(112, rankingPeriodOffsetPx(100_000f))
+        }
+        assertEquals(309, Density(2.75f).rankingPeriodOffsetPx(100_000f))
     }
 
     @Test

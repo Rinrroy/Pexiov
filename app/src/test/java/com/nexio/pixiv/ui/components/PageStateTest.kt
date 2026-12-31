@@ -23,6 +23,16 @@ class PageStateTest {
     }
 
     @Test
+    fun retainedHeaderOffsetKeepsLoadingCenteredAndScrollable() {
+        for (scroll in listOf(32, 112)) {
+            val space = StateSpace(height = 940, top = 230, bottom = 120, reservedScrollPx = scroll)
+            assertEquals(940 + scroll, space.top + space.itemHeight(128) + space.bottom)
+            assertEquals(470, space.top - scroll + space.leadingSpace(128) + 64)
+            assertEquals(1200, space.itemHeight(1200))
+        }
+    }
+
+    @Test
     fun tabletRailIsBalancedWhenThereIsRoomForTheMessage() {
         val space = StateSpace(height = 800, top = 120, bottom = 0, viewportWidth = 900)
         assertEquals(100, space.railCompensation(windowWidth = 1000, availableWidth = 868, minContentWidth = 320))

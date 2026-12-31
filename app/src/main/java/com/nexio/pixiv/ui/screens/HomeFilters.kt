@@ -34,6 +34,7 @@ import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.KindSegmentHeight
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal val HomeFilterGap = 8.dp
 private val PinnedFilterGap = MainHeaderMetrics.TopPadding
@@ -47,6 +48,12 @@ private fun Density.filterThresholdPx(hasSegments: Boolean): Int {
 /** 主分段滑过折叠顶栏的过程中，标题和搜索同步淡出。 */
 internal fun Density.rankingTitleAlpha(scrolledPx: Float): Float =
     ((filterThresholdPx(true) - scrolledPx) / MainHeaderMetrics.RowHeight.toPx()).coerceIn(0f, 1f)
+
+/** 首项离屏后 scrolledPx 可能是很大的占位值。换周期时只保留页头实际滚过的部分。 */
+internal fun Density.rankingPeriodOffsetPx(scrolledPx: Float): Int {
+    val threshold = filterThresholdPx(true)
+    return (scrolledPx.coerceIn(0f, threshold.toFloat()) + rankingBarShiftPx(scrolledPx)).roundToInt()
+}
 
 /** 榜名行离开列表后仍然跟手上移，直到它的中心与原顶栏标题中心重合。 */
 internal fun Density.rankingBarShiftPx(scrolledPx: Float): Float {

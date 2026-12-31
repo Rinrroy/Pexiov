@@ -154,6 +154,8 @@ internal data class StateSpace(
     val top: Int,
     val bottom: Int,
     val viewportWidth: Int = 0,
+    val reservedScrollPx: Int = 0,
+    val positioned: Boolean = true,
 ) {
     companion object {
         // 两个坐标同时随滚动变化，取差值才能得到静止时的起点。
@@ -165,8 +167,18 @@ internal data class StateSpace(
     fun railCompensation(windowWidth: Int, availableWidth: Int, minContentWidth: Int): Int =
         (windowWidth - viewportWidth).coerceIn(0, (availableWidth - minContentWidth).coerceAtLeast(0))
 
-    fun leadingSpace(contentHeight: Int): Int =
-        ((height - contentHeight) / 2 - top).coerceIn(0, (height - bottom - top - contentHeight).coerceAtLeast(0))
+    fun leadingSpace(contentHeight: Int): Int {
+        val start = top - reservedScrollPx
+        return ((height - contentHeight) / 2 - start).coerceIn(0, (height - bottom - start - contentHeight).coerceAtLeast(0))
+    }
+
+    // 吸顶后换榜，加载和空态也必须留出同样的可滚动距离，否则 Lazy 布局会自动回滚。
+    fun itemHeight(contentHeight: Int): Int {
+        // 纯占位项只补齐不足一屏的内容。正常长列表滚到底时不额外撑开一屏。
+        if (contentHeight == 0 && !positioned) return 0
+        val natural = leadingSpace(contentHeight) + contentHeight
+        return if (reservedScrollPx > 0) maxOf(natural, height - bottom - top + reservedScrollPx) else natural
+    }
 }
 
 @Composable
@@ -179,25 +191,33 @@ private fun StateItem(space: () -> StateSpace?, content: @Composable () -> Unit)
             val end = bounds?.railCompensation(railWindowWidth, constraints.maxWidth, 320.dp.roundToPx()) ?: 0
             val width = constraints.maxWidth - end
             val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-            val leading = bounds?.leadingSpace(child.height) ?: 0
-            layout(constraints.maxWidth, leading + child.height) {
+            layout(constraints.maxWidth, bounds?.itemHeight(child.height) ?: child.height) {
                 // 首次测量时 Lazy 布局尚未发布本项坐标，避免先在页头闪现一帧。
-                if (bounds != null) child.placeRelative(0, leading)
+                if (bounds?.positioned == true) child.placeRelative(0, bounds.leadingSpace(child.height))
             }
         },
     ) { content() }
 }
 
 // 用状态项和首项的相对距离计入可变高度的页头、分段、间距等。首项已离屏时按自然顺序排版。
-internal fun LazyListScope.stateItem(state: LazyListState, key: Any = "page-state", content: @Composable () -> Unit) {
+internal fun LazyListScope.stateItem(
+    state: LazyListState,
+    key: Any = "page-state",
+    reservedScrollPx: Int = 0,
+    content: @Composable () -> Unit,
+) {
     item(key = key) {
         StateItem({
             val info = state.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
             val item = info.visibleItemsInfo.firstOrNull { it.key == key }
-            if (item == null) null else StateSpace(
+            if (item == null && reservedScrollPx == 0) null else StateSpace(
                 height = info.viewportSize.height,
-                top = StateSpace.itemTop(info.viewportSize.height, info.beforeContentPadding, first?.offset, item.offset),
+                top = item?.let {
+                    StateSpace.itemTop(info.viewportSize.height, info.beforeContentPadding, first?.offset, it.offset)
+                } ?: info.beforeContentPadding,
+                positioned = item != null,
+                reservedScrollPx = reservedScrollPx,
                 bottom = info.afterContentPadding,
                 viewportWidth = info.viewportSize.width,
             )
@@ -205,15 +225,24 @@ internal fun LazyListScope.stateItem(state: LazyListState, key: Any = "page-stat
     }
 }
 
-internal fun LazyStaggeredGridScope.stateItem(state: LazyStaggeredGridState, key: Any = "page-state", content: @Composable () -> Unit) {
+internal fun LazyStaggeredGridScope.stateItem(
+    state: LazyStaggeredGridState,
+    key: Any = "page-state",
+    reservedScrollPx: Int = 0,
+    content: @Composable () -> Unit,
+) {
     item(key = key, span = StaggeredGridItemSpan.FullLine) {
         StateItem({
             val info = state.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull { it.index == 0 }
             val item = info.visibleItemsInfo.firstOrNull { it.key == key }
-            if (item == null) null else StateSpace(
+            if (item == null && reservedScrollPx == 0) null else StateSpace(
                 height = info.viewportSize.height,
-                top = StateSpace.itemTop(info.viewportSize.height, info.beforeContentPadding, first?.offset?.y, item.offset.y),
+                top = item?.let {
+                    StateSpace.itemTop(info.viewportSize.height, info.beforeContentPadding, first?.offset?.y, it.offset.y)
+                } ?: info.beforeContentPadding,
+                positioned = item != null,
+                reservedScrollPx = reservedScrollPx,
                 bottom = info.afterContentPadding,
                 viewportWidth = info.viewportSize.width,
             )
