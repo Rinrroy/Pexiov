@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
@@ -45,7 +46,20 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SearchFilterGestureTest {
     @Test
-    fun swipePastHeadersThenTapLastYear() {
+    fun swipePastHeadersThenTapLastYear() = selectPeriod(800, 360, SearchPeriod.YEAR, scroll = true)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h850dp-port-mdpi")
+    fun lastYearOutsideParentPanelIsClickable() = selectPeriod(411, 850, SearchPeriod.YEAR)
+
+    @Test
+    fun lastMonthIsClickableInLandscape() = selectPeriod(800, 360, SearchPeriod.MONTH, scroll = true)
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h850dp-port-mdpi")
+    fun lastWeekOutsideParentPanelIsClickable() = selectPeriod(411, 850, SearchPeriod.WEEK)
+
+    private fun selectPeriod(width: Int, height: Int, period: Int, scroll: Boolean = false) {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val clock = BroadcastFrameClock()
         val scope = CoroutineScope(Dispatchers.Main.immediate + clock)
@@ -85,7 +99,7 @@ class SearchFilterGestureTest {
             fun advance(count: Int) = repeat(count) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
                 clock.sendFrame(SystemClock.uptimeMillis() * 1_000_000L)
-                view.draw(frame.beginRecording(800, 360))
+                view.draw(frame.beginRecording(width, height))
                 frame.endRecording()
             }
 
@@ -102,24 +116,35 @@ class SearchFilterGestureTest {
             advance(4)
             shown.value = true
             advance(40)
-            // 从面板下部向上滑过「检索范围」，抬手不应展开分组或选择排序。
-            val swipe = SystemClock.uptimeMillis()
-            touch(MotionEvent.ACTION_DOWN, 670f, 275f, swipe)
-            for (step in 1..9) touch(MotionEvent.ACTION_MOVE, 670f, 275f - step * 20, swipe)
-            touch(MotionEvent.ACTION_UP, 670f, 95f, swipe)
-            advance(50)
+            if (scroll) {
+                // 从面板下部向上滑过「检索范围」，抬手不应展开分组或选择排序。
+                val swipe = SystemClock.uptimeMillis()
+                touch(MotionEvent.ACTION_DOWN, 670f, 275f, swipe)
+                for (step in 1..9) touch(MotionEvent.ACTION_MOVE, 670f, 275f - step * 20, swipe)
+                touch(MotionEvent.ACTION_UP, 670f, 95f, swipe)
+                advance(50)
+            }
 
             val owner = (view.getChildAt(0) as RootForTest).semanticsOwner
-            val year = owner.getAllSemanticsNodes(mergingEnabled = false).first {
-                it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == periodLabel(SearchPeriod.YEAR)
+            fun findText(text: String) = owner.getAllSemanticsNodes(mergingEnabled = false).firstOrNull {
+                it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == text
             }
-            assertTrue(year.boundsInRoot.height > 0)
-            val center = year.boundsInRoot.center
-            val tap = SystemClock.uptimeMillis()
-            touch(MotionEvent.ACTION_DOWN, center.x, center.y, tap)
-            touch(MotionEvent.ACTION_UP, center.x, center.y, tap)
-            advance(5)
-            assertEquals(listOf(SearchPeriod.YEAR), selections)
+
+            fun tapText(text: String) {
+                val node = checkNotNull(findText(text)) { "找不到 $text" }
+                assertTrue("$text ${node.boundsInRoot}", node.boundsInRoot.height > 0)
+                val center = node.boundsInRoot.center
+                assertTrue("$text $center", center.y in 0f..view.height.toFloat())
+                val tap = SystemClock.uptimeMillis()
+                touch(MotionEvent.ACTION_DOWN, center.x, center.y, tap)
+                touch(MotionEvent.ACTION_UP, center.x, center.y, tap)
+                advance(25)
+            }
+
+            assertTrue(findText(periodLabel(period)) == null)
+            tapText(I18n.t(R.string.time_range))
+            tapText(periodLabel(period))
+            assertEquals(listOf(period), selections)
         } finally {
             recomposer.cancel()
             scope.cancel()

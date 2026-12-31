@@ -18,7 +18,7 @@ class SearchFollowedOnlyFilterTest {
     }
 
     @Test
-    fun followedOnlySwitchIsInlineWithR18AndTogglesWithoutExpandingGroup() {
+    fun followedOnlySwitchTogglesForIllustrationAndNovelSearch() {
         val visible = visibleSearchFilterGroups(
             showR18Mode = true,
             loggedIn = true,
@@ -53,15 +53,6 @@ class SearchFollowedOnlyFilterTest {
         )
         assertTrue(novelSwitch.visible)
         assertEquals(true, novelSwitch.toggleValue)
-
-        // 单开手风琴只改变展开组，开关仍内联可见、点击结果不受影响。
-        val expandedR18 = toggleExpandedFilterGroup(null, SearchFilterGroup.R18, visible)
-        val expandedViews = toggleExpandedFilterGroup(expandedR18, SearchFilterGroup.VIEWS, visible)
-        assertEquals(SearchFilterGroup.VIEWS, expandedViews)
-        assertEquals(
-            illustrativeSwitch,
-            followedOnlyFilterControl(visible, loggedIn = true, current = false),
-        )
     }
 
     @Test

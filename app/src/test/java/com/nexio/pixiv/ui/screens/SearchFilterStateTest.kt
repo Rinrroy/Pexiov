@@ -2,7 +2,6 @@ package com.nexio.pixiv.ui.screens
 
 import com.nexio.pixiv.data.SearchPeriod
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SearchFilterStateTest {
@@ -69,53 +68,6 @@ class SearchFilterStateTest {
                 novelMode = false,
                 showTargetScope = false,
             ),
-        )
-    }
-
-    @Test
-    fun resolveExpandedGroupOnlyAcceptsVisibleGroups() {
-        val visible = listOf(SearchFilterGroup.BOOKMARKS, SearchFilterGroup.VIEWS)
-        assertEquals(
-            SearchFilterGroup.BOOKMARKS,
-            resolveExpandedFilterGroup("BOOKMARKS", visible),
-        )
-        assertNull(resolveExpandedFilterGroup("R18", visible))
-        assertNull(resolveExpandedFilterGroup("bogus", visible))
-        assertNull(resolveExpandedFilterGroup(null, visible))
-    }
-
-    @Test
-    fun toggleExpandsOneGroupAtATimeAndCollapsesSameGroup() {
-        val visible = SearchFilterGroup.entries.toList()
-        assertEquals(
-            SearchFilterGroup.VIEWS,
-            toggleExpandedFilterGroup(null, SearchFilterGroup.VIEWS, visible),
-        )
-        assertEquals(
-            SearchFilterGroup.TARGET_SCOPE,
-            toggleExpandedFilterGroup(SearchFilterGroup.VIEWS, SearchFilterGroup.TARGET_SCOPE, visible),
-        )
-        assertNull(
-            toggleExpandedFilterGroup(
-                SearchFilterGroup.TARGET_SCOPE,
-                SearchFilterGroup.TARGET_SCOPE,
-                visible,
-            ),
-        )
-    }
-
-    @Test
-    fun toggleIgnoresHiddenGroupAndDropsStaleSelection() {
-        val visible = listOf(SearchFilterGroup.R18, SearchFilterGroup.TARGET_SCOPE)
-        assertEquals(
-            SearchFilterGroup.R18,
-            toggleExpandedFilterGroup(SearchFilterGroup.R18, SearchFilterGroup.BOOKMARKS, visible),
-        )
-        assertNull(
-            toggleExpandedFilterGroup(SearchFilterGroup.BOOKMARKS, SearchFilterGroup.VIEWS, visible),
-        )
-        assertNull(
-            toggleExpandedFilterGroup(null, SearchFilterGroup.BOOKMARKS, visible),
         )
     }
 

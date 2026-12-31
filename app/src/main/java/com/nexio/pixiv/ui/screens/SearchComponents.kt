@@ -9,8 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,45 +21,46 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.LocalDropdownPanelDragSelect
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.ArrowUpDown
-import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.basic.Search
-import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Filter
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.text.NexioText
@@ -84,6 +83,7 @@ import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.followedOnlySummary
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -113,12 +113,46 @@ internal fun periodLabel(period: Int): String = when (period) {
 internal fun r18ModeLabel(mode: Int): String = R18Scope.fromId(mode).label()
 
 /**
+ * 原生二级菜单固定从所点行往下展开。空间不足时让整层上移，
+ * 同时扩展滑选手势的布局范围，避免最后几项看得见却点不到。
+ */
+private class SearchMenuViewport {
+    private var host: LayoutCoordinates? = null
+    private var overflow by mutableIntStateOf(0)
+
+    val modifier = Modifier.layout { measurable, constraints ->
+        val shift = overflow
+        val menu = measurable.measure(constraints.offset(vertical = shift))
+        layout(menu.width, (menu.height - shift).coerceAtLeast(constraints.minHeight)) {
+            menu.place(0, -shift)
+        }
+    }.onGloballyPositioned { host = it }
+
+    @Composable
+    fun Options(availableHeight: Dp, content: @Composable () -> Unit) {
+        DisposableEffect(Unit) { onDispose { overflow = 0 } }
+        val height = availableHeight - MorphDropdownShadowPadding * 2
+        val bottom = with(LocalDensity.current) { (height - 8.dp).roundToPx() }
+        // 为二级菜单标题、分隔线和上下内边距预留空间，长列表单独滚动。
+        Column(
+            Modifier
+                .heightIn(max = (height - 96.dp).coerceAtLeast(1.dp))
+                .onGloballyPositioned { options ->
+                    val menu = host?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+                    val top = menu.localPositionOf(options, Offset.Zero).y.roundToInt()
+                    overflow = (top + options.size.height - bottom).coerceAtLeast(0)
+                }
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // 使用原生菜单项自身的点击处理，避免子项越过一级面板后被父级滑选拦截。
+            CompositionLocalProvider(LocalDropdownPanelDragSelect provides null) { content() }
+        }
+    }
+}
+
+/**
  * 搜索筛选菜单：照更新页同一套 MorphDropdownMenu（按钮自己长成玻璃面板），
- * 点空白关闭；位置由调用方按顶栏右侧占位槽对齐。
- *
- * 选项都内联在父面板里，不再使用 [MorphDropdownMenuItem] 的二级子菜单：
- * NexioUI 0.2.4-pexiov6 的子菜单会向下越出父面板并被父级手势拦截。
- * 时间范围固定在面板内直接可点，其余分组以单开手风琴展开。
+ * 支持二级子菜单、点空白关闭；位置由调用方按顶栏右侧占位槽对齐。
  */
 @Composable
 internal fun SearchFilterMenu(
@@ -144,31 +178,16 @@ internal fun SearchFilterMenu(
     onR18Mode: (Int) -> Unit = {},
     onFollowedOnly: (Boolean) -> Unit = {},
 ) {
-    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val visibleGroups = visibleSearchFilterGroups(
-        showR18Mode = showR18Mode,
-        loggedIn = AuthManager.isLoggedIn,
-        novelMode = novelMode,
-        showTargetScope = showTargetScope,
-    )
-    val expandedGroup = resolveExpandedFilterGroup(expandedKey, visibleGroups)
+    val loggedIn = AuthManager.isLoggedIn
+    val visibleGroups = visibleSearchFilterGroups(showR18Mode, loggedIn, novelMode, showTargetScope)
+    val viewport = remember { SearchMenuViewport() }
     val scroll = rememberScrollState()
     LaunchedEffect(show) {
-        if (!show) {
-            expandedKey = null
-            scroll.scrollTo(0)
-        }
+        if (!show) scroll.scrollTo(0)
     }
-    LaunchedEffect(visibleGroups, expandedKey) {
-        val resolved = resolveExpandedFilterGroup(expandedKey, visibleGroups)
-        if (resolved?.name != expandedKey) expandedKey = resolved?.name
-    }
-    fun toggleGroup(group: SearchFilterGroup) {
-        expandedKey = toggleExpandedFilterGroup(expandedGroup, group, visibleGroups)?.name
-    }
-
     MorphDropdownMenu(
         show = show,
+        modifier = viewport.modifier,
         backdrop = backdrop,
         fraction = fraction,
         onDismiss = { onShowChange(false) },
@@ -178,275 +197,117 @@ internal fun SearchFilterMenu(
         materialAlpha = materialAlpha,
         baseStyle = NexioGlassStyle,
     ) {
-        // MorphDropdownMenu 内部按无界高度测量，扣除上下阴影与面板内边距后再限制滚动视口。
         val limit = (availableHeight - MorphDropdownShadowPadding * 2 - 16.dp).coerceAtLeast(1.dp)
         Column(Modifier.heightIn(max = limit).verticalScroll(scroll)) {
-            SearchFilterRow(
+            MorphDropdownMenuItem(
                 text = "日期递减",
                 selected = sortMode == 1,
                 onClick = { onSort(1) },
             )
-            SearchFilterRow(
+            MorphDropdownMenuItem(
                 text = "日期递增",
                 selected = sortMode == 2,
                 onClick = { onSort(2) },
             )
-            SearchFilterRow(
+            MorphDropdownMenuItem(
                 text = t(R.string.popular),
                 summary = t(R.string.local_ui_0079),
                 selected = sortMode == 0,
                 onClick = { onSort(0) },
             )
-            val loggedIn = AuthManager.isLoggedIn
             val followed = AppSettings.followedOnly
-            val followedControl = followedOnlyFilterControl(
-                visibleGroups = visibleGroups,
-                loggedIn = loggedIn,
-                current = followed,
-            )
-            if (followedControl.visible) {
-                SearchFilterRow(
+            val control = followedOnlyFilterControl(visibleGroups, loggedIn, followed)
+            if (control.visible) {
+                MorphDropdownMenuItem(
                     text = t(R.string.followed_only_filter),
                     summary = followedOnlySummary(),
                     selected = followed,
-                    onClick = { followedControl.toggleValue?.let(onFollowedOnly) },
+                    onClick = { control.toggleValue?.let(onFollowedOnly) },
                 )
             }
             if (SearchFilterGroup.R18 in visibleGroups) {
-                SearchFilterExpandableHeader(
-                    title = t(R.string.r18_restriction),
+                MorphDropdownMenuItem(
+                    text = t(R.string.r18_restriction),
                     summary = r18ModeLabel(AppSettings.r18Scope),
-                    expanded = expandedGroup == SearchFilterGroup.R18,
-                    onClick = { toggleGroup(SearchFilterGroup.R18) },
+                    children = {
+                        viewport.Options(availableHeight) {
+                            R18Scope.entries.forEach { mode ->
+                                MorphDropdownMenuItem(
+                                    text = r18ModeLabel(mode.id),
+                                    selected = AppSettings.r18Scope == mode.id,
+                                    onClick = { onR18Mode(mode.id) },
+                                )
+                            }
+                        }
+                    },
                 )
-                if (expandedGroup == SearchFilterGroup.R18) {
-                    SearchFilterOptionGroup(
-                        options = R18Scope.entries.map { mode ->
-                            SearchFilterOption(
-                                value = mode.id,
-                                label = r18ModeLabel(mode.id),
-                                selected = AppSettings.r18Scope == mode.id,
-                            )
-                        },
-                        onSelect = onR18Mode,
-                    )
-                }
             }
             if (SearchFilterGroup.BOOKMARKS in visibleGroups) {
-                SearchFilterExpandableHeader(
-                    title = t(R.string.bookmark_filter),
+                MorphDropdownMenuItem(
+                    text = t(R.string.bookmark_filter),
                     summary = SearchRules.bookmarkLabel(AppSettings.minBookmarks),
-                    expanded = expandedGroup == SearchFilterGroup.BOOKMARKS,
-                    onClick = { toggleGroup(SearchFilterGroup.BOOKMARKS) },
+                    children = {
+                        viewport.Options(availableHeight) {
+                            SearchRules.BOOKMARK_LEVELS.forEach { value ->
+                                MorphDropdownMenuItem(
+                                    text = SearchRules.bookmarkLabel(value),
+                                    selected = AppSettings.minBookmarks == value,
+                                    onClick = { onMinBookmarks(value) },
+                                )
+                            }
+                        }
+                    },
                 )
-                if (expandedGroup == SearchFilterGroup.BOOKMARKS) {
-                    SearchFilterOptionGroup(
-                        options = SearchRules.BOOKMARK_LEVELS.map { value ->
-                            SearchFilterOption(
-                                value = value,
-                                label = SearchRules.bookmarkLabel(value),
-                                selected = AppSettings.minBookmarks == value,
-                            )
-                        },
-                        onSelect = onMinBookmarks,
-                    )
-                }
-                SearchFilterExpandableHeader(
-                    title = t(R.string.views_filter),
+            }
+            if (SearchFilterGroup.VIEWS in visibleGroups) {
+                MorphDropdownMenuItem(
+                    text = t(R.string.views_filter),
                     summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
-                    expanded = expandedGroup == SearchFilterGroup.VIEWS,
-                    onClick = { toggleGroup(SearchFilterGroup.VIEWS) },
+                    children = {
+                        viewport.Options(availableHeight) {
+                            SEARCH_VIEW_LEVELS.forEach { value ->
+                                MorphDropdownMenuItem(
+                                    text = if (value == 0) t(R.string.any) else "$value+",
+                                    selected = AppSettings.minViews == value,
+                                    onClick = { onMinViews(value) },
+                                )
+                            }
+                        }
+                    },
                 )
-                if (expandedGroup == SearchFilterGroup.VIEWS) {
-                    SearchFilterOptionGroup(
-                        options = SEARCH_VIEW_LEVELS.map { value ->
-                            SearchFilterOption(
-                                value = value,
-                                label = if (value == 0) t(R.string.any) else "$value+",
-                                selected = AppSettings.minViews == value,
-                            )
-                        },
-                        onSelect = onMinViews,
-                    )
-                }
             }
             if (SearchFilterGroup.TARGET_SCOPE in visibleGroups) {
-                SearchFilterExpandableHeader(
-                    title = t(R.string.search_target_scope),
+                MorphDropdownMenuItem(
+                    text = t(R.string.search_target_scope),
                     summary = targetScopeLabel(AppSettings.searchTarget),
-                    expanded = expandedGroup == SearchFilterGroup.TARGET_SCOPE,
-                    onClick = { toggleGroup(SearchFilterGroup.TARGET_SCOPE) },
+                    children = {
+                        viewport.Options(availableHeight) {
+                            SearchTarget.values().forEach { scope ->
+                                MorphDropdownMenuItem(
+                                    text = targetScopeLabel(scope.id),
+                                    selected = AppSettings.searchTarget == scope.id,
+                                    onClick = { onTargetScope(scope.id) },
+                                )
+                            }
+                        }
+                    },
                 )
-                if (expandedGroup == SearchFilterGroup.TARGET_SCOPE) {
-                    SearchFilterOptionGroup(
-                        options = SearchTarget.values().map { scope ->
-                            SearchFilterOption(
-                                value = scope.id,
-                                label = targetScopeLabel(scope.id),
-                                selected = AppSettings.searchTarget == scope.id,
-                            )
-                        },
-                        onSelect = onTargetScope,
-                    )
-                }
             }
-            SearchFilterSectionHeader(
-                title = t(R.string.time_range),
+            MorphDropdownMenuItem(
+                text = t(R.string.time_range),
                 summary = periodLabel(AppSettings.searchPeriod),
-            )
-            SearchFilterOptionGroup(
-                options = SEARCH_PERIOD_OPTIONS.map { period ->
-                    SearchFilterOption(
-                        value = period,
-                        label = periodLabel(period),
-                        selected = AppSettings.searchPeriod == period,
-                    )
+                children = {
+                    viewport.Options(availableHeight) {
+                        SEARCH_PERIOD_OPTIONS.forEach { period ->
+                            MorphDropdownMenuItem(
+                                text = periodLabel(period),
+                                selected = AppSettings.searchPeriod == period,
+                                onClick = { onPeriod(period) },
+                            )
+                        }
+                    }
                 },
-                onSelect = onPeriod,
             )
-        }
-    }
-}
-
-private data class SearchFilterOption(
-    val value: Int,
-    val label: String,
-    val selected: Boolean,
-)
-
-/** 普通可点击行让纵向滚动接管拖动，避免手指抬起时误触父菜单的滑选。 */
-@Composable
-private fun SearchFilterRow(
-    text: String,
-    onClick: () -> Unit,
-    summary: String? = null,
-    selected: Boolean = false,
-    icon: (@Composable () -> Unit)? = null,
-) {
-    val colors = NexioTheme.colorScheme
-    val action = if (icon == null) {
-        Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
-    } else {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
-    }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .then(action)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icon?.invoke()
-        Column(Modifier.weight(1f)) {
-            NexioText(
-                text = text,
-                color = if (selected) colors.primary else colors.onSurface,
-                style = NexioTheme.textStyles.body2,
-            )
-            if (summary != null) {
-                NexioText(text = summary, color = colors.onSurfaceVariant, style = NexioTheme.textStyles.footnote2)
-            }
-        }
-        if (selected) {
-            Icon(NexioIcons.Basic.Check, null, Modifier.size(18.dp), tint = colors.primary)
-        }
-    }
-}
-
-@Composable
-private fun SearchFilterExpandableHeader(
-    title: String,
-    summary: String,
-    expanded: Boolean,
-    onClick: () -> Unit,
-) {
-    SearchFilterRow(
-        text = title,
-        summary = summary,
-        icon = {
-            Icon(
-                imageVector = NexioIcons.ChevronForward,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(14.dp)
-                    .rotate(if (expanded) 90f else 0f),
-            )
-        },
-        onClick = onClick,
-    )
-}
-
-@Composable
-private fun SearchFilterSectionHeader(
-    title: String,
-    summary: String,
-) {
-    val colors = NexioTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        NexioText(
-            text = title,
-            style = NexioTheme.textStyles.body2,
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        NexioText(
-            text = summary,
-            style = NexioTheme.textStyles.footnote2,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SearchFilterOptionGroup(
-    options: List<SearchFilterOption>,
-    onSelect: (Int) -> Unit,
-) {
-    val colors = NexioTheme.colorScheme
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { option ->
-            Box(
-                modifier = Modifier
-                    .clip(ContinuousCapsule())
-                    .background(
-                        if (option.selected) {
-                            colors.primary.copy(alpha = 0.16f)
-                        } else {
-                            colors.onSurface.copy(alpha = 0.07f)
-                        },
-                    )
-                    .selectable(
-                        selected = option.selected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(option.value) },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                NexioText(
-                    text = option.label,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = if (option.selected) colors.primary else colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

@@ -2,7 +2,7 @@ package com.nexio.pixiv.ui.screens
 
 import com.nexio.pixiv.data.SearchPeriod
 
-/** 筛选面板内可展开的选项组；时间范围固定直接展示，不在此列。 */
+/** 按搜索类型和登录态控制的二级菜单。时间范围始终可用。 */
 internal enum class SearchFilterGroup {
     R18,
     BOOKMARKS,
@@ -36,28 +36,7 @@ internal fun visibleSearchFilterGroups(
     if (showTargetScope) add(SearchFilterGroup.TARGET_SCOPE)
 }
 
-/** 把 rememberSaveable 保存的 key 还原为当前仍可见的组。 */
-internal fun resolveExpandedFilterGroup(
-    savedKey: String?,
-    visibleGroups: List<SearchFilterGroup>,
-): SearchFilterGroup? = visibleGroups.firstOrNull { it.name == savedKey }
-
-/** 手风琴切换：同组再点收起，点其他组只展开该组；隐藏组不响应并清掉残留展开态。 */
-internal fun toggleExpandedFilterGroup(
-    current: SearchFilterGroup?,
-    clicked: SearchFilterGroup,
-    visibleGroups: List<SearchFilterGroup>,
-): SearchFilterGroup? {
-    if (clicked !in visibleGroups) return current?.takeIf { it in visibleGroups }
-    return if (current == clicked) null else clicked
-}
-
-/**
- * 搜索面板「只看已关注」开关的展示与触发决策。
- *
- * 开关与 R-18 组一起内联在父面板中，但不属于 [SearchFilterGroup] 手风琴：
- * 展开/收起其他组不会影响它的可见性或点击结果。
- */
+/** 「只看已关注」保留在一级菜单中。 */
 internal data class FollowedOnlyFilterControl(
     val visible: Boolean,
     /** 点击后应写回的新值；隐藏或未登录时为 null，不触发回调。 */
