@@ -661,6 +661,11 @@
     <string name="progressive_blur_style">渐进模糊样式</string>
     <string name="log_recording_instructions">点击开始录制后请复现问题，结束后点分享。</string>
     <string name="bookmark_quick_action">轻点爱心时</string>
+    <string name="bookmark_skip_local">收藏不经本地</string>
+    <string name="bookmark_skip_local_summary">轻点爱心设为公开 / 私密喜欢时，只同步 pixiv 收藏，不写入「我的喜欢-本地」</string>
+    <string name="favorites_hide_local">隐藏「我的喜欢-本地」页签</string>
+    <string name="favorites_hide_local_summary">「我的喜欢」只显示公开 / 私密收藏页签</string>
+    <string name="sync_failed_hold_heart_retry">同步未确认，长按爱心可重试</string>
     <string name="remove_bookmark">取消喜欢</string>
     <string name="bookmark_publicly">公开喜欢</string>
     <string name="bookmark_privately">私密喜欢</string>

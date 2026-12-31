@@ -99,6 +99,10 @@ object PrefsKeys {
     const val R18_ENABLED = "r18_enabled"
     /** 点按收藏按钮的快捷动作：0 默认切换星标 / 1 公开收藏 / 2 私密收藏 / 3 取消收藏。 */
     const val BOOKMARK_QUICK_ACTION = "bookmark_quick_action"
+    /** 较轻点爱心设为公开 / 私密时只同步账号，不写入本地喜欢。 */
+    const val BOOKMARK_SKIP_LOCAL = "bookmark_skip_local"
+    /** 「我的喜欢」隐藏「本地」页签，只留公开 / 私密。 */
+    const val FAVORITES_HIDE_LOCAL = "favorites_hide_local"
     const val GRID_COLUMNS = "grid_columns"
     const val GRID_ROW_SCALE = "grid_row_scale"
     /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */
@@ -266,5 +270,7 @@ object PrefsKeys {
 
     // ── pixiv_favorites / search_history ──────────────────────
     const val BOOKMARK_UNCONFIRMED = "unconfirmed_quick_stars"
+    /** 只同步账号、不写本地的收藏（`uid:id` 字符串集合），只用来点亮爱心。 */
+    const val BOOKMARK_ACCOUNT_LIKED = "bookmark_account_liked"
     const val ITEMS = "items"
 }

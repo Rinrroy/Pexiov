@@ -661,6 +661,11 @@
     <string name="progressive_blur_style">段階ブラーのスタイル</string>
     <string name="log_recording_instructions">録画を開始してから問題を再現し、終了後に共有をタップしてください。</string>
     <string name="bookmark_quick_action">タップ時の動作</string>
+    <string name="bookmark_skip_local">お気に入りをローカルに保存しない</string>
+    <string name="bookmark_skip_local_summary">ハートをタップして公開 / 非公開でお気に入りにするとき、pixiv への同期だけを行い「マイいいね - ローカル」には追加しません</string>
+    <string name="favorites_hide_local">「マイいいね」のローカルタブを隠す</string>
+    <string name="favorites_hide_local_summary">「マイいいね」には公開 / 非公開のお気に入りタブだけを表示します</string>
+    <string name="sync_failed_hold_heart_retry">同期を確認できませんでした。ハートを長押しすると再試行できます。</string>
     <string name="remove_bookmark">好きから削除</string>
     <string name="bookmark_publicly">公開で保存</string>
     <string name="bookmark_privately">非公開で保存</string>

@@ -666,6 +666,11 @@
     <string name="progressive_blur_style">Progressive blur style</string>
     <string name="log_recording_instructions">Tap Start recording, reproduce the issue, then tap Share.</string>
     <string name="bookmark_quick_action">On tap</string>
+    <string name="bookmark_skip_local">Don\'t save likes locally</string>
+    <string name="bookmark_skip_local_summary">Public / Private like syncs to pixiv only and skips My likes - Local</string>
+    <string name="favorites_hide_local">Hide the Local tab in My likes</string>
+    <string name="favorites_hide_local_summary">My likes only shows the Public and Private bookmark tabs</string>
+    <string name="sync_failed_hold_heart_retry">Sync not confirmed. Hold the heart to retry.</string>
     <string name="remove_bookmark">Remove like</string>
     <string name="bookmark_publicly">Save publicly</string>
     <string name="bookmark_privately">Save privately</string>
