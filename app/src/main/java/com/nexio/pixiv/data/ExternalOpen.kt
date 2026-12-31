@@ -56,17 +56,22 @@ object ExternalOpen {
     }
 
     private fun browser(context: Context, uri: Uri): Boolean {
-        // 用通用 HTTPS 意图确认真正可用的浏览器；目标地址只用来构造最终交给系统选择器的意图。
-        val browserProbe = Intent(Intent.ACTION_VIEW, BROWSER_PROBE_URL.toUri())
-            .addCategory(Intent.CATEGORY_BROWSABLE)
         val target = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        val browserHandlers = resolveHandlers(context, browserProbe)
-        val targetHandlers = resolveHandlers(context, target)
-        val plan = planBrowserChoice(browserHandlers, targetHandlers, context.packageName)
+        val web = uri.scheme.equals("https", true) || uri.scheme.equals("http", true)
+        // 通用地址只做本地探测；非网页协议仍交给原协议的处理程序。
+        val probe = if (web) Intent(target).setData(BROWSER_PROBE_URL.toUri()) else target
+        val handlers = resolveHandlers(context, probe)
+        val targetHandlers = if (web) resolveHandlers(context, target) else handlers
+        val plan = planBrowserChoice(handlers, targetHandlers, context.packageName)
         if (!plan.hasExternalBrowser) return false
 
-        val chooser = Intent.createChooser(target, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // 目标地址仍可能只解析到本应用的 pixiv 深链页；显式排除它，外部浏览器才会出现在选择器中。
+        // 如果再次让系统按目标域名筛选，已关联的深链应用仍可能挤掉所有浏览器。
+        // 每个浏览器只提供一个原网址的候选，由同一个系统选择器展示，绝不直接启动首项。
+        val choices = plan.externalPackages.map { pkg -> Intent(target).setPackage(pkg) }
+        val chooser = Intent.createChooser(choices.first(), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (choices.size > 1) {
+            chooser.putExtra(Intent.EXTRA_ALTERNATE_INTENTS, choices.drop(1).toTypedArray())
+        }
         if (plan.ownHandlers.isNotEmpty()) {
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,
@@ -81,7 +86,8 @@ object ExternalOpen {
 
     private fun resolveHandlers(context: Context, intent: Intent): List<ResolvedViewHandler> =
         runCatching {
-            context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            // MATCH_ALL 保留非默认浏览器，MATCH_DEFAULT_ONLY 只匹配可以隐式启动的 Activity。
+            context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_ALL)
         }.getOrDefault(emptyList()).map {
             ResolvedViewHandler(it.activityInfo.packageName, it.activityInfo.name)
         }
