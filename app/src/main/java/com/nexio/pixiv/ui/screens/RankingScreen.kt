@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -17,7 +15,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,32 +22,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.basic.ArrowUpDown
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
-import com.haooz.nexioui.segmentedcontrol.SegmentedControlDefaults
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -63,24 +47,20 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
-import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.R18Scope
 import com.nexio.pixiv.data.RankingMode
-import com.nexio.pixiv.ui.FeaturedMenuState
+import com.nexio.pixiv.data.WorkKind
 import com.nexio.pixiv.ui.FeaturedRanking
-import com.nexio.pixiv.ui.MainNovelRankingModes
-import com.nexio.pixiv.ui.MainRankingNormalModes
 import com.nexio.pixiv.ui.OnPageVisibility
+import com.nexio.pixiv.ui.RankingControls
+import com.nexio.pixiv.ui.RankingControlsState
 import com.nexio.pixiv.ui.RankingKind
-import com.nexio.pixiv.ui.RankingKindSlot
-import com.nexio.pixiv.ui.RankingMenuSlot
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
-import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
@@ -95,12 +75,9 @@ import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.scrollEdge
-import com.nexio.pixiv.ui.novelRankingSegmentIndex
-import com.nexio.pixiv.ui.rankingSegmentIndex
-import com.nexio.pixiv.ui.shortLabel
-import com.nexio.pixiv.ui.slotLabel
+import com.nexio.pixiv.ui.components.stateItem
+import com.nexio.pixiv.ui.controlsHeight
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 internal fun RankingScreen(
@@ -108,7 +85,7 @@ internal fun RankingScreen(
     listState: LazyListState,
     scrollBehavior: SharedScrollBehavior,
     onOpenDetail: (Illust) -> Unit,
-    featuredMenu: FeaturedMenuState,
+    rankingControls: RankingControlsState,
     modifier: Modifier = Modifier,
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onOpenUser: (Long) -> Unit = {},
@@ -123,7 +100,13 @@ internal fun RankingScreen(
     val kind = viewModel.kind
     val featured = viewModel.featured
     val rawItems = viewModel.shownItems
-    val shown = rememberVisibleWorks(rawItems)
+    // PixShaft 作品榜返回混合类型。按当前分段筛选，保留来源名次；原创合榜不拆分。
+    val workKind = when {
+        featured == null -> null
+        kind == RankingKind.MANGA -> WorkKind.MANGA
+        else -> WorkKind.ILLUSTRATION
+    }
+    val shown = rememberVisibleWorks(rawItems, workKind)
     val novelItems = viewModel.novelItems
     val shownNovels = remember(novelItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         ContentFilter.visibleNovels(novelItems)
@@ -141,7 +124,7 @@ internal fun RankingScreen(
     val gridState = rememberLazyStaggeredGridState()
     // 多选编辑态（与收藏页同一套编辑底栏）：长按卡片进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
     val selection = rememberIllustMultiSelectState()
-    // 切排行模式 / 日期 / 特色榜 / 插画↔小说（列表整体换了一份）时退出编辑，避免选中集混到另一份列表里
+    // 切排行模式 / 日期 / 特色榜 / 作品类型（列表整体换了一份）时退出编辑，避免选中集混到另一份列表里
     LaunchedEffect(kind, viewModel.mode, viewModel.date, featured, viewModel.featuredFilter) {
         if (selection.editing) selection.exit()
     }
@@ -193,7 +176,7 @@ internal fun RankingScreen(
     LaunchedEffect(r18ScopeId) {
         val previous = lastR18Scope
         lastR18Scope = r18ScopeId
-        if (!AuthManager.isLoggedIn || viewModel.featured != null) return@LaunchedEffect
+        if (!AuthManager.isLoggedIn || kind != RankingKind.ILLUST || featured != null) return@LaunchedEffect
         val mode = viewModel.mode
         val target = when {
             r18ScopeId == R18Scope.R18_ONLY.id && !mode.r18 -> when (mode) {
@@ -218,7 +201,7 @@ internal fun RankingScreen(
 
     // 特色榜分页列表被过滤整页滤空时自动往后补页
     AutoRefillWhenHidden(
-        key = Triple("featured", featured, viewModel.featuredFilter),
+        key = Triple(kind, featured, viewModel.featuredFilter),
         rawCount = viewModel.featuredItems.size,
         shownCount = shown.size,
         canLoadMore = featured != null && !viewModel.featuredLoading && !viewModel.featuredLoadingMore &&
@@ -237,7 +220,6 @@ internal fun RankingScreen(
         onLoadMore = viewModel::loadMoreNovel,
     )
 
-    // 只在切模式 / 切日期 / 换特色榜筛选 / 换插画或小说后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {
         if (viewModel.pendingScrollReset) {
             if (kind == RankingKind.NOVEL || columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
@@ -247,83 +229,18 @@ internal fun RankingScreen(
     }
 
     val header: @Composable () -> Unit = {
-        val novelKind = kind == RankingKind.NOVEL
-        // 主分段：日 / 周 / 月 + 类型切换（小说 ↔ 插画）+ 特色折叠段（第五格由右下角的箭头按钮覆盖）
-        val labels = (if (novelKind) MainNovelRankingModes.map { it.shortLabel() } else MainRankingNormalModes.map { it.shortLabel() }) +
-            t(if (novelKind) R.string.illustration else R.string.novel)
-        val selected = if (novelKind) {
-            novelRankingSegmentIndex(viewModel.novelMode, featuredMenu.expanded)
-        } else {
-            rankingSegmentIndex(viewModel.mode, featured, featuredMenu.expanded)
-        }
-        val extra = when {
-            featuredMenu.expanded -> t(R.string.local_ui_0092)
-            novelKind -> viewModel.novelMode.slotLabel()
-            featured == null && viewModel.mode == RankingMode.ORIGINAL -> t(R.string.original)
-            featured == null && viewModel.mode.r18 -> "R-18"
-            else -> t(R.string.local_ui_0092)
-        }
         GlassMeltGroup(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), config = GlassMeltConfig(enabled = false)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth()) {
-                    // 保留原分段的滑选和弹簧。最后一段单独排版，给文字和矢量箭头同等的居中空间。
-                    SegmentedControl(
-                        options = labels + "",
-                        selectedIndex = selected,
-                        onSelect = { index ->
-                            when {
-                                index < 0 || index == RankingMenuSlot -> featuredMenu.expanded = true
-                                index == RankingKindSlot ->
-                                    viewModel.selectKind(if (novelKind) RankingKind.ILLUST else RankingKind.NOVEL)
-                                novelKind -> viewModel.selectNovelMode(MainNovelRankingModes[index])
-                                else -> viewModel.selectMode(MainRankingNormalModes[index])
-                            }
-                        },
-                        backdrop = chromeBackdrop,
-                        surfaceAlpha = 0f,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    Row(
-                        Modifier.align(
-                            Alignment.CenterEnd,
-                        ).fillMaxWidth(1f / (labels.size + 1)).height(SegmentedControlDefaults.ContainerHeight)
-                            .onGloballyPositioned {
-                                val origin = it.positionInRoot()
-                                featuredMenu.anchor = origin.copy(
-                                    x = origin.x + it.size.width,
-                                    y = origin.y + it.size.height,
-                                )
-                            }
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Tab
-                                this.selected = selected == RankingMenuSlot
-                                onClick {
-                                    featuredMenu.expanded = true
-                                    true
-                                }
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                    ) {
-                        NexioText(
-                            extra,
-                            modifier = Modifier.weight(1f, fill = false),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(NexioIcons.Basic.ArrowUpDown, null, Modifier.size(10.dp, 14.dp), tint = tint)
-                    }
-                }
-                if (!novelKind && featured != null) {
-                    KindSegmentedControl(
-                        selectedIndex = viewModel.featuredFilter,
-                        onSelect = viewModel::selectFeatureFilter,
-                        options = featured.options.map { t(it) },
-                    )
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HomeFilterGap)) {
+                SegmentedControl(
+                    options = RankingKind.entries.map { t(it.label) },
+                    selectedIndex = kind.ordinal,
+                    onSelect = { index -> RankingKind.entries.getOrNull(index)?.let(viewModel::selectKind) },
+                    backdrop = chromeBackdrop,
+                    surfaceAlpha = 0f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                InlineHomeFilters(scrollBehavior, height = viewModel.controlsHeight) {
+                    RankingControls(viewModel, rankingControls)
                 }
             }
         }
@@ -354,7 +271,7 @@ internal fun RankingScreen(
                 ) {
                     item(key = "header") { header() }
                     when {
-                        shownNovels.isEmpty() -> item(key = "novel-state") {
+                        shownNovels.isEmpty() -> stateItem(listState, key = "novel-state") {
                             when {
                                 novelLoading -> LoadingNote()
                                 viewModel.novelError != null -> LoadFailure(
@@ -386,7 +303,7 @@ internal fun RankingScreen(
                             enabled = featured != null && !viewModel.featuredEndReached,
                             loading = viewModel.featuredLoadingMore,
                             onLoadMore = viewModel::loadMoreFeatured,
-                            resetKey = featured to viewModel.mode,
+                            resetKey = Triple(kind, featured, viewModel.featuredFilter),
                         ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -423,7 +340,7 @@ internal fun RankingScreen(
                             enabled = featured != null && !viewModel.featuredEndReached,
                             loading = viewModel.featuredLoadingMore,
                             onLoadMore = viewModel::loadMoreFeatured,
-                            resetKey = featured to viewModel.mode,
+                            resetKey = Triple(kind, featured, viewModel.featuredFilter),
                         ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalItemSpacing = 10.dp,
@@ -545,6 +462,10 @@ private fun FeaturedStateCard(viewModel: RankingViewModel) {
     val error = viewModel.featuredError
     when {
         error != null -> LoadFailure(error, onRetry = viewModel::refresh)
+        viewModel.featuredLoadingMore -> LoadingNote()
+        !viewModel.featuredEndReached -> EmptyState(t(R.string.local_ui_0055)) {
+            FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreFeatured)
+        }
         viewModel.featured == FeaturedRanking.CONSISTENT -> EmptyState(t(R.string.local_ui_0063))
         else -> EmptyState(t(R.string.local_ui_0055))
     }

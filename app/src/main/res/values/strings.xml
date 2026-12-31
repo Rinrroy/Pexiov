@@ -110,6 +110,10 @@
     <string name="hostname_exposed_ech_inactive">Hostname exposed · ECH inactive</string>
     <string name="recommendations">For you</string>
     <string name="ranking">Ranking</string>
+    <string name="ranking_overall">Overall</string>
+    <string name="ranking_original_combined">Originals · All art</string>
+    <string name="ranking_original_novel">Originals</string>
+    <string name="ranking_rookie">Rookies</string>
     <string name="profile">Profile</string>
     <string name="browse">Browse</string>
     <string name="settings">Settings</string>
@@ -732,7 +736,6 @@
     <string name="read_vertically">Switch to vertical reading</string>
     <string name="show_thumbnails">Show thumbnails</string>
     <string name="hide_thumbnails">Hide thumbnails</string>
-    <string name="r_18_ranking">R-18 ranking</string>
     <string name="failed_load">Failed to load</string>
     <string name="artist_profile">Artist profile ›</string>
     <string name="any">Any</string>
@@ -838,7 +841,7 @@
     <string name="action_didnt_go_through_http">Action didn’t go through (HTTP %1$d); it may have been rate-limited.</string>
     <string name="story">Story</string>
     <string name="rookie">Rookie</string>
-    <string name="no_duds">No duds</string>
+    <string name="no_duds">Consistent artists</string>
     <string name="ranking_daily">Daily</string>
     <string name="monthly_ranking">Monthly ranking</string>
     <string name="desktop">Desktop</string>

@@ -4,27 +4,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Search
-import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
-import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -37,6 +31,7 @@ import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
+import com.nexio.pixiv.ui.screens.rankingTitleAlpha
 
 /**
  * 主页顶栏：渐进模糊层包着折叠标题栏（Nexio 同款结构）。
@@ -44,8 +39,7 @@ import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
  * 列表在顶部时 alpha=0，不出现模糊；滚动过阈值后材质弹簧才把它带出来。
  * 单独抽成 composable：读 alpha 的重组只发生在顶栏这一层，不波及整页。
  *
- * 页面分段控件（推荐 / 排行 / 动态的切换胶囊）是各页列表的首项，
- * 不在顶栏里：随列表一起滚动、滚出屏幕上缘，顶栏只负责标题和搜索钮。
+ * 各页主分段随首项滚出屏幕，排行和动态的二级胶囊由 PinnedHomeFilters 吸附在顶栏下方。
  */
 @Composable
 internal fun MainTopBar(
@@ -61,15 +55,13 @@ internal fun MainTopBar(
     /** 点击顶栏整条区域：当前页滚回顶部（标题自身 onTitleClick 与左右按钮优先响应）。 */
     onScrollToTop: () -> Unit,
     showActions: Boolean,
+    rankingActive: Boolean,
     /** 「我的」页：把设置入口放到标题右侧 end action 槽位（传 null 时走搜索按钮逻辑）。 */
     onSettings: (() -> Unit)? = null,
     /** 手机横屏：右上角不再放搜索按钮（搜索改由底栏右下角圆钮承担，参考 MGAide 口径）。 */
     hideSearchAction: Boolean = false,
     /** 当前页多选编辑态：取消放左上角、全选放右上角，页面内容与顶栏其他按钮不变。 */
     editBar: EditBarHost? = null,
-    ranking: RankingViewModel? = null,
-    rankingPanel: RankingPanel? = null,
-    onRankingPanel: (RankingPanel?) -> Unit = {},
 ) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val windowForm = rememberPexiovWindowForm()
@@ -82,9 +74,11 @@ internal fun MainTopBar(
         sampleTrack = sampleTrack,
     ) {
         val editingHost = editBar?.takeIf { it.visible }
-        val controls = ranking.takeIf { editingHost == null }
-        val filterControls = controls?.takeIf { it.kind == RankingKind.NOVEL || it.featured == null }
-        val collapsed by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction >= 0.45f } }
+        val fadeForRanking = rankingActive && editingHost == null
+        val density = LocalDensity.current
+        val replaced by remember(fadeForRanking, scrollBehavior, density) {
+            derivedStateOf { fadeForRanking && density.rankingTitleAlpha(scrollBehavior.edge.scrolledPx) == 0f }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -92,17 +86,12 @@ internal fun MainTopBar(
                 .then(if (isTablet && windowForm.isWideUi) Modifier.tabletNavRailStartPadding() else Modifier),
         ) {
             CollapsibleTopAppBar(
-                title = controls?.compactTitle() ?: title,
-                titleModifier = if (controls != null) Modifier.padding(horizontal = 18.dp) else Modifier,
-                titleTrailing = if (filterControls != null) {
-                    { Icon(NexioIcons.ChevronForward, null, Modifier.size(14.dp).rotate(90f), tint = NexioTheme.colorScheme.onSurface) }
-                } else null,
-                onTitleClick = if (filterControls != null &&
-                    collapsed
-                ) ({ onRankingPanel(rankingFilterPanel(filterControls.kind, filterControls.featured)) }) else null,
+                title = if (replaced) "" else title,
                 largeTitle = title,
                 showLargeTitle = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                    if (fadeForRanking) alpha = rankingTitleAlpha(scrollBehavior.edge.scrolledPx)
+                },
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,
                 onBarClick = onScrollToTop,
@@ -142,7 +131,7 @@ internal fun MainTopBar(
                             backdropAlpha = backdropAlpha,
                             shadowAlpha = shadowAlpha,
                         )
-                    } else if (showActions && !hideSearchAction) {
+                    } else if (showActions && !hideSearchAction && !replaced) {
                         IconButton(
                             onClick = onSearch,
                             backdrop = contentBackdrop,
@@ -155,18 +144,6 @@ internal fun MainTopBar(
                     }
                 },
             )
-            if (filterControls != null && !collapsed) {
-                RankingTitleAction(
-                    viewModel = filterControls,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(start = 136.dp, end = 20.dp)
-                        .graphicsLayer { alpha = (1f - scrollBehavior.state.collapsedFraction * 2.5f).coerceIn(0f, 1f) },
-                    onOpen = onRankingPanel,
-                )
-            }
-        }
-        if (ranking != null) {
-            RankingSheets(ranking, rankingPanel, contentBackdrop) { onRankingPanel(null) }
         }
     }
 }

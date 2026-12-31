@@ -92,7 +92,6 @@ internal fun RankingDateSheet(
     backdrop: GlassBackdrop,
     onSelectDate: (String?) -> Unit,
     close: () -> Unit,
-    extraFilters: @Composable () -> Unit,
 ) {
     val today = LocalDate.now(tokyoZone)
     val current = rankingDateOrNull(date)?.coerceAtMost(latest) ?: latest
@@ -128,7 +127,6 @@ internal fun RankingDateSheet(
                 today = todayDate,
                 todayContent = primary,
             )
-            extraFilters()
         }
     }
 }
@@ -143,7 +141,6 @@ internal fun RankingPeriodDialog(
     backdrop: GlassBackdrop,
     onSelectDate: (String?) -> Unit,
     close: () -> Unit,
-    extraFilters: @Composable () -> Unit,
 ) {
     val selected = rankingDateOrNull(date)?.coerceAtMost(latest) ?: latest
     val periods = remember(latest, days) {
@@ -205,7 +202,6 @@ internal fun RankingPeriodDialog(
                     modifier = Modifier.weight(1f),
                 )
             }
-            extraFilters()
         }
     }
 }

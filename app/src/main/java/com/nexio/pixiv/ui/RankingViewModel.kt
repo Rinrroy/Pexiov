@@ -2,7 +2,7 @@ package com.nexio.pixiv.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -24,7 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 排行页里的「特色榜」分段：PixShaft 的几张榜单，各自拥有独立的筛选项。
+ * PixShaft 专题榜，各自拥有独立的筛选项。
  * [options] 的顺序就是筛选下标（见 [RankingViewModel.selectFeatureFilter]）。
  */
 internal enum class FeaturedRanking(@StringRes val label: Int, val options: List<Int>) {
@@ -35,13 +35,32 @@ internal enum class FeaturedRanking(@StringRes val label: Int, val options: List
     GALLERY(R.string.multi_image, listOf(R.string.label_8_pages, R.string.label_15_pages, R.string.story)),
 }
 
-/** 排行页当前作品类型：插画（现有 pixiv 排行 / 特色榜）或小说。 */
-internal enum class RankingKind { ILLUST, NOVEL }
+/** 一级分段只切换作品类型。合榜和画师榜在菜单内另列。 */
+internal enum class RankingKind(@StringRes val label: Int, val topics: List<FeaturedRanking>) {
+    ILLUST(
+        R.string.illustration,
+        listOf(FeaturedRanking.CONVERSION, FeaturedRanking.WALLPAPER, FeaturedRanking.SINGLE, FeaturedRanking.GALLERY),
+    ),
+    MANGA(R.string.manga, listOf(FeaturedRanking.GALLERY, FeaturedRanking.CONVERSION)),
+    NOVEL(R.string.novel, emptyList()),
+}
+
+/** 各类型只记选择，不保留两份分页作品。 */
+private class ImageRankingSelection {
+    var mode by mutableStateOf(RankingMode.DAILY)
+    var period = RankingMode.DAILY
+    var featured by mutableStateOf<FeaturedRanking?>(null)
+    val filters = mutableStateMapOf<FeaturedRanking, Int>()
+    val dates = mutableStateMapOf<RankingMode, String?>()
+}
 
 class RankingViewModel internal constructor(
-    private val repository: PixivRepository,
+    repository: PixivRepository,
     private val novelRanking: suspend (NovelRankingMode, Int, String?) -> NovelRankingPage,
     scope: CoroutineScope?,
+    private val imageRanking: suspend (RankingMode, String?, Boolean) -> RankingPage = { mode, date, manga ->
+        if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date, manga = manga)
+    },
 ) : ViewModel() {
     constructor() : this(PixivRepository())
 
@@ -56,12 +75,14 @@ class RankingViewModel internal constructor(
     internal var kind by mutableStateOf(RankingKind.ILLUST)
         private set
 
-    var mode by mutableStateOf(RankingMode.DAILY)
-        private set
+    private val illustration = ImageRankingSelection()
+    private val manga = ImageRankingSelection()
+    private var image by mutableStateOf(illustration)
+    private var novelPeriod = NovelRankingMode.DAILY
+    private val novelDates = mutableStateMapOf<NovelRankingMode, String?>()
 
-    /** null = 最新一期；否则 YYYYMMDD。 */
-    var date by mutableStateOf<String?>(null)
-        private set
+    val mode: RankingMode get() = image.mode
+    val date: String? get() = image.dates[mode]
 
     /** pixiv 接口返回的最新一期日期（YYYYMMDD）；未加载时界面按东京时间中午规则兜底。 */
     var latestDate by mutableStateOf<String?>(null)
@@ -77,10 +98,8 @@ class RankingViewModel internal constructor(
     // ── 特色榜（PixShaft）────────────────────────────────────
 
     /** 非 null 时列表显示 PixShaft 的特色榜，而不是 pixiv 排行。 */
-    internal var featured by mutableStateOf<FeaturedRanking?>(null)
-        private set
-    var featuredFilter by mutableIntStateOf(0)
-        private set
+    internal val featured: FeaturedRanking? get() = if (kind == RankingKind.NOVEL) null else image.featured
+    val featuredFilter: Int get() = featured?.let { image.filters[it] } ?: 0
     var featuredItems by mutableStateOf<List<Illust>>(emptyList())
         private set
     internal var featuredArtists by mutableStateOf<List<PixShaftArtistRank>>(emptyList())
@@ -121,8 +140,7 @@ class RankingViewModel internal constructor(
 
     var novelMode by mutableStateOf(NovelRankingMode.DAILY)
         private set
-    var novelDate by mutableStateOf<String?>(null)
-        private set
+    val novelDate: String? get() = novelDates[novelMode]
     var novelLatestDate by mutableStateOf<String?>(null)
         private set
     var novelItems by mutableStateOf<List<Novel>>(emptyList())
@@ -148,10 +166,6 @@ class RankingViewModel internal constructor(
     var loadedOnce by mutableStateOf(false)
         private set
 
-    /**
-     * 切模式 / 切日期后需要把列表滚回顶部（列表消费一次后清除）。
-     * 切 tab 回来时页面会重新组合，不能每次都滚顶，否则看起来像刷新了。
-     */
     var pendingScrollReset by mutableStateOf(false)
         private set
 
@@ -170,30 +184,40 @@ class RankingViewModel internal constructor(
         refresh()
     }
 
-    /**
-     * 主分段第四格：插画 ↔ 小说切换。两边的榜单状态各自保留（切回来还是原来的榜），
-     * 小说榜第一次切到时才请求。
-     */
     internal fun selectKind(value: RankingKind) {
         if (kind == value) return
         kind = value
         pendingScrollReset = true
-        if (value == RankingKind.NOVEL) {
-            if (!novelLoadedOnce && !novelLoading && novelJob?.isActive != true) refreshNovel()
-        } else {
-            ensureLoaded()
+        if (value != RankingKind.NOVEL) {
+            val target = if (value == RankingKind.MANGA) manga else illustration
+            if (target != image) {
+                job?.cancel()
+                featuredJob?.cancel()
+                image = target
+                latestDate = null
+                items = emptyList()
+                isLoading = false
+                loadedOnce = false
+                error = null
+                refresh()
+                return
+            }
         }
+        ensureLoaded()
+    }
+
+    internal fun selectOverall() {
+        if (kind == RankingKind.NOVEL) selectNovelMode(novelPeriod) else selectMode(image.period)
     }
 
     fun selectNovelMode(mode: NovelRankingMode) {
-        if (kind == RankingKind.NOVEL && mode == novelMode && novelItems.isNotEmpty()) return
-        if (kind != RankingKind.NOVEL) {
-            kind = RankingKind.NOVEL
-            pendingScrollReset = true
-        }
+        if (kind == RankingKind.NOVEL && mode == novelMode && (novelLoading || novelLoadedOnce)) return
+        kind = RankingKind.NOVEL
+        if (mode in MainNovelRankingModes) novelPeriod = mode
         novelJob?.cancel()
         novelMode = mode
         novelItems = emptyList()
+        novelLoadedOnce = false
         novelPage = 1
         novelHasMore = false
         novelError = null
@@ -205,7 +229,8 @@ class RankingViewModel internal constructor(
     fun selectNovelDate(date: String?) {
         if (date == novelDate) return
         novelItems = emptyList()
-        novelDate = date
+        novelDates[novelMode] = date
+        novelLoadedOnce = false
         novelPage = 1
         novelHasMore = false
         novelError = null
@@ -259,12 +284,13 @@ class RankingViewModel internal constructor(
     }
 
     fun selectMode(mode: RankingMode) {
-        if (kind == RankingKind.ILLUST && featured == null && mode == this.mode) return
-        kind = RankingKind.ILLUST
+        if (kind == RankingKind.NOVEL || (featured == null && this.mode == mode)) return
         featuredJob?.cancel()
-        featured = null
+        image.featured = null
+        if (mode in MainRankingNormalModes) image.period = mode
+        image.mode = mode
         items = emptyList()
-        this.mode = mode
+        loadedOnce = false
         pendingScrollReset = true
         refresh()
     }
@@ -272,23 +298,19 @@ class RankingViewModel internal constructor(
     fun selectDate(date: String?) {
         if (featured != null || date == this.date) return
         items = emptyList()
-        this.date = date
+        image.dates[mode] = date
+        loadedOnce = false
         pendingScrollReset = true
         refresh()
     }
 
     /** 选特色榜；重复点同一个且已有数据时不动。 */
     internal fun selectFeatured(ranking: FeaturedRanking) {
-        if (kind != RankingKind.ILLUST) {
-            kind = RankingKind.ILLUST
-            pendingScrollReset = true
-        }
+        if (ranking !in kind.topics && !(kind == RankingKind.ILLUST && ranking == FeaturedRanking.CONSISTENT)) return
         if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
         job?.cancel()
         isLoading = false
-        val changed = featured != ranking
-        featured = ranking
-        if (changed) featuredFilter = 0
+        image.featured = ranking
         pendingScrollReset = true
         loadFeatured(reset = true)
     }
@@ -297,7 +319,7 @@ class RankingViewModel internal constructor(
     fun selectFeatureFilter(index: Int) {
         val ranking = featured ?: return
         if (index == featuredFilter || index !in ranking.options.indices) return
-        featuredFilter = index
+        image.filters[ranking] = index
         pendingScrollReset = true
         loadFeatured(reset = true)
     }
@@ -309,12 +331,10 @@ class RankingViewModel internal constructor(
             return
         }
         job?.cancel()
-        job = viewModelScope.launch {
+        job = requests.launch {
             isLoading = true
             error = null
-            val result = runCatching {
-                if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date)
-            }
+            val result = runCatching { imageRanking(mode, date, image === manga) }
             if (!isActive) return@launch
             result.onSuccess { page ->
                 page.date?.let { fetchedDate ->
@@ -353,7 +373,7 @@ class RankingViewModel internal constructor(
         val filter = featuredFilter
         val cursor = if (reset) null else featuredCursor
         val base = if (ranking == FeaturedRanking.CONSISTENT) featuredArtists.size else featuredItems.size
-        featuredJob = viewModelScope.launch {
+        featuredJob = requests.launch {
             val result = runCatching { fetchFeatured(ranking, filter, cursor, base) }
             if (!isActive) return@launch
             result.onSuccess { page ->

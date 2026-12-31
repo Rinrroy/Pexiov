@@ -27,6 +27,10 @@ import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.MainHeaderMetrics
 import com.nexio.pixiv.ui.PageSwitchState
+import com.nexio.pixiv.ui.RankingBoardHeight
+import com.nexio.pixiv.ui.RankingControls
+import com.nexio.pixiv.ui.RankingControlsState
+import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.KindSegmentHeight
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
 import kotlin.math.abs
@@ -38,6 +42,16 @@ private val PinnedFilterGap = MainHeaderMetrics.TopPadding
 private fun Density.filterThresholdPx(hasSegments: Boolean): Int {
     val above = if (hasSegments) MainHeaderMetrics.RowHeight.roundToPx() + HomeFilterGap.roundToPx() else 0
     return above + HomeContentTopGap.roundToPx() - PinnedFilterGap.roundToPx()
+}
+
+/** 主分段滑过折叠顶栏的过程中，标题和搜索同步淡出。 */
+internal fun Density.rankingTitleAlpha(scrolledPx: Float): Float =
+    ((filterThresholdPx(true) - scrolledPx) / MainHeaderMetrics.RowHeight.toPx()).coerceIn(0f, 1f)
+
+/** 榜名行离开列表后仍然跟手上移，直到它的中心与原顶栏标题中心重合。 */
+internal fun Density.rankingBarShiftPx(scrolledPx: Float): Float {
+    val travel = (CollapsibleTopAppBarDefaults.CollapsedHeight + RankingBoardHeight) / 2 + PinnedFilterGap
+    return (scrolledPx - filterThresholdPx(true)).coerceIn(0f, travel.toPx())
 }
 
 @Composable
@@ -66,9 +80,21 @@ internal fun InlineHomeFilters(
 internal fun PinnedHomeFilters(
     pager: PageSwitchState,
     behaviors: Map<HomeTab, SharedScrollBehavior>,
+    ranking: RankingViewModel,
+    rankingControls: RankingControlsState,
+    rankingEditing: Boolean,
     feed: FeedViewModel,
     backdrop: GlassBackdrop,
 ) {
+    PinnedFilterPage(
+        pager,
+        HomeTab.RANKING,
+        behaviors.getValue(HomeTab.RANKING),
+        hasSegments = true,
+        takeOverBar = !rankingEditing,
+    ) {
+        RankingControls(ranking, rankingControls, backdrop)
+    }
     if (feed.owner > 0L && feed.owner == FollowFeed.owner && feed.tab != 1) {
         PinnedFilterPage(pager, HomeTab.FEED, behaviors.getValue(HomeTab.FEED), hasSegments = feedTabs().size > 1) {
             FeedFilters(feed, backdrop)
@@ -82,6 +108,7 @@ private fun PinnedFilterPage(
     tab: HomeTab,
     behavior: SharedScrollBehavior,
     hasSegments: Boolean,
+    takeOverBar: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val visible by remember(pager, tab) { derivedStateOf { abs(pager.visual - tab.ordinal) < 1f } }
@@ -92,6 +119,7 @@ private fun PinnedFilterPage(
             .padding(top = inset + CollapsibleTopAppBarDefaults.CollapsedHeight + PinnedFilterGap, bottom = 36.dp)
             .graphicsLayer {
                 translationX = (tab.ordinal - pager.visual) * size.width
+                if (takeOverBar) translationY = -rankingBarShiftPx(behavior.edge.scrolledPx)
             }
             .padding(horizontal = 16.dp),
     ) {

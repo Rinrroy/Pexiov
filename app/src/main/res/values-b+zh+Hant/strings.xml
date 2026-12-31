@@ -105,6 +105,10 @@
     <string name="hostname_exposed_ech_inactive">網域明文 · ECH 未生效</string>
     <string name="recommendations">推薦</string>
     <string name="ranking">排行</string>
+    <string name="ranking_overall">綜合榜</string>
+    <string name="ranking_original_combined">原創合榜</string>
+    <string name="ranking_original_novel">原創榜</string>
+    <string name="ranking_rookie">新人榜</string>
     <string name="profile">我的</string>
     <string name="browse">瀏覽</string>
     <string name="settings">設定</string>
@@ -727,7 +731,6 @@
     <string name="read_vertically">切換為直向閱讀</string>
     <string name="show_thumbnails">展開縮略圖</string>
     <string name="hide_thumbnails">收起縮略圖</string>
-    <string name="r_18_ranking">R-18 排行</string>
     <string name="failed_load">載入失敗</string>
     <string name="artist_profile">繪師主頁 ›</string>
     <string name="any">不限</string>
@@ -812,12 +815,12 @@
     <string name="work_not_found">作品不存在或已被刪除喵</string>
     <string name="please_sign_pixiv_first">先登入 pixiv 帳號喵</string>
     <string name="anonymous_user">匿名用戶</string>
-    <string name="single_image">單圖</string>
+    <string name="single_image">單圖榜</string>
     <string name="original">原創</string>
     <string name="ranking_weekly">週</string>
     <string name="weekly_ranking">週排行</string>
-    <string name="wallpapers">壁紙</string>
-    <string name="multi_image">多圖</string>
+    <string name="wallpapers">桌布榜</string>
+    <string name="multi_image">多圖榜</string>
     <string name="female_oriented">女性向</string>
     <string name="hidden_gems">小眾佳作</string>
     <string name="deleted_user">已註銷用戶</string>
@@ -828,7 +831,7 @@
     <string name="action_didnt_go_through_http">操作沒成功（HTTP %1$d），可能被限制了喵</string>
     <string name="story">故事</string>
     <string name="rookie">新人</string>
-    <string name="no_duds">無廢片</string>
+    <string name="no_duds">無廢片畫師榜</string>
     <string name="ranking_daily">日</string>
     <string name="monthly_ranking">月排行</string>
     <string name="desktop">桌面</string>

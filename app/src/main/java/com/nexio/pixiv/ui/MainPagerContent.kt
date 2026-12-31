@@ -39,7 +39,7 @@ internal fun MainPagerContent(
     /** 主页内容采样层：页内下拉 / 弹层采它，与顶栏 / 底栏 / 侧栏同源（Nexio 同构，三层分离）。 */
     contentBackdrop: GlassBackdrop,
     onPush: (Page) -> Unit,
-    featuredMenu: FeaturedMenuState,
+    rankingControls: RankingControlsState,
     onLogout: () -> Unit,
     syncing: Boolean,
     onSyncFavorites: () -> Unit,
@@ -113,7 +113,7 @@ internal fun MainPagerContent(
                     listState = rankingScroll,
                     scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
                     onOpenDetail = openDetail,
-                    featuredMenu = featuredMenu,
+                    rankingControls = rankingControls,
                     favorites = favorites,
                     onOpenUser = openUser,
                     onOpenBrowseSettings = openBrowseSettings,

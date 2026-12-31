@@ -1,9 +1,11 @@
 package com.nexio.pixiv.ui
 
+import androidx.compose.ui.unit.Density
 import com.nexio.pixiv.data.NovelRankingMode
-import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.components.rankingDateKey
 import com.nexio.pixiv.ui.components.rankingDateLabel
+import com.nexio.pixiv.ui.screens.rankingBarShiftPx
+import com.nexio.pixiv.ui.screens.rankingTitleAlpha
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,36 +13,27 @@ import org.junit.Test
 
 class RankingControlsTest {
     @Test
-    fun standardBoardsMapToFirstThreeSegments() {
-        val boards = listOf(RankingMode.DAILY, RankingMode.WEEKLY, RankingMode.MONTHLY)
-        boards.forEachIndexed { index, mode -> assertEquals(index, rankingSegmentIndex(mode, null)) }
-    }
-
-    @Test
-    fun extraBoardsHighlightTheMenuInsteadOfThePreviousBoard() {
-        FeaturedRanking.entries.forEach { assertEquals(RankingMenuSlot, rankingSegmentIndex(RankingMode.MONTHLY, it)) }
-        RankingMode.entries.filter { it.r18 || it == RankingMode.ORIGINAL }
-            .forEach { assertEquals(RankingMenuSlot, rankingSegmentIndex(it, null)) }
-    }
-
-    @Test
-    fun openingAndDismissingTheMenuOnlyMovesTheCapsule() {
-        MainRankingNormalModes.forEachIndexed { index, mode ->
-            assertEquals(RankingMenuSlot, rankingSegmentIndex(mode, null, menuOpen = true))
-            assertEquals(index, rankingSegmentIndex(mode, null, menuOpen = false))
-            assertEquals(RankingMenuSlot, rankingSegmentIndex(mode, FeaturedRanking.WALLPAPER, menuOpen = false))
+    fun titleFadesBeforeTheTransparentRowMovesIntoTheBar() {
+        with(Density(1f)) {
+            assertEquals(1f, rankingTitleAlpha(0f))
+            assertEquals(0.5f, rankingTitleAlpha(37f))
+            assertEquals(0f, rankingTitleAlpha(58f))
+            assertEquals(0f, rankingBarShiftPx(58f))
+            assertEquals(27f, rankingBarShiftPx(85f))
+            assertEquals(54f, rankingBarShiftPx(112f))
+            assertEquals(54f, rankingBarShiftPx(100_000f))
         }
     }
 
     @Test
-    fun novelBoardSlotsMirrorTheIllustRow() {
-        assertEquals(0, novelRankingSegmentIndex(NovelRankingMode.DAILY))
-        assertEquals(1, novelRankingSegmentIndex(NovelRankingMode.WEEKLY))
-        assertEquals(2, novelRankingSegmentIndex(NovelRankingMode.MONTHLY))
-        // 原创 / 新人 / AI / 男性向 / 女性向 / R-18 都收进「特色」折叠菜单
-        NovelExtraRankingModes.forEach { assertEquals(RankingMenuSlot, novelRankingSegmentIndex(it)) }
-        NovelR18RankingModes.forEach { assertEquals(RankingMenuSlot, novelRankingSegmentIndex(it)) }
-        assertEquals(RankingMenuSlot, novelRankingSegmentIndex(NovelRankingMode.MONTHLY, menuOpen = true))
+    fun onlyWorkTypesAreSegmentsAndEachHasItsOwnTopics() {
+        assertEquals(listOf(RankingKind.ILLUST, RankingKind.MANGA, RankingKind.NOVEL), RankingKind.entries)
+        assertEquals(
+            listOf(FeaturedRanking.CONVERSION, FeaturedRanking.WALLPAPER, FeaturedRanking.SINGLE, FeaturedRanking.GALLERY),
+            RankingKind.ILLUST.topics,
+        )
+        assertEquals(listOf(FeaturedRanking.GALLERY, FeaturedRanking.CONVERSION), RankingKind.MANGA.topics)
+        assertEquals(emptyList<FeaturedRanking>(), RankingKind.NOVEL.topics)
     }
 
     @Test
@@ -57,13 +50,6 @@ class RankingControlsTest {
         )
         assertEquals(NovelRankingMode.entries.filter { it.r18 }.toSet(), NovelR18RankingModes.toSet())
         MainNovelRankingModes.forEach { assert(it !in NovelExtraRankingModes && it !in NovelR18RankingModes) }
-    }
-
-    @Test
-    fun titleOpensTheFilterForTheDisplayedBoard() {
-        assertEquals(RankingPanel.DATE, rankingFilterPanel(RankingKind.ILLUST, null))
-        assertEquals(RankingPanel.DATE, rankingFilterPanel(RankingKind.NOVEL, FeaturedRanking.WALLPAPER))
-        FeaturedRanking.entries.forEach { assertEquals(RankingPanel.FILTER, rankingFilterPanel(RankingKind.ILLUST, it)) }
     }
 
     @Test

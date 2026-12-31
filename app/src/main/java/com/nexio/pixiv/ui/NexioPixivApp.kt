@@ -660,16 +660,15 @@ private fun NexioPixivAppContent(
             // 排行页是相邻预挂页，ViewModel 在主页创建时就已存在；改成真正切到排行页时再拉首屏，
             // 避免冷启动停在推荐页时同时发推荐 + 排行两路请求、解析与占内存。
             // 菜单 / 排行面板状态保持同一实例（切页只重置状态），避免每次 tab 变化都让排行页重组。
-            val featuredMenu = remember { FeaturedMenuState() }
-            var rankingPanel by remember { mutableStateOf<RankingPanel?>(null) }
+            val rankingControls = remember { RankingControlsState() }
             // 退出登录确认弹窗：状态提在这里，弹窗打开时主页底栏与排行弹层走同一套 dock 让位。
             var confirmLogout by remember { mutableStateOf(false) }
             LaunchedEffect(activeTab) {
                 if (activeTab == HomeTab.RANKING) {
                     rankingViewModel.ensureLoaded()
                 } else {
-                    featuredMenu.expanded = false
-                    rankingPanel = null
+                    rankingControls.menuOpen = false
+                    rankingControls.dateOpen = false
                 }
                 if (activeTab != HomeTab.PROFILE) confirmLogout = false
             }
@@ -1166,7 +1165,7 @@ private fun NexioPixivAppContent(
                             )
                             val editBarUp = activeEditBar?.visible == true
                             // 编辑底栏升起、排行选日期/筛选弹层、退出登录确认弹窗打开时，主页底栏都走同一套 560ms/260ms dock 让位
-                            val homeDockTarget = editBarUp || rankingPanel != null || confirmLogout
+                            val homeDockTarget = editBarUp || rankingControls.dateOpen || confirmLogout
                             val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                             val homeDockProgress by homeDockTransition.animateFloat(
                                 transitionSpec = {
@@ -1204,8 +1203,6 @@ private fun NexioPixivAppContent(
                             val stableOpenSearch: () -> Unit = remember { { openSearchLatest.value() } }
                             val openSettingsLatest = rememberUpdatedState<() -> Unit>({ push(Page.Settings) })
                             val stableOpenSettings: () -> Unit = remember { { openSettingsLatest.value() } }
-                            val rankingPanelLatest = rememberUpdatedState<(RankingPanel?) -> Unit>({ rankingPanel = it })
-                            val stableRankingPanel: (RankingPanel?) -> Unit = remember { { rankingPanelLatest.value(it) } }
                             val confirmLogoutLatest = rememberUpdatedState<(Boolean) -> Unit>({ confirmLogout = it })
                             val stableConfirmLogout: (Boolean) -> Unit = remember { { confirmLogoutLatest.value(it) } }
                             MainPageVisibilityGate(visible = { stack.isEmpty() && !novelSessions.covered }) {
@@ -1312,9 +1309,6 @@ private fun NexioPixivAppContent(
                                                         backdrop = contentBackdrop,
                                                     )
                                                 }
-                                                if (activeTab == HomeTab.RANKING) {
-                                                    FeaturedMenu(featuredMenu, rankingViewModel, contentBackdrop)
-                                                }
                                                 // 下拉菜单 / 弹层的宿主：库内 OptionDropdownMenu 等默认渲染到根 Scaffold 这里
                                                 com.haooz.nexioui.overlaydialog.NexioPopupHost()
                                             },
@@ -1332,18 +1326,22 @@ private fun NexioPixivAppContent(
                                                     onSearch = stableOpenSearch,
                                                     onScrollToTop = { homeScrollTops.getValue(activeTab).scrollToTop() },
                                                     showActions = activeTab != HomeTab.PROFILE,
+                                                    rankingActive = activeTab == HomeTab.RANKING,
                                                     onSettings = if (activeTab == HomeTab.PROFILE) stableOpenSettings else null,
                                                     // 手机横屏：搜索移到右下角圆钮（MGAide 口径：右上角搜索只在平板出现），
                                                     // 同时标题区不再按「宽窗口」让位侧栏（避让由 MainTopBar 内部按 isTablet 决定）
                                                     hideSearchAction = isPhoneLandscape,
                                                     editBar = activeEditBar,
-                                                    ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
-                                                    rankingPanel = rankingPanel,
-                                                    onRankingPanel = stableRankingPanel,
                                                 )
+                                                if (activeTab == HomeTab.RANKING) {
+                                                    RankingDatePicker(rankingViewModel, rankingControls, contentBackdrop)
+                                                }
                                                 PinnedHomeFilters(
                                                     pager = pagerState,
                                                     behaviors = homeBehaviors,
+                                                    ranking = rankingViewModel,
+                                                    rankingControls = rankingControls,
+                                                    rankingEditing = rankingEditBar.visible,
                                                     feed = feedViewModel,
                                                     backdrop = contentBackdrop,
                                                 )
@@ -1407,7 +1405,7 @@ private fun NexioPixivAppContent(
                                                                 favorites = favorites,
                                                                 contentBackdrop = contentBackdrop,
                                                                 onPush = pagerOnPush,
-                                                                featuredMenu = featuredMenu,
+                                                                rankingControls = rankingControls,
                                                                 onUserDragStart = pagerOnDragStart,
                                                                 onUserDragEnd = pagerOnDragEnd,
                                                                 scrollTopControllers = homeScrollTops,
@@ -1859,7 +1857,7 @@ private fun NexioPixivAppContent(
                     }
                     BookmarkEditorHost(favorites)
                     val allowGlobalPrompt =
-                        favorites.editor == null && rankingPanel == null && !featuredMenu.expanded && stack.lastOrNull() !in
+                        favorites.editor == null && !rankingControls.dateOpen && !rankingControls.menuOpen && stack.lastOrNull() !in
                             listOf(
                                 Page.Guide,
                                 Page.Login,

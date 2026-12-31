@@ -5,16 +5,14 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControlDefaults
 import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.RankingMode
 
-/**
- * 排行主分段前三格：插画日榜 / 周榜 / 月榜；第四格是「小说」（切到小说排行，原创榜收进特色菜单）。
- */
+/** 插画、漫画共用的周期胶囊。 */
 internal val MainRankingNormalModes = listOf(
     RankingMode.DAILY,
     RankingMode.WEEKLY,
     RankingMode.MONTHLY,
 )
 
-/** 小说排行在主分段里的日 / 周 / 月（与插画的三个主分段同位置）。 */
+/** 小说榜的周期胶囊。 */
 internal val MainNovelRankingModes = listOf(
     NovelRankingMode.DAILY,
     NovelRankingMode.WEEKLY,
