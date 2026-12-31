@@ -13,6 +13,7 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
@@ -98,6 +99,8 @@ class SearchFilterGestureTest {
             val frame = RenderNode("filter")
             fun advance(count: Int) = repeat(count) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
+                // 仅点按时没有滑选动画，手动帧时钟也要提交输入期间的状态变化。
+                Snapshot.sendApplyNotifications()
                 clock.sendFrame(SystemClock.uptimeMillis() * 1_000_000L)
                 view.draw(frame.beginRecording(width, height))
                 frame.endRecording()

@@ -20,16 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,8 +35,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -49,12 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.dropdown.LocalDropdownPanelDragSelect
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
 import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
@@ -83,7 +74,6 @@ import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.followedOnlySummary
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -111,44 +101,6 @@ internal fun periodLabel(period: Int): String = when (period) {
 
 /** 「R-18 限制」三档的菜单文案（[R18Scope] 的 id → 文案）。 */
 internal fun r18ModeLabel(mode: Int): String = R18Scope.fromId(mode).label()
-
-/**
- * 原生二级菜单固定从所点行往下展开。空间不足时让整层上移，
- * 同时扩展滑选手势的布局范围，避免最后几项看得见却点不到。
- */
-private class SearchMenuViewport {
-    private var host: LayoutCoordinates? = null
-    private var overflow by mutableIntStateOf(0)
-
-    val modifier = Modifier.layout { measurable, constraints ->
-        val shift = overflow
-        val menu = measurable.measure(constraints.offset(vertical = shift))
-        layout(menu.width, (menu.height - shift).coerceAtLeast(constraints.minHeight)) {
-            menu.place(0, -shift)
-        }
-    }.onGloballyPositioned { host = it }
-
-    @Composable
-    fun Options(availableHeight: Dp, content: @Composable () -> Unit) {
-        DisposableEffect(Unit) { onDispose { overflow = 0 } }
-        val height = availableHeight - MorphDropdownShadowPadding * 2
-        val bottom = with(LocalDensity.current) { (height - 8.dp).roundToPx() }
-        // 为二级菜单标题、分隔线和上下内边距预留空间，长列表单独滚动。
-        Column(
-            Modifier
-                .heightIn(max = (height - 96.dp).coerceAtLeast(1.dp))
-                .onGloballyPositioned { options ->
-                    val menu = host?.takeIf { it.isAttached } ?: return@onGloballyPositioned
-                    val top = menu.localPositionOf(options, Offset.Zero).y.roundToInt()
-                    overflow = (top + options.size.height - bottom).coerceAtLeast(0)
-                }
-                .verticalScroll(rememberScrollState()),
-        ) {
-            // 使用原生菜单项自身的点击处理，避免子项越过一级面板后被父级滑选拦截。
-            CompositionLocalProvider(LocalDropdownPanelDragSelect provides null) { content() }
-        }
-    }
-}
 
 /**
  * 搜索筛选菜单：照更新页同一套 MorphDropdownMenu（按钮自己长成玻璃面板），
@@ -180,14 +132,9 @@ internal fun SearchFilterMenu(
 ) {
     val loggedIn = AuthManager.isLoggedIn
     val visibleGroups = visibleSearchFilterGroups(showR18Mode, loggedIn, novelMode, showTargetScope)
-    val viewport = remember { SearchMenuViewport() }
-    val scroll = rememberScrollState()
-    LaunchedEffect(show) {
-        if (!show) scroll.scrollTo(0)
-    }
     MorphDropdownMenu(
         show = show,
-        modifier = viewport.modifier,
+        modifier = Modifier.heightIn(max = (availableHeight - MorphDropdownShadowPadding * 2).coerceAtLeast(1.dp)),
         backdrop = backdrop,
         fraction = fraction,
         onDismiss = { onShowChange(false) },
@@ -197,118 +144,105 @@ internal fun SearchFilterMenu(
         materialAlpha = materialAlpha,
         baseStyle = NexioGlassStyle,
     ) {
-        val limit = (availableHeight - MorphDropdownShadowPadding * 2 - 16.dp).coerceAtLeast(1.dp)
-        Column(Modifier.heightIn(max = limit).verticalScroll(scroll)) {
+        MorphDropdownMenuItem(
+            text = "日期递减",
+            selected = sortMode == 1,
+            onClick = { onSort(1) },
+        )
+        MorphDropdownMenuItem(
+            text = "日期递增",
+            selected = sortMode == 2,
+            onClick = { onSort(2) },
+        )
+        MorphDropdownMenuItem(
+            text = t(R.string.popular),
+            summary = t(R.string.local_ui_0079),
+            selected = sortMode == 0,
+            onClick = { onSort(0) },
+        )
+        val followed = AppSettings.followedOnly
+        val control = followedOnlyFilterControl(visibleGroups, loggedIn, followed)
+        if (control.visible) {
             MorphDropdownMenuItem(
-                text = "日期递减",
-                selected = sortMode == 1,
-                onClick = { onSort(1) },
+                text = t(R.string.followed_only_filter),
+                summary = followedOnlySummary(),
+                selected = followed,
+                onClick = { control.toggleValue?.let(onFollowedOnly) },
             )
+        }
+        if (SearchFilterGroup.R18 in visibleGroups) {
             MorphDropdownMenuItem(
-                text = "日期递增",
-                selected = sortMode == 2,
-                onClick = { onSort(2) },
-            )
-            MorphDropdownMenuItem(
-                text = t(R.string.popular),
-                summary = t(R.string.local_ui_0079),
-                selected = sortMode == 0,
-                onClick = { onSort(0) },
-            )
-            val followed = AppSettings.followedOnly
-            val control = followedOnlyFilterControl(visibleGroups, loggedIn, followed)
-            if (control.visible) {
-                MorphDropdownMenuItem(
-                    text = t(R.string.followed_only_filter),
-                    summary = followedOnlySummary(),
-                    selected = followed,
-                    onClick = { control.toggleValue?.let(onFollowedOnly) },
-                )
-            }
-            if (SearchFilterGroup.R18 in visibleGroups) {
-                MorphDropdownMenuItem(
-                    text = t(R.string.r18_restriction),
-                    summary = r18ModeLabel(AppSettings.r18Scope),
-                    children = {
-                        viewport.Options(availableHeight) {
-                            R18Scope.entries.forEach { mode ->
-                                MorphDropdownMenuItem(
-                                    text = r18ModeLabel(mode.id),
-                                    selected = AppSettings.r18Scope == mode.id,
-                                    onClick = { onR18Mode(mode.id) },
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            if (SearchFilterGroup.BOOKMARKS in visibleGroups) {
-                MorphDropdownMenuItem(
-                    text = t(R.string.bookmark_filter),
-                    summary = SearchRules.bookmarkLabel(AppSettings.minBookmarks),
-                    children = {
-                        viewport.Options(availableHeight) {
-                            SearchRules.BOOKMARK_LEVELS.forEach { value ->
-                                MorphDropdownMenuItem(
-                                    text = SearchRules.bookmarkLabel(value),
-                                    selected = AppSettings.minBookmarks == value,
-                                    onClick = { onMinBookmarks(value) },
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            if (SearchFilterGroup.VIEWS in visibleGroups) {
-                MorphDropdownMenuItem(
-                    text = t(R.string.views_filter),
-                    summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
-                    children = {
-                        viewport.Options(availableHeight) {
-                            SEARCH_VIEW_LEVELS.forEach { value ->
-                                MorphDropdownMenuItem(
-                                    text = if (value == 0) t(R.string.any) else "$value+",
-                                    selected = AppSettings.minViews == value,
-                                    onClick = { onMinViews(value) },
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            if (SearchFilterGroup.TARGET_SCOPE in visibleGroups) {
-                MorphDropdownMenuItem(
-                    text = t(R.string.search_target_scope),
-                    summary = targetScopeLabel(AppSettings.searchTarget),
-                    children = {
-                        viewport.Options(availableHeight) {
-                            SearchTarget.values().forEach { scope ->
-                                MorphDropdownMenuItem(
-                                    text = targetScopeLabel(scope.id),
-                                    selected = AppSettings.searchTarget == scope.id,
-                                    onClick = { onTargetScope(scope.id) },
-                                )
-                            }
-                        }
-                    },
-                )
-            }
-            MorphDropdownMenuItem(
-                text = t(R.string.time_range),
-                summary = periodLabel(AppSettings.searchPeriod),
+                text = t(R.string.r18_restriction),
+                summary = r18ModeLabel(AppSettings.r18Scope),
                 children = {
-                    viewport.Options(availableHeight) {
-                        SEARCH_PERIOD_OPTIONS.forEach { period ->
-                            MorphDropdownMenuItem(
-                                text = periodLabel(period),
-                                selected = AppSettings.searchPeriod == period,
-                                onClick = { onPeriod(period) },
-                            )
-                        }
+                    R18Scope.entries.forEach { mode ->
+                        MorphDropdownMenuItem(
+                            text = r18ModeLabel(mode.id),
+                            selected = AppSettings.r18Scope == mode.id,
+                            onClick = { onR18Mode(mode.id) },
+                        )
                     }
                 },
             )
         }
+        if (SearchFilterGroup.BOOKMARKS in visibleGroups) {
+            MorphDropdownMenuItem(
+                text = t(R.string.bookmark_filter),
+                summary = SearchRules.bookmarkLabel(AppSettings.minBookmarks),
+                children = {
+                    SearchRules.BOOKMARK_LEVELS.forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = SearchRules.bookmarkLabel(value),
+                            selected = AppSettings.minBookmarks == value,
+                            onClick = { onMinBookmarks(value) },
+                        )
+                    }
+                },
+            )
+        }
+        if (SearchFilterGroup.VIEWS in visibleGroups) {
+            MorphDropdownMenuItem(
+                text = t(R.string.views_filter),
+                summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
+                children = {
+                    SEARCH_VIEW_LEVELS.forEach { value ->
+                        MorphDropdownMenuItem(
+                            text = if (value == 0) t(R.string.any) else "$value+",
+                            selected = AppSettings.minViews == value,
+                            onClick = { onMinViews(value) },
+                        )
+                    }
+                },
+            )
+        }
+        if (SearchFilterGroup.TARGET_SCOPE in visibleGroups) {
+            MorphDropdownMenuItem(
+                text = t(R.string.search_target_scope),
+                summary = targetScopeLabel(AppSettings.searchTarget),
+                children = {
+                    SearchTarget.values().forEach { scope ->
+                        MorphDropdownMenuItem(
+                            text = targetScopeLabel(scope.id),
+                            selected = AppSettings.searchTarget == scope.id,
+                            onClick = { onTargetScope(scope.id) },
+                        )
+                    }
+                },
+            )
+        }
+        MorphDropdownMenuItem(
+            text = t(R.string.time_range),
+            summary = periodLabel(AppSettings.searchPeriod),
+            children = {
+                SEARCH_PERIOD_OPTIONS.forEach { period ->
+                    MorphDropdownMenuItem(
+                        text = periodLabel(period),
+                        selected = AppSettings.searchPeriod == period,
+                        onClick = { onPeriod(period) },
+                    )
+                }
+            },
+        )
     }
 }
 

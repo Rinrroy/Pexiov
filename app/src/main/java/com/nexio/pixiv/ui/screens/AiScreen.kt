@@ -79,6 +79,7 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AiProviders
 import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.TranslationRules
 import com.nexio.pixiv.ui.PexiovIcons
@@ -89,7 +90,6 @@ import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
-import com.nexio.pixiv.ui.components.topBarScrollAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -504,7 +504,8 @@ fun AiScreen(
                         titleModifier = Modifier.padding(horizontal = 56.dp),
                         scrollBehavior = scrollBehavior,
                         materialState = material,
-                        onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
+                        barClickEnabled = AppSettings.topBarScrollToTop,
+                        onBarClick = { scrollToTop?.scrollToTop() },
                         onBarClickLabel = t(R.string.back_top),
                         startAction = { backdropAlpha, shadowAlpha ->
                             IconButton(

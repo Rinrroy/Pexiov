@@ -25,13 +25,13 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.TopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EditSelectAllIcon
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
-import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.screens.rankingTitleAlpha
 
 /**
@@ -95,7 +95,8 @@ internal fun MainTopBar(
                 },
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,
-                onBarClick = topBarScrollAction(onScrollToTop),
+                barClickEnabled = AppSettings.topBarScrollToTop,
+                onBarClick = onScrollToTop,
                 onBarClickLabel = t(R.string.back_top),
                 startAction = if (editingHost != null) {
                     { backdropAlpha, shadowAlpha ->

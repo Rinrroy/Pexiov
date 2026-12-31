@@ -119,7 +119,6 @@ import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
-import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.rankedIllustPages
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -574,7 +573,8 @@ fun SearchScreen(
                             showLargeTitle = true,
                             scrollBehavior = scrollBehavior,
                             materialState = material,
-                            onBarClick = topBarScrollAction { scrollToTop?.scrollToTop() },
+                            barClickEnabled = AppSettings.topBarScrollToTop,
+                            onBarClick = { scrollToTop?.scrollToTop() },
                             onBarClickLabel = t(R.string.back_top),
                             startAction = { backdropAlpha, shadowAlpha ->
                                 if (selection.editing) {

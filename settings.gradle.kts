@@ -27,12 +27,13 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        // 修补版 NexioUI（0.2.4-pexiov6）随仓库托管，云端 CI 读不到本机 mavenLocal 时从这里解析。
-        maven {
-            url = uri(rootDir.resolve("third_party/maven"))
-            content { includeGroup("com.github.HaoZai000.NexioUI") }
+        // JitPack 缓存的 NexioUI 0.2.5 指向旧提交，固定从源库的 Maven 分支获取该版本。
+        exclusiveContent {
+            forRepository {
+                maven("https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo")
+            }
+            filter { includeVersionByRegex("com\\.github\\.HaoZai000\\.NexioUI", "nexioui(-.*)?", "0\\.2\\.5") }
         }
-        // 本地调试时可使用 mavenLocal 里已发布的 NexioUI（如本机构建的 0.2.4-pexiov6）；没有则走 JitPack。
         mavenLocal {
             content { includeGroupByRegex("com\\.github\\.HaoZai000.*") }
         }

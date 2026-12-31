@@ -80,13 +80,13 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.platform.isRuntimeShaderSupported
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AppIcon
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.smoothScrollToTop
-import com.nexio.pixiv.ui.components.topBarScrollAction
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -203,7 +203,8 @@ internal fun AboutScreen(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                     scrollBehavior = scrollBehavior,
                     materialState = material,
-                    onBarClick = topBarScrollAction { scope.launch { lazyListState.smoothScrollToTop(density) } },
+                    barClickEnabled = AppSettings.topBarScrollToTop,
+                    onBarClick = { scope.launch { lazyListState.smoothScrollToTop(density) } },
                     onBarClickLabel = t(R.string.back_top),
                     contentPadding = {},
                     startAction = { backdropAlpha, shadowAlpha ->

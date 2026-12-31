@@ -172,7 +172,7 @@ For a signed release, use your own keystore with the alias `pexiov` and matching
 Gradle resolves the public NexioUI and SoftGlass releases from JitPack. The detail-page card morph uses the library’s official morph APIs (`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` with `morphSourceExclusion`), and predictive back goes through the library’s `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`.
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.2.4, SoftGlass 0.1.14, OkHttp, Gson, Coil, Palette, Miuix, pixiv-premium-session
+- NexioUI 0.2.5, SoftGlass 0.1.15, OkHttp, Gson, Coil, Palette, Miuix, pixiv-premium-session
 
 The borrow and PixShaft data APIs connect directly to upstream (borrow: pixshaft.com, data: open.pixshaft.com); developer credentials are injected at build time from `local.properties` / the `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` environment variables and embedded in the app, as agreed with the author. Builds without credentials do not borrow, and non-member popularity search falls back directly to the first 30 popular preview works (upstream limits borrowing to 5 times per device every 5 hours). Note: borrowing a shared session sends your pixiv account UID and search terms to pixshaft.com (this is not anonymous analytics); see section 5 of the in-app privacy policy.
 
