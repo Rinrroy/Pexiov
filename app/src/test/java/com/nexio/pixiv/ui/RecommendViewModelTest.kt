@@ -180,9 +180,11 @@ class RecommendViewModelTest {
     }
 
     @Test
-    fun r18TopFillsRecommendWhenR18ScopeIsOn() {
+    fun r18TopFillsRecommendWhenR18Enabled() {
         val previous = com.nexio.pixiv.data.AppSettings.r18Scope
-        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.R18_ONLY.id
+        val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.ALL.id
+        com.nexio.pixiv.data.AppSettings.r18Enabled = true
         try {
             val r18 = Illust(1, 9, "r18", "", 9, emptyList(), 1, 1, 0, "", xRestrict = 1)
             val vm = RecommendViewModel(
@@ -201,6 +203,55 @@ class RecommendViewModelTest {
             assertEquals(listOf(9L, 10L), vm.mangaItems.map { it.id })
         } finally {
             com.nexio.pixiv.data.AppSettings.r18Scope = previous
+            com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
+        }
+    }
+
+    @Test
+    fun r18OnlyIllustFeedDoesNotCallAppApiRecommendAndPagesThroughR18Ranking() {
+        val previous = com.nexio.pixiv.data.AppSettings.r18Scope
+        val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
+        com.nexio.pixiv.data.AppSettings.r18Enabled = false
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.R18_ONLY.id
+        try {
+            fun r18(id: Long) = Illust(1, id, "r$id", "", id, emptyList(), 1, 1, 0, "", xRestrict = 1)
+            var recommendedCalls = 0
+            val queries = mutableListOf<Pair<com.nexio.pixiv.data.RankingMode, Int>>()
+            val vm = RecommendViewModel(
+                account = { 1L },
+                illustrations = {
+                    recommendedCalls++
+                    page(1)
+                },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { listOf(r18(9)) },
+                r18Ranking = { mode, p, _ ->
+                    queries += mode to p
+                    when {
+                        mode == com.nexio.pixiv.data.RankingMode.DAILY_R18 && p == 1 -> listOf(r18(9), r18(10))
+                        mode == com.nexio.pixiv.data.RankingMode.DAILY_R18 && p == 2 -> listOf(r18(10), r18(11))
+                        else -> emptyList()
+                    }
+                },
+                scope = scope,
+            )
+            vm.selectTab(0)
+            assertEquals(0, recommendedCalls)
+            assertEquals(listOf(9L, 10L), vm.items.map { it.id })
+            assertFalse(vm.endReached)
+            assertEquals(listOf(com.nexio.pixiv.data.RankingMode.DAILY_R18 to 1), queries)
+            vm.loadMore()
+            assertEquals(listOf(9L, 10L, 11L), vm.items.map { it.id })
+            assertTrue(vm.endReached)
+            assertEquals(com.nexio.pixiv.data.R18IllustFeed.queries.size, queries.size)
+            // 查询用尽后不再请求
+            vm.loadMore()
+            assertEquals(com.nexio.pixiv.data.R18IllustFeed.queries.size, queries.size)
+        } finally {
+            com.nexio.pixiv.data.AppSettings.r18Scope = previous
+            com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ErrorText
@@ -17,7 +18,10 @@ import com.nexio.pixiv.data.NovelBatch
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.data.R18IllustFeed
 import com.nexio.pixiv.data.R18Recommend
+import com.nexio.pixiv.data.R18Scope
+import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RecommendBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +48,8 @@ class RecommendViewModel internal constructor(
     private val r18Illusts: suspend () -> List<Illust> = { emptyList() },
     private val r18Mangas: suspend () -> List<Illust> = { emptyList() },
     private val r18Novels: suspend () -> List<Novel> = { emptyList() },
+    /** 仅 R-18 口径下的插画续页：app-api R-18 排行（日 / 周 / 男性向 / 女性向）。 */
+    private val r18Ranking: suspend (RankingMode, Int, String?) -> List<Illust> = { _, _, _ -> emptyList() },
     scope: CoroutineScope? = null,
 ) : ViewModel() {
     constructor() : this(PixivRepository())
@@ -57,6 +63,7 @@ class RecommendViewModel internal constructor(
         { R18Recommend.illusts() },
         { R18Recommend.mangas() },
         { R18Recommend.novels() },
+        repository::rankingR18,
     )
 
     private val requests = scope ?: viewModelScope
@@ -126,6 +133,9 @@ class RecommendViewModel internal constructor(
         private set
 
     private var nextUrl: String? = null
+    /** 「仅 R-18」口径下插画推荐已消费到的 R-18 排行查询下标。 */
+    private var r18RankingIndex = 0
+    private var r18RankingDone = false
     private var mangaNextUrl: String? = null
     private var novelsNextUrl: String? = null
     private var job: Job? = null
@@ -214,20 +224,62 @@ class RecommendViewModel internal constructor(
         loadingMore = false
         refreshing = isRefresh
         loading = !isRefresh
+        // 仅 R-18 口径：app-api 推荐流里没有 R-18，改由官网 R-18 推荐 + R-18 排行组成首屏。
+        val r18Only = r18OnlyIllust()
+        r18RankingIndex = 0
+        r18RankingDone = false
         // 特辑卡片单独拉：它挂了不影响推荐列表
         featureJob = request(features) { result -> result.onSuccess { pixivision = it } }
-        job = request({ withR18Top({ illustrations(null) }) { r18Illusts() } }) { result ->
+        job = request({
+            if (r18Only) loadR18IllustFirstPage() else withR18Top({ illustrations(null) }) { r18Illusts() }
+        }) { result ->
             result
                 .onSuccess { batch ->
                     illustPages.replace(batch.items, keepAsIs = true)
                     nextUrl = batch.nextUrl
-                    endReached = batch.nextUrl == null
+                    endReached = if (r18Only) r18RankingDone else batch.nextUrl == null
                     loaded = true
                 }
                 .onFailure { if (items.isEmpty()) error = ErrorText.of(it) }
             loading = false
             refreshing = false
         }
+    }
+
+    private fun r18OnlyIllust(): Boolean = R18Scope.fromId(AppSettings.r18Scope) == R18Scope.R18_ONLY
+
+    /**
+     * 仅 R-18 口径的插画首屏：官网 R-18 推荐（没登录网页就为空）与 app-api R-18 日榜并发拉。
+     * 两路都失败才算首屏失败；排行榜第 1 页成功消费后，续页从第 2 页接着往下。
+     */
+    private suspend fun loadR18IllustFirstPage(): RecommendBatch = coroutineScope {
+        val officialTask = async { r18Result { r18Illusts() } }
+        val rankingTask = async {
+            R18IllustFeed.queries.firstOrNull()?.let { query -> r18Result { r18Ranking(query.mode, query.page, null) } }
+        }
+        val official = officialTask.await()
+        val ranking = rankingTask.await()
+        if (official.isFailure && ranking?.isFailure != false) {
+            throw official.exceptionOrNull() ?: ranking?.exceptionOrNull() ?: IllegalStateException()
+        }
+        if (ranking?.isSuccess == true) r18RankingIndex = 1
+        r18RankingDone = r18RankingIndex >= R18IllustFeed.queries.size
+        val items = (official.getOrNull().orEmpty() + ranking?.getOrNull().orEmpty()).distinctBy { it.id }
+        RecommendBatch(items, nextUrl = null)
+    }
+
+    /** 取下一批 R-18 排行：跳过重复条目与空页，直到凑够 [R18_FEED_BATCH] 条或查询用尽。失败向上抛（重试会重查当前页）。 */
+    private suspend fun loadR18IllustMore(): List<Illust> {
+        val seen = illustPages.items.mapTo(HashSet()) { it.id }
+        val out = ArrayList<Illust>()
+        while (r18RankingIndex < R18IllustFeed.queries.size && out.size < R18_FEED_BATCH) {
+            val query = R18IllustFeed.queries[r18RankingIndex]
+            val items = r18Ranking(query.mode, query.page, null)
+            r18RankingIndex++
+            items.forEach { if (seen.add(it.id)) out.add(it) }
+        }
+        r18RankingDone = r18RankingIndex >= R18IllustFeed.queries.size
+        return out
     }
 
     fun loadManga(isRefresh: Boolean = false) {
@@ -305,6 +357,15 @@ class RecommendViewModel internal constructor(
         emptyList()
     }
 
+    /** 同 [r18OrEmpty]，但保留失败原因给首屏判断「两路都失败」。 */
+    private suspend fun <T> r18Result(block: suspend () -> List<T>): Result<List<T>> = try {
+        Result.success(block())
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     /** 触底续接：按当前分类带上一批的 next_url 拉下一页，按 id 去重追加。 */
     fun loadMore() {
         if (!ownsAccount()) return
@@ -316,8 +377,12 @@ class RecommendViewModel internal constructor(
     }
 
     private fun loadMoreIllusts() {
-        val cursor = nextUrl
         if (loading || refreshing || loadingMore) return
+        if (r18OnlyIllust()) {
+            loadMoreR18Illusts()
+            return
+        }
+        val cursor = nextUrl
         if (endReached || cursor.isNullOrBlank()) return
         failedPages.remove(0)
         loadingMore = true
@@ -327,6 +392,25 @@ class RecommendViewModel internal constructor(
                     illustPages.append(batch.items)
                     nextUrl = batch.nextUrl
                     if (batch.nextUrl == null) endReached = true
+                }
+                .onFailure { failedPages[0] = true }
+            loadingMore = false
+        }
+    }
+
+    /** 仅 R-18 口径的插画续页：app-api 推荐下一页全是全年龄，改从 R-18 排行继续取。 */
+    private fun loadMoreR18Illusts() {
+        if (r18RankingDone) {
+            endReached = true
+            return
+        }
+        failedPages.remove(0)
+        loadingMore = true
+        moreJob = request({ loadR18IllustMore() }) { result ->
+            result
+                .onSuccess { items ->
+                    if (items.isNotEmpty()) illustPages.append(items)
+                    endReached = r18RankingDone
                 }
                 .onFailure { failedPages[0] = true }
             loadingMore = false
@@ -383,6 +467,8 @@ class RecommendViewModel internal constructor(
         novelPages.clear()
         pixivision = emptyList()
         nextUrl = null
+        r18RankingIndex = 0
+        r18RankingDone = false
         mangaNextUrl = null
         novelsNextUrl = null
         error = null
@@ -405,3 +491,6 @@ class RecommendViewModel internal constructor(
         novelsEndReached = false
     }
 }
+
+/** 仅 R-18 口径下一次续页尽量凑到的条数：R-18 排行一页 30 条，去重后可能不足，最多连续翻到够数或查询用尽。 */
+private const val R18_FEED_BATCH = 20
