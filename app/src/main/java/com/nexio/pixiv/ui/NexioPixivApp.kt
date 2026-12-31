@@ -611,8 +611,9 @@ private fun NexioPixivAppContent(
     LaunchedEffect(Unit) { DownloadQueue.init(context.applicationContext) }
     var syncing by remember { mutableStateOf(false) }
     val repository = remember { PixivRepository() }
-    LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId) {
-        if (AuthManager.isLoggedIn && AuthManager.userId > 0L) {
+    // 未使用过滤的用户不做启动同步；开关打开时也顺手补一次完整快照。
+    LaunchedEffect(AuthManager.isLoggedIn, AuthManager.userId, AppSettings.followedOnly) {
+        if (AuthManager.isLoggedIn && AuthManager.userId > 0L && AppSettings.followedOnly) {
             withContext(Dispatchers.IO) { com.nexio.pixiv.data.FollowedArtistsStore.sync(repository) }
         }
     }

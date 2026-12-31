@@ -107,4 +107,46 @@ class FollowedFilterTest {
         assertEquals(1, calls)
         assertEquals(setOf(11L), result.ids)
     }
+
+    @Test
+    fun rawRepeatedCursorPageIsNotAcceptedAsComplete() = runBlocking {
+        val body = """
+            {"user_previews":[{"user":{"id":"7","name":"User 7","profile_image_urls":{"medium":"https://i.pximg.net/a.jpg"}},"illusts":[]}],"next_url":"https://app-api.pixiv.net/v1/user/following?user_id=99&restrict=public&offset=0"}
+        """.trimIndent()
+        val page = FollowingPage.parse(body, 99L, FollowVisibility.PUBLIC, 0)
+        assertTrue(page.invalidNextCursor)
+        val result = collectFollowedIds { _, _ ->
+            FollowedIdPage(page.authors.map { it.user.userId }, page.nextOffset, page.invalidNextCursor)
+        }
+        assertFalse(result.complete)
+        assertEquals(setOf(7L), result.ids)
+    }
+
+    @Test
+    fun rawEmptyPageWithNextUrlIsNotAcceptedAsComplete() = runBlocking {
+        val body = """
+            {"user_previews":[],"next_url":"https://app-api.pixiv.net/v1/user/following?user_id=99&restrict=public&offset=0"}
+        """.trimIndent()
+        val page = FollowingPage.parse(body, 99L, FollowVisibility.PUBLIC, 0)
+        assertTrue(page.invalidNextCursor)
+        val result = collectFollowedIds { _, _ ->
+            FollowedIdPage(page.authors.map { it.user.userId }, page.nextOffset, page.invalidNextCursor)
+        }
+        assertFalse(result.complete)
+        assertTrue(result.ids.isEmpty())
+    }
+
+    @Test
+    fun rawLastPageWithoutNextUrlCompletes() = runBlocking {
+        val body = """
+            {"user_previews":[{"user":{"id":"7","name":"User 7","profile_image_urls":{"medium":"https://i.pximg.net/a.jpg"}},"illusts":[]}],"next_url":null}
+        """.trimIndent()
+        val page = FollowingPage.parse(body, 99L, FollowVisibility.PUBLIC, 0)
+        assertFalse(page.invalidNextCursor)
+        val result = collectFollowedIds { _, _ ->
+            FollowedIdPage(page.authors.map { it.user.userId }, page.nextOffset, page.invalidNextCursor)
+        }
+        assertTrue(result.complete)
+        assertEquals(setOf(7L), result.ids)
+    }
 }

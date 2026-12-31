@@ -107,6 +107,7 @@ internal object FollowedArtistsStore {
                     FollowedIdPage(
                         ids = page.authors.mapNotNull { author -> author.user.userId.takeIf { it > 0L } },
                         nextOffset = page.nextOffset,
+                        invalidCursor = page.invalidNextCursor,
                     )
                 }
                 synchronized(this) {

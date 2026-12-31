@@ -38,6 +38,8 @@ internal fun overlayFollowedChanges(
 internal data class FollowedIdPage(
     val ids: List<Long>,
     val nextOffset: Int?,
+    /** 接口声称有下一页，但游标重复或无法前进；结果不完整，不能覆盖旧缓存。 */
+    val invalidCursor: Boolean = false,
 )
 
 /** [complete] 为 false 表示未把关注列表拉完（页数上限或游标异常），调用方不应覆盖旧缓存。 */
@@ -62,6 +64,7 @@ internal suspend fun collectFollowedIds(
             val page = fetch(visibility, offset)
             pages++
             page.ids.forEach { if (it > 0L) ids += it }
+            if (page.invalidCursor) return FollowedSyncOutcome(ids, complete = false)
             val next = page.nextOffset ?: break
             if (next <= offset) return FollowedSyncOutcome(ids, complete = false)
             offset = next
