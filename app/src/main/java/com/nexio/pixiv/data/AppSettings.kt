@@ -143,6 +143,25 @@ object AppSettings {
     /** 「我的喜欢」隐藏「本地」页签，只留公开 / 私密。 */
     var favoritesHideLocal by mutableStateOf(false)
         private set
+    /** 「我的」页账号区隐藏「同步公开收藏」按键。 */
+    var bookmarkHideSyncLocal by mutableStateOf(false)
+        private set
+    /** 「我的」页隐藏本地浏览历史入口。 */
+    var hideLocalHistory by mutableStateOf(false)
+        private set
+    /** 本地功能总开关：关掉后所有本地相关选项都按关闭处理。 */
+    var localFeaturesEnabled by mutableStateOf(true)
+        private set
+
+    /** 实际生效值：总开关关掉时，本地相关选项一律按「不走本地」处理。 */
+    val effectiveBookmarkSkipLocal: Boolean
+        get() = !localFeaturesEnabled || bookmarkSkipLocal
+    val effectiveFavoritesHideLocal: Boolean
+        get() = !localFeaturesEnabled || favoritesHideLocal
+    val effectiveBookmarkHideSyncLocal: Boolean
+        get() = !localFeaturesEnabled || bookmarkHideSyncLocal
+    val effectiveHideLocalHistory: Boolean
+        get() = !localFeaturesEnabled || hideLocalHistory
     /** 详情页底栏长按收藏格是否打开标签编辑弹层；关掉后底栏长按无动作（点赞格本无长按）。 */
     var longPressBookmark by mutableStateOf(true)
         private set
@@ -160,6 +179,21 @@ object AppSettings {
     fun updateFavoritesHideLocal(value: Boolean) {
         favoritesHideLocal = value
         persistBoolean(PrefsKeys.FAVORITES_HIDE_LOCAL, value)
+    }
+
+    fun updateBookmarkHideSyncLocal(value: Boolean) {
+        bookmarkHideSyncLocal = value
+        persistBoolean(PrefsKeys.BOOKMARK_HIDE_SYNC_LOCAL, value)
+    }
+
+    fun updateHideLocalHistory(value: Boolean) {
+        hideLocalHistory = value
+        persistBoolean(PrefsKeys.HIDE_LOCAL_HISTORY, value)
+    }
+
+    fun updateLocalFeaturesEnabled(value: Boolean) {
+        localFeaturesEnabled = value
+        persistBoolean(PrefsKeys.LOCAL_FEATURES_ENABLED, value)
     }
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableIntStateOf(2)
@@ -350,6 +384,9 @@ object AppSettings {
         longPressBookmark = prefs.getBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, true)
         bookmarkSkipLocal = prefs.getBoolean(PrefsKeys.BOOKMARK_SKIP_LOCAL, false)
         favoritesHideLocal = prefs.getBoolean(PrefsKeys.FAVORITES_HIDE_LOCAL, false)
+        bookmarkHideSyncLocal = prefs.getBoolean(PrefsKeys.BOOKMARK_HIDE_SYNC_LOCAL, false)
+        hideLocalHistory = prefs.getBoolean(PrefsKeys.HIDE_LOCAL_HISTORY, false)
+        localFeaturesEnabled = prefs.getBoolean(PrefsKeys.LOCAL_FEATURES_ENABLED, true)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()

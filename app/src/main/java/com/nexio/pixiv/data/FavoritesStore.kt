@@ -213,6 +213,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (illust.id <= 0 || editor != null) return
         val owner = BookmarkApi.owner
         resetAccount(owner)
+        // 关掉「本地功能」后，默认的本地喜欢也只记在账号上（爱心仍点亮，但不写入本地喜欢列表）。
+        val skipLocal = !AppSettings.localFeaturesEnabled && owner > 0
         if (syncing(illust.id)) {
             // 正在同步时允许立刻反悔：本地状态马上切换，远端等上一个同步结束后再收敛到最新状态。
             val previous = pending[illust.id]
@@ -221,7 +223,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 Analytics.log("bookmark_remove")
                 if (owner > 0) startRemoveSync(owner, illust.id, previous)
             } else {
-                saveDevice(listOf(illust) + device)
+                if (skipLocal) addAccountLiked(owner, illust.id) else saveDevice(listOf(illust) + device)
                 Analytics.log("bookmark_add")
                 if (owner > 0) startEnsureSync(owner, illust.id, quiet = false, previous = previous)
             }
@@ -232,7 +234,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             Analytics.log("bookmark_remove")
             return
         }
-        saveDevice(listOf(illust) + device)
+        if (skipLocal) addAccountLiked(owner, illust.id) else saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
         if (owner > 0) syncOne(owner, illust.id)
     }
@@ -242,8 +244,14 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
      * 默认走原来的 [toggle]；也可设为公开收藏 / 私密收藏 / 取消收藏。
      */
     fun quickBookmark(illust: Illust) {
-        FeatureLog.trace("收藏", "quick", "action=${AppSettings.bookmarkQuickAction} id=${illust.id}")
-        when (AppSettings.bookmarkQuickAction) {
+        val action = AppSettings.bookmarkQuickAction
+        FeatureLog.trace("收藏", "quick", "action=$action id=${illust.id}")
+        // 已喜欢时再点一次一律取消喜欢：本地 / 公开 / 私密三种轻点方式都走二次点击取消。
+        if (action != BookmarkQuick.REMOVE && contains(illust.id)) {
+            removeBookmark(illust)
+            return
+        }
+        when (action) {
             BookmarkQuick.PUBLIC -> saveWithVisibility(illust, BookmarkVisibility.PUBLIC)
             BookmarkQuick.PRIVATE -> saveWithVisibility(illust, BookmarkVisibility.PRIVATE)
             BookmarkQuick.REMOVE -> removeBookmark(illust)
@@ -263,7 +271,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         resetAccount(owner)
         if (syncing(illust.id)) return
         // 「收藏不经本地」：只同步账号收藏，不写入本地喜欢列表（爱心仍点亮）。
-        val skipLocal = AppSettings.bookmarkSkipLocal && owner > 0
+        val skipLocal = AppSettings.effectiveBookmarkSkipLocal && owner > 0
         if (!contains(illust.id)) {
             if (skipLocal) addAccountLiked(owner, illust.id) else saveDevice(listOf(illust) + device)
         }
@@ -376,7 +384,11 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         resetAccount(owner)
         val targets = works.distinctBy { it.id }.filter { it.id > 0 && !contains(it.id) && !syncing(it.id) }
         if (targets.isEmpty()) return 0
-        saveDevice(targets + device)
+        if (!AppSettings.localFeaturesEnabled && owner > 0) {
+            targets.forEach { addAccountLiked(owner, it.id) }
+        } else {
+            saveDevice(targets + device)
+        }
         Analytics.log("bookmark_add")
         if (owner > 0) {
             val intents = targets.associate { "$owner/${it.id}" to BookmarkIntent.Ensure }
@@ -480,7 +492,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         }
         if (saved == null) clearAccountLiked(edit.owner, edit.work.id)
         if (saved?.visibility != BookmarkVisibility.PUBLIC) {
-            val keepStar = !AppSettings.bookmarkSkipLocal && intent == BookmarkIntent.Private && saved != null
+            val keepStar = !AppSettings.effectiveBookmarkSkipLocal && intent == BookmarkIntent.Private && saved != null
             dropCopy(edit.owner, edit.work.id, keepStar = keepStar)
         }
     }
@@ -501,7 +513,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             if (target != null && edit.owner == BookmarkApi.owner && !contains(edit.work.id)) {
                 // 长按爱心在编辑弹层里选公开 / 私密保存时，同样补上爱心状态；
                 // 开了「收藏不经本地」就只记账号收藏，不写本地星标。
-                if (AppSettings.bookmarkSkipLocal && edit.owner > 0) {
+                if (AppSettings.effectiveBookmarkSkipLocal && edit.owner > 0) {
                     addAccountLiked(edit.owner, edit.work.id)
                 } else {
                     saveDevice(listOf(edit.work) + device)

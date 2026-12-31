@@ -686,6 +686,13 @@
     <string name="favorites_hide_local">Hide the Local tab in My likes</string>
     <string name="favorites_hide_local_summary">My likes only shows the Public and Private bookmark tabs</string>
     <string name="sync_failed_hold_heart_retry">Sync not confirmed. Hold the heart to retry.</string>
+    <string name="local_features_group">Local features</string>
+    <string name="local_features">Enable local features</string>
+    <string name="local_features_summary">When off, local likes and local history are not used and My likes only shows Public / Private</string>
+    <string name="bookmark_hide_sync_local">Hide the Sync public bookmarks button</string>
+    <string name="bookmark_hide_sync_local_summary">Hide the sync public bookmarks entry in the account section on the My page</string>
+    <string name="hide_local_history">Hide local history</string>
+    <string name="hide_local_history_summary">Hide the History entry on the My page</string>
     <string name="remove_bookmark">Remove like</string>
     <string name="bookmark_publicly">Save publicly</string>
     <string name="bookmark_privately">Save privately</string>

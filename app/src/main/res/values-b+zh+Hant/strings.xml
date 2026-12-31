@@ -681,6 +681,13 @@
     <string name="favorites_hide_local">隱藏「我的喜歡-本機」頁籤</string>
     <string name="favorites_hide_local_summary">「我的喜歡」只顯示公開 / 私密收藏頁籤</string>
     <string name="sync_failed_hold_heart_retry">同步未確認，長按愛心可重試</string>
+    <string name="local_features_group">本機功能</string>
+    <string name="local_features">啟用本機功能</string>
+    <string name="local_features_summary">關閉後不寫入本機喜歡與本機歷史，「我的喜歡」只顯示公開 / 私密</string>
+    <string name="bookmark_hide_sync_local">隱藏「同步公開收藏」按鍵</string>
+    <string name="bookmark_hide_sync_local_summary">「我的」頁帳號區不再顯示同步公開收藏入口</string>
+    <string name="hide_local_history">隱藏本機歷史記錄</string>
+    <string name="hide_local_history_summary">「我的」頁不再顯示瀏覽紀錄入口</string>
     <string name="remove_bookmark">取消喜歡</string>
     <string name="bookmark_publicly">公開喜歡</string>
     <string name="bookmark_privately">私密喜歡</string>

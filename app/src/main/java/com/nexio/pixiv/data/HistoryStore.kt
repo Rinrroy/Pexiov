@@ -193,7 +193,7 @@ object HistoryStore {
         tags: List<String> = emptyList(),
         pageCount: Int = 1,
     ) {
-        if (id.isBlank()) return
+        if (id.isBlank() || !AppSettings.localFeaturesEnabled) return
         val entry = HistoryEntry(
             id,
             kind,
@@ -218,11 +218,13 @@ object HistoryStore {
             tags = novel.tags.toList(),
         )
         val next = HistoryRecords.opened(entries, entry)
-        persist(next)
+        // 关掉「本地功能」后不再写入本地历史，但仍返回本次会话供阅读进度使用。
+        if (AppSettings.localFeaturesEnabled) persist(next)
         return next.first()
     }
 
     internal fun saveNovel(session: HistoryEntry, progress: NovelProgress?) {
+        if (!AppSettings.localFeaturesEnabled) return
         persist(HistoryRecords.save(entries, session, progress))
     }
 

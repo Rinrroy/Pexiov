@@ -681,6 +681,13 @@
     <string name="favorites_hide_local">「マイいいね」のローカルタブを隠す</string>
     <string name="favorites_hide_local_summary">「マイいいね」には公開 / 非公開のお気に入りタブだけを表示します</string>
     <string name="sync_failed_hold_heart_retry">同期を確認できませんでした。ハートを長押しすると再試行できます。</string>
+    <string name="local_features_group">ローカル機能</string>
+    <string name="local_features">ローカル機能を有効にする</string>
+    <string name="local_features_summary">オフにするとローカルのお気に入りとローカル履歴を使わず、「マイいいね」は公開 / 非公開のみ表示します</string>
+    <string name="bookmark_hide_sync_local">「公開ブックマークを同期」ボタンを隠す</string>
+    <string name="bookmark_hide_sync_local_summary">「マイ」ページのアカウント欄に公開ブックマークの同期入口を表示しません</string>
+    <string name="hide_local_history">ローカル履歴を隠す</string>
+    <string name="hide_local_history_summary">「マイ」ページに閲覧履歴の入口を表示しません</string>
     <string name="remove_bookmark">好きから削除</string>
     <string name="bookmark_publicly">公開で保存</string>
     <string name="bookmark_privately">非公開で保存</string>
