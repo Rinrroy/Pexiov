@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -408,7 +409,6 @@ fun ImageViewerScreen(
 
     ViewerSystemBarsHost(active = systemBarsActive, chromeVisible = { chromeVisible.value })
 
-    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // 自己的 Scaffold 当弹层宿主：根 Scaffold 的宿主在主层里，二级页推开后会被缩放裁切。
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -416,186 +416,58 @@ fun ImageViewerScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         popupHost = { NexioPopupHost() },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged { viewportSize = it },
-        ) {
-            // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放 / 平移
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = (1f - viewerDismissFraction(dismissOffset.value, vertical, viewportSize))
-                            .coerceIn(0f, 1f) * contentAlpha()
-                    }
-                    .background(Color.Black),
-            )
-            // 跟手退出层：横向阅读上下滑、竖读左右滑；释放后交给共享元素收回（Spring 曲线）
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val fraction = viewerDismissFraction(dismissOffset.value, vertical, viewportSize)
-                        val scale = 1f - ViewerDismissShrink * fraction
-                        alpha = contentAlpha()
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = dismissOffset.value.x
-                        translationY = dismissOffset.value.y
-                    }
-                    .pointerInput(vertical, pages) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            // 放大状态下禁用跟手退出：竖读看放大层是否开着，侧翻看当前页是否已放大
-                            val blockedByZoom = if (vertical) {
-                                zoomOverlay.value != null
-                            } else {
-                                pagerZooms[currentState.value]?.zoomed == true
-                            }
-                            if (blockedByZoom) return@awaitEachGesture
-                            val slop = if (vertical) {
-                                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                                    change.consume()
-                                }
-                            } else {
-                                awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
-                                    change.consume()
-                                }
-                            } ?: return@awaitEachGesture
-                            var raw = slop.position - down.position
-                            dismissOffset.value = viewerDismissOffset(raw, vertical)
-                            dismissDragChange(true)
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == slop.id } ?: break
-                                    if (!change.pressed) break
-                                    raw += change.positionChange()
-                                    dismissOffset.value = viewerDismissOffset(raw, vertical)
-                                    change.consume()
-                                }
-                            } finally {
-                                dismissDragChange(false)
-                            }
-                            dismissSwipe()
-                        }
-                    },
-            ) {
-                if (vertical) {
-                    VerticalReader(
-                        pages = pages,
-                        thumbs = thumbsResolved,
-                        listState = listState,
-                        isPageActive = { index -> index == currentState.value },
-                        letterAt = letterAt,
-                        ratios = pageRatios,
-                        pageRatio = pageRatio,
-                        onRatio = onPageRatio,
-                        onMissed = { index, plan -> translation.missed[index] = plan },
-                        onToggleChrome = toggleChrome,
-                        onOpenZoom = openZoom,
-                        onDismissZoom = closeZoom,
-                    )
-                } else {
-                    PagerReader(
-                        pages = pages,
-                        thumbs = thumbsResolved,
-                        pagerState = pagerState,
-                        letterAt = letterAt,
-                        ratios = pageRatios,
-                        pageRatio = pageRatio,
-                        pageZooms = pagerZooms,
-                        onRatio = onPageRatio,
-                        onMissed = { page, plan -> translation.missed[page] = plan },
-                        onToggleChrome = toggleChrome,
-                    )
-                }
-
-                // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
-                ViewerZoomOverlayLayer(
-                    overlay = { zoomOverlay.value },
-                    pages = pages,
-                    thumbs = thumbsResolved,
-                    letterAt = letterAt,
-                    ratios = pageRatios,
-                    pageRatio = pageRatio,
-                    onMissed = { index, plan -> translation.missed[index] = plan },
-                    onPageRatio = onPageRatio,
-                    onDismiss = closeZoom,
-                    onToggleChrome = toggleChrome,
-                    contentAlpha = contentAlpha,
-                )
-
-                // 顶栏：排版、边距、圆钮直径与图标尺寸与详情页顶栏保持一致（42dp 圆钮 / 16dp 左右边距 / 右侧间距 8dp）
-                ViewerTopBarLayer(
-                    visible = { chromeVisible.value },
-                    manga = manga,
-                    showTranslation = { panel.visible },
-                    showThumbs = { showThumbs.value },
-                    vertical = vertical,
-                    pageCount = pages.size,
-                    chromeAlpha = chromeAlpha,
-                    onClose = { dismiss() },
-                    onToggleTranslation = {
-                        showThumbs.value = false
-                        panel.visible = !panel.visible
-                        if (panel.visible) panel.paused = false
-                    },
-                    onSaveCurrent = { savePages(listOf(currentState.value)) },
-                    onChoosePages = { choosePages.value = true },
-                    onToggleDirection = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
-                    onToggleThumbs = { showThumbs.value = !showThumbs.value },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                // 缩略图条：点哪页跳哪页
-                ViewerThumbnailStripLayer(
-                    visible = { chromeVisible.value && showThumbs.value && pages.size > 1 },
-                    thumbs = thumbsResolved,
-                    current = { currentState.value },
-                    contentAlpha = contentAlpha,
-                    onSelect = { index ->
-                        goTo(index)
-                        showThumbs.value = false
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-
-                // 译文工具栏跟随图片，轻点画面可单独隐藏工具栏
-                ViewerMangaToolbarLayer(
-                    enabled = manga,
-                    panel = panel,
-                    translation = translation,
-                    current = { currentState.value },
-                    chromeVisible = { chromeVisible.value },
-                    showThumbs = { showThumbs.value },
-                    saveState = { saveState.value },
-                    chromeAlpha = chromeAlpha,
-                    translate = translate,
-                    onCancel = {
-                        panel.paused = true
-                        translation.job?.cancel()
-                    },
-                    onOriginal = { panel.visible = false },
-                    onOpenAi = onOpenAi,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-
-                // 底部状态：保存进度优先，其次页码 + 方向
-                ViewerBottomStatusLayer(
-                    pageCount = pages.size,
-                    vertical = vertical,
-                    current = { currentState.value },
-                    saveState = { saveState.value },
-                    chromeVisible = { chromeVisible.value },
-                    showThumbs = { showThumbs.value },
-                    showTranslation = { panel.visible },
-                    chromeAlpha = chromeAlpha,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
-        }
+        ViewerDismissLayer(
+            vertical = vertical,
+            pages = pages,
+            thumbs = thumbsResolved,
+            listState = listState,
+            pagerState = pagerState,
+            pagerZooms = pagerZooms,
+            current = { currentState.value },
+            pageCount = pages.size,
+            pageRatios = pageRatios,
+            pageRatio = pageRatio,
+            onPageRatio = onPageRatio,
+            onToggleChrome = toggleChrome,
+            onOpenZoom = openZoom,
+            onDismissZoom = closeZoom,
+            zoomOverlay = zoomOverlay,
+            dismissOffsetState = dismissOffset,
+            contentAlpha = contentAlpha,
+            dismissSwipe = dismissSwipe,
+            dismissDragChange = dismissDragChange,
+            manga = manga,
+            panel = panel,
+            translation = translation,
+            letterAt = letterAt,
+            chromeVisible = { chromeVisible.value },
+            showThumbs = { showThumbs.value },
+            showTranslation = { panel.visible },
+            saveState = { saveState.value },
+            chromeAlpha = chromeAlpha,
+            translate = translate,
+            onCancel = {
+                panel.paused = true
+                translation.job?.cancel()
+            },
+            onOriginal = { panel.visible = false },
+            onOpenAi = onOpenAi,
+            onClose = { dismiss() },
+            onToggleTranslation = {
+                showThumbs.value = false
+                panel.visible = !panel.visible
+                if (panel.visible) panel.paused = false
+            },
+            onSaveCurrent = { savePages(listOf(currentState.value)) },
+            onChoosePages = { choosePages.value = true },
+            onToggleDirection = { AppSettings.updateReadMode(if (vertical) 0 else 1) },
+            onToggleThumbs = { showThumbs.value = !showThumbs.value },
+            onSelect = { index ->
+                goTo(index)
+                showThumbs.value = false
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 
     // 滑动翻页自动收起顶底栏；翻页停稳后把最终页上报给详情页
@@ -1054,6 +926,225 @@ private fun ViewerBottomStatusLayer(
             .background(Color.Black.copy(alpha = 0.42f))
             .padding(horizontal = 14.dp, vertical = 6.dp),
     )
+}
+
+/** 跟手退出层：直接读写父级下传的拖拽位移 / 放大层状态，位移只在绘制与手势阶段读取，拖拽不牵动父级重组。 */
+@Composable
+private fun ViewerDismissLayer(
+    vertical: Boolean,
+    pages: List<String>,
+    thumbs: List<String>,
+    listState: LazyListState,
+    pagerState: PagerState,
+    pagerZooms: HashMap<Int, PageZoom>,
+    current: () -> Int,
+    pageCount: Int,
+    pageRatios: Map<Int, Float>,
+    pageRatio: Float,
+    onPageRatio: (Int, Float) -> Unit,
+    onToggleChrome: () -> Unit,
+    onOpenZoom: (Int, PageZoom) -> Unit,
+    onDismissZoom: () -> Unit,
+    zoomOverlay: MutableState<ZoomOverlayTarget?>,
+    dismissOffsetState: MutableState<Offset>,
+    contentAlpha: () -> Float,
+    dismissSwipe: () -> Unit,
+    dismissDragChange: (Boolean) -> Unit,
+    manga: Boolean,
+    panel: ViewerTranslationPanel,
+    translation: ViewerTranslationSession,
+    letterAt: (Int) -> String?,
+    chromeVisible: () -> Boolean,
+    showThumbs: () -> Boolean,
+    showTranslation: () -> Boolean,
+    saveState: () -> String?,
+    onClose: () -> Unit,
+    onToggleTranslation: () -> Unit,
+    onChoosePages: () -> Unit,
+    onToggleDirection: () -> Unit,
+    onToggleThumbs: () -> Unit,
+    onSaveCurrent: () -> Unit,
+    onSelect: (Int) -> Unit,
+    chromeAlpha: () -> Float,
+    translate: (Int?, MangaPlan?) -> Unit,
+    onCancel: () -> Unit,
+    onOriginal: () -> Unit,
+    onOpenAi: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dismissOffset by dismissOffsetState
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportSize = it },
+    ) {
+        // 黑底随滑动距离逐渐变淡，露出下面的详情页；不跟着图片一起缩放 / 平移
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = (1f - viewerDismissFraction(dismissOffset, vertical, viewportSize))
+                        .coerceIn(0f, 1f) * contentAlpha()
+                }
+                .background(Color.Black),
+        )
+        // 跟手退出层：横向阅读上下滑、竖读左右滑；释放后交给共享元素收回（Spring 曲线）
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val fraction = viewerDismissFraction(dismissOffset, vertical, viewportSize)
+                    val scale = 1f - ViewerDismissShrink * fraction
+                    alpha = contentAlpha()
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = dismissOffset.x
+                    translationY = dismissOffset.y
+                }
+                .pointerInput(vertical, pages) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // 放大状态下禁用跟手退出：竖读看放大层是否开着，侧翻看当前页是否已放大
+                        val blockedByZoom = if (vertical) {
+                            zoomOverlay.value != null
+                        } else {
+                            pagerZooms[current()]?.zoomed == true
+                        }
+                        if (blockedByZoom) return@awaitEachGesture
+                        val slop = if (vertical) {
+                            awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                            }
+                        } else {
+                            awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
+                                change.consume()
+                            }
+                        } ?: return@awaitEachGesture
+                        var raw = slop.position - down.position
+                        dismissOffset = viewerDismissOffset(raw, vertical)
+                        dismissDragChange(true)
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == slop.id } ?: break
+                                if (!change.pressed) break
+                                raw += change.positionChange()
+                                dismissOffset = viewerDismissOffset(raw, vertical)
+                                change.consume()
+                            }
+                        } finally {
+                            dismissDragChange(false)
+                        }
+                        dismissSwipe()
+                    }
+                },
+        ) {
+            if (vertical) {
+                VerticalReader(
+                    pages = pages,
+                    thumbs = thumbs,
+                    listState = listState,
+                    isPageActive = { index -> index == current() },
+                    letterAt = letterAt,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    onRatio = onPageRatio,
+                    onMissed = { index, plan -> translation.missed[index] = plan },
+                    onToggleChrome = onToggleChrome,
+                    onOpenZoom = { index, zoom -> onOpenZoom(index, zoom) },
+                    onDismissZoom = onDismissZoom,
+                )
+            } else {
+                PagerReader(
+                    pages = pages,
+                    thumbs = thumbs,
+                    pagerState = pagerState,
+                    letterAt = letterAt,
+                    ratios = pageRatios,
+                    pageRatio = pageRatio,
+                    pageZooms = pagerZooms,
+                    onRatio = onPageRatio,
+                    onMissed = { page, plan -> translation.missed[page] = plan },
+                    onToggleChrome = onToggleChrome,
+                )
+            }
+
+            // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
+            ViewerZoomOverlayLayer(
+                overlay = { zoomOverlay.value },
+                pages = pages,
+                thumbs = thumbs,
+                letterAt = letterAt,
+                ratios = pageRatios,
+                pageRatio = pageRatio,
+                onMissed = { index, plan -> translation.missed[index] = plan },
+                onPageRatio = onPageRatio,
+                onDismiss = onDismissZoom,
+                onToggleChrome = onToggleChrome,
+                contentAlpha = contentAlpha,
+            )
+
+            // 顶栏
+            ViewerTopBarLayer(
+                visible = chromeVisible,
+                manga = manga,
+                showTranslation = showTranslation,
+                showThumbs = showThumbs,
+                vertical = vertical,
+                pageCount = pageCount,
+                chromeAlpha = chromeAlpha,
+                onClose = onClose,
+                onToggleTranslation = onToggleTranslation,
+                onSaveCurrent = onSaveCurrent,
+                onChoosePages = onChoosePages,
+                onToggleDirection = onToggleDirection,
+                onToggleThumbs = onToggleThumbs,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+
+            // 缩略图条：点哪页跳哪页
+            ViewerThumbnailStripLayer(
+                visible = { chromeVisible() && showThumbs() && pageCount > 1 },
+                thumbs = thumbs,
+                current = { current() },
+                contentAlpha = contentAlpha,
+                onSelect = onSelect,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+
+            // 译文工具栏跟随图片，轻点画面可单独隐藏工具栏
+            ViewerMangaToolbarLayer(
+                enabled = manga,
+                panel = panel,
+                translation = translation,
+                current = { current() },
+                chromeVisible = chromeVisible,
+                showThumbs = showThumbs,
+                saveState = saveState,
+                chromeAlpha = chromeAlpha,
+                translate = translate,
+                onCancel = onCancel,
+                onOriginal = onOriginal,
+                onOpenAi = onOpenAi,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+
+            // 底部状态：保存进度优先，其次页码 + 方向
+            ViewerBottomStatusLayer(
+                pageCount = pageCount,
+                vertical = vertical,
+                current = { current() },
+                saveState = saveState,
+                chromeVisible = chromeVisible,
+                showThumbs = showThumbs,
+                showTranslation = showTranslation,
+                chromeAlpha = chromeAlpha,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
 }
 
 /** 选页下载弹窗宿主：只在选择器打开时组合 Dialog，避免状态值把关闭态也牵进父级重组。 */
