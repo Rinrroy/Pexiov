@@ -52,6 +52,9 @@ internal fun MainPagerContent(
     recommendEditBar: EditBarHost? = null,
     /** 动态页编辑底栏宿主：动态页长按多选上报这里，由主界面底栏槽位绘制。 */
     feedEditBar: EditBarHost? = null,
+    /** 退出登录确认弹窗是否打开（状态在主界面，打开时主页底栏让位收起）。 */
+    confirmLogout: Boolean = false,
+    onConfirmLogoutChange: (Boolean) -> Unit = {},
     /** 每个主页签自己的回顶控制器：顶栏点击只回顶当前页签，不影响预挂的相邻页。 */
     scrollTopControllers: Map<HomeTab, ScrollToTopController>,
 ) {
@@ -152,6 +155,8 @@ internal fun MainPagerContent(
                     onOpenHistory = openHistory,
                     onOpenFanbox = openFanbox,
                     onOpenDetail = openDetail,
+                    confirmLogout = confirmLogout,
+                    onConfirmLogoutChange = onConfirmLogoutChange,
                 )
             }
         }

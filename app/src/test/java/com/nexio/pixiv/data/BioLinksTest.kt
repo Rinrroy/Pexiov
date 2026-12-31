@@ -35,4 +35,16 @@ class BioLinksTest {
         assertEquals(listOf(BioSegment("https://")), BioLinks.parse("https://"))
         assertNull(BioLinks.parse("https://")?.firstOrNull()?.url)
     }
+
+    @Test
+    fun normalizesUppercaseSchemesAndSkipsHostlessPrefixes() {
+        val parts = BioLinks.parse("见 HTTPS://t.me/PexiovChat 和 WWW.pexiov.top")
+        val links = parts.filter { it.url != null }
+        assertEquals(
+            listOf("https://t.me/PexiovChat", "https://www.pexiov.top"),
+            links.map { it.url },
+        )
+        assertEquals(listOf(BioSegment("https://.")), BioLinks.parse("https://."))
+        assertEquals(listOf(BioSegment("www..")), BioLinks.parse("www.."))
+    }
 }

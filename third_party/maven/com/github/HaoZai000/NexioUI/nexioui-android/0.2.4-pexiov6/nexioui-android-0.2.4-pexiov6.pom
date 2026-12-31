@@ -8,7 +8,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.github.HaoZai000.NexioUI</groupId>
   <artifactId>nexioui-android</artifactId>
-  <version>0.2.4-pexiov5</version>
+  <version>0.2.4-pexiov6</version>
   <packaging>aar</packaging>
   <name>NexioUI</name>
   <description>可复用的 Compose Multiplatform 控件库，Android / JVM / iOS 共用一套源码。</description>

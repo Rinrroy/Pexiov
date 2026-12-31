@@ -17,7 +17,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
@@ -30,6 +37,7 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Announcement
 import com.nexio.pixiv.data.AnnouncementStore
 import com.nexio.pixiv.data.AnnouncementsClient
+import com.nexio.pixiv.data.BioLinks
 import com.nexio.pixiv.data.I18n.t
 
 /**
@@ -96,6 +104,10 @@ internal fun AnnouncementHost(allowPrompt: Boolean) {
             ) {
                 val content = announcement?.content.orEmpty()
                 if (content.isNotEmpty()) {
+                    val linkColor = NexioTheme.colorScheme.primary
+                    val annotatedContent = remember(content, linkColor) {
+                        announcementAnnotatedContent(content, linkColor)
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -104,7 +116,7 @@ internal fun AnnouncementHost(allowPrompt: Boolean) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         NexioText(
-                            text = content,
+                            text = annotatedContent,
                             style = NexioTheme.textStyles.body1,
                             color = NexioTheme.colorScheme.onSurfaceSecondary,
                             textAlign = TextAlign.Center,
@@ -122,6 +134,49 @@ internal fun AnnouncementHost(allowPrompt: Boolean) {
                         closing = true
                     },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 将公告正文中的网址构造成 Compose 官方的 [LinkAnnotation.Url] 富文本。
+ *
+ * 不提供自定义 `linkInteractionListener`，由 `Text` 内置通过 `LocalUriHandler`
+ * 交给系统默认浏览器打开，同时保留链接无障碍语义与交互态样式。
+ */
+internal fun announcementAnnotatedContent(
+    content: String,
+    linkColor: Color,
+): AnnotatedString {
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            textDecoration = TextDecoration.Underline,
+        ),
+        hoveredStyle = SpanStyle(
+            color = linkColor.copy(alpha = 0.85f),
+            textDecoration = TextDecoration.Underline,
+        ),
+        pressedStyle = SpanStyle(
+            color = linkColor.copy(alpha = 0.65f),
+            textDecoration = TextDecoration.Underline,
+        ),
+    )
+    return buildAnnotatedString {
+        BioLinks.parse(content).forEach { segment ->
+            val url = segment.url
+            if (url == null) {
+                append(segment.text)
+            } else {
+                withLink(
+                    LinkAnnotation.Url(
+                        url = url,
+                        styles = linkStyles,
+                    ),
+                ) {
+                    append(segment.text)
+                }
             }
         }
     }
