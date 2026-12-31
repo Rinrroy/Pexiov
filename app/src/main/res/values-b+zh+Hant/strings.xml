@@ -1349,8 +1349,9 @@
     <string name="series_sync_failed">雲端追更同步失敗喵</string>
     <string name="detail_intro_loading">簡介載入中喵…</string>
     <string name="app_icon">應用圖示</string>
-    <string name="app_icon_default">預設粉</string>
+    <string name="app_icon_pink">經典粉</string>
     <string name="app_icon_old">舊版青</string>
+    <string name="app_icon_spring">新春特別版</string>
     <string name="app_icon_changed">桌面圖示已切換，等桌面刷新一下喵～</string>
     <string name="app_icon_failed">應用圖示切換失敗喵</string>
     <string name="viewing_mode">多圖查看方式</string>

@@ -1375,8 +1375,9 @@
     <string name="series_sync_failed">Couldn’t sync cloud follows, nya~</string>
     <string name="detail_intro_loading">Loading the description, nya~</string>
     <string name="app_icon">App icon</string>
-    <string name="app_icon_default">Default pink</string>
+    <string name="app_icon_pink">Classic pink</string>
     <string name="app_icon_old">Old teal</string>
+    <string name="app_icon_spring">Lunar New Year Special Edition</string>
     <string name="app_icon_changed">Home icon switched; give the launcher a moment to refresh, nya~</string>
     <string name="app_icon_failed">Couldn’t switch the app icon, nya~</string>
     <string name="viewing_mode">Multi-page viewing</string>

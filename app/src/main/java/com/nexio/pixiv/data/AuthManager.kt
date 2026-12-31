@@ -100,9 +100,9 @@ object AuthManager {
 
     private var codeVerifier: String = ""
 
+    /** 每次调用都重新绑定当前 context 的 prefs 并按落盘状态刷新（可重复调用；不同进程/测试环境换 context 也不会读到旧状态）。 */
     @Synchronized
     fun init(context: Context) {
-        if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences(PrefsKeys.FILE_AUTH, Context.MODE_PRIVATE)
         isLoggedIn = !prefs.getString(PrefsKeys.REFRESH_TOKEN, null).isNullOrEmpty()
         userName = prefs.getString(PrefsKeys.USER_NAME, "").orEmpty()

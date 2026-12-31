@@ -2,17 +2,34 @@ package com.nexio.pixiv.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 import com.nexio.pixiv.R
 
-/** 桌面图标样式：对应 AndroidManifest 里两个 activity-alias。 */
+/** 桌面图标样式，id 用于持久化，alias 对应 AndroidManifest 中的 activity-alias。 */
 internal enum class AppIconStyle(val id: Int, val label: Int, val alias: String) {
-    DEFAULT(0, R.string.app_icon_default, "LauncherDefault"),
+    SPRING(2, R.string.app_icon_spring, "LauncherDefault"),
+    PINK(0, R.string.app_icon_pink, "LauncherPink"),
     OLD(1, R.string.app_icon_old, "LauncherOld"),
     ;
 
     companion object {
+        val DEFAULT = SPRING
+
         fun fromId(id: Int): AppIconStyle = entries.firstOrNull { it.id == id } ?: DEFAULT
+
+        /** 更新广播和首次启动都可能先到，只在首次升级时切换一次。 */
+        fun load(prefs: SharedPreferences): AppIconStyle {
+            if (!prefs.getBoolean(PrefsKeys.SPRING_ICON_APPLIED, false)) {
+                prefs.edit {
+                    putInt(PrefsKeys.APP_ICON, SPRING.id)
+                    putBoolean(PrefsKeys.SPRING_ICON_APPLIED, true)
+                }
+                return SPRING
+            }
+            return fromId(prefs.getInt(PrefsKeys.APP_ICON, DEFAULT.id))
+        }
     }
 }
 
@@ -22,16 +39,28 @@ internal object AppIconManager {
 
     fun current(): AppIconStyle = AppIconStyle.fromId(AppSettings.appIcon)
 
-    /** 启动时把 alias 启停对齐偏好（系统更新可能重置组件状态），已经一致就不动。 */
+    /** 更新广播可能早于 AppSettings 初始化，直接读取图标偏好。 */
     fun ensure(context: Context) {
-        val wanted = current()
+        val prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
+        syncLauncher(context, AppIconStyle.load(prefs))
+    }
+
+    /** 切换桌面图标成功后才写入偏好。 */
+    fun apply(context: Context, style: AppIconStyle): Boolean {
+        if (!syncLauncher(context, style)) return false
+        AppSettings.updateAppIcon(style.id)
+        return true
+    }
+
+    private fun syncLauncher(context: Context, wanted: AppIconStyle): Boolean {
         val pm = context.packageManager
         val pkg = context.packageName
-        for (entry in AppIconStyle.entries) {
+        // 先确保目标入口可用，再停用其他入口，避免切换失败后桌面没有图标。
+        for (entry in AppIconStyle.entries.sortedByDescending { it == wanted }) {
             val component = ComponentName(pkg, "$NAMESPACE.${entry.alias}")
             val state = runCatching {
                 pm.getComponentEnabledSetting(component)
-            }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            }.getOrElse { return false }
             val enabled = when (state) {
                 PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> entry == AppIconStyle.DEFAULT
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
@@ -48,27 +77,8 @@ internal object AppIconManager {
                     },
                     PackageManager.DONT_KILL_APP,
                 )
-            }
+            }.getOrElse { return false }
         }
-    }
-
-    /** 切换桌面图标：只启用选中的 alias，其余禁用；成功才写入偏好。 */
-    fun apply(context: Context, style: AppIconStyle): Boolean {
-        val pm = context.packageManager
-        val pkg = context.packageName
-        var ok = true
-        for (entry in AppIconStyle.entries) {
-            val state = if (entry == style) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            }
-            val component = ComponentName(pkg, "$NAMESPACE.${entry.alias}")
-            runCatching {
-                pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
-            }.onFailure { ok = false }
-        }
-        if (ok) AppSettings.updateAppIcon(style.id)
-        return ok
+        return true
     }
 }

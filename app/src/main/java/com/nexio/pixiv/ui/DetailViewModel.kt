@@ -31,6 +31,7 @@ internal data class LikeNotice(val message: String, val needLogin: Boolean = fal
 internal class DetailViewModel(
     private val initial: Illust,
     private val repository: PixivRepository = PixivRepository(),
+    private val relatedRequest: suspend (Long, String?) -> RecommendBatch = repository::relatedBatch,
 ) : ViewModel() {
 
     var detail by mutableStateOf(initial)
@@ -55,6 +56,9 @@ internal class DetailViewModel(
         private set
     private var relatedNextUrl: String? = null
     private var relatedJob: Job? = null
+    private var relatedLoadMoreJob: Job? = null
+    private var relatedGeneration = 0
+    private val relatedIds = HashSet<Long>()
     var otherWorks by mutableStateOf<List<Illust>>(emptyList())
         private set
 
@@ -157,8 +161,14 @@ internal class DetailViewModel(
     }
 
     private fun loadRelated() {
+        relatedGeneration++
+        val generation = relatedGeneration
+        relatedLoadMoreJob?.cancel()
         relatedJob?.cancel()
         relatedLoadingMore = false
+        // 立即重置去重索引，不能等请求返回才清，否则在途续页会往旧集合里写。
+        relatedIds.clear()
+        relatedIds.addAll(recommendations.map { it.id })
         relatedEndReached = false
         relatedNextUrl = null
         relatedFailed = false
@@ -166,12 +176,14 @@ internal class DetailViewModel(
         relatedJob = viewModelScope.launch {
             // 偶发失败（限流、断网）按指数退避自动重试，最多 3 次：600 / 1200 / 2400 ms
             var batch = fetchRelatedWithBackoff(initial.id, null)
+            if (generation != relatedGeneration) return@launch
             relatedLoading = false
             if (batch == null) {
                 relatedFailed = true
                 return@launch
             }
-            recommendations = batch.items.distinctBy { it.id }
+            relatedIds.clear()
+            recommendations = batch.items.filter { relatedIds.add(it.id) }
             relatedNextUrl = batch.nextUrl
             relatedEndReached = batch.nextUrl == null
         }
@@ -196,7 +208,7 @@ internal class DetailViewModel(
 
     /** 相关推荐请求：失败（网络异常 / 非 2xx）返回 null；协程取消照常向上抛。 */
     private suspend fun fetchRelated(id: Long, cursor: String? = null): RecommendBatch? = try {
-        repository.relatedBatch(id, cursor)
+        relatedRequest(id, cursor)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
@@ -206,21 +218,28 @@ internal class DetailViewModel(
     /** 详情页相关推荐复用瀑布流时继续取下一批；游标只按同一个 illust_id 续接。 */
     fun loadMoreRelated() {
         val cursor = relatedNextUrl ?: return
-        if (relatedLoadingMore || relatedEndReached) return
+        if (relatedLoading || relatedLoadingMore || relatedEndReached) return
         relatedFailed = false
         relatedLoadingMore = true
-        relatedJob = viewModelScope.launch {
-            val batch = fetchRelatedMoreWithRetry(initial.id, cursor)
-            if (batch != null && batch.items.isNotEmpty()) {
-                val seen = recommendations.mapTo(HashSet()) { it.id }
-                recommendations = recommendations + batch.items.filter { seen.add(it.id) }
+        val generation = relatedGeneration
+        relatedLoadMoreJob = viewModelScope.launch {
+            try {
+                val batch = fetchRelatedMoreWithRetry(initial.id, cursor)
+                if (generation != relatedGeneration) return@launch
+                if (batch != null) {
+                    val fresh = batch.items.filter { relatedIds.add(it.id) }
+                    if (fresh.isNotEmpty()) recommendations = recommendations + fresh
+                    relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
+                    relatedEndReached = relatedNextUrl == null
+                    relatedFailed = false
+                } else {
+                    relatedFailed = true
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } finally {
+                if (generation == relatedGeneration) relatedLoadingMore = false
             }
-            relatedFailed = batch == null
-            if (batch != null) {
-                relatedNextUrl = batch.nextUrl?.takeIf { it != cursor }
-                relatedEndReached = relatedNextUrl == null
-            }
-            relatedLoadingMore = false
         }
     }
 

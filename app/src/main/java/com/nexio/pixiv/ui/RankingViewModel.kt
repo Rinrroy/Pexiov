@@ -18,6 +18,7 @@ import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RankingPage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -163,6 +164,8 @@ class RankingViewModel internal constructor(
         private set
     private var novelPage = 1
     private var novelJob: Job? = null
+    private var novelGeneration = 0
+    private val novelIds = HashSet<Long>()
 
     /** 首屏是否已成功加载过：排行页在滑向它的途中就会预组合，未加载时界面要显示骨架，不能显示成「被设置过滤」。 */
     var loadedOnce by mutableStateOf(false)
@@ -245,26 +248,35 @@ class RankingViewModel internal constructor(
 
     /** 小说榜首屏：成功才更新最新期号，失败保留旧列表清空后的错误态给重试。 */
     fun refreshNovel() {
+        novelGeneration++
+        val generation = novelGeneration
         novelJob?.cancel()
         // 取消在途续页时它不会执行收尾；不清这里，新榜单会被 loadMoreNovel 的 guard 永久挡住。
         novelLoadingMore = false
+        novelIds.clear()
+        novelLoading = true
+        novelError = null
+        novelMoreFailed = false
         novelJob = requests.launch {
-            novelLoading = true
-            novelError = null
-            novelMoreFailed = false
-            val result = runCatching { novelRanking(novelMode, 1, novelDate) }
-            if (!isActive) return@launch
-            result.onSuccess { page ->
+            try {
+                val page = novelRanking(novelMode, 1, novelDate)
+                if (!isActive || generation != novelGeneration) return@launch
                 // R-18 榜走 app-api 没有期号元数据，最新一期沿用普通榜拿到的日期
                 if (!novelMode.r18 && page.date != null && (novelDate == null || page.nextDate == null)) {
                     novelLatestDate = page.date
                 }
-                novelItems = page.items
+                novelItems = page.items.filter { novelIds.add(it.id) }
                 novelPage = 1
                 novelHasMore = page.hasNextPage
                 novelLoadedOnce = true
-            }.onFailure { novelError = ErrorText.of(it) }
-            novelLoading = false
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                if (!isActive || generation != novelGeneration) return@launch
+                novelError = ErrorText.of(failure)
+            } finally {
+                if (generation == novelGeneration) novelLoading = false
+            }
         }
     }
 
@@ -272,18 +284,24 @@ class RankingViewModel internal constructor(
     fun loadMoreNovel() {
         if (novelLoading || novelLoadingMore || !novelHasMore) return
         val nextPage = novelPage + 1
+        val generation = novelGeneration
         novelLoadingMore = true
         novelMoreFailed = false
         novelJob = requests.launch {
-            val result = runCatching { novelRanking(novelMode, nextPage, novelDate) }
-            if (!isActive) return@launch
-            result.onSuccess { page ->
-                val seen = novelItems.mapTo(HashSet()) { it.id }
-                novelItems = novelItems + page.items.filter { seen.add(it.id) }
+            try {
+                val page = novelRanking(novelMode, nextPage, novelDate)
+                if (!isActive || generation != novelGeneration) return@launch
+                novelItems = novelItems + page.items.filter { novelIds.add(it.id) }
                 novelPage = nextPage
                 novelHasMore = page.hasNextPage
-            }.onFailure { novelMoreFailed = true }
-            novelLoadingMore = false
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (!isActive || generation != novelGeneration) return@launch
+                novelMoreFailed = true
+            } finally {
+                if (generation == novelGeneration) novelLoadingMore = false
+            }
         }
     }
 

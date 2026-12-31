@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.nexio.pixiv.data.AppIconManager
 import com.nexio.pixiv.data.FollowCheckResult
 import com.nexio.pixiv.data.FollowNotify
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,7 @@ class FollowCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) AppIconManager.ensure(appContext)
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
