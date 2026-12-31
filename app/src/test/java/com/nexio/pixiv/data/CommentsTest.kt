@@ -117,11 +117,16 @@ class CommentsTest : LocalizedTest() {
     @Test
     fun watchlist_parseWatchedIds_accepts_numbers_and_strings() {
         val body = """
-            {"error":false,"message":"","body":{"page":{"watchedSeriesIds":["1001",1002,"bad",-3,1001]},
+            {"error":false,"message":"","body":{"page":{"watchedSeriesIds":["1001",1002,1001]},
              "novelSeries":[]}}
         """.trimIndent()
         assertEquals(listOf(1001L, 1002L), WatchlistApi.parseWatchedIds(body))
-        assertEquals(emptyList<Long>(), WatchlistApi.parseWatchedIds("{\"error\":false,\"body\":{}}"))
+        assertTrue(runCatching { WatchlistApi.parseWatchedIds("""{"error":false,"body":{}}""") }.isFailure)
+        assertTrue(
+            runCatching {
+                WatchlistApi.parseWatchedIds("""{"error":false,"body":{"page":{"watchedSeriesIds":[1001,"bad"]}}}""")
+            }.isFailure,
+        )
     }
 
     @Test
