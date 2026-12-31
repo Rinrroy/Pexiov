@@ -46,6 +46,12 @@ class PixivUrlsTest {
             "https://www.pixiv.net/ranking.php?mode=weekly&content=illust&p=3&date=20261215&format=json",
             PixivUrls.ranking(RankingMode.WEEKLY, 3, "20261215"),
         )
+        listOf(RankingMode.DAILY, RankingMode.WEEKLY, RankingMode.MONTHLY).forEach { mode ->
+            assertEquals(
+                "https://www.pixiv.net/ranking.php?mode=${mode.apiValue}&content=manga&p=2&date=20261215&format=json",
+                PixivUrls.ranking(mode, 2, "20261215", manga = true),
+            )
+        }
         // 原创榜只认 content=all，带 illust 会 404
         assertEquals(
             "https://www.pixiv.net/ranking.php?mode=original&content=all&p=1&format=json",

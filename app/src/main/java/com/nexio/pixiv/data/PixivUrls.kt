@@ -24,9 +24,13 @@ internal object PixivUrls {
      * 网页排行：date 为 YYYYMMDD，可翻历史。
      * 原创榜（mode=original）只接受 content=all，带 content=illust 会 404。
      */
-    fun ranking(mode: RankingMode, page: Int, date: String?): String {
+    fun ranking(mode: RankingMode, page: Int, date: String?, manga: Boolean = false): String {
         val datePart = if (date != null) "&date=$date" else ""
-        val content = if (mode == RankingMode.ORIGINAL) "all" else "illust"
+        val content = when {
+            mode == RankingMode.ORIGINAL -> "all"
+            manga -> "manga"
+            else -> "illust"
+        }
         return "$WEB_BASE/ranking.php?mode=${mode.apiValue}&content=$content&p=$page$datePart&format=json"
     }
 

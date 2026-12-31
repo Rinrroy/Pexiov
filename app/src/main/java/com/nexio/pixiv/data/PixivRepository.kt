@@ -72,9 +72,14 @@ class PixivRepository(
         rankingPage(mode, page, date).items
 
     /** 网页排行整页：同时返回作品与 pixiv 的期号元数据，最新一期日期以接口为准。 */
-    suspend fun rankingPage(mode: RankingMode, page: Int = 1, date: String? = null): RankingPage = withContext(Dispatchers.IO) {
+    suspend fun rankingPage(
+        mode: RankingMode,
+        page: Int = 1,
+        date: String? = null,
+        manga: Boolean = false,
+    ): RankingPage = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url(PixivUrls.ranking(mode, page, date))
+            .url(PixivUrls.ranking(mode, page, date, manga))
             .header("User-Agent", UA)
             .header("Referer", "https://www.pixiv.net/")
             .header("Accept-Language", "ja,en;q=0.8")
