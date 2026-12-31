@@ -49,6 +49,7 @@ import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.RankingMode
+import com.nexio.pixiv.ui.components.FollowedOnlyFilterRow
 import com.nexio.pixiv.ui.components.RankingDateSheet
 import com.nexio.pixiv.ui.components.RankingPeriodDialog
 import com.nexio.pixiv.ui.components.latestRankingDay
@@ -266,14 +267,17 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
     }
     val latest = remember(viewModel.latestDate) { rankingDateOrNull(viewModel.latestDate) ?: latestRankingDay() }
     val extraFilters: @Composable () -> Unit = {
-        if (adult) {
-            val modes = RankingMode.entries.filter { it.r18 }
-            Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                RankingChoices(modes.map { it.shortLabel() }, modes.indexOf(viewModel.mode), 4, t(R.string.r_18_ranking)) {
-                    viewModel.selectMode(modes[it])
-                    close()
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (adult) {
+                val modes = RankingMode.entries.filter { it.r18 }
+                Box(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    RankingChoices(modes.map { it.shortLabel() }, modes.indexOf(viewModel.mode), 4, t(R.string.r_18_ranking)) {
+                        viewModel.selectMode(modes[it])
+                        close()
+                    }
                 }
             }
+            FollowedOnlyFilterRow(Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
         }
     }
     if (viewModel.mode.periodDays > 0) {
@@ -306,6 +310,7 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
             liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
         ) {
             Column(Modifier.navigationBarsPadding().padding(start = 22.dp, end = 22.dp, top = 80.dp, bottom = 40.dp)) {
+                FollowedOnlyFilterRow(Modifier.padding(bottom = 14.dp))
                 RankingChoices(board.options.map { t(it) }, viewModel.featuredFilter, 3) {
                     viewModel.selectFeatureFilter(it)
                     close()
@@ -330,7 +335,9 @@ private fun NovelRankingSheets(
     val latest = remember(viewModel.novelLatestDate) {
         rankingDateOrNull(viewModel.novelLatestDate) ?: latestRankingDay()
     }
-    val extraFilters: @Composable () -> Unit = {}
+    val extraFilters: @Composable () -> Unit = {
+        FollowedOnlyFilterRow(Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+    }
     if (viewModel.novelMode.periodDays > 0) {
         RankingPeriodDialog(
             show = panel == RankingPanel.DATE,

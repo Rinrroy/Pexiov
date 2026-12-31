@@ -4,17 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.FeedEntry
+import com.nexio.pixiv.data.FollowedArtistsStore
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.WorkKind
+import com.nexio.pixiv.data.followedIdsFor
+import com.nexio.pixiv.ui.AutoRefillPolicy
 
 /** 仅复用已提交且前缀逐项相同的快照。刷新、重排或过滤条件变化时全量计算。 */
 private class FilterSnapshot<T> {
@@ -39,8 +42,19 @@ private fun <T> FilterSnapshot<T>.filterPage(items: List<T>, filter: (List<T>) -
     return result
 }
 
+/** 当前生效的已关注画师 ID 集合；未开启开关、未登录或尚未同步当前账号时为 null（不过滤）。 */
 @Composable
-internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<Illust> {
+internal fun rememberFollowedIds(): Set<Long>? = followedIdsFor(
+    enabled = AppSettings.followedOnly,
+    loggedIn = AuthManager.isLoggedIn,
+    accountId = AuthManager.userId,
+    cacheOwner = FollowedArtistsStore.owner,
+    cacheIds = FollowedArtistsStore.ids,
+)
+
+@Composable
+internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null, followed: Boolean = false): List<Illust> {
+    val followedIds = rememberFollowedIds().takeIf { followed }
     val cache = remember(
         kind,
         MuteStore.version,
@@ -48,18 +62,21 @@ internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
+        followedIds,
     ) {
         FilterSnapshot<Illust>()
     }
     return cache.filterPage(works) { page ->
         val visible = ContentFilter.visible(page)
-        if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
+        val byKind = if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
+        if (followedIds == null) byKind else byKind.filter { it.userId in followedIds }
     }
 }
 
 /** 推荐、动态、作者页的小说也走完整内容过滤（分级 \/ AI \/ 屏蔽）；作者页按主页 ID 判屏蔽。 */
 @Composable
-internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null): List<Novel> {
+internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null, followed: Boolean = false): List<Novel> {
+    val followedIds = rememberFollowedIds().takeIf { followed }
     val cache = remember(
         MuteStore.version,
         authorId,
@@ -67,25 +84,26 @@ internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null):
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
+        followedIds,
     ) {
         FilterSnapshot<Novel>()
     }
     return cache.filterPage(novels) { page ->
-        if (authorId == null) ContentFilter.visibleNovels(page) else ContentFilter.visibleNovels(page, authorId)
+        val visible = if (authorId == null) ContentFilter.visibleNovels(page) else ContentFilter.visibleNovels(page, authorId)
+        if (followedIds == null) visible else visible.filter { it.userId in followedIds }
     }
 }
 
-/** 过滤后整页为空时最多自动再补几页，防止全被过滤时无限翻页；到上限交还页面自己的「继续加载」入口。 */
-private const val MAX_AUTO_REFILL_PAGES = 5
-
 /**
- * 屏上条目被内容过滤（R-18 限制 / AI / 屏蔽）整页滤空时，自动再往后补页，
- * 直到出现可见条目或补满 [MAX_AUTO_REFILL_PAGES] 页。
+ * 屏上条目被内容过滤（R-18 限制 / AI / 屏蔽 / 只看已关注）滤空或不足一页时，自动再往后补页。
+ * 默认只在整页滤空时补；[fillPage] 为 true 时按首页原始条数补满一页。
+ * 连续补页上限、同一条目数量不重复触发等规则见 [AutoRefillPolicy]。
  *
  * @param key 列表代次（切 tab / 换词 / 换账号）：变化时计数归零
  * @param rawCount 未过滤条目数（变化即表示新到一页，会重新判断）
  * @param shownCount 过滤后可见条目数
  * @param canLoadMore 当前还能不能翻页（已加载、未到底、不在加载中、没失败）
+ * @param fillPage 是否补满一页（开启「只看已关注画师」时）
  */
 @Composable
 internal fun AutoRefillWhenHidden(
@@ -93,21 +111,12 @@ internal fun AutoRefillWhenHidden(
     rawCount: Int,
     shownCount: Int,
     canLoadMore: Boolean,
+    fillPage: Boolean = false,
     onLoadMore: () -> Unit,
 ) {
-    var hops by remember(key) { mutableIntStateOf(0) }
-    var lastRaw by remember(key) { mutableIntStateOf(0) }
-    LaunchedEffect(key, rawCount, shownCount, canLoadMore) {
-        // 刷新 / 换页后 rawCount 变小（回到第一页）视为新一轮
-        if (rawCount < lastRaw) hops = 0
-        lastRaw = rawCount
-        if (shownCount > 0) {
-            hops = 0
-            return@LaunchedEffect
-        }
-        if (rawCount == 0 || !canLoadMore || hops >= MAX_AUTO_REFILL_PAGES) return@LaunchedEffect
-        hops += 1
-        onLoadMore()
+    val policy = remember(key) { AutoRefillPolicy() }
+    LaunchedEffect(key, rawCount, shownCount, canLoadMore, fillPage) {
+        if (policy.shouldLoad(rawCount, shownCount, canLoadMore, fillPage)) onLoadMore()
     }
 }
 
@@ -130,7 +139,8 @@ internal fun OnR18FeedModeChange(onChange: () -> Unit) {
 
 /** 动态页关注者条目：翻页只增量过滤新追加的一段，避免触底加载时把累计条目全量重算。 */
 @Composable
-internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int): List<FeedEntry> {
+internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int, followed: Boolean = false): List<FeedEntry> {
+    val followedIds = rememberFollowedIds().takeIf { followed }
     val cache = remember(
         kind,
         MuteStore.version,
@@ -138,10 +148,12 @@ internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int): List<F
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
+        followedIds,
     ) {
         FilterSnapshot<FeedEntry>()
     }
     return cache.filterPage(entries) { page ->
-        ContentFilter.visibleEntries(page).filter { WorkKind.accepts(kind, it.work) }
+        val visible = ContentFilter.visibleEntries(page).filter { WorkKind.accepts(kind, it.work) }
+        if (followedIds == null) visible else visible.filter { it.work.userId in followedIds }
     }
 }

@@ -16,6 +16,8 @@ object PrefsKeys {
     const val FILE_TAG_FAVORITES = "tag_favorites"
     const val FILE_SEARCH_HISTORY = "search_history"
     const val FILE_NOTIFY = "pixiv_notify"
+    /** 当前登录账号已关注画师的本地快照（按 owner 隔离）。 */
+    const val FILE_FOLLOWED = "followed_artists"
     /** 标签词条简介的译文缓存（键为 语言 + 原文 的摘要）。 */
     const val FILE_TAG_TRANSLATION = "tag_translations"
     /** 标签原文 ↔ 译文对照表（屏蔽标签手动输入时把译文反查回原标签）。 */
@@ -145,6 +147,11 @@ object PrefsKeys {
     const val SAVE_ORDER = "save_order"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
+    /** 浏览列表只看已关注画师的开关。 */
+    const val FOLLOWED_ONLY = "followed_only"
+    const val FOLLOWED_OWNER = "owner"
+    const val FOLLOWED_IDS = "ids"
+    const val FOLLOWED_SYNCED_AT = "synced_at"
     const val APP_MATERIAL = "app_material"
     const val TRUE_PROGRESSIVE_BLUR = "true_progressive_blur"
 

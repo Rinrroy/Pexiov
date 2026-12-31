@@ -132,6 +132,9 @@ object AppSettings {
     var r18Enabled by mutableStateOf(false)
     var r18gEnabled by mutableStateOf(false)
     var showAi by mutableStateOf(true)
+    /** 浏览列表只看已关注画师：仅登录且同步过当前账号的关注集合时生效。 */
+    var followedOnly by mutableStateOf(false)
+        private set
     /** 点按收藏按钮的快捷动作：见 [BookmarkQuick]。长按仍进编辑弹层。 */
     var bookmarkQuickAction by mutableIntStateOf(BookmarkQuick.DEFAULT)
     /** 详情页底栏长按收藏格是否打开标签编辑弹层；关掉后底栏长按无动作（点赞格本无长按）。 */
@@ -294,6 +297,7 @@ object AppSettings {
         if (r18gEnabled) r18Enabled = true
         bookmarkQuickAction = BookmarkQuick.normalize(prefs.getInt(PrefsKeys.BOOKMARK_QUICK_ACTION, BookmarkQuick.DEFAULT))
         showAi = prefs.getBoolean(PrefsKeys.SHOW_AI, true)
+        followedOnly = prefs.getBoolean(PrefsKeys.FOLLOWED_ONLY, false)
         gridColumns = prefs.getInt(PrefsKeys.GRID_COLUMNS, 2)
         gridRowScale = prefs.getInt(PrefsKeys.GRID_ROW_SCALE, 1)
         feedColumns = prefs.getInt(PrefsKeys.FEED_COLUMNS, 1).coerceIn(1, 4)
@@ -470,5 +474,10 @@ object AppSettings {
     fun updateShowAi(value: Boolean) {
         showAi = value
         prefs.edit { putBoolean(PrefsKeys.SHOW_AI, value) }
+    }
+
+    fun updateFollowedOnly(value: Boolean) {
+        followedOnly = value
+        prefs.edit { putBoolean(PrefsKeys.FOLLOWED_ONLY, value) }
     }
 }

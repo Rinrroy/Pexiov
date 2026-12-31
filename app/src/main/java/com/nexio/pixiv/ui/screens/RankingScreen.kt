@@ -123,11 +123,20 @@ internal fun RankingScreen(
     val kind = viewModel.kind
     val featured = viewModel.featured
     val rawItems = viewModel.shownItems
-    val shown = rememberVisibleWorks(rawItems)
-    val novelItems = viewModel.novelItems
-    val shownNovels = remember(novelItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
-        ContentFilter.visibleNovels(novelItems)
+    val followedIds = rememberFollowedIds()
+    val followedActive = followedIds != null
+    val followedEmptyText = if (followedIds.isNullOrEmpty()) R.string.followed_only_empty_hint else R.string.followed_only_no_matches
+    val novelRefillAction: (@Composable () -> Unit)? = if (
+        followedActive && viewModel.novelLoadedOnce && viewModel.novelHasMore &&
+        !viewModel.novelLoading && !viewModel.novelLoadingMore && viewModel.novelError == null
+    ) {
+        { FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreNovel) }
+    } else {
+        null
     }
+    val shown = rememberVisibleWorks(rawItems, followed = true)
+    val novelItems = viewModel.novelItems
+    val shownNovels = rememberVisibleNovels(novelItems, followed = true)
     val novelLoading = viewModel.novelLoading || (!viewModel.novelLoadedOnce && viewModel.novelError == null)
     val shownArtists = remember(viewModel.shownArtists, MuteStore.version) {
         viewModel.shownArtists.filter { artist ->
@@ -166,6 +175,7 @@ internal fun RankingScreen(
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
+        followedIds,
     ) {
         val scope = com.nexio.pixiv.data.R18Scope.fromId(AppSettings.r18Scope)
         when {
@@ -182,6 +192,8 @@ internal fun RankingScreen(
                 R.string.filtered_ai
             rawItems.any { MuteStore.hidden(it.id, it.userId, it.tags) } ->
                 R.string.filtered_muted
+            followedIds != null && rawItems.any { it.userId !in followedIds } ->
+                if (followedIds.isEmpty()) R.string.followed_only_empty_hint else R.string.followed_only_no_matches
             else -> null
         }
     }
@@ -218,22 +230,24 @@ internal fun RankingScreen(
 
     // 特色榜分页列表被过滤整页滤空时自动往后补页
     AutoRefillWhenHidden(
-        key = Triple("featured", featured, viewModel.featuredFilter),
+        key = listOf("featured", featured, viewModel.featuredFilter, followedIds),
         rawCount = viewModel.featuredItems.size,
         shownCount = shown.size,
         canLoadMore = featured != null && !viewModel.featuredLoading && !viewModel.featuredLoadingMore &&
             !viewModel.featuredEndReached && viewModel.featuredError == null,
+        fillPage = followedActive,
         onLoadMore = viewModel::loadMoreFeatured,
     )
 
     // 小说榜分页列表被过滤整页滤空时自动往后补页
     AutoRefillWhenHidden(
-        key = Triple("novel", viewModel.novelMode, viewModel.novelDate),
+        key = listOf("novel", viewModel.novelMode, viewModel.novelDate, followedIds),
         rawCount = viewModel.novelItems.size,
         shownCount = shownNovels.size,
         canLoadMore = kind == RankingKind.NOVEL && viewModel.novelLoadedOnce && !viewModel.novelLoading &&
             !viewModel.novelLoadingMore && viewModel.novelHasMore && viewModel.novelError == null &&
             !viewModel.novelMoreFailed,
+        fillPage = followedActive,
         onLoadMore = viewModel::loadMoreNovel,
     )
 
@@ -361,7 +375,10 @@ internal fun RankingScreen(
                                     viewModel.novelError ?: t(R.string.failed_load),
                                     onRetry = viewModel::refreshNovel,
                                 )
-                                novelItems.isNotEmpty() -> EmptyState(t(R.string.local_ui_0133))
+                                novelItems.isNotEmpty() -> EmptyState(
+                                    text = t(if (followedActive) followedEmptyText else R.string.local_ui_0133),
+                                    action = novelRefillAction,
+                                )
                                 else -> EmptyState(t(R.string.local_ui_0055))
                             }
                         }
@@ -370,7 +387,7 @@ internal fun RankingScreen(
                             items(shownNovels, key = { "nr-${it.id}" }) { novel ->
                                 NovelCard(novel = novel, rank = novel.rank, onClick = { onOpenNovel(novel) })
                             }
-                            item(key = "novel-tail") { NovelRankingFooter(viewModel) }
+                            item(key = "novel-tail") { NovelRankingFooter(viewModel, followedActive) }
                         }
                     }
                 }
@@ -408,6 +425,8 @@ internal fun RankingScreen(
                         favorites = favorites,
                         filteredHint = filteredHint,
                         onOpenSettings = onOpenBrowseSettings,
+                        followedActive = followedActive,
+                        followedEmptyText = followedEmptyText,
                     )
                 }
 
@@ -447,6 +466,8 @@ internal fun RankingScreen(
                         favorites = favorites,
                         filteredHint = filteredHint,
                         onOpenSettings = onOpenBrowseSettings,
+                        followedActive = followedActive,
+                        followedEmptyText = followedEmptyText,
                     )
                 }
             }
@@ -473,6 +494,8 @@ private fun rankingItems(
     favorites: com.nexio.pixiv.data.FavoritesStore?,
     filteredHint: Int? = null,
     onOpenSettings: () -> Unit = {},
+    followedActive: Boolean = false,
+    followedEmptyText: Int = R.string.followed_only_no_matches,
     selectionMode: Boolean = false,
     selectedIds: Set<Long> = emptySet(),
     onLongPress: (Illust) -> Unit = {},
@@ -491,14 +514,26 @@ private fun rankingItems(
                         onClick = { (artist.artistId ?: 0L).takeIf { it > 0L }?.let(onOpenUser) },
                     )
                 }
-                emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel) }
+                emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel, followedActive) }
             }
         }
 
         shown.isEmpty() -> emit.stateItem {
             when {
-                loading -> LoadingNote()
-                featured != null -> FeaturedStateCard(viewModel)
+                loading || viewModel.featuredLoadingMore -> LoadingNote()
+                featured != null -> FeaturedStateCard(
+                    viewModel = viewModel,
+                    followedActive = followedActive,
+                    followedEmptyText = followedEmptyText,
+                    action = if (
+                        followedActive && !viewModel.featuredLoading && !viewModel.featuredLoadingMore &&
+                        !viewModel.featuredEndReached && viewModel.featuredError == null
+                    ) {
+                        { FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreFeatured) }
+                    } else {
+                        null
+                    },
+                )
                 viewModel.error != null -> LoadFailure(viewModel.error ?: t(R.string.failed_load), onRetry = viewModel::refresh)
                 filteredHint != null -> EmptyState(t(filteredHint)) {
                     FlatTextButton(text = t(R.string.open_settings), onClick = onOpenSettings)
@@ -534,25 +569,31 @@ private fun rankingItems(
                     )
                 }
             }
-            if (featured != null) emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel) }
+            if (featured != null) emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel, followedActive) }
         }
     }
 }
 
-/** 特色榜空 / 失败态：失败给重试。 */
+/** 特色榜空 / 失败态：失败给重试；已关注筛选无结果时可手动继续补页。 */
 @Composable
-private fun FeaturedStateCard(viewModel: RankingViewModel) {
+private fun FeaturedStateCard(
+    viewModel: RankingViewModel,
+    followedActive: Boolean = false,
+    followedEmptyText: Int = R.string.followed_only_no_matches,
+    action: (@Composable () -> Unit)? = null,
+) {
     val error = viewModel.featuredError
     when {
         error != null -> LoadFailure(error, onRetry = viewModel::refresh)
         viewModel.featured == FeaturedRanking.CONSISTENT -> EmptyState(t(R.string.local_ui_0063))
+        followedActive -> EmptyState(t(followedEmptyText), action = action)
         else -> EmptyState(t(R.string.local_ui_0055))
     }
 }
 
-/** 特色榜列表底部：加载中 / 失败重试 / 到底了。 */
+/** 特色榜列表底部：加载中 / 失败重试 / 到底了；只看已关注时允许手动继续补页。 */
 @Composable
-private fun FeaturedFooter(viewModel: RankingViewModel) {
+private fun FeaturedFooter(viewModel: RankingViewModel, followedActive: Boolean = false) {
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
         contentAlignment = Alignment.Center,
@@ -565,6 +606,8 @@ private fun FeaturedFooter(viewModel: RankingViewModel) {
                 fontSize = 14.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
+            followedActive && !viewModel.featuredLoading && !viewModel.featuredLoadingMore ->
+                FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreFeatured)
         }
     }
 }
