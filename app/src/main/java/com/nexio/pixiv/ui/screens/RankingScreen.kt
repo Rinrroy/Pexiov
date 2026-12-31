@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -46,6 +47,7 @@ import com.haooz.nexioui.segmentedcontrol.SegmentedControlDefaults
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
@@ -56,11 +58,18 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.PixShaftArtistRank
+import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.FeaturedMenuState
 import com.nexio.pixiv.ui.FeaturedRanking
+import com.nexio.pixiv.ui.MainNovelRankingModes
 import com.nexio.pixiv.ui.MainRankingNormalModes
 import com.nexio.pixiv.ui.OnPageVisibility
+import com.nexio.pixiv.ui.RankingKind
+import com.nexio.pixiv.ui.RankingKindSlot
+import com.nexio.pixiv.ui.RankingMenuSlot
 import com.nexio.pixiv.ui.RankingViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
@@ -70,6 +79,7 @@ import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.RankBadge
 import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.RetryNote
@@ -79,8 +89,10 @@ import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.novelRankingSegmentIndex
 import com.nexio.pixiv.ui.rankingSegmentIndex
 import com.nexio.pixiv.ui.shortLabel
+import com.nexio.pixiv.ui.slotLabel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -95,15 +107,22 @@ internal fun RankingScreen(
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onOpenUser: (Long) -> Unit = {},
     onOpenBrowseSettings: () -> Unit = {},
+    onOpenNovel: (Novel) -> Unit = {},
     /** 排行页编辑底栏宿主（与收藏页共用主界面底栏槽位的编辑底栏）。 */
     editBar: EditBarHost? = null,
 ) {
     val chromeBackdrop = rememberLayerBackdrop()
     // 手机横屏（参考 MGAide）：至少 3 列
     val columns = AppSettings.gridColumns.let { if (rememberIsPhoneLandscape()) landscapeColumns(it, 3) else it }
+    val kind = viewModel.kind
     val featured = viewModel.featured
     val rawItems = viewModel.shownItems
     val shown = rememberVisibleWorks(rawItems)
+    val novelItems = viewModel.novelItems
+    val shownNovels = remember(novelItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+        ContentFilter.visibleNovels(novelItems)
+    }
+    val novelLoading = viewModel.novelLoading || (!viewModel.novelLoadedOnce && viewModel.novelError == null)
     val shownArtists = remember(viewModel.shownArtists, MuteStore.version) {
         viewModel.shownArtists.filter { artist ->
             val id = artist.artistId ?: 0L
@@ -116,8 +135,8 @@ internal fun RankingScreen(
     val gridState = rememberLazyStaggeredGridState()
     // 多选编辑态（与收藏页同一套编辑底栏）：长按卡片进入，点按切换选中，底栏槽位浮出玻璃胶囊批量操作。
     val selection = rememberIllustMultiSelectState()
-    // 切排行模式 / 日期 / 特色榜（列表整体换了一份）时退出编辑，避免选中集混到另一份列表里
-    LaunchedEffect(viewModel.mode, viewModel.date, featured, viewModel.featuredFilter) {
+    // 切排行模式 / 日期 / 特色榜 / 插画↔小说（列表整体换了一份）时退出编辑，避免选中集混到另一份列表里
+    LaunchedEffect(kind, viewModel.mode, viewModel.date, featured, viewModel.featuredFilter) {
         if (selection.editing) selection.exit()
     }
     val selectedWorks = remember(selection.selectedIds, shown) { selection.selectedFrom(shown) }
@@ -149,12 +168,23 @@ internal fun RankingScreen(
         }
     }
 
-    // 只在切模式 / 切日期 / 换特色榜筛选后滚顶；切 tab 回来页面重新组合时不重置滚动位置
+    // 只在切模式 / 切日期 / 换特色榜筛选 / 换插画或小说后滚顶；切 tab 回来页面重新组合时不重置滚动位置
     LaunchedEffect(viewModel.pendingScrollReset) {
         if (viewModel.pendingScrollReset) {
-            if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
+            if (kind == RankingKind.NOVEL || columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
             scrollBehavior.state.heightOffset = 0f
             viewModel.consumeScrollReset()
+        }
+    }
+
+    // 小说榜触底自动续页：第二页（51-100 位）或 R-18 榜下一页
+    LaunchedEffect(kind) {
+        if (kind != RankingKind.NOVEL) return@LaunchedEffect
+        snapshotFlow {
+            val list = listState.layoutInfo
+            (list.visibleItemsInfo.lastOrNull()?.index ?: -1) to list.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) ->
+            if (total > 0 && last >= total - 4) viewModel.loadMoreNovel()
         }
     }
 
@@ -176,19 +206,37 @@ internal fun RankingScreen(
     }
 
     val header: @Composable () -> Unit = {
-        val modes = MainRankingNormalModes
-        val selected = rankingSegmentIndex(viewModel.mode, featured, featuredMenu.expanded)
-        val extra = if (featured == null && viewModel.mode.r18 && !featuredMenu.expanded) "R-18" else t(R.string.local_ui_0092)
+        val novelKind = kind == RankingKind.NOVEL
+        // 主分段：日 / 周 / 月 + 类型切换（小说 ↔ 插画）+ 特色折叠段（第五格由右下角的箭头按钮覆盖）
+        val labels = (if (novelKind) MainNovelRankingModes.map { it.shortLabel() } else MainRankingNormalModes.map { it.shortLabel() }) +
+            t(if (novelKind) R.string.illustration else R.string.novel)
+        val selected = if (novelKind) {
+            novelRankingSegmentIndex(viewModel.novelMode, featuredMenu.expanded)
+        } else {
+            rankingSegmentIndex(viewModel.mode, featured, featuredMenu.expanded)
+        }
+        val extra = when {
+            featuredMenu.expanded -> t(R.string.local_ui_0092)
+            novelKind -> viewModel.novelMode.slotLabel()
+            featured == null && viewModel.mode == RankingMode.ORIGINAL -> t(R.string.original)
+            featured == null && viewModel.mode.r18 -> "R-18"
+            else -> t(R.string.local_ui_0092)
+        }
         GlassMeltGroup(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), config = GlassMeltConfig(enabled = false)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth()) {
                     // 保留原分段的滑选和弹簧。最后一段单独排版，给文字和矢量箭头同等的居中空间。
                     SegmentedControl(
-                        options = modes.map { it.shortLabel() } + "",
+                        options = labels + "",
                         selectedIndex = selected,
                         onSelect = { index ->
-                            val mode = modes.getOrNull(index)
-                            if (mode == null) featuredMenu.expanded = true else viewModel.selectMode(mode)
+                            when {
+                                index < 0 || index == RankingMenuSlot -> featuredMenu.expanded = true
+                                index == RankingKindSlot ->
+                                    viewModel.selectKind(if (novelKind) RankingKind.ILLUST else RankingKind.NOVEL)
+                                novelKind -> viewModel.selectNovelMode(MainNovelRankingModes[index])
+                                else -> viewModel.selectMode(MainRankingNormalModes[index])
+                            }
                         },
                         backdrop = chromeBackdrop,
                         surfaceAlpha = 0f,
@@ -198,7 +246,7 @@ internal fun RankingScreen(
                     Row(
                         Modifier.align(
                             Alignment.CenterEnd,
-                        ).fillMaxWidth(1f / (modes.size + 1)).height(SegmentedControlDefaults.ContainerHeight)
+                        ).fillMaxWidth(1f / (labels.size + 1)).height(SegmentedControlDefaults.ContainerHeight)
                             .onGloballyPositioned {
                                 val origin = it.positionInRoot()
                                 featuredMenu.anchor = origin.copy(
@@ -208,7 +256,7 @@ internal fun RankingScreen(
                             }
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                this.selected = selected == modes.size
+                                this.selected = selected == RankingMenuSlot
                                 onClick {
                                     featuredMenu.expanded = true
                                     true
@@ -229,7 +277,7 @@ internal fun RankingScreen(
                         Icon(NexioIcons.Basic.ArrowUpDown, null, Modifier.size(10.dp, 14.dp), tint = tint)
                     }
                 }
-                if (featured != null) {
+                if (!novelKind && featured != null) {
                     KindSegmentedControl(
                         selectedIndex = viewModel.featuredFilter,
                         onSelect = viewModel::selectFeatureFilter,
@@ -247,6 +295,39 @@ internal fun RankingScreen(
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
+                // 小说榜：整页单列小说卡（名次徽标 + 字数/收藏），50 条一页，触底续第二页
+                kind == RankingKind.NOVEL -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(listState, scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "header") { header() }
+                    when {
+                        shownNovels.isEmpty() -> item(key = "novel-state") {
+                            when {
+                                novelLoading -> LoadingNote()
+                                viewModel.novelError != null -> LoadFailure(
+                                    viewModel.novelError ?: t(R.string.failed_load),
+                                    onRetry = viewModel::refreshNovel,
+                                )
+                                novelItems.isNotEmpty() -> EmptyState(t(R.string.local_ui_0133))
+                                else -> EmptyState(t(R.string.local_ui_0055))
+                            }
+                        }
+
+                        else -> {
+                            items(shownNovels, key = { "nr-${it.id}" }) { novel ->
+                                NovelCard(novel = novel, rank = novel.rank, onClick = { onOpenNovel(novel) })
+                            }
+                            item(key = "novel-tail") { NovelRankingFooter(viewModel) }
+                        }
+                    }
+                }
+
                 // 单列：沿用横向大卡
                 columns <= 1 -> LazyColumn(
                     state = listState,

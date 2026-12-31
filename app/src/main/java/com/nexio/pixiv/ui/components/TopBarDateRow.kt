@@ -73,13 +73,15 @@ internal val RankingMode.periodDays: Int
     }
 
 /** 顶栏上的期号：日榜显示日期，周/月榜显示统计区间。 */
-internal fun rankingIssueLabel(mode: RankingMode, date: String?, latest: LocalDate): String {
-    val days = mode.periodDays
+internal fun rankingIssueLabel(periodDays: Int, date: String?, latest: LocalDate): String {
     val end = rankingDateOrNull(date) ?: latest
-    if (days == 0) return if (date == null) t(R.string.latest_issue) else end.format(monthDay)
-    val start = end.minusDays((days - 1).toLong())
+    if (periodDays == 0) return if (date == null) t(R.string.latest_issue) else end.format(monthDay)
+    val start = end.minusDays((periodDays - 1).toLong())
     return "${start.format(monthDay)} – ${end.format(monthDay)}"
 }
+
+internal fun rankingIssueLabel(mode: RankingMode, date: String?, latest: LocalDate): String =
+    rankingIssueLabel(mode.periodDays, date, latest)
 
 /** 日榜：日期选择器。已去掉底部的上一期/下一期与回到最新一期按钮，并标注今日。 */
 @Composable
@@ -135,7 +137,7 @@ internal fun RankingDateSheet(
 @Composable
 internal fun RankingPeriodDialog(
     show: Boolean,
-    mode: RankingMode,
+    days: Int,
     date: String?,
     latest: LocalDate,
     backdrop: GlassBackdrop,
@@ -143,7 +145,6 @@ internal fun RankingPeriodDialog(
     close: () -> Unit,
     extraFilters: @Composable () -> Unit,
 ) {
-    val days = mode.periodDays
     val selected = rankingDateOrNull(date)?.coerceAtMost(latest) ?: latest
     val periods = remember(latest, days) {
         val earliest = LocalDate.of(2007, 9, 13)

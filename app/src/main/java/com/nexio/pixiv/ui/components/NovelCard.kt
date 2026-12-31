@@ -47,12 +47,13 @@ import com.nexio.pixiv.ui.morph.LocalNovelCoverClick
 import com.nexio.pixiv.ui.morph.NovelCardRadius
 import com.nexio.pixiv.ui.morph.NovelCoverSource
 
-/** 小说列表项：封面 + 标题 + 作者 + 突出的字数/收藏徽标 + 喜欢按钮 + 标签。 */
+/** 小说列表项：封面 + 标题 + 作者 + 突出的字数/收藏徽标 + 喜欢按钮 + 标签；[rank] > 0 时带榜单名次徽标。 */
 @Composable
 fun NovelCard(
     novel: Novel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    rank: Int = 0,
 ) {
     val scheme = NexioTheme.colorScheme
     val art = remember(novel.coverUrl) { WorkArt(novel.coverUrl) }
@@ -96,6 +97,9 @@ fun NovelCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (rank > 0) {
+                        RankBadge(rank, compact = true, modifier = Modifier.padding(end = 6.dp))
+                    }
                     NexioText(
                         text = novel.title,
                         fontWeight = FontWeight.SemiBold,

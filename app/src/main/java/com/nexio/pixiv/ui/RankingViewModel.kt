@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
+import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
@@ -31,9 +33,15 @@ internal enum class FeaturedRanking(@StringRes val label: Int, val options: List
     GALLERY(R.string.multi_image, listOf(R.string.label_8_pages, R.string.label_15_pages, R.string.story)),
 }
 
+/** 排行页当前作品类型：插画（现有 pixiv 排行 / 特色榜）或小说。 */
+internal enum class RankingKind { ILLUST, NOVEL }
+
 class RankingViewModel(
     private val repository: PixivRepository = PixivRepository(),
 ) : ViewModel() {
+
+    internal var kind by mutableStateOf(RankingKind.ILLUST)
+        private set
 
     var mode by mutableStateOf(RankingMode.DAILY)
         private set
@@ -96,6 +104,33 @@ class RankingViewModel(
 
     private var job: Job? = null
 
+    // ── 小说排行 ──────────────────────────────────────────────
+
+    var novelMode by mutableStateOf(NovelRankingMode.DAILY)
+        private set
+    var novelDate by mutableStateOf<String?>(null)
+        private set
+    var novelLatestDate by mutableStateOf<String?>(null)
+        private set
+    var novelItems by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    var novelLoading by mutableStateOf(false)
+        private set
+    var novelError by mutableStateOf<String?>(null)
+        private set
+    var novelHasMore by mutableStateOf(false)
+        private set
+    var novelLoadingMore by mutableStateOf(false)
+        private set
+    var novelMoreFailed by mutableStateOf(false)
+        private set
+
+    /** 小说榜是否成功加载过一次（没加载时界面按加载中显示骨架，不显示空态）。 */
+    var novelLoadedOnce by mutableStateOf(false)
+        private set
+    private var novelPage = 1
+    private var novelJob: Job? = null
+
     /** 首屏是否已成功加载过：排行页在滑向它的途中就会预组合，未加载时界面要显示骨架，不能显示成「被设置过滤」。 */
     var loadedOnce by mutableStateOf(false)
         private set
@@ -113,12 +148,104 @@ class RankingViewModel(
 
     /** 首屏加载：第一次真正切到排行页时才请求，冷启动停在推荐页时不再提前拉榜单。 */
     fun ensureLoaded() {
+        if (kind == RankingKind.NOVEL) {
+            if (novelLoadedOnce || novelLoading || novelJob?.isActive == true) return
+            refreshNovel()
+            return
+        }
         if (featured != null || loadedOnce || isLoading || job?.isActive == true) return
         refresh()
     }
 
+    /**
+     * 主分段第四格：插画 ↔ 小说切换。两边的榜单状态各自保留（切回来还是原来的榜），
+     * 小说榜第一次切到时才请求。
+     */
+    internal fun selectKind(value: RankingKind) {
+        if (kind == value) return
+        kind = value
+        pendingScrollReset = true
+        if (value == RankingKind.NOVEL) {
+            if (!novelLoadedOnce && !novelLoading && novelJob?.isActive != true) refreshNovel()
+        } else {
+            ensureLoaded()
+        }
+    }
+
+    fun selectNovelMode(mode: NovelRankingMode) {
+        if (kind == RankingKind.NOVEL && mode == novelMode && novelItems.isNotEmpty()) return
+        if (kind != RankingKind.NOVEL) {
+            kind = RankingKind.NOVEL
+            pendingScrollReset = true
+        }
+        novelJob?.cancel()
+        novelMode = mode
+        novelItems = emptyList()
+        novelPage = 1
+        novelHasMore = false
+        novelError = null
+        novelMoreFailed = false
+        pendingScrollReset = true
+        refreshNovel()
+    }
+
+    fun selectNovelDate(date: String?) {
+        if (date == novelDate) return
+        novelItems = emptyList()
+        novelDate = date
+        novelPage = 1
+        novelHasMore = false
+        novelError = null
+        novelMoreFailed = false
+        pendingScrollReset = true
+        refreshNovel()
+    }
+
+    /** 小说榜首屏：成功才更新最新期号，失败保留旧列表清空后的错误态给重试。 */
+    fun refreshNovel() {
+        novelJob?.cancel()
+        novelJob = viewModelScope.launch {
+            novelLoading = true
+            novelError = null
+            novelMoreFailed = false
+            val result = runCatching { repository.novelRankingPage(novelMode, 1, novelDate) }
+            if (!isActive) return@launch
+            result.onSuccess { page ->
+                // R-18 榜走 app-api 没有期号元数据，最新一期沿用普通榜拿到的日期
+                if (!novelMode.r18 && page.date != null && (novelDate == null || page.nextDate == null)) {
+                    novelLatestDate = page.date
+                }
+                novelItems = page.items
+                novelPage = 1
+                novelHasMore = page.hasNextPage
+                novelLoadedOnce = true
+            }.onFailure { novelError = ErrorText.of(it) }
+            novelLoading = false
+        }
+    }
+
+    /** 小说榜触底续页（网页每页 50 条，R-18 app-api 每页 30 条）。 */
+    fun loadMoreNovel() {
+        if (novelLoading || novelLoadingMore || !novelHasMore) return
+        val nextPage = novelPage + 1
+        novelLoadingMore = true
+        novelMoreFailed = false
+        novelJob = viewModelScope.launch {
+            val result = runCatching { repository.novelRankingPage(novelMode, nextPage, novelDate) }
+            if (!isActive) return@launch
+            result.onSuccess { page ->
+                val seen = novelItems.mapTo(HashSet()) { it.id }
+                novelItems = novelItems + page.items.filter { seen.add(it.id) }
+                novelPage = nextPage
+                novelHasMore = page.hasNextPage
+            }.onFailure { novelMoreFailed = true }
+            novelLoadingMore = false
+        }
+    }
+
     fun selectMode(mode: RankingMode) {
-        if (featured == null && mode == this.mode) return
+        if (kind == RankingKind.ILLUST && featured == null && mode == this.mode) return
+        kind = RankingKind.ILLUST
         featuredJob?.cancel()
         featured = null
         items = emptyList()
@@ -137,6 +264,10 @@ class RankingViewModel(
 
     /** 选特色榜；重复点同一个且已有数据时不动。 */
     internal fun selectFeatured(ranking: FeaturedRanking) {
+        if (kind != RankingKind.ILLUST) {
+            kind = RankingKind.ILLUST
+            pendingScrollReset = true
+        }
         if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
         job?.cancel()
         isLoading = false

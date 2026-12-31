@@ -81,7 +81,7 @@ internal fun MainTopBar(
     ) {
         val editingHost = editBar?.takeIf { it.visible }
         val controls = ranking.takeIf { editingHost == null }
-        val filterControls = controls?.takeIf { it.featured == null }
+        val filterControls = controls?.takeIf { it.kind == RankingKind.NOVEL || it.featured == null }
         val collapsed by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction >= 0.45f } }
         Box(
             modifier = Modifier
@@ -97,7 +97,7 @@ internal fun MainTopBar(
                 } else null,
                 onTitleClick = if (filterControls != null &&
                     collapsed
-                ) ({ onRankingPanel(rankingFilterPanel(filterControls.featured)) }) else null,
+                ) ({ onRankingPanel(rankingFilterPanel(filterControls.kind, filterControls.featured)) }) else null,
                 largeTitle = title,
                 showLargeTitle = true,
                 modifier = Modifier.fillMaxWidth(),

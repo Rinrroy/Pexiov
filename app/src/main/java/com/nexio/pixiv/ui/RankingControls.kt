@@ -47,6 +47,7 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.ui.components.RankingDateSheet
 import com.nexio.pixiv.ui.components.RankingPeriodDialog
@@ -58,8 +59,23 @@ import kotlin.math.roundToInt
 
 internal enum class RankingPanel { DATE, FILTER }
 
-internal fun rankingFilterPanel(featured: FeaturedRanking?): RankingPanel =
-    if (featured == null) RankingPanel.DATE else RankingPanel.FILTER
+/** 主分段：日 / 周 / 月 / 类型切换（第四格「小说」或「插画」）/ 特色折叠菜单（第五格）。 */
+internal const val RankingKindSlot = 3
+internal const val RankingMenuSlot = 4
+
+internal fun rankingFilterPanel(kind: RankingKind, featured: FeaturedRanking?): RankingPanel =
+    if (kind == RankingKind.ILLUST && featured != null) RankingPanel.FILTER else RankingPanel.DATE
+
+/** 小说榜「特色」菜单里的额外榜单（非 R-18）：原创 / 新人 / AI 生成 / 男性向 / 女性向。 */
+internal val NovelExtraRankingModes = listOf(
+    NovelRankingMode.ORIGINAL,
+    NovelRankingMode.ROOKIE,
+    NovelRankingMode.AI,
+    NovelRankingMode.MALE,
+    NovelRankingMode.FEMALE,
+)
+
+internal val NovelR18RankingModes = NovelRankingMode.entries.filter { it.r18 }
 
 /** 菜单只临时占用第五段。列表与筛选条件等选定具体榜单后再更新。 */
 internal class FeaturedMenuState {
@@ -102,12 +118,45 @@ internal fun FeaturedMenu(state: FeaturedMenuState, viewModel: RankingViewModel,
                 onDismiss = { state.expanded = false },
                 materialAlpha = 0f,
             ) {
-                FeaturedRanking.entries.forEach { board ->
+                if (viewModel.kind == RankingKind.NOVEL) {
+                    NovelExtraRankingModes.forEach { mode ->
+                        MorphDropdownMenuItem(
+                            text = mode.menuLabel(),
+                            selected = viewModel.novelMode == mode,
+                            onClick = {
+                                viewModel.selectNovelMode(mode)
+                                state.expanded = false
+                            },
+                        )
+                    }
+                    if (AuthManager.isLoggedIn && AppSettings.r18Enabled) {
+                        NovelR18RankingModes.forEach { mode ->
+                            MorphDropdownMenuItem(
+                                text = mode.menuLabel(),
+                                selected = viewModel.novelMode == mode,
+                                onClick = {
+                                    viewModel.selectNovelMode(mode)
+                                    state.expanded = false
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    FeaturedRanking.entries.forEach { board ->
+                        MorphDropdownMenuItem(
+                            text = t(board.label),
+                            selected = viewModel.featured == board,
+                            onClick = {
+                                viewModel.selectFeatured(board)
+                                state.expanded = false
+                            },
+                        )
+                    }
                     MorphDropdownMenuItem(
-                        text = t(board.label),
-                        selected = viewModel.featured == board,
+                        text = t(R.string.original),
+                        selected = viewModel.featured == null && viewModel.mode == RankingMode.ORIGINAL,
                         onClick = {
-                            viewModel.selectFeatured(board)
+                            viewModel.selectMode(RankingMode.ORIGINAL)
                             state.expanded = false
                         },
                     )
@@ -117,9 +166,10 @@ internal fun FeaturedMenu(state: FeaturedMenuState, viewModel: RankingViewModel,
     }
 }
 
+/** 插画主分段的选中下标：日/周/月占前 3 格，原创 / R-18 / 特色榜都高亮末尾的「特色」段。 */
 internal fun rankingSegmentIndex(mode: RankingMode, featured: FeaturedRanking?, menuOpen: Boolean = false): Int {
     val index = MainRankingNormalModes.indexOf(mode)
-    return if (menuOpen || featured != null || index < 0) MainRankingNormalModes.size else index
+    return if (menuOpen || featured != null || index < 0) RankingMenuSlot else index
 }
 
 internal fun RankingMode.shortLabel(): String = when (this) {
@@ -129,7 +179,35 @@ internal fun RankingMode.shortLabel(): String = when (this) {
     else -> t(label)
 }
 
+internal fun NovelRankingMode.shortLabel(): String = when (this) {
+    NovelRankingMode.DAILY, NovelRankingMode.DAILY_R18 -> t(R.string.legacy_daily_ranking)
+    NovelRankingMode.WEEKLY, NovelRankingMode.WEEKLY_R18 -> t(R.string.legacy_weekly_ranking)
+    NovelRankingMode.MONTHLY -> t(R.string.legacy_monthly_ranking)
+    else -> t(label)
+}
+
+/** 小说主分段的选中下标：日/周/月占前 3 格，原创 / 新人 / AI / 男性向 / 女性向 / R-18 都高亮末尾的「特色」段。 */
+internal fun novelRankingSegmentIndex(mode: NovelRankingMode, menuOpen: Boolean = false): Int {
+    val index = MainNovelRankingModes.indexOf(mode)
+    return if (menuOpen || index < 0) RankingMenuSlot else index
+}
+
+/** 小说榜在「特色」菜单里的文案：R-18 榜带前缀，其余用榜单短名。 */
+internal fun NovelRankingMode.menuLabel(): String = if (r18) "R-18 ${shortLabel()}" else shortLabel()
+
+/** 小说榜「特色」折叠段收起时显示的文案：主分段三个榜显示「特色」，其余显示自己的短名（R-18 只写 R-18）。 */
+internal fun NovelRankingMode.slotLabel(): String = when {
+    this in MainNovelRankingModes -> t(R.string.local_ui_0092)
+    r18 -> "R-18"
+    else -> shortLabel()
+}
+
 internal fun RankingViewModel.compactTitle(): String {
+    if (kind == RankingKind.NOVEL) {
+        val latest = rankingDateOrNull(novelLatestDate) ?: latestRankingDay()
+        val mode = if (novelMode.r18) "R-18 ${novelMode.shortLabel()}" else novelMode.shortLabel()
+        return "${t(R.string.novel)} · $mode · ${rankingIssueLabel(novelMode.periodDays, novelDate, latest)}"
+    }
     val board = featured
     if (board != null) return "${t(board.label)} · ${t(board.options[featuredFilter])}"
     val prefix = if (mode.r18) "R-18 " else ""
@@ -139,19 +217,26 @@ internal fun RankingViewModel.compactTitle(): String {
 
 @Composable
 internal fun RankingTitleAction(viewModel: RankingViewModel, modifier: Modifier, onOpen: (RankingPanel) -> Unit) {
-    val filtering = viewModel.featured != null
+    val novel = viewModel.kind == RankingKind.NOVEL
+    val filtering = !novel && viewModel.featured != null
     val tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-    val latest = rankingDateOrNull(viewModel.latestDate) ?: latestRankingDay()
-    val issue = rankingIssueLabel(viewModel.mode, viewModel.date, latest)
     val label = when {
         filtering -> viewModel.compactTitle()
-        viewModel.mode.r18 -> "${viewModel.mode.shortLabel()} · $issue"
-        else -> issue
+        novel -> {
+            val latest = rankingDateOrNull(viewModel.novelLatestDate) ?: latestRankingDay()
+            val issue = rankingIssueLabel(viewModel.novelMode.periodDays, viewModel.novelDate, latest)
+            if (viewModel.novelMode in MainNovelRankingModes) issue else "${viewModel.novelMode.menuLabel()} · $issue"
+        }
+        else -> {
+            val latest = rankingDateOrNull(viewModel.latestDate) ?: latestRankingDay()
+            val issue = rankingIssueLabel(viewModel.mode, viewModel.date, latest)
+            if (viewModel.mode.r18) "${viewModel.mode.shortLabel()} · $issue" else issue
+        }
     }
     Row(
         modifier.continuousClip(10.dp)
             .heightIn(min = 36.dp)
-            .clickable(role = Role.Button) { onOpen(rankingFilterPanel(viewModel.featured)) }
+            .clickable(role = Role.Button) { onOpen(rankingFilterPanel(viewModel.kind, viewModel.featured)) }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -170,6 +255,10 @@ internal fun RankingTitleAction(viewModel: RankingViewModel, modifier: Modifier,
 
 @Composable
 internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, backdrop: GlassBackdrop, close: () -> Unit) {
+    if (viewModel.kind == RankingKind.NOVEL) {
+        NovelRankingSheets(viewModel, panel, backdrop, close)
+        return
+    }
     val board = viewModel.featured
     val adult = AuthManager.isLoggedIn && AppSettings.r18Enabled
     LaunchedEffect(adult, board, viewModel.mode) {
@@ -190,7 +279,7 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
     if (viewModel.mode.periodDays > 0) {
         RankingPeriodDialog(
             show = panel == RankingPanel.DATE,
-            mode = viewModel.mode,
+            days = viewModel.mode.periodDays,
             date = viewModel.date,
             latest = latest,
             backdrop = backdrop,
@@ -223,6 +312,46 @@ internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, ba
                 }
             }
         }
+    }
+}
+
+/** 小说榜的日期 / 期数弹层：其余榜单（新人 / AI / 男性向 / 女性向 / R-18）都在分段末尾的折叠菜单里。 */
+@Composable
+private fun NovelRankingSheets(
+    viewModel: RankingViewModel,
+    panel: RankingPanel?,
+    backdrop: GlassBackdrop,
+    close: () -> Unit,
+) {
+    val adult = AuthManager.isLoggedIn && AppSettings.r18Enabled
+    LaunchedEffect(adult, viewModel.novelMode) {
+        if (!adult && viewModel.novelMode.r18) viewModel.selectNovelMode(NovelRankingMode.DAILY)
+    }
+    val latest = remember(viewModel.novelLatestDate) {
+        rankingDateOrNull(viewModel.novelLatestDate) ?: latestRankingDay()
+    }
+    val extraFilters: @Composable () -> Unit = {}
+    if (viewModel.novelMode.periodDays > 0) {
+        RankingPeriodDialog(
+            show = panel == RankingPanel.DATE,
+            days = viewModel.novelMode.periodDays,
+            date = viewModel.novelDate,
+            latest = latest,
+            backdrop = backdrop,
+            onSelectDate = viewModel::selectNovelDate,
+            close = close,
+            extraFilters = extraFilters,
+        )
+    } else {
+        RankingDateSheet(
+            show = panel == RankingPanel.DATE,
+            date = viewModel.novelDate,
+            latest = latest,
+            backdrop = backdrop,
+            onSelectDate = viewModel::selectNovelDate,
+            close = close,
+            extraFilters = extraFilters,
+        )
     }
 }
 
