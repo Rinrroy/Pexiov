@@ -12,11 +12,13 @@ import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelRankingMode
+import com.nexio.pixiv.data.NovelRankingPage
 import com.nexio.pixiv.data.PixShaftApi
 import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.RankingPage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -36,9 +38,20 @@ internal enum class FeaturedRanking(@StringRes val label: Int, val options: List
 /** 排行页当前作品类型：插画（现有 pixiv 排行 / 特色榜）或小说。 */
 internal enum class RankingKind { ILLUST, NOVEL }
 
-class RankingViewModel(
-    private val repository: PixivRepository = PixivRepository(),
+class RankingViewModel internal constructor(
+    private val repository: PixivRepository,
+    private val novelRanking: suspend (NovelRankingMode, Int, String?) -> NovelRankingPage,
+    scope: CoroutineScope?,
 ) : ViewModel() {
+    constructor() : this(PixivRepository())
+
+    constructor(repository: PixivRepository) : this(
+        repository = repository,
+        novelRanking = repository::novelRankingPage,
+        scope = null,
+    )
+
+    private val requests = scope ?: viewModelScope
 
     internal var kind by mutableStateOf(RankingKind.ILLUST)
         private set
@@ -204,11 +217,13 @@ class RankingViewModel(
     /** 小说榜首屏：成功才更新最新期号，失败保留旧列表清空后的错误态给重试。 */
     fun refreshNovel() {
         novelJob?.cancel()
-        novelJob = viewModelScope.launch {
+        // 取消在途续页时它不会执行收尾；不清这里，新榜单会被 loadMoreNovel 的 guard 永久挡住。
+        novelLoadingMore = false
+        novelJob = requests.launch {
             novelLoading = true
             novelError = null
             novelMoreFailed = false
-            val result = runCatching { repository.novelRankingPage(novelMode, 1, novelDate) }
+            val result = runCatching { novelRanking(novelMode, 1, novelDate) }
             if (!isActive) return@launch
             result.onSuccess { page ->
                 // R-18 榜走 app-api 没有期号元数据，最新一期沿用普通榜拿到的日期
@@ -230,8 +245,8 @@ class RankingViewModel(
         val nextPage = novelPage + 1
         novelLoadingMore = true
         novelMoreFailed = false
-        novelJob = viewModelScope.launch {
-            val result = runCatching { repository.novelRankingPage(novelMode, nextPage, novelDate) }
+        novelJob = requests.launch {
+            val result = runCatching { novelRanking(novelMode, nextPage, novelDate) }
             if (!isActive) return@launch
             result.onSuccess { page ->
                 val seen = novelItems.mapTo(HashSet()) { it.id }
