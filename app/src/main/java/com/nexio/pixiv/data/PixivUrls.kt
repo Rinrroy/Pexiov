@@ -69,6 +69,27 @@ internal object PixivUrls {
     fun trendingTags(kind: String = "illust"): String =
         "$APP_API_BASE/v1/trending-tags/$kind?filter=for_android"
 
+    /**
+     * 小说排行（网页 HTML，未登录可用）：`date` 为 YYYYMMDD，可翻历史；`page` 1 起（每页 50 条）。
+     */
+    fun novelRanking(mode: NovelRankingMode, page: Int, date: String?): String {
+        val datePart = if (date != null) "&date=$date" else ""
+        val pagePart = if (page > 1) "&p=$page" else ""
+        return "$WEB_BASE/novel/ranking.php?mode=${mode.apiValue}$pagePart$datePart"
+    }
+
+    /** R-18 小说排行（app-api，需登录）：`date` 为 YYYYMMDD 时转成 YYYY-MM-DD，其余忽略。 */
+    fun novelRankingApp(mode: NovelRankingMode, page: Int, date: String?): String {
+        val appMode = requireNotNull(mode.appMode) { "not an app-api novel ranking mode: $mode" }
+        val offset = (page - 1) * 30
+        val datePart = if (date != null && date.length == 8) {
+            "&date=${date.substring(0, 4)}-${date.substring(4, 6)}-${date.substring(6, 8)}"
+        } else {
+            ""
+        }
+        return "$APP_API_BASE/v1/novel/ranking?mode=$appMode&filter=for_android&offset=$offset$datePart"
+    }
+
     /** 推荐页 · 漫画：`next_url` 只接受 `/v1/manga/recommended` 前缀，其余回落首屏。 */
     fun recommendedManga(nextUrl: String? = null): String =
         nextUrl?.takeIf { it.startsWith("$APP_API_BASE/v1/manga/recommended") }

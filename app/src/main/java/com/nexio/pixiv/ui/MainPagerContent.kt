@@ -117,6 +117,7 @@ internal fun MainPagerContent(
                     favorites = favorites,
                     onOpenUser = openUser,
                     onOpenBrowseSettings = openBrowseSettings,
+                    onOpenNovel = openNovel,
                     editBar = rankingEditBar,
                 )
                 HomeTab.FEED -> FeedScreen(

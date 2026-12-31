@@ -537,4 +537,24 @@ class PixivUrlsTest {
         )
         assertEquals("https://www.pixiv.net/ajax/user/7?full=1&lang=ja", PixivUrls.userInfo(7L, "ja"))
     }
+
+    @Test
+    fun novelRanking_builds_web_and_r18_app_urls() {
+        assertEquals(
+            "https://www.pixiv.net/novel/ranking.php?mode=daily",
+            PixivUrls.novelRanking(NovelRankingMode.DAILY, 1, null),
+        )
+        assertEquals(
+            "https://www.pixiv.net/novel/ranking.php?mode=weekly_original&p=2&date=20261226",
+            PixivUrls.novelRanking(NovelRankingMode.ORIGINAL, 2, "20261226"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/ranking?mode=day_r18&filter=for_android&offset=30&date=2026-12-26",
+            PixivUrls.novelRankingApp(NovelRankingMode.DAILY_R18, 2, "20261226"),
+        )
+        assertEquals(
+            "https://app-api.pixiv.net/v1/novel/ranking?mode=week_ai_r18&filter=for_android&offset=0",
+            PixivUrls.novelRankingApp(NovelRankingMode.AI_R18, 1, null),
+        )
+    }
 }

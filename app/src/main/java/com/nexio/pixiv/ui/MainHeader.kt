@@ -2,14 +2,23 @@ package com.nexio.pixiv.ui
 
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.segmentedcontrol.SegmentedControlDefaults
+import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.RankingMode
 
-/** 排行主分段用的固定榜单：日榜 / 周榜 / 月榜 / 原创。 */
+/**
+ * 排行主分段前三格：插画日榜 / 周榜 / 月榜；第四格是「小说」（切到小说排行，原创榜收进特色菜单）。
+ */
 internal val MainRankingNormalModes = listOf(
     RankingMode.DAILY,
     RankingMode.WEEKLY,
     RankingMode.MONTHLY,
-    RankingMode.ORIGINAL,
+)
+
+/** 小说排行在主分段里的日 / 周 / 月（与插画的三个主分段同位置）。 */
+internal val MainNovelRankingModes = listOf(
+    NovelRankingMode.DAILY,
+    NovelRankingMode.WEEKLY,
+    NovelRankingMode.MONTHLY,
 )
 
 /**

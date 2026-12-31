@@ -337,6 +337,64 @@ class NovelTest : LocalizedTest() {
     }
 
     @Test
+    fun parseRankingWeb_reads_items_metadata_and_ranks() {
+        val html = """
+            <html><head><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"assign":{
+              "date":"2026年12月26日","display_a":{"page":1,"prev_date":"20261225","next_date":"20261227","next":2,
+              "meta_ogp":{"title":"[2026.12.26] 小説 デイリーランキング"},"rank_a":[
+                {"rank":"1","id":"29975205","title":"标题","user_id":"8167923","comment":"第一行<br />第二行",
+                 "x_restrict":"1","is_original":"1","character_count":"21192","ai_type":"1","user_name":"猫丸",
+                 "tag_a":["HQ夢","猫"],"url":"https://i.pximg.net/c/100x100/novel-cover-master/a_master1200.jpg",
+                 "series_id":"0","series_title":null,"bookmark_count":"1775","reading_time":"2543"},
+                {"rank":"2","id":"29986467","title":"第二","user_id":"1","comment":"","x_restrict":"0",
+                 "is_original":"0","character_count":"100","ai_type":"2","user_name":"b","tag_a":[],
+                 "url":"https://i.pximg.net/c/100x100/novel-cover-master/b_master1200.jpg",
+                 "series_id":"12","series_title":"系列","bookmark_count":"20","reading_time":"60"}
+              ]}}}}}</script></head></html>
+        """.trimIndent()
+        val page = NovelParsers.parseRankingWeb(html)
+        assertEquals("20261226", page.date)
+        assertEquals("20261225", page.prevDate)
+        assertEquals("20261227", page.nextDate)
+        assertTrue(page.hasNextPage)
+        assertEquals(2, page.items.size)
+        val first = page.items[0]
+        assertEquals(1, first.rank)
+        assertEquals("标题", first.title)
+        assertEquals("猫丸", first.userName)
+        assertEquals(8167923L, first.userId)
+        assertEquals("第一行\n第二行", first.description)
+        assertEquals(listOf("HQ夢", "猫"), first.tags)
+        assertEquals("https://i.pximg.net/c/540x540_70/novel-cover-master/a_master1200.jpg", first.coverUrl)
+        assertEquals(21192, first.characterCount)
+        assertEquals(21192, first.textCount)
+        assertEquals(1775, first.bookmarkCount)
+        assertEquals(2543, first.readingTime)
+        assertEquals(1, first.xRestrict)
+        assertTrue(first.isOriginal)
+        val second = page.items[1]
+        assertEquals(2, second.rank)
+        assertEquals(12L, second.seriesId)
+        assertEquals("系列", second.seriesTitle)
+        assertEquals(2, second.aiType)
+        assertTrue(NovelParsers.parseRankingWeb("<html></html>").items.isEmpty())
+    }
+
+    @Test
+    fun parseRankingWeb_reads_japanese_date_and_last_page() {
+        val html = """
+            <script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"assign":{
+              "date":"2026年1月5日","display_a":{"page":2,"prev_date":"20261228","next_date":null,"next":null,
+              "meta_ogp":{"title":"ランキング"},"rank_a":[]}}}}}</script>
+        """.trimIndent()
+        val page = NovelParsers.parseRankingWeb(html)
+        assertEquals("20260105", page.date)
+        assertEquals("20261228", page.prevDate)
+        assertNull(page.nextDate)
+        assertTrue(!page.hasNextPage)
+    }
+
+    @Test
     fun parseAppNovels_reads_x_restrict_and_ai_type_for_content_filter() {
         val body = """
             {"novels":[

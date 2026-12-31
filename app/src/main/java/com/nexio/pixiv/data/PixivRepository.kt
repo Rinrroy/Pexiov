@@ -99,6 +99,45 @@ class PixivRepository(
         }
     }
 
+    /**
+     * 小说排行榜一页：普通榜走网页 `novel/ranking.php`（匿名可用，50 条/页，带期号元数据）；
+     * R-18 榜走 app-api `v1/novel/ranking`（需登录，30 条/页，按 offset 翻页，名次从这里补）。
+     */
+    suspend fun novelRankingPage(
+        mode: NovelRankingMode,
+        page: Int = 1,
+        date: String? = null,
+    ): NovelRankingPage = withContext(Dispatchers.IO) {
+        if (mode.r18) {
+            val token = AuthManager.accessToken() ?: error(t(R.string.sign_r_18_rankings))
+            val request = appRequest(PixivUrls.novelRankingApp(mode, page, date), token).build()
+            client.newCall(request).executeCancellable { response ->
+                if (!response.isSuccessful) error(t(R.string.http_check_r_18_display, response.code))
+                val batch = NovelParsers.requireNovelPage(response.body?.string().orEmpty())
+                val base = (page - 1) * 30
+                val items = batch.items.mapIndexed { index, novel -> novel.copy(rank = base + index + 1) }
+                NovelRankingPage(
+                    items = items,
+                    date = date,
+                    hasNextPage = batch.nextUrl != null,
+                )
+            }
+        } else {
+            val request = Request.Builder()
+                .url(PixivUrls.novelRanking(mode, page, date))
+                .header("User-Agent", UA)
+                .header("Referer", "https://www.pixiv.net/")
+                .header("Accept", "text/html,application/xhtml+xml")
+                .header("Accept-Language", "ja,en;q=0.8")
+                .apply { PixivWeb.cookie()?.let { header("Cookie", it) } }
+                .build()
+            client.newCall(request).executeCancellable { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                NovelParsers.parseRankingWeb(response.body?.string().orEmpty())
+            }
+        }
+    }
+
     /** 是否已关注该画师；未登录或失败返回 null。 */
     suspend fun isFollowing(userId: Long): Boolean? = withContext(Dispatchers.IO) {
         if (userId <= 0) return@withContext null
@@ -356,6 +395,49 @@ class PixivRepository(
 
     /** 相关推荐首屏旧口径，保留给不需要翻页的调用方。 */
     suspend fun related(id: Long): List<Illust> = relatedBatch(id).items
+
+    /**
+     * 小说相关推荐：用当前作品的最多 3 个标签各取一批同标签候选
+     * （登录走 app-api 热门预览；未登录或热门预览拿不到时退回网页标签搜索），
+     * 再交给 [NovelRelated.pick] 按共同标签数 + 收藏数挑出相关作品。
+     */
+    suspend fun relatedNovels(novel: Novel, limit: Int = 8): List<Novel> = withContext(Dispatchers.IO) {
+        val tags = NovelRelated.seedTags(novel.tags)
+        if (tags.isEmpty()) return@withContext emptyList()
+        val queries = tags.map { SearchQuery.tagToken(it) }
+        val token = AuthManager.accessToken()
+        val appItems = if (token != null) {
+            relatedFromQueries(queries) { query ->
+                fetchNovelPreviewBatch(query, null, null, "Bearer $token").items
+            }
+        } else {
+            emptyList()
+        }
+        val candidates = appItems.ifEmpty {
+            relatedFromQueries(queries) { query ->
+                webNovelItems(query, page = 1, sort = 1, startDate = null, endDate = null)
+            }
+        }
+        NovelRelated.pick(novel, candidates, limit)
+    }
+
+    /** 相关推荐的多个标签查询并发取回；单个标签失败（不含取消）只当空结果。 */
+    private suspend fun relatedFromQueries(
+        queries: List<String>,
+        fetch: suspend (String) -> List<Novel>,
+    ): List<Novel> = coroutineScope {
+        queries.map { query ->
+            async {
+                try {
+                    fetch(query)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+        }.awaitAll().flatten()
+    }
 
     /**
      * 搜索：[sort] 0 = 热门（默认）、1 = 日期递减、2 = 日期递增，可带时间区间。

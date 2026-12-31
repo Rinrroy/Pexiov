@@ -1,5 +1,6 @@
 package com.nexio.pixiv.data
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import ceui.pixiv.nana7mi.session.SearchCacheProtocol
 import com.google.gson.JsonObject
@@ -15,6 +16,40 @@ private val htmlTagRegex = Regex("<[^>]+>")
 data class NovelBatch(
     val items: List<Novel>,
     val nextUrl: String?,
+)
+
+/**
+ * 小说排行榜的榜单类型：`apiValue` 是网页 `novel/ranking.php` 的 mode 值；
+ * R-18 榜另带 app-api `v1/novel/ranking` 的 mode（[appMode]）。
+ */
+enum class NovelRankingMode(
+    val apiValue: String,
+    @StringRes val label: Int,
+    val r18: Boolean = false,
+    val periodDays: Int = 0,
+    val appMode: String? = null,
+) {
+    DAILY("daily", R.string.legacy_daily_ranking),
+    WEEKLY("weekly", R.string.legacy_weekly_ranking, periodDays = 7),
+    MONTHLY("monthly", R.string.legacy_monthly_ranking, periodDays = 30),
+    ROOKIE("rookie", R.string.rookie),
+    ORIGINAL("weekly_original", R.string.original, periodDays = 7),
+    AI("weekly_ai", R.string.ai_generated, periodDays = 7),
+    MALE("male", R.string.male_oriented),
+    FEMALE("female", R.string.female_oriented),
+    DAILY_R18("daily_r18", R.string.legacy_daily_ranking, r18 = true, appMode = "day_r18"),
+    WEEKLY_R18("weekly_r18", R.string.legacy_weekly_ranking, r18 = true, periodDays = 7, appMode = "week_r18"),
+    AI_R18("weekly_r18_ai", R.string.ai_generated, r18 = true, periodDays = 7, appMode = "week_ai_r18"),
+}
+
+/** 小说排行榜一页：作品（每条带 [Novel.rank]）与期号元数据（日期均为 YYYYMMDD）。 */
+@Immutable
+data class NovelRankingPage(
+    val items: List<Novel>,
+    val date: String? = null,
+    val prevDate: String? = null,
+    val nextDate: String? = null,
+    val hasNextPage: Boolean = false,
 )
 
 /**
@@ -81,6 +116,8 @@ data class Novel(
     val nextNovelTitle: String = "",
     /** 详情明确说明本话已是系列最新（`seriesNavData` 带 `next: null`）。 */
     val seriesLatest: Boolean = false,
+    /** 排行榜名次（榜单接口给，其余列表为 0）。 */
+    val rank: Int = 0,
     /** 年龄分级：0 全年龄、1 R-18、2 R-18G（app-api `x_restrict` / 网页 `xRestrict`）。 */
     val xRestrict: Int = 0,
     /** AI 生成标记：1 非 AI、2 AI 生成（app-api `novel_ai_type` / 网页 `aiType`）。 */
@@ -140,6 +177,87 @@ internal object NovelParsers {
         return data.mapIndexedNotNull { index, element ->
             parseItem(element.asJsonObject, rank = index + 1)
         }
+    }
+
+    private val nextDataDateTitle = Regex("\\[(\\d{4})\\.(\\d{1,2})\\.(\\d{1,2})\\]")
+    private val nextDataDateJa = Regex("(\\d{4})年(\\d{1,2})月(\\d{1,2})日")
+
+    /**
+     * 网页小说排行（`novel/ranking.php` 的 HTML）：排行数据在 `__NEXT_DATA__` 的
+     * `props.pageProps.assign.display_a` 里（`rank_a` 作品数组 + 期号/前后期元数据）。
+     */
+    fun parseRankingWeb(html: String): NovelRankingPage {
+        val data = extractNextDataJson(html) ?: return NovelRankingPage(emptyList())
+        val root = runCatching { JsonParser.parseString(data).asJsonObject }.getOrNull()
+            ?: return NovelRankingPage(emptyList())
+        val pageProps = root.getAsJsonObject("props")?.getAsJsonObject("pageProps")
+            ?: return NovelRankingPage(emptyList())
+        val assign = pageProps.getAsJsonObject("assign") ?: return NovelRankingPage(emptyList())
+        val display = assign.getAsJsonObject("display_a") ?: return NovelRankingPage(emptyList())
+        val items = display.getAsJsonArray("rank_a")?.mapIndexedNotNull { index, element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
+            parseRankingItem(obj, index)
+        }.orEmpty()
+        val ogp = display.get("meta_ogp")?.takeIf { it.isJsonObject }?.asJsonObject
+        val date = parseRankingDate(ogp?.string("title").orEmpty())
+            ?: parseRankingDate(assign.string("date"))
+        val next = display.get("next")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString.toIntOrNull() }.getOrNull() }
+        return NovelRankingPage(
+            items = items,
+            date = date,
+            prevDate = display.string("prev_date").takeIf { it.isNotBlank() },
+            nextDate = display.string("next_date").takeIf { it.isNotBlank() },
+            hasNextPage = next != null && next > 0,
+        )
+    }
+
+    private fun extractNextDataJson(html: String): String? {
+        val marker = "id=\"__NEXT_DATA__\""
+        val idAt = html.indexOf(marker)
+        if (idAt < 0) return null
+        val open = html.indexOf('>', idAt)
+        if (open < 0) return null
+        val close = html.indexOf("</script>", open + 1)
+        if (close < 0) return null
+        return html.substring(open + 1, close)
+    }
+
+    private fun parseRankingDate(raw: String): String? {
+        val match = nextDataDateTitle.find(raw) ?: nextDataDateJa.find(raw) ?: return null
+        val (year, month, day) = match.destructured
+        return year + month.padStart(2, '0') + day.padStart(2, '0')
+    }
+
+    /** 排行页里的单条小说：字段都是字符串（`tag_a` 为数组），封面给 100px 缩略图换成 540px。 */
+    private fun parseRankingItem(obj: JsonObject, index: Int): Novel? {
+        val id = obj.string("id").toLongOrNull() ?: return null
+        val rank = obj.string("rank").toIntOrNull()?.takeIf { it > 0 } ?: (index + 1)
+        val tags = runCatching {
+            obj.getAsJsonArray("tag_a")?.mapNotNull { el ->
+                el.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull().orEmpty()
+        val characters = obj.string("character_count").toIntOrNull() ?: 0
+        return Novel(
+            id = id,
+            title = obj.string("title"),
+            userName = obj.string("user_name"),
+            userId = obj.string("user_id").toLongOrNull() ?: 0L,
+            description = cleanText(obj.string("comment")),
+            tags = tags,
+            textCount = characters,
+            bookmarkCount = obj.string("bookmark_count").toIntOrNull() ?: 0,
+            coverUrl = obj.string("url").replace("/c/100x100/", "/c/540x540_70/"),
+            createDate = "",
+            isOriginal = obj.string("is_original") == "1",
+            seriesId = obj.string("series_id").toLongOrNull()?.takeIf { it > 0 },
+            seriesTitle = obj.string("series_title").takeIf { it.isNotBlank() },
+            characterCount = characters,
+            readingTime = obj.string("reading_time").toIntOrNull() ?: 0,
+            rank = rank,
+            xRestrict = obj.string("x_restrict").toIntOrNull() ?: 0,
+            aiType = obj.string("ai_type").toIntOrNull() ?: 0,
+        )
     }
 
     /** app-api 小说列表（`/v1/novel/recommended`、`/v1/novel/new` 等）：`novels[]` + `next_url`。 */
