@@ -732,6 +732,9 @@
     <string name="bookmark_filter">收藏筛选</string>
     <string name="time_range">时间范围</string>
     <string name="search_target_scope">检索范围</string>
+    <string name="r18_restriction">R-18 限制</string>
+    <string name="r18_mode_safe_only">仅安全</string>
+    <string name="r18_mode_r18_only">仅 R-18</string>
     <string name="search_target_partial_tag">标签（部分一致）</string>
     <string name="search_target_exact_tag">标签（完全一致）</string>
     <string name="search_target_title_caption">标题、说明文字</string>

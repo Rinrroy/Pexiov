@@ -732,6 +732,9 @@
     <string name="bookmark_filter">お気に入りで絞り込み</string>
     <string name="time_range">期間</string>
     <string name="search_target_scope">検索対象</string>
+    <string name="r18_restriction">R-18 制限</string>
+    <string name="r18_mode_safe_only">全年齢のみ</string>
+    <string name="r18_mode_r18_only">R-18 のみ</string>
     <string name="search_target_partial_tag">タグ（部分一致）</string>
     <string name="search_target_exact_tag">タグ（完全一致）</string>
     <string name="search_target_title_caption">タイトル・説明文</string>

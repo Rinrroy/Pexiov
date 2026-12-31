@@ -420,7 +420,9 @@ fun SearchScreen(
     }
 
     val muteVersion = MuteStore.version
-    val shown = rememberVisibleWorks(SearchSession.results)
+    // 搜索「R-18 限制」三档：渲染期按分级重筛，切档不用重发请求
+    val searchR18Mode = AppSettings.searchR18Mode
+    val shown = rememberVisibleWorks(SearchSession.results, searchR18Mode = searchR18Mode)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
     val novels = remember(
         SearchSession.novels,
@@ -428,8 +430,9 @@ fun SearchScreen(
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
         AppSettings.showAi,
+        searchR18Mode,
     ) {
-        ContentFilter.visibleNovels(SearchSession.novels)
+        ContentFilter.searchVisibleNovels(SearchSession.novels, searchR18Mode)
     }
     val wallSource = if (novelCategory) novelTags else tags
     val wallTags = remember(wallSource, muteVersion) { wallSource.filterNot { MuteStore.hiddenTag(it.tag) } }
@@ -817,6 +820,7 @@ fun SearchScreen(
                             sortMode = sortMode,
                             novelMode = novelCategory,
                             showTargetScope = SearchSession.searchType != 1,
+                            showR18Mode = SearchSession.searchType != 1,
                             onShowChange = { showFilter = it },
                             onExpand = {
                                 editing = false
@@ -847,6 +851,11 @@ fun SearchScreen(
                                 showFilter = false
                                 AppSettings.updateSearchTarget(value)
                                 rerunSearch()
+                            },
+                            onR18Mode = { value ->
+                                showFilter = false
+                                // 纯渲染期分级筛选：改完原地重筛，不重发请求
+                                AppSettings.updateSearchR18Mode(value)
                             },
                         )
                     }

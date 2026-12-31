@@ -35,12 +35,13 @@ private fun <T> FilterSnapshot<T>.filterPage(items: List<T>, filter: (List<T>) -
 }
 
 @Composable
-internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<Illust> {
-    val cache = remember(kind, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null, searchR18Mode: Int? = null): List<Illust> {
+    val cache = remember(kind, searchR18Mode, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
         FilterSnapshot<Illust>()
     }
     return cache.filterPage(works) { page ->
-        if (kind == null) ContentFilter.visible(page) else page.filter { WorkKind.accepts(kind, it) && ContentFilter.visible(it) }
+        val visible = if (searchR18Mode == null) ContentFilter.visible(page) else ContentFilter.searchVisible(page, searchR18Mode)
+        if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
     }
 }
 

@@ -737,6 +737,9 @@
     <string name="bookmark_filter">Bookmark filter</string>
     <string name="time_range">Time range</string>
     <string name="search_target_scope">Search target</string>
+    <string name="r18_restriction">R-18 restriction</string>
+    <string name="r18_mode_safe_only">Safe only</string>
+    <string name="r18_mode_r18_only">R-18 only</string>
     <string name="search_target_partial_tag">Tag (partial match)</string>
     <string name="search_target_exact_tag">Tag (exact match)</string>
     <string name="search_target_title_caption">Title, caption</string>
