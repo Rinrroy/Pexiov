@@ -1,5 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1">
+        <item>New Spring Festival launcher icon (enabled by default on install and upgrade); Settings → Appearance now has App icon with Classic Pink, Legacy Teal and Spring Festival styles.</item>
+        <item>Rankings are now organized by work type: Illustration / Manga / Novel segments, with daily, weekly and monthly manga rankings; the board name and issue follow you while scrolling and the collapsed top bar position is kept across period changes.</item>
+        <item>Novel rankings and related works arrive: the main ranking segment now includes novels (daily / weekly / monthly and featured boards, date / issue selection and infinite scroll), and novel detail pages show related works.</item>
+        <item>The work type capsule in Feed sticks while scrolling; the category bar on artist pages keeps its horizontal scroll position across sticking and unsticking.</item>
+        <item>R-18 restriction is now one global setting: Settings → Browsing &amp; content adds R-18 restriction (All / Safe only / R-18 only), covering Recommend, Manga, Novels, Rankings, Feed, Search, artist pages and related works. Empty filtered pages auto-refill, feeds reload when the mode changes, and Recommend tops up with official R-18 picks.</item>
+        <item>The search filter menu is back to native submenus with fixed out-of-bounds taps and a height limit to avoid accidental scrolling; the date range is chosen directly inside the panel.</item>
+        <item>Search input is stricter (whitespace folding, control characters removed, length capped, PID must be 6+ digits) and the search-field crash is fixed; numeric PID search now ignores the match scope.</item>
+        <item>Followed artists only moved into Settings → Browsing &amp; content → Content filtering: the follow list syncs after sign-in, short pages auto-refill, and logging out or switching accounts isolates the cache.</item>
+        <item>Favorites improvements: new bookmarks appear at the top of My likes - Local; the Local tab can be hidden; a Don\'t save likes locally switch is added; fixed the heart disappearing when a public bookmark becomes private.</item>
+        <item>A new Local features group in Browsing &amp; content: turning off Enable local features stops writing local likes and history, limits My likes to Public / Private and hides the Sync public bookmarks button and History entry; separate switches hide the Sync public bookmarks button and local history.</item>
+        <item>Tapping the heart again in any mode (Local / Public / Private) now always removes the like.</item>
+        <item>Multi-page thumbnails now show an nP page-count badge everywhere (masonry, other works by the artist, collections), with room reserved for the badge in narrow columns.</item>
+        <item>External links now open the system browser chooser with all browser candidates and the original URL, instead of forcing one browser.</item>
+        <item>Widgets: standard launchers get multi-size home screen widgets and a manual add guide, the entry follows the default launcher, and installed Xiaomi widgets are kept; you can pick the main image from favorites per widget instance.</item>
+        <item>Series tracking now supports pixiv manga series and two-way cloud sync for novels and manga, keeping partial successes and rejecting incomplete cloud lists.</item>
+        <item>Artist pages are redesigned: new Manga / Manga series / Novel / Novel series / Public bookmarks / Commissions tabs with the full bio, and the tab bar sticks with horizontal scrolling.</item>
+        <item>Detail page: like and long-press bookmark gestures are separated; the description supports long-press text selection, clickable links and a loading skeleton; related works retry with exponential backoff; the viewer drag-to-dismiss layer is reworked; novel covers support shared-element transitions.</item>
+        <item>Viewing &amp; reading: Settings → Browsing &amp; content adds Multi-page viewing and Novel reading mode (Swipe pages / Vertical scroll); original images use ShaftImg dual CDNs with adaptive chunked downloads; saved images can be tapped to open with a completion toast; the home dock makes way for the logout dialog.</item>
+        <item>Tap the top bar to scroll to top is now on by default and works on secondary pages, with a switch in Settings → Browsing &amp; content; all lists load more as you scroll; announcement URLs are tappable; Feedback and About link to the Telegram group and channel; in-app updates call the system installer directly.</item>
+        <item>Performance &amp; stability: deep detail nesting mounts only an active window; history writes are merged in the background and Recommend / novel ranking refresh races are fixed; AuthManager init fix; NexioUI 0.2.5 and SoftGlass 0.1.15.</item>
+        <item>Onboarding: Basic settings adds multi-page viewing, novel reading mode, tap top bar to scroll to top, AI works and Enable local features; fixed the glass blob on Continue / Back, pinned the back button while switching steps, and polished the top fade and Continue button transition.</item>
+        <item>Feedback, announcements, donations, analytics, PixShaft relay and official site links all move to pexiov.com.</item>
+        <item>Thanks to everyone who helped Pexiov with PRs, feedback and suggestions (@SystemTemp, @SoxiaLiSA, @Star-ZER0, @kkj-luna and more).</item>
+    </string-array>
     <string-array name="changelog_1_7_0_1">
         <item>Fixed rankings and artwork details still showing the “work unavailable” placeholder while signed in on the web: web API requests now include the in-app web login cookies, and details still missing are completed via app-api.</item>
         <item>Fixed numeric PID search being blocked by the search match scope and reporting no results; a PID now opens its detail page under every scope.</item>
