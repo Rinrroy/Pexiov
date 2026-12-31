@@ -58,10 +58,14 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.widget.RankingWidget
-import com.nexio.pixiv.widget.RankingWidgetProvider
+import com.nexio.pixiv.widget.StandardWidgetVariant
+import com.nexio.pixiv.widget.WidgetPinOutcome
 import com.nexio.pixiv.widget.WidgetPinReceiver
+import com.nexio.pixiv.widget.WidgetPinRoute
 import com.nexio.pixiv.widget.WidgetSnapshot
 import com.nexio.pixiv.widget.WidgetStyle
+import com.nexio.pixiv.widget.standardPinRoute
+import com.nexio.pixiv.widget.systemPinOutcome
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,6 +86,7 @@ internal fun WidgetSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val miuiLauncher = remember(context) { isMiuiLauncher(context) }
     var snapshot by remember { mutableStateOf<WidgetSnapshot?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var autoPinDone by remember { mutableStateOf(false) }
@@ -110,6 +115,20 @@ internal fun WidgetSettingsScreen(
         refresh()
     }
 
+    fun pinCallback(): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        1001,
+        Intent(context, WidgetPinReceiver::class.java).setAction("com.nexio.pixiv.WIDGET_PINNED"),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    )
+
+    fun showManualFallback() {
+        val message = I18n.t(R.string.widget_manual_add_fallback)
+        pinStatus = message
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    // MIUI 广播未添加成功时的原有兜底：再尝试一次系统 requestPinAppWidget。
     fun requestPinFallback(manager: AppWidgetManager, provider: ComponentName) {
         if (!manager.isRequestPinAppWidgetSupported) {
             val message = I18n.t(R.string.this_launcher_does_not_support)
@@ -117,15 +136,7 @@ internal fun WidgetSettingsScreen(
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             return
         }
-        // HyperOS / MIUI 的 AddItemActivity 会读 extras 与结果回调；两个都传非空，避免它加载后直接静默退出。
-        val extras = Bundle()
-        val callback = PendingIntent.getBroadcast(
-            context,
-            1001,
-            Intent(context, WidgetPinReceiver::class.java).setAction("com.nexio.pixiv.WIDGET_PINNED"),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-        val requested = runCatching { manager.requestPinAppWidget(provider, extras, callback) }.getOrDefault(false)
+        val requested = runCatching { manager.requestPinAppWidget(provider, Bundle(), pinCallback()) }.getOrDefault(false)
         if (requested) {
             pinStatus = I18n.t(R.string.system_add_prompt_was_opened)
         } else {
@@ -135,42 +146,63 @@ internal fun WidgetSettingsScreen(
         }
     }
 
-    fun pinToHome() {
-        val manager = AppWidgetManager.getInstance(context)
-        val provider = ComponentName(context.applicationContext, RankingWidgetProvider::class.java)
-        // MIUI / HyperOS 桌面：requestPinAppWidget 在这类桌面上常被静默吞掉（确认页不弹），
-        // 桌面自带 INSTALL_WIDGET 广播（已申请 INSTALL_WIDGET 权限）可直接添加。
-        if (isMiuiLauncher(context)) {
-            val before = manager.getAppWidgetIds(provider).size
-            runCatching {
-                val intent = Intent("com.miui.home.launcher.action.INSTALL_WIDGET").apply {
-                    putExtra("miui.intent.extra.provider_component_name", provider.flattenToString())
-                    putExtra("android.intent.extra.UID", Process.myUid())
-                    putExtra("skipConfirmDialog", true)
-                }
-                context.sendBroadcast(intent)
-            }
-            pinStatus = I18n.t(R.string.adding_home_screen)
-            scope.launch {
-                delay(900)
-                if (manager.getAppWidgetIds(provider).size > before) {
-                    pinStatus = I18n.t(R.string.added_home_screen)
-                    Toast.makeText(context, I18n.t(R.string.added_home_screen), Toast.LENGTH_SHORT).show()
-                } else {
-                    requestPinFallback(manager, provider)
-                }
-            }
-            return
+    // 非小米标准桌面：走系统 requestPinAppWidget；调用失败时提示并按页面下方步骤手动添加。
+    fun requestStandardPin(manager: AppWidgetManager, variant: StandardWidgetVariant) {
+        val provider = ComponentName(context.applicationContext, variant.providerClass)
+        val supported = manager.isRequestPinAppWidgetSupported
+        // extras 与回调都传非空，兼容会读取 extras / 结果回调的桌面实现。
+        val requested = if (supported) {
+            runCatching { manager.requestPinAppWidget(provider, Bundle(), pinCallback()) }.getOrDefault(false)
+        } else {
+            false
         }
-        requestPinFallback(manager, provider)
+        when (systemPinOutcome(isRequestPinSupported = supported, requestAccepted = requested)) {
+            WidgetPinOutcome.REQUESTED -> pinStatus = I18n.t(R.string.widget_manual_add_prompt_hint)
+            WidgetPinOutcome.MANUAL_GUIDE -> showManualFallback()
+        }
     }
 
-    // 从长按图标「添加小部件」快捷方式进来：预览出来后直接拉起系统添加确认
+    fun addToHome(variant: StandardWidgetVariant = StandardWidgetVariant.COMPACT) {
+        val manager = AppWidgetManager.getInstance(context)
+        val route = standardPinRoute(miuiLauncher, manager.isRequestPinAppWidgetSupported)
+        if (route == WidgetPinRoute.MANUAL_GUIDE) {
+            showManualFallback()
+            return
+        }
+        if (route == WidgetPinRoute.SYSTEM_PIN) {
+            requestStandardPin(manager, variant)
+            return
+        }
+        val provider = ComponentName(context.applicationContext, variant.providerClass)
+        // MIUI / HyperOS 桌面：requestPinAppWidget 在这类桌面上常被静默吞掉（确认页不弹），
+        // 桌面自带 INSTALL_WIDGET 广播（已申请 INSTALL_WIDGET 权限）可直接添加。
+        val before = manager.getAppWidgetIds(provider).size
+        runCatching {
+            val intent = Intent("com.miui.home.launcher.action.INSTALL_WIDGET").apply {
+                putExtra("miui.intent.extra.provider_component_name", provider.flattenToString())
+                putExtra("android.intent.extra.UID", Process.myUid())
+                putExtra("skipConfirmDialog", true)
+            }
+            context.sendBroadcast(intent)
+        }
+        pinStatus = I18n.t(R.string.adding_home_screen)
+        scope.launch {
+            delay(900)
+            if (manager.getAppWidgetIds(provider).size > before) {
+                pinStatus = I18n.t(R.string.added_home_screen)
+                Toast.makeText(context, I18n.t(R.string.added_home_screen), Toast.LENGTH_SHORT).show()
+            } else {
+                requestPinFallback(manager, provider)
+            }
+        }
+    }
+
+    // 从长按图标「添加小部件」快捷方式进来：预览出来后直接拉起添加
     LaunchedEffect(autoPin) {
         if (autoPin && !autoPinDone) {
             autoPinDone = true
             delay(400)
-            pinToHome()
+            addToHome()
         }
     }
 
@@ -204,7 +236,7 @@ internal fun WidgetSettingsScreen(
                         FlatTextButton(
                             text = I18n.t(R.string.add_home_screen),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = { pinToHome() },
+                            onClick = { addToHome() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         FlatTextButton(
@@ -235,6 +267,9 @@ internal fun WidgetSettingsScreen(
                     ) {
                         PreviewLabel(I18n.t(R.string.small_2_2), I18n.t(R.string.full_cover_with_bottom_title))
                         WidgetPreview(snapshot, WidgetStyle.SMALL, Modifier.width(160.dp).height(160.dp))
+                        if (!miuiLauncher) {
+                            AddSizeButton { addToHome(StandardWidgetVariant.COMPACT) }
+                        }
                     }
                 }
             }
@@ -246,6 +281,9 @@ internal fun WidgetSettingsScreen(
                     ) {
                         PreviewLabel(I18n.t(R.string.wide_4_2), I18n.t(R.string.cover_left_title_artist_update))
                         WidgetPreview(snapshot, WidgetStyle.WIDE, Modifier.fillMaxWidth().height(136.dp))
+                        if (!miuiLauncher) {
+                            AddSizeButton { addToHome(StandardWidgetVariant.WIDE) }
+                        }
                     }
                 }
             }
@@ -261,10 +299,59 @@ internal fun WidgetSettingsScreen(
                             WidgetStyle.LARGE,
                             Modifier.fillMaxWidth().aspectRatio(1.15f),
                         )
+                        if (!miuiLauncher) {
+                            AddSizeButton { addToHome(StandardWidgetVariant.LARGE) }
+                        }
+                    }
+                }
+            }
+            if (!miuiLauncher) {
+                item(key = "manual-add") {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioText(
+                                text = I18n.t(R.string.widget_manual_add_title),
+                                style = NexioTheme.textStyles.subtitle,
+                                color = NexioTheme.colorScheme.onSurface,
+                            )
+                            ManualAddStep("1", I18n.t(R.string.widget_manual_add_step_1))
+                            ManualAddStep("2", I18n.t(R.string.widget_manual_add_step_2))
+                            ManualAddStep("3", I18n.t(R.string.widget_manual_add_step_3))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 非小米标准桌面时每个预览卡片下的「添加此尺寸」按钮，走系统 requestPinAppWidget。 */
+@Composable
+private fun AddSizeButton(onClick: () -> Unit) {
+    FlatTextButton(
+        text = I18n.t(R.string.widget_add_size),
+        colors = ButtonDefaults.textButtonColorsPrimary(),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** 手动添加步骤的一行：序号 + 说明。 */
+@Composable
+private fun ManualAddStep(index: String, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NexioText(
+            text = index,
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        NexioText(
+            text = text,
+            style = NexioTheme.textStyles.footnote1,
+            color = NexioTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

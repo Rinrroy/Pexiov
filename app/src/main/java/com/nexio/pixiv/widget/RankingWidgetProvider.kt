@@ -62,16 +62,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
 /**
- * 桌面小组件：展示当前日排行榜第 1 名插画。
- * - 按尺寸自动选布局：2×2 全图卡、4×2 左右卡、2×4 / 4×4 等大尺寸大图卡；
- * - 图片按小组件实际比例裁切后再切圆角（左侧贴边也不再裁坏圆角）；
- * - 点击打开该作品详情深链；
- * - 每 3 小时由系统触发刷新，同时保留上一次成功的快照，断网时继续显示旧图。
+ * 标准安卓桌面（非小米 miuiWidget）小组件的公共生命周期：按实际宽高挑版式，共用同一份快照缓存。
+ * 2×2 / 4×2 / 4×4 各有一个独立 provider，便于系统小部件列表直接列出不同尺寸。
  */
-class RankingWidgetProvider : AppWidgetProvider() {
+abstract class StandardRankingWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        runAsync { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds) }
+        runAsync { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds, javaClass) }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -80,15 +77,15 @@ class RankingWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: android.os.Bundle,
     ) {
-        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, javaClass))
         runAsync { RankingWidget.renderCached(context.applicationContext, appWidgetManager, ids) }
     }
 
     override fun onEnabled(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, RankingWidgetProvider::class.java))
+        val ids = manager.getAppWidgetIds(ComponentName(context, javaClass))
         if (ids.isNotEmpty()) {
-            runAsync { RankingWidget.refresh(context.applicationContext, manager, ids) }
+            runAsync { RankingWidget.refresh(context.applicationContext, manager, ids, javaClass) }
         }
     }
 
@@ -108,6 +105,15 @@ class RankingWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/** 2×2：原有标准桌面小组件，保留类名与已有组件数据。 */
+class RankingWidgetProvider : StandardRankingWidgetProvider()
+
+/** 4×2：标准桌面宽版（与小米专属的 XiaomiRankingWideWidgetProvider 独立）。 */
+class RankingWideWidgetProvider : StandardRankingWidgetProvider()
+
+/** 4×4：标准桌面大尺寸（与小米专属的 XiaomiRankingLargeWidgetProvider 独立）。 */
+class RankingLargeWidgetProvider : StandardRankingWidgetProvider()
 
 internal val DefaultWidgetCardColor: Int = 0xFF454C58.toInt()
 
@@ -150,6 +156,37 @@ internal object RankingWidget {
             h >= LARGE_MIN_HEIGHT_DP || w >= LARGE_MIN_WIDTH_DP -> WidgetStyle.LARGE
             else -> WidgetStyle.SMALL
         }
+    }
+
+    /**
+     * 每种 provider 的默认版式：桌面尚未回报 options 时也能按该 provider 的目标尺寸渲染。
+     * 小米三个 miuiWidget 也走这里，保持与原有行为一致。
+     */
+    internal fun defaultStyleFor(providerClassName: String?): WidgetStyle = when (providerClassName) {
+        RankingWideWidgetProvider::class.java.name,
+        XiaomiRankingWideWidgetProvider::class.java.name,
+        -> WidgetStyle.WIDE
+        RankingLargeWidgetProvider::class.java.name,
+        XiaomiRankingLargeWidgetProvider::class.java.name,
+        -> WidgetStyle.LARGE
+        else -> WidgetStyle.SMALL
+    }
+
+    /** 实际宽高都可用时按尺寸挑版式；缺任一维度时回落到该 provider 的默认版式。 */
+    internal fun styleFor(defaultStyle: WidgetStyle, minWidthDp: Int, minHeightDp: Int): WidgetStyle =
+        if (minWidthDp > 0 && minHeightDp > 0) styleFor(minWidthDp, minHeightDp) else defaultStyle
+
+    /** options 缺失时的兜底绘制尺寸（dp），宽高比贴近各尺寸在标准桌面上的常见实际占位。 */
+    internal fun fallbackWidthDp(style: WidgetStyle): Int = when (style) {
+        WidgetStyle.SMALL -> 150
+        WidgetStyle.WIDE -> 300
+        WidgetStyle.LARGE -> 250
+    }
+
+    internal fun fallbackHeightDp(style: WidgetStyle): Int = when (style) {
+        WidgetStyle.SMALL -> 150
+        WidgetStyle.WIDE -> 140
+        WidgetStyle.LARGE -> 250
     }
 
     internal suspend fun cached(context: Context): WidgetSnapshot? = load(context.applicationContext)
@@ -373,15 +410,17 @@ internal object RankingWidget {
         return fresh
     }
 
-    /** 所有小组件 provider：安卓通用一个 + 小米手机那三个（2×2 / 4×2 / 4×4）。 */
+    /** 所有小组件 provider：标准桌面三个尺寸 + 小米手机那三个 miuiWidget（2×2 / 4×2 / 4×4）。 */
     internal val providers: List<Class<out AppWidgetProvider>> = listOf<Class<out AppWidgetProvider>>(
         RankingWidgetProvider::class.java,
+        RankingWideWidgetProvider::class.java,
+        RankingLargeWidgetProvider::class.java,
         XiaomiRankingCompactWidgetProvider::class.java,
         XiaomiRankingWideWidgetProvider::class.java,
         XiaomiRankingLargeWidgetProvider::class.java,
     )
 
-    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），三套 provider 一起刷。 */
+    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），所有尺寸的 provider 一起刷。 */
     fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
@@ -546,9 +585,10 @@ internal object RankingWidget {
         val options = manager.getAppWidgetOptions(widgetId)
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        val style = styleFor(minWidth, minHeight)
-        val widthDp = (if (minWidth > 0) minWidth else 150).toFloat()
-        val heightDp = (if (minHeight > 0) minHeight else 150).toFloat()
+        val providerName = runCatching { manager.getAppWidgetInfo(widgetId)?.provider?.className }.getOrNull()
+        val style = styleFor(defaultStyleFor(providerName), minWidth, minHeight)
+        val widthDp = (if (minWidth > 0) minWidth else fallbackWidthDp(style)).toFloat()
+        val heightDp = (if (minHeight > 0) minHeight else fallbackHeightDp(style)).toFloat()
         val layout = when (style) {
             WidgetStyle.WIDE -> R.layout.widget_ranking_wide
             WidgetStyle.LARGE -> R.layout.widget_ranking_large

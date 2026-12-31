@@ -1008,6 +1008,15 @@
     <string name="open_with_pexiov">用 Pexiov 打开</string>
     <string name="widget_ranking_name">Pexiov · 日榜第一</string>
     <string name="widget_ranking_desc">日排行榜第 1 名，点一下直接看作品</string>
+    <string name="widget_ranking_wide_name">Pexiov · 日榜（4×2）</string>
+    <string name="widget_ranking_large_name">Pexiov · 日榜（4×4）</string>
+    <string name="widget_add_size">添加此尺寸</string>
+    <string name="widget_manual_add_title">也可以手动添加</string>
+    <string name="widget_manual_add_step_1">长按桌面空白处进入编辑模式，或在桌面菜单里选择「小部件 / 窗口小工具」。</string>
+    <string name="widget_manual_add_step_2">找到 Pexiov，选择需要的尺寸（2×2 / 4×2 / 4×4）。</string>
+    <string name="widget_manual_add_step_3">按住小部件，把它拖到桌面空白位置。</string>
+    <string name="widget_manual_add_fallback">无法打开系统添加窗口，请按下面的步骤手动添加。</string>
+    <string name="widget_manual_add_prompt_hint">系统添加窗口已打开；若没有响应，请按下面的步骤手动添加。</string>
     <string name="share_activity_log">分享功能日志</string>
     <string name="pexiov_activity_log">Pexiov 功能日志</string>
     <string name="full_log_attached">（完整内容见附件）</string>

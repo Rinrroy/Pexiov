@@ -41,7 +41,7 @@
             android:name="miuiWidgetVersion"
             android:value="1" />
 
-        <!-- 桌面小组件：日排行榜第 1 名（2×2 / 4×2） -->
+        <!-- 标准桌面小组件：日排行榜第 1 名（2×2 / 4×2 / 4×4，各尺寸独立 provider，保留原有 2×2 组件数据） -->
         <receiver
             android:name=".widget.RankingWidgetProvider"
             android:exported="false"
@@ -52,6 +52,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_ranking_info" />
+        </receiver>
+
+        <!-- 标准桌面 4×2 宽版；与小米专属 miuiWidget 独立，避免影响小米桌面路径 -->
+        <receiver
+            android:name=".widget.RankingWideWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_ranking_wide_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ranking_wide_info" />
+        </receiver>
+
+        <!-- 标准桌面 4×4 大版；与小米专属 miuiWidget 独立 -->
+        <receiver
+            android:name=".widget.RankingLargeWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_ranking_large_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ranking_large_info" />
         </receiver>
 
         <!-- 小米小部件（miuiWidget）：2×2 / 4×2 / 4×4，按 VibeMus 适配说明声明，由小米桌面识别 -->

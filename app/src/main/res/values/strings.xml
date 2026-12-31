@@ -1023,6 +1023,15 @@
     <string name="open_with_pexiov">Open with Pexiov</string>
     <string name="widget_ranking_name">Pexiov · Daily #1</string>
     <string name="widget_ranking_desc">Tap to open today’s top-ranked work</string>
+    <string name="widget_ranking_wide_name">Pexiov · Daily #1 (4×2)</string>
+    <string name="widget_ranking_large_name">Pexiov · Daily #1 (4×4)</string>
+    <string name="widget_add_size">Add this size</string>
+    <string name="widget_manual_add_title">Add it manually</string>
+    <string name="widget_manual_add_step_1">Touch and hold an empty area on the home screen to enter edit mode, or tap “Widgets” in the launcher menu.</string>
+    <string name="widget_manual_add_step_2">Find Pexiov and choose the size you want (2×2 / 4×2 / 4×4).</string>
+    <string name="widget_manual_add_step_3">Touch and hold the widget, then drag it to an empty spot on the home screen.</string>
+    <string name="widget_manual_add_fallback">Couldn’t open the system add prompt. Add it manually following the steps below.</string>
+    <string name="widget_manual_add_prompt_hint">The system add prompt is open. If it doesn’t respond, add it manually following the steps below.</string>
     <string name="share_activity_log">Share activity log</string>
     <string name="pexiov_activity_log">Pexiov activity log</string>
     <string name="full_log_attached">(See attachment for the full log)</string>
