@@ -81,11 +81,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1593,6 +1598,24 @@ internal fun fitImageRect(container: Rect, ratio: Float): Rect {
     return Rect(left, top, left + width, top + height)
 }
 
+/** 按 [ContentScale.Crop] 铺满容器时，完整图片对应的虚拟矩形（居中且至少覆盖容器）。 */
+internal fun coverImageRect(container: Rect, ratio: Float): Rect {
+    if (container.width <= 0f || container.height <= 0f) return container
+    val safe = ratio.coerceIn(0.05f, 20f)
+    val width: Float
+    val height: Float
+    if (container.width / container.height > safe) {
+        width = container.width
+        height = width / safe
+    } else {
+        height = container.height
+        width = height * safe
+    }
+    val left = container.left + (container.width - width) / 2f
+    val top = container.top + (container.height - height) / 2f
+    return Rect(left, top, left + width, top + height)
+}
+
 /** 把页面缩放（缩放围绕全屏中心，再按 offset 平移）作用到图片实际显示的矩形上。 */
 internal fun applyPageZoom(base: Rect, zoom: PageZoom, pivot: Offset): Rect {
     val scale = zoom.scale
@@ -1640,9 +1663,13 @@ data class ViewerRequest(
     val onPageChange: (Int) -> Unit = {},
 )
 
-/** 打开的起始图片矩形（根坐标）。 */
+/** 打开的起始图片矩形（根坐标）。[imageRect] 为完整图片虚拟矩形（Crop 起点会比可见容器大），缺省与 [rect] 一致。 */
 @Immutable
-data class ViewerOrigin(val rect: Rect, val cornerRadiusPx: Float = 0f)
+data class ViewerOrigin(
+    val rect: Rect,
+    val cornerRadiusPx: Float = 0f,
+    val imageRect: Rect? = null,
+)
 
 /**
  * 详情页主图位置登记表：每页主图容器在布局时记下根坐标矩形，点击进入看图器时按该页宽高比
@@ -1652,6 +1679,12 @@ data class ViewerOrigin(val rect: Rect, val cornerRadiusPx: Float = 0f)
 class ViewerOriginResolver {
     private val containers = HashMap<Int, Rect>()
     internal var ratioProvider: (Int) -> Float = { 0f }
+
+    /** 来源图片是否按 Crop 铺满容器（头像 / 头图 / 工作台照片）。 */
+    internal var cropProvider: (Int) -> Boolean = { false }
+
+    /** 来源图片容器的圆角（px），用于共享元素开合时从圆角 / 圆形过渡到直角。 */
+    internal var cornerRadiusProvider: (Int) -> Float = { 0f }
 
     /** 当前屏幕矩形（根坐标）：横滑预组合的邻页在屏外，不能当成可见原图起点。 */
     internal var viewport: Rect = Rect.Zero
@@ -1677,7 +1710,16 @@ class ViewerOriginResolver {
             return null
         }
         val ratio = ratioProvider(page).takeIf { it.isFinite() && it > 0.05f } ?: return null
-        return ViewerOrigin(fitImageRect(container, ratio))
+        val cornerRadius = cornerRadiusProvider(page)
+        return if (cropProvider(page)) {
+            ViewerOrigin(
+                rect = container,
+                cornerRadiusPx = cornerRadius,
+                imageRect = coverImageRect(container, ratio),
+            )
+        } else {
+            ViewerOrigin(fitImageRect(container, ratio), cornerRadiusPx = cornerRadius)
+        }
     }
 }
 
@@ -1835,6 +1877,12 @@ internal fun ViewerOverlayHost(
     var contentVisible by remember(session.id) { mutableStateOf(false) }
     var transitionVisible by remember(session.id) { mutableStateOf(true) }
     var transitionFrom by remember(session.id) { mutableStateOf(session.originAtOpen?.rect ?: Rect.Zero) }
+    var transitionFromImage by remember(session.id) {
+        mutableStateOf(session.originAtOpen?.let { it.imageRect ?: it.rect } ?: Rect.Zero)
+    }
+    var transitionFromCorner by remember(session.id) {
+        mutableFloatStateOf(session.originAtOpen?.cornerRadiusPx ?: 0f)
+    }
     var transitionTo by remember(session.id) { mutableStateOf<Rect?>(null) }
     var transitionPage by remember(session.id) { mutableIntStateOf(session.startIndex) }
     var transitionScrim by remember(session.id) { mutableFloatStateOf(1f) }
@@ -1897,6 +1945,8 @@ internal fun ViewerOverlayHost(
                             contentVisible = false
                             transitionVisible = true
                             transitionFrom = found.rect
+                            transitionFromImage = found.imageRect ?: found.rect
+                            transitionFromCorner = found.cornerRadiusPx
                             transitionTo = stable
                             withFrameNanos { }
                         } else {
@@ -1919,6 +1969,8 @@ internal fun ViewerOverlayHost(
                 contentVisible = false
                 transitionVisible = true
                 transitionFrom = origin.rect
+                transitionFromImage = origin.imageRect ?: origin.rect
+                transitionFromCorner = origin.cornerRadiusPx
                 transitionTo = target
                 jobs.close = scope.launch {
                     try {
@@ -1971,6 +2023,8 @@ internal fun ViewerOverlayHost(
         val origin = session.originAtOpen
         if (origin != null && target != null) {
             transitionFrom = origin.rect
+            transitionFromImage = origin.imageRect ?: origin.rect
+            transitionFromCorner = origin.cornerRadiusPx
             transitionTo = target
             transitionPage = session.startIndex
             transitionScrim = 1f
@@ -2062,6 +2116,8 @@ internal fun ViewerOverlayHost(
             GalleryTransitionLayer(
                 progress = { progress.value },
                 from = transitionFrom,
+                fromImageRect = transitionFromImage,
+                fromCornerRadiusPx = transitionFromCorner,
                 to = to,
                 model = model,
                 thumb = thumb,
@@ -2118,6 +2174,8 @@ internal fun ViewerOverlayHost(
 private fun GalleryTransitionLayer(
     progress: () -> Float,
     from: Rect,
+    fromImageRect: Rect,
+    fromCornerRadiusPx: Float,
     to: Rect,
     model: String,
     thumb: String?,
@@ -2139,6 +2197,7 @@ private fun GalleryTransitionLayer(
     }
     val safeTo = if (to.width > 1f && to.height > 1f) to else from
     val safeFrom = if (from.width > 1f && from.height > 1f) from else safeTo
+    val safeFromImage = if (fromImageRect.width > 1f && fromImageRect.height > 1f) fromImageRect else safeFrom
     var asyncAspect by remember(model, thumb) { mutableStateOf<Float?>(null) }
     // 真实位图比例优先：详情页画框比例不一定等于图片比例，转场层必须按位图自身比例 Fit 进动画矩形，不能拉伸填满。
     val imageAspect = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }
@@ -2160,55 +2219,83 @@ private fun GalleryTransitionLayer(
         if (safeTo.width > 1f && safeTo.height > 1f) {
             // 始终以全屏图层承载图片，再按 from/to 矩形做缩放平移；
             // 目标矩形滑出屏幕一部分时也不会被重新布局或夹回屏内，首帧与拖拽后的画面完全一致。
+            // 外层按 from → to 的可见窗口裁切并让圆角随进度收成直角，Crop 来源（头像 / 头图）首帧与页面上的裁切一致。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
+                    .drawWithContent {
                         val p = progress().coerceIn(0f, 1f)
-                        val ratio = imageAspect.coerceIn(0.05f, 20f)
-                        val base = fitImageRect(Rect(0f, 0f, size.width, size.height), ratio)
-                        if (base.width > 0f && base.height > 0f) {
-                            val width = safeFrom.width + (safeTo.width - safeFrom.width) * p
-                            val height = safeFrom.height + (safeTo.height - safeFrom.height) * p
-                            val cx = safeFrom.center.x + (safeTo.center.x - safeFrom.center.x) * p
-                            val cy = safeFrom.center.y + (safeTo.center.y - safeFrom.center.y) * p
-                            // 动画插值出的矩形也先按图片真实比例 Fit 一次，再整体等比缩放，避免目标画框比例不同把图拉扁/拉长。
-                            val frame = Rect(
+                        val width = safeFrom.width + (safeTo.width - safeFrom.width) * p
+                        val height = safeFrom.height + (safeTo.height - safeFrom.height) * p
+                        val cx = safeFrom.center.x + (safeTo.center.x - safeFrom.center.x) * p
+                        val cy = safeFrom.center.y + (safeTo.center.y - safeFrom.center.y) * p
+                        if (width > 1f && height > 1f) {
+                            val clipRect = Rect(
                                 cx - width / 2f,
                                 cy - height / 2f,
                                 cx + width / 2f,
                                 cy + height / 2f,
                             )
-                            val target = fitImageRect(frame, ratio)
-                            val scale = (target.width / base.width).takeIf { it.isFinite() && it > 0f }
-                                ?: (target.height / base.height)
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = target.center.x - base.center.x
-                            translationY = target.center.y - base.center.y
+                            val radius = (fromCornerRadiusPx * (1f - p)).coerceAtLeast(0f)
+                            val path = Path().apply {
+                                addRoundRect(RoundRect(clipRect, CornerRadius(radius, radius)))
+                            }
+                            clipPath(path) {
+                                this@drawWithContent.drawContent()
+                            }
                         }
                     },
             ) {
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (model.isNotBlank()) {
-                    AsyncImage(
-                        model = model,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                        onSuccess = { state ->
-                            val drawable = state.result.drawable
-                            val w = drawable.intrinsicWidth
-                            val h = drawable.intrinsicHeight
-                            if (w > 0 && h > 0) asyncAspect = w.toFloat() / h
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = progress().coerceIn(0f, 1f)
+                            val ratio = imageAspect.coerceIn(0.05f, 20f)
+                            val base = fitImageRect(Rect(0f, 0f, size.width, size.height), ratio)
+                            if (base.width > 0f && base.height > 0f) {
+                                val width = safeFromImage.width + (safeTo.width - safeFromImage.width) * p
+                                val height = safeFromImage.height + (safeTo.height - safeFromImage.height) * p
+                                val cx = safeFromImage.center.x + (safeTo.center.x - safeFromImage.center.x) * p
+                                val cy = safeFromImage.center.y + (safeTo.center.y - safeFromImage.center.y) * p
+                                // 动画插值出的矩形也先按图片真实比例 Fit 一次，再整体等比缩放，避免目标画框比例不同把图拉扁/拉长。
+                                val frame = Rect(
+                                    cx - width / 2f,
+                                    cy - height / 2f,
+                                    cx + width / 2f,
+                                    cy + height / 2f,
+                                )
+                                val target = fitImageRect(frame, ratio)
+                                val scale = (target.width / base.width).takeIf { it.isFinite() && it > 0f }
+                                    ?: (target.height / base.height)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = target.center.x - base.center.x
+                                translationY = target.center.y - base.center.y
+                            }
                         },
-                    )
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (model.isNotBlank()) {
+                        AsyncImage(
+                            model = model,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                            onSuccess = { state ->
+                                val drawable = state.result.drawable
+                                val w = drawable.intrinsicWidth
+                                val h = drawable.intrinsicHeight
+                                if (w > 0 && h > 0) asyncAspect = w.toFloat() / h
+                            },
+                        )
+                    }
                 }
             }
         }
