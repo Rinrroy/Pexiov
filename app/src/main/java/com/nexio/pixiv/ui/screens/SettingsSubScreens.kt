@@ -26,6 +26,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkQuick
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.FollowedArtistsStore
 import com.nexio.pixiv.data.GallerySaveOrder
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
@@ -36,6 +37,7 @@ import com.nexio.pixiv.data.SystemSettings
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.followedOnlySummary
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
@@ -324,6 +326,8 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.r18gEnabled,
             AppSettings.r18Scope,
             AppSettings.showAi,
+            AppSettings.followedOnly,
+            FollowedArtistsStore.revision,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
             AppSettings.detailCommentsCollapsed,
@@ -394,6 +398,21 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 summary = t(R.string.turn_off_filter_out_ai),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
+            SwitchPreference(
+                checked = AppSettings.followedOnly,
+                onCheckedChange = { AppSettings.updateFollowedOnly(it) },
+                title = t(R.string.followed_only_filter),
+                summary = followedOnlySummary(),
+                enabled = AuthManager.isLoggedIn,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            if (AuthManager.isLoggedIn && AppSettings.followedOnly && !FollowedArtistsStore.syncing && FollowedArtistsStore.failed) {
+                ArrowPreference(
+                    title = t(R.string.followed_only_retry),
+                    onClick = { scope.launch { FollowedArtistsStore.sync() } },
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+            }
             ArrowPreference(
                 title = t(R.string.pixiv_web_browsing_settings),
                 onClick = {

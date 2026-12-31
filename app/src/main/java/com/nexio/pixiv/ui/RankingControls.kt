@@ -47,7 +47,6 @@ import com.nexio.pixiv.ui.components.KindSegmentHeight
 import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.RankingDateSheet
 import com.nexio.pixiv.ui.components.RankingPeriodDialog
-import com.nexio.pixiv.ui.components.followedOnlySummary
 import com.nexio.pixiv.ui.components.latestRankingDay
 import com.nexio.pixiv.ui.components.periodDays
 import com.nexio.pixiv.ui.components.rankingDateOrNull
@@ -144,14 +143,6 @@ private fun RankingViewModel.boardEntries(): List<DropdownEntry> = buildList {
         )
         if (adultBoardsEnabled()) add(DropdownEntry(RankingMode.entries.filter { it.r18 }.map(::imageBoard)))
     }
-    val followed = DropdownItem(
-        text = t(R.string.followed_only_filter),
-        summary = followedOnlySummary(),
-        enabled = AuthManager.isLoggedIn,
-        selected = AuthManager.isLoggedIn && AppSettings.followedOnly,
-        onClick = { AppSettings.updateFollowedOnly(!AppSettings.followedOnly) },
-    )
-    add(DropdownEntry(listOf(followed)))
 }
 
 internal val RankingBoardHeight = 40.dp
