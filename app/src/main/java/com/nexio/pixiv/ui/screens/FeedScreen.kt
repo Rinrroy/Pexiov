@@ -116,8 +116,7 @@ import kotlinx.coroutines.launch
  * - 好P友：按账号口味推荐的用户；
  * - 最新：二级分类「插画 / 漫画 / 小说」，按最新 id 续页。
  *
- * 分段切换（主标签 + 好P友 / 最新的二级分段）是列表首项，随内容一起滚动、滚出屏幕上缘
- * （同排行页日期行）；切标签回到顶部，列表状态仍由主界面持有。
+ * 主分段随首项滚走，作品类型胶囊吸附到顶栏下方。
  */
 @Composable
 internal fun FeedScreen(
@@ -372,7 +371,7 @@ internal fun FeedScreen(
                             horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
                             if (showTabs) {
-                                item(key = "tabs") { FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop) }
+                                item(key = "tabs") { FeedGlassTabs(viewModel, tabsBackdrop, scrollBehavior) }
                             } else {
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
                                 item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
@@ -431,7 +430,7 @@ internal fun FeedScreen(
                         ) {
                             if (showTabs) {
                                 item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
-                                    FeedGlassTabs(viewModel = viewModel, backdrop = tabsBackdrop)
+                                    FeedGlassTabs(viewModel, tabsBackdrop, scrollBehavior)
                                 }
                             } else {
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
@@ -479,28 +478,20 @@ internal fun FeedScreen(
     }
 }
 
-/**
- * 动态页列表首项的分段切换（NexioUI SegmentedControl 玻璃材质）：
- * 主标签按设置里开着的动态排；好P友 / 最新 下面再挂一条二级分段（插画 / 漫画 / 小说）。
- */
 @Composable
 private fun FeedGlassTabs(
     viewModel: FeedViewModel,
     backdrop: GlassBackdrop,
-    modifier: Modifier = Modifier,
+    scrollBehavior: SharedScrollBehavior,
 ) {
     val tabs = feedTabs()
-    val mainIndex = tabs.indexOfFirst { it.first == viewModel.tab }.coerceAtLeast(0)
-    // 主/副两条分段控件挨得近：NexioUI 玻璃会「融球」粘在一起，这里关掉融球保持各自独立
-    GlassMeltGroup(
-        modifier = modifier.fillMaxWidth(),
-        config = GlassMeltConfig(enabled = false),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (tabs.size > 1) {
+    val hasSegments = tabs.size > 1
+    GlassMeltGroup(modifier = Modifier.fillMaxWidth(), config = GlassMeltConfig(enabled = false)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HomeFilterGap)) {
+            if (hasSegments) {
                 SegmentedControl(
                     options = tabs.map { it.second },
-                    selectedIndex = mainIndex,
+                    selectedIndex = tabs.indexOfFirst { it.first == viewModel.tab }.coerceAtLeast(0),
                     onSelect = { index -> viewModel.selectTab(tabs.getOrNull(index)?.first ?: 0) },
                     backdrop = backdrop,
                     surfaceAlpha = 0f,
@@ -508,33 +499,33 @@ private fun FeedGlassTabs(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            val subSelected = when (viewModel.tab) {
-                0 -> viewModel.followSub
-                2 -> viewModel.mypixivTab
-                3 -> viewModel.newTab
-                else -> -1
-            }
-            if (subSelected >= 0) {
-                // 关注者分类顺序跟随设置：默认 插画·漫画·小说，可切成 小说·插画·漫画
-                val kindOrder = if (viewModel.tab == 0) {
-                    WorkKind.followingOrder(AppSettings.feedNovelFirst)
-                } else {
-                    DefaultKindOrder
-                }
-                KindSegmentedControl(
-                    selectedIndex = subSelected,
-                    onSelect = { index ->
-                        when (viewModel.tab) {
-                            0 -> viewModel.selectFollowSub(index)
-                            2 -> viewModel.selectMypixivTab(index)
-                            else -> viewModel.selectNewTab(index)
-                        }
-                    },
-                    order = kindOrder,
-                )
+            if (viewModel.tab != 1) {
+                InlineHomeFilters(scrollBehavior, hasSegments) { FeedFilters(viewModel) }
             }
         }
     }
+}
+
+@Composable
+internal fun FeedFilters(viewModel: FeedViewModel, backdrop: GlassBackdrop? = null) {
+    val selected = when (viewModel.tab) {
+        0 -> viewModel.followSub
+        2 -> viewModel.mypixivTab
+        3 -> viewModel.newTab
+        else -> return
+    }
+    KindSegmentedControl(
+        selectedIndex = selected,
+        onSelect = { index ->
+            when (viewModel.tab) {
+                0 -> viewModel.selectFollowSub(index)
+                2 -> viewModel.selectMypixivTab(index)
+                3 -> viewModel.selectNewTab(index)
+            }
+        },
+        order = if (viewModel.tab == 0) WorkKind.followingOrder(AppSettings.feedNovelFirst) else DefaultKindOrder,
+        glassBackdrop = backdrop,
+    )
 }
 
 /** 动态页四个标签的条目：同一份代码既进 LazyColumn 也进瀑布流（跨列项由 [LazyEmit] 补 fullSpan）。 */

@@ -14,6 +14,8 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
 
+internal val HomeContentTopGap = 16.dp
+
 /** 与 NexioUI topBarContentTopPadding 相同，列表测量时才读取逐帧变化的高度。 */
 @Composable
 internal fun homePadding(
@@ -31,7 +33,7 @@ internal fun homePadding(
             override fun calculateRightPadding(layoutDirection: LayoutDirection) = horizontal
             override fun calculateBottomPadding() = bottom
             override fun calculateTopPadding() =
-                bars.calculateTopPadding() + with(density) { behavior.currentHeightPx.toDp() } + 16.dp + extraTop
+                bars.calculateTopPadding() + with(density) { behavior.currentHeightPx.toDp() } + HomeContentTopGap + extraTop
         }
     }
 }

@@ -146,6 +146,7 @@ import com.nexio.pixiv.ui.screens.NotifyScreen
 import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
+import com.nexio.pixiv.ui.screens.PinnedHomeFilters
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.PrivacyPolicyScreen
 import com.nexio.pixiv.ui.screens.PrivacySettingsScreen
@@ -1339,6 +1340,12 @@ private fun NexioPixivAppContent(
                                                     ranking = rankingViewModel.takeIf { activeTab == HomeTab.RANKING },
                                                     rankingPanel = rankingPanel,
                                                     onRankingPanel = stableRankingPanel,
+                                                )
+                                                PinnedHomeFilters(
+                                                    pager = pagerState,
+                                                    behaviors = homeBehaviors,
+                                                    feed = feedViewModel,
+                                                    backdrop = contentBackdrop,
                                                 )
                                             },
                                         ) { _ ->

@@ -16,18 +16,19 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.surface.Surface
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.WorkKind
 
-private val KindSegmentHeight = 36.dp
+internal val KindSegmentHeight = 36.dp
 
 /** 默认分类顺序：插画 · 漫画 · 小说。 */
 internal val DefaultKindOrder = listOf(WorkKind.ILLUSTRATION, WorkKind.MANGA, WorkKind.NOVEL)
@@ -46,6 +47,7 @@ internal fun KindSegmentedControl(
     modifier: Modifier = Modifier,
     order: List<Int> = DefaultKindOrder,
     options: List<String>? = null,
+    glassBackdrop: GlassBackdrop? = null,
 ) {
     val labels = options ?: order.map { kind ->
         when (kind) {
@@ -63,25 +65,22 @@ internal fun KindSegmentedControl(
         labels.forEachIndexed { position, label ->
             val value = values[position]
             val selected = selectedIndex == value
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(KindSegmentHeight)
-                    .clip(ContinuousRoundedRectangle(20.dp))
-                    .selectable(selected = selected, role = Role.Tab) {
-                        if (!selected) {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onSelect(value)
-                        }
-                    },
-                color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.surfaceVariant,
-            ) {
+            val pill = Modifier.weight(1f)
+                .height(KindSegmentHeight)
+                .then(if (glassBackdrop != null) Modifier.capsuleGlassShadow() else Modifier)
+                .clip(ContinuousCapsule)
+                .selectable(selected = selected, role = Role.Tab) {
+                    if (!selected) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onSelect(value)
+                    }
+                }
+            val content: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(KindSegmentHeight)
-                        .padding(horizontal = 4.dp)
-                        .clip(ContinuousCapsule()),
+                        .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
@@ -90,8 +89,17 @@ internal fun KindSegmentedControl(
                         color = if (selected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (glassBackdrop != null) {
+                GlassCapsule(backdrop = glassBackdrop, modifier = pill, tinted = selected, content = content)
+            } else {
+                Surface(
+                    modifier = pill,
+                    color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.surfaceVariant,
+                ) { content() }
             }
         }
     }
