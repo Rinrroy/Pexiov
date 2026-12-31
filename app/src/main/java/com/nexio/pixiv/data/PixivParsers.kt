@@ -437,7 +437,7 @@ internal object PixivParsers {
 
     /** `user_previews[]` 里作品的缩略图：`illusts[].image_urls` 优先，空则用 `novels[].image_urls`。 */
     private fun previewThumbs(obj: JsonObject): List<UserPreviewThumb> {
-        fun thumbs(key: String): List<UserPreviewThumb> = obj.get(key)
+        fun thumbs(key: String, withPages: Boolean): List<UserPreviewThumb> = obj.get(key)
             ?.takeIf { it.isJsonArray }
             ?.asJsonArray
             ?.mapNotNull { el ->
@@ -447,11 +447,12 @@ internal object PixivParsers {
                 val url = listOf("medium", "square_medium", "large")
                     .mapNotNull { k -> images.get(k)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } }
                     .firstOrNull() ?: return@mapNotNull null
-                UserPreviewThumb(url, previewRating(work))
+                val pages = if (withPages) work.intOrZero("page_count").coerceAtLeast(1) else 1
+                UserPreviewThumb(url, previewRating(work), pages)
             }
             .orEmpty()
-        val illusts = thumbs("illusts")
-        val novels = thumbs("novels")
+        val illusts = thumbs("illusts", withPages = true)
+        val novels = thumbs("novels", withPages = false)
         return (illusts + novels).distinctBy { it.url }.take(3)
     }
 

@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +50,7 @@ import com.nexio.pixiv.ui.components.CommentComposerState
 import com.nexio.pixiv.ui.components.CommentItem
 import com.nexio.pixiv.ui.components.InlineCommentsState
 import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
@@ -162,15 +162,7 @@ internal fun MoreFromArtist(
                             NexioText(work.title, style = NexioTheme.textStyles.footnote2, maxLines = 2)
                         }
                     }
-                    work.pageLabel?.let {
-                        NexioText(
-                            it,
-                            color = Color.White,
-                            style = NexioTheme.textStyles.footnote2,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
-                                .background(Color.Black.copy(alpha = 0.54f), ContinuousCapsule).padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
+                    PageCountBadge(work.pageCount, Modifier.align(Alignment.TopEnd).padding(7.dp))
                 }
             }
         }

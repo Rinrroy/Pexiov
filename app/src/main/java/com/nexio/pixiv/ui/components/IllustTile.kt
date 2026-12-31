@@ -111,11 +111,11 @@ fun IllustTile(
     val isDark = NexioTheme.isDark
     val morphContentKey = remember(
         art.url, placeholderColor, starredForMorph, selectionMode, selected, isDark,
-        illust.bookmarkCount, bandHeight, dense,
+        illust.bookmarkCount, illust.pageCount, bandHeight, dense,
     ) {
         listOf(
             art.url, placeholderColor, starredForMorph, selectionMode, selected, isDark,
-            illust.bookmarkCount, bandHeight, dense,
+            illust.bookmarkCount, illust.pageCount, bandHeight, dense,
         )
     }
     // 沿用连续圆角遮罩。瀑布流不使用按压缩放，不为每个格子创建按压动画和交互收集器。
@@ -139,14 +139,21 @@ fun IllustTile(
             ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                WorkCover(
-                    art = art,
-                    title = illust.title,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(targetRatio),
-                    gridState = gridState,
-                    allowRetry = !selectionMode,
-                    onReady = { coverReady.complete(Unit) },
-                )
+                Box(Modifier.fillMaxWidth().aspectRatio(targetRatio)) {
+                    WorkCover(
+                        art = art,
+                        title = illust.title,
+                        modifier = Modifier.fillMaxSize(),
+                        gridState = gridState,
+                        allowRetry = !selectionMode,
+                        onReady = { coverReady.complete(Unit) },
+                    )
+                    PageCountBadge(
+                        illust.pageCount,
+                        Modifier.align(Alignment.BottomEnd).padding(if (dense) 4.dp else 6.dp),
+                        compact = dense,
+                    )
+                }
                 Column(
                     Modifier.fillMaxWidth().heightIn(min = bandHeight).coverBand(art)
                         .padding(horizontal = if (dense) 6.dp else 12.dp, vertical = if (dense) 5.dp else 8.dp),
@@ -162,17 +169,12 @@ fun IllustTile(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val muted = Color.White.copy(alpha = 0.86f)
-                    val pages = illust.pageLabel
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (pages != null) {
-                            Icon(PexiovIcons.Album, null, Modifier.size(if (dense) 10.dp else 13.dp), tint = muted)
-                            NexioText(pages, color = muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
-                        }
-                        if (!dense && !(pages != null && AppSettings.gridColumns >= 3)) {
+                        if (!dense) {
                             NexioText(
                                 text = illust.userName,
                                 fontSize = 12.sp,
@@ -183,7 +185,7 @@ fun IllustTile(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        if (illust.bookmarkCount > 0 && !(dense && pages != null)) {
+                        if (illust.bookmarkCount > 0) {
                             Icon(PexiovIcons.HeartFilled, null, Modifier.size(if (dense) 10.dp else 12.dp), tint = muted)
                             NexioText(formatCount(illust.bookmarkCount), color = muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
                         }

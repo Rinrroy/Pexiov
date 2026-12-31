@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.SkeletonBlock
 import com.nexio.pixiv.ui.components.SkeletonParagraph
@@ -326,15 +328,24 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (cover.isNotBlank()) {
-            AsyncImage(
-                model = cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.width(58.dp).height(76.dp).continuousClip(9.dp),
-            )
+            Box(Modifier.width(58.dp).height(76.dp).continuousClip(9.dp)) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (novel == null && illust != null) {
+                    PageCountBadge(
+                        pageCount = illust.pageCount,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+                        compact = true,
+                    )
+                }
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            val size = novel?.charLabel ?: illust?.pageLabel.orEmpty()
+            val size = novel?.charLabel.orEmpty()
             val label = t(if (read) R.string.read else R.string.unread)
             val meta = listOf(label, chapter.summary.date.take(10), size).filter { it.isNotBlank() }
             SeriesCaption(meta.joinToString("  ·  "), !read)

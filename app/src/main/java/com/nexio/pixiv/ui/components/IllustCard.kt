@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,7 +27,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
@@ -144,15 +141,7 @@ private fun IllustCardBody(
         Box(Modifier.width(THUMB_WIDTH.dp).height(height.dp).then(modifier).continuousClip(THUMB_CORNER_DP.dp)) {
             WorkCover(art, illust.title, Modifier.fillMaxSize(), allowRetry = !selectionMode)
             if (rankBadge || showRank) RankBadge(illust.rank, Modifier.padding(6.dp), compact = true)
-            illust.pageLabel?.let {
-                NexioText(
-                    it,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), ContinuousCapsule).padding(horizontal = 7.dp, vertical = 2.dp),
-                    color = Color.White,
-                    style = NexioTheme.textStyles.footnote2,
-                )
-            }
+            PageCountBadge(illust.pageCount, Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

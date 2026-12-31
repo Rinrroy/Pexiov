@@ -1457,12 +1457,21 @@ private fun DetailLifecycleEffects(
     }
     // 落定后写一次；若详情补齐后才拿到标题/作者/封面，字段变化时再更新一次（此时已不在动画期间）。
     // 指纹存在 ViewModel 里：埋层后台预恢复时跳过重复写入，避免打乱浏览历史顺序并省去无谓写盘。
-    LaunchedEffect(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags, ready, recordHistory) {
+    LaunchedEffect(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags, detail.pageCount, ready, recordHistory) {
         if (ready && recordHistory && detail.title.isNotBlank()) {
-            val historyKey = listOf(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags)
+            // pageCount 一并进指纹：初始列表条目可能只有缺省 1，详情补齐更多页后要再记一次。
+            val historyKey = listOf(detail.id, detail.title, detail.userId, detail.thumbUrl, detail.tags, detail.pageCount)
             if (viewModel.lastRecordedHistoryKey != historyKey) {
                 viewModel.lastRecordedHistoryKey = historyKey
-                HistoryStore.record(HistoryKind.Artwork, detail.id.toString(), detail.title, detail.thumbUrl, detail.userId, detail.tags)
+                HistoryStore.record(
+                    HistoryKind.Artwork,
+                    detail.id.toString(),
+                    detail.title,
+                    detail.thumbUrl,
+                    detail.userId,
+                    detail.tags,
+                    detail.pageCount,
+                )
             }
         }
     }

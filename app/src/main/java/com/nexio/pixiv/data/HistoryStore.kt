@@ -38,6 +38,8 @@ data class HistoryEntry(
     val progress: NovelProgress? = null,
     val authorId: Long = 0L,
     val tags: List<String> = emptyList(),
+    /** 插画总页数；仅 Artwork 有意义，旧数据、未知页数与其他 kind 均为 1。 */
+    val pageCount: Int = 1,
 ) {
     /** 历史里没有缓存正文，和搜索结果一样按 ID 重新请求详情。 */
     fun novelPreview(): Novel? {
@@ -60,6 +62,19 @@ data class HistoryEntry(
 /** 显式字段名，兼容旧版 Gson 的 Artwork / User 枚举名，单条损坏不影响其他记录。 */
 internal object HistoryRecords {
     private const val LIMIT = 200
+    private const val MAX_PAGES = 9999
+
+    /** 只有插画记录页数：其它 kind 固定 1，<=0 或超界回退到安全范围。 */
+    fun safePageCount(value: Int, kind: HistoryKind = HistoryKind.Artwork): Int =
+        if (kind == HistoryKind.Artwork) value.coerceIn(1, MAX_PAGES) else 1
+
+    /** 旧记录没有 pages 字段按单页处理；非数字、非正数、非原始值同样回退 1。 */
+    private fun decodePageCount(row: JsonObject, kind: HistoryKind): Int {
+        if (kind != HistoryKind.Artwork) return 1
+        val raw = row.get("pages")?.takeIf { it.isJsonPrimitive } ?: return 1
+        val pages = runCatching { raw.asInt }.getOrNull() ?: return 1
+        return safePageCount(pages)
+    }
 
     fun decode(raw: String?): List<HistoryEntry> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -83,6 +98,7 @@ internal object HistoryRecords {
                     progress = NovelProgress.decode(row.get("position")?.takeIf { it.isJsonObject }?.asJsonObject),
                     authorId = row.get("author")?.asLong ?: 0L,
                     tags = row.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString }.orEmpty(),
+                    pageCount = decodePageCount(row, kind),
                 )
             }.getOrNull()
         }.sortedByDescending { it.ts }.distinctBy { it.kind to it.id }.take(LIMIT)
@@ -100,6 +116,10 @@ internal object HistoryRecords {
                     entry.progress?.let { add("position", it.encode()) }
                     addProperty("author", entry.authorId)
                     add("tags", JsonArray().apply { entry.tags.forEach { add(it) } })
+                    // 单页/未知不落盘，保持与旧版 JSON 一致；多页插画才写 pages。
+                    if (entry.kind == HistoryKind.Artwork && entry.pageCount > 1) {
+                        addProperty("pages", safePageCount(entry.pageCount))
+                    }
                 }
             }
             add(row)
@@ -108,7 +128,15 @@ internal object HistoryRecords {
 
     fun opened(entries: List<HistoryEntry>, entry: HistoryEntry): List<HistoryEntry> {
         fun matches(old: HistoryEntry) = old.kind == entry.kind && old.id == entry.id
-        val current = entry.copy(progress = entries.firstOrNull(::matches)?.progress)
+        val previous = entries.firstOrNull(::matches)
+        // 插画页数不会随浏览变少，1 同时代表旧数据缺省/未知：合并取旧记录与本次的较大值，
+        // 新详情补齐更多页时能更新，缺省的调用也不会把已存的多页数冲掉。
+        val pageCount = if (entry.kind == HistoryKind.Artwork) {
+            maxOf(safePageCount(previous?.pageCount ?: 1), safePageCount(entry.pageCount))
+        } else {
+            1
+        }
+        val current = entry.copy(progress = previous?.progress, pageCount = pageCount)
         return (listOf(current) + entries.filterNot(::matches)).take(LIMIT)
     }
 
@@ -156,9 +184,26 @@ object HistoryStore {
         version++
     }
 
-    fun record(kind: HistoryKind, id: String, title: String, cover: String, authorId: Long = 0L, tags: List<String> = emptyList()) {
+    fun record(
+        kind: HistoryKind,
+        id: String,
+        title: String,
+        cover: String,
+        authorId: Long = 0L,
+        tags: List<String> = emptyList(),
+        pageCount: Int = 1,
+    ) {
         if (id.isBlank()) return
-        val entry = HistoryEntry(id, kind, title, cover, System.currentTimeMillis(), authorId = authorId, tags = tags.toList())
+        val entry = HistoryEntry(
+            id,
+            kind,
+            title,
+            cover,
+            System.currentTimeMillis(),
+            authorId = authorId,
+            tags = tags.toList(),
+            pageCount = HistoryRecords.safePageCount(pageCount, kind),
+        )
         persist(HistoryRecords.opened(entries, entry))
     }
 
