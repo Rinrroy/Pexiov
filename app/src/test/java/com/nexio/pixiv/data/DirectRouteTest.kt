@@ -15,6 +15,7 @@ class DirectRouteTest {
         preference: DirectPreference = DirectPreference.AUTO,
         echSupported: Boolean = true,
         quicAvailable: Boolean = true,
+        dohAvailable: Boolean = true,
         latencies: Map<DirectChannel, DirectLatency?> = emptyMap(),
         cooling: Set<DirectChannel> = emptySet(),
     ): DirectChannel? = DirectSelector.choose(
@@ -23,6 +24,7 @@ class DirectRouteTest {
         preference = preference,
         echSupported = echSupported,
         quicAvailable = quicAvailable,
+        dohAvailable = dohAvailable,
         latencies = latencies,
         cooling = cooling,
     )
@@ -31,7 +33,7 @@ class DirectRouteTest {
     fun returnsNullWhenDisabledBypassedOrNothingAvailable() {
         assertNull(choose(enabled = false))
         assertNull(choose(bypassed = true))
-        assertNull(choose(echSupported = false, quicAvailable = false))
+        assertNull(choose(echSupported = false, quicAvailable = false, dohAvailable = false))
     }
 
     @Test
@@ -92,18 +94,38 @@ class DirectRouteTest {
         val latencies = mapOf(
             DirectChannel.ECH to DirectLatency(50, 50),
             DirectChannel.QUIC to DirectLatency(200, 200),
+            DirectChannel.DOH to DirectLatency(300, 300),
         )
         assertEquals(DirectChannel.QUIC, choose(latencies = latencies, cooling = setOf(DirectChannel.ECH)))
         assertEquals(DirectChannel.ECH, choose())
         assertEquals(DirectChannel.QUIC, choose(echSupported = false))
-        assertEquals(DirectChannel.ECH, choose(quicAvailable = false))
+        assertEquals(DirectChannel.DOH, choose(echSupported = false, quicAvailable = false))
+    }
+
+    @Test
+    fun autoCanPickDohAndFallsBackWhenPinnedDohIsUnavailable() {
+        val latencies = mapOf(
+            DirectChannel.ECH to DirectLatency(300, 300),
+            DirectChannel.QUIC to DirectLatency(200, 200),
+            DirectChannel.DOH to DirectLatency(50, 50),
+        )
+        assertEquals(DirectChannel.DOH, choose(latencies = latencies))
+        assertEquals(
+            DirectChannel.ECH,
+            choose(preference = DirectPreference.DOH, dohAvailable = false),
+        )
+        assertEquals(
+            DirectChannel.ECH,
+            choose(preference = DirectPreference.DOH, cooling = setOf(DirectChannel.DOH)),
+        )
+        assertEquals(DirectChannel.DOH, choose(preference = DirectPreference.DOH))
     }
 
     @Test
     fun reportsAvailability() {
-        val both = DirectSelector.available(echSupported = true, quicAvailable = true)
-        assertTrue(both.containsAll(listOf(DirectChannel.ECH, DirectChannel.QUIC)))
-        val quicOnly = DirectSelector.available(echSupported = false, quicAvailable = true)
+        val all = DirectSelector.available(echSupported = true, quicAvailable = true)
+        assertEquals(listOf(DirectChannel.ECH, DirectChannel.QUIC, DirectChannel.DOH), all)
+        val quicOnly = DirectSelector.available(echSupported = false, quicAvailable = true, dohAvailable = false)
         assertFalse(quicOnly.contains(DirectChannel.ECH))
         assertEquals(listOf(DirectChannel.QUIC), quicOnly)
     }
@@ -113,5 +135,6 @@ class DirectRouteTest {
         assertEquals(DirectPreference.AUTO, DirectPreference.fromId(null))
         assertEquals(DirectPreference.QUIC, DirectPreference.fromId("quic"))
         assertEquals(DirectPreference.ECH, DirectPreference.fromId("ech"))
+        assertEquals(DirectPreference.DOH, DirectPreference.fromId("doh"))
     }
 }

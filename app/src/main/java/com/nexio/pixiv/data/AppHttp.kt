@@ -80,8 +80,23 @@ object AppHttp {
     /** 这次请求实际是否走 ECH。 */
     val echActive: Boolean get() = active.value == DirectChannel.ECH
 
+    private val dohProviderState = mutableStateOf(DohProvider.DNSPOD)
+    val directDohProvider: DohProvider get() = dohProviderState.value
+
+    private val dohCustomUrlState = mutableStateOf("")
+    val directDohCustomUrl: String get() = dohCustomUrlState.value
+
+    private val mirrorHostState = mutableStateOf("")
+    val directMirrorHost: String get() = mirrorHostState.value
+
+    private val customHostsState = mutableStateOf("")
+    val directCustomHosts: String get() = customHostsState.value
+
     @Volatile
     private var quicBroken = false
+
+    @Volatile
+    private var dohBroken = false
 
     @Volatile
     private var lastProbeAt = 0L
@@ -90,7 +105,7 @@ object AppHttp {
     private val failCounts = ConcurrentHashMap<DirectChannel, Int>()
     private val coolingUntil = ConcurrentHashMap<DirectChannel, Long>()
 
-    private val probeExecutor = Executors.newFixedThreadPool(2) { runnable ->
+    private val probeExecutor = Executors.newFixedThreadPool(3) { runnable ->
         Thread(runnable, "direct-probe").apply { isDaemon = true }
     }
     private val probeCollector = Executors.newSingleThreadExecutor { runnable ->
@@ -108,6 +123,11 @@ object AppHttp {
         connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         direct.value = supported && settings.getBoolean(PrefsKeys.DIRECT_ECH, false)
         preference.value = DirectPreference.fromId(settings.getString(PrefsKeys.DIRECT_MODE, null))
+        dohProviderState.value = DohProvider.fromId(settings.getString(PrefsKeys.DIRECT_DOH_PROVIDER, null))
+        dohCustomUrlState.value = settings.getString(PrefsKeys.DIRECT_DOH_URL, "").orEmpty()
+        mirrorHostState.value = settings.getString(PrefsKeys.DIRECT_MIRROR_HOST, "").orEmpty()
+        customHostsState.value = settings.getString(PrefsKeys.DIRECT_HOSTS, "").orEmpty()
+        syncDohSettings()
         watchNetwork()
         refreshActive()
         if (directEnabled) scheduleProbe()
@@ -129,6 +149,45 @@ object AppHttp {
         if (value == DirectPreference.AUTO && directEnabled && !directBypassed) scheduleProbe(force = false)
     }
 
+    /** 保存 DoH / 图片镜像 / 自定义 Hosts 配置；变更后清空 DoH 缓存并在使用时重新测速。 */
+    fun setDohSettings(
+        provider: DohProvider,
+        customUrl: String,
+        mirrorHost: String,
+        customHosts: String,
+    ) {
+        val url = customUrl.trim()
+        val mirror = DohRules.normalizeMirrorHost(mirrorHost)
+        val hosts = customHosts.trim()
+        dohProviderState.value = provider
+        dohCustomUrlState.value = url
+        mirrorHostState.value = mirror
+        customHostsState.value = hosts
+        settings.edit {
+            putString(PrefsKeys.DIRECT_DOH_PROVIDER, provider.id)
+            putString(PrefsKeys.DIRECT_DOH_URL, url)
+            putString(PrefsKeys.DIRECT_MIRROR_HOST, mirror)
+            putString(PrefsKeys.DIRECT_HOSTS, hosts)
+        }
+        syncDohSettings()
+        refreshActive()
+        if (directEnabled && !directBypassed) scheduleProbe(force = true)
+    }
+
+    private fun syncDohSettings() {
+        DohSettings.update(
+            provider = dohProviderState.value,
+            customUrl = dohCustomUrlState.value,
+            mirrorHost = mirrorHostState.value,
+            customHostsRaw = customHostsState.value,
+        )
+    }
+
+    private fun dohAvailable(): Boolean = supported && DohRules.hasEndpoint(
+        dohProviderState.value,
+        dohCustomUrlState.value,
+    )
+
     private fun refreshActive() {
         active.value = DirectSelector.choose(
             enabled = directEnabled,
@@ -136,6 +195,7 @@ object AppHttp {
             preference = directPreference,
             echSupported = echSupported,
             quicAvailable = supported && !quicBroken,
+            dohAvailable = dohAvailable() && !dohBroken,
             latencies = latencies.value,
             cooling = coolingChannels(),
         )
@@ -277,6 +337,7 @@ object AppHttp {
     internal fun buildChannelClient(baseClient: OkHttpClient, channel: DirectChannel): OkHttpClient = when (channel) {
         DirectChannel.ECH -> if (echSupported) EchTransport.build(baseClient) else baseClient
         DirectChannel.QUIC -> buildQuicClient(baseClient)
+        DirectChannel.DOH -> DohTransport.buildClient(baseClient)
     }
 
     private val ech: OkHttpClient by lazy {
@@ -295,6 +356,18 @@ object AppHttp {
                 quicBroken = true
                 refreshActive()
             }.getOrNull()
+        }
+    }
+
+    private val doh: OkHttpClient? by lazy {
+        if (!supported) {
+            null
+        } else {
+            runCatching { DohTransport.buildClient(base.newBuilder().addInterceptor(channelWatch(DirectChannel.DOH)).build()) }
+                .onFailure {
+                    dohBroken = true
+                    refreshActive()
+                }.getOrNull()
         }
     }
 
@@ -321,17 +394,23 @@ object AppHttp {
         quic?.newBuilder()?.cache(null)?.dispatcher(imageDispatcher)?.addInterceptor(ShaftImg.interceptor)?.build()
     }
 
+    private val imageDoh: OkHttpClient? by lazy {
+        doh?.newBuilder()?.cache(null)?.dispatcher(imageDispatcher)?.addInterceptor(ShaftImg.interceptor)?.build()
+    }
+
     val client: OkHttpClient get() = when (active.value) {
         DirectChannel.ECH -> ech
-        DirectChannel.QUIC -> quic ?: quicFallback()
+        DirectChannel.QUIC -> quic ?: activeFallback()
+        DirectChannel.DOH -> doh ?: activeFallback()
         null -> base
     }
 
-    private fun quicFallback(): OkHttpClient {
+    private fun activeFallback(): OkHttpClient {
         refreshActive()
         return when (active.value) {
             DirectChannel.ECH -> ech
             DirectChannel.QUIC -> quic ?: base
+            DirectChannel.DOH -> doh ?: base
             null -> base
         }
     }
@@ -339,11 +418,12 @@ object AppHttp {
     val imageClient: OkHttpClient get() = when (active.value) {
         DirectChannel.ECH -> imageEch
         DirectChannel.QUIC -> imageQuic ?: imageBase
+        DirectChannel.DOH -> imageDoh ?: imageBase
         null -> imageBase
     }
 
     /**
-     * 并发测 ECH / QUIC 的接口和图片耗时，完后自动按延迟重选通道。
+     * 并发测 ECH / QUIC / DoH 的接口和图片耗时，完后自动按延迟重选通道。
      * 测速期间不发正在运行的 App 请求；每轮最多 25 秒。
      */
     fun scheduleProbe(force: Boolean = true) {
@@ -354,6 +434,7 @@ object AppHttp {
         val channels = buildList {
             if (echSupported) add(DirectChannel.ECH)
             add(DirectChannel.QUIC)
+            if (dohAvailable() && !dohBroken) add(DirectChannel.DOH)
         }
         val results = ConcurrentHashMap<DirectChannel, DirectLatency>()
         val latch = CountDownLatch(channels.size)

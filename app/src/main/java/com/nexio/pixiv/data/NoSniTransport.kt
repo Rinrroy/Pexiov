@@ -36,13 +36,13 @@ internal object NoSniTransport {
 
     fun isImageHost(host: String): Boolean = host.lowercase() == IMAGE_HOST
 
-    private val trust: X509TrustManager = runCatching {
+    internal val trust: X509TrustManager = runCatching {
         TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
             init(null as KeyStore?)
         }.trustManagers.filterIsInstance<X509TrustManager>().single()
     }.getOrElse { error -> throw IllegalStateException("No platform trust manager", error) }
 
-    private val platform: SSLSocketFactory = SSLContext.getInstance("TLS").apply {
+    internal val platform: SSLSocketFactory = SSLContext.getInstance("TLS").apply {
         init(null, arrayOf(trust), null)
     }.socketFactory
 
