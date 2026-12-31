@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.foundation.layout.size
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -26,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -355,82 +355,363 @@ fun UserScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-    DetailPageBackdrop(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithContent { if (!viewerHost.detailCovered) drawContent() },
-        extraMustRecord = heroMustRecord,
-        overlayTopBar = false,
-        headerBlur = { scrollBehavior, backdrop ->
-            ProgressiveBlurTopBar(
-                backdrop = backdrop,
-                height = if (topInset > 0.dp) topInset + 96.dp else Dp.Unspecified,
-                tintIntensity = 0.8f,
-                resampleKey = resampleEpoch.intValue,
-                sampleTrack = {
-                    scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = topBarMaterial.alpha() },
-            ) {}
-        },
-        recordKey = listOf(
-            activeTab,
-            bookmarkKind,
-            tabs.size,
-            shownIllusts.size,
-            shownManga.size,
-            shownNovels.size,
-            shownMangaSeries.size,
-            shownNovelSeries.size,
-            shownBookmarkIllusts.size,
-            shownBookmarkNovels.size,
-            shownRequests.size,
-            shownRelated.size,
-            selection.editing,
-            selection.selectedIds.size,
-            showMore,
-            imagePreview != null,
-        ),
-        content = { scrollBehavior, _ ->
-            val columns = if (rememberIsPhoneLandscape()) 4 else 2
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
-                state = gridState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEdge(gridState, scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .followLoadMore(
-                        enabled = viewModel.activeCanLoadMore,
-                        loading = viewModel.activeLoadingMore,
-                        onLoadMore = viewModel::loadMoreActiveTab,
-                        resetKey = listOf(activeTab, bookmarkKind),
+        DetailPageBackdrop(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent { if (!viewerHost.detailCovered) drawContent() },
+            extraMustRecord = heroMustRecord,
+            overlayTopBar = false,
+            headerBlur = { scrollBehavior, backdrop ->
+                ProgressiveBlurTopBar(
+                    backdrop = backdrop,
+                    height = if (topInset > 0.dp) topInset + 96.dp else Dp.Unspecified,
+                    tintIntensity = 0.8f,
+                    resampleKey = resampleEpoch.intValue,
+                    sampleTrack = {
+                        scrollBehavior.edge.scrolledPx + scrollBehavior.edge.overScrollPx
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer { alpha = topBarMaterial.alpha() },
+                ) {}
+            },
+            recordKey = listOf(
+                activeTab,
+                bookmarkKind,
+                tabs.size,
+                shownIllusts.size,
+                shownManga.size,
+                shownNovels.size,
+                shownMangaSeries.size,
+                shownNovelSeries.size,
+                shownBookmarkIllusts.size,
+                shownBookmarkNovels.size,
+                shownRequests.size,
+                shownRelated.size,
+                selection.editing,
+                selection.selectedIds.size,
+                showMore,
+                imagePreview != null,
+            ),
+            content = { scrollBehavior, _ ->
+                val columns = if (rememberIsPhoneLandscape()) 4 else 2
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columns),
+                    state = gridState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEdge(gridState, scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .followLoadMore(
+                            enabled = viewModel.activeCanLoadMore,
+                            loading = viewModel.activeLoadingMore,
+                            onLoadMore = viewModel::loadMoreActiveTab,
+                            resetKey = listOf(activeTab, bookmarkKind),
+                        ),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 0.dp,
+                        bottom = SubPageBottomPadding,
                     ),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 0.dp,
-                    bottom = SubPageBottomPadding,
-                ),
-                verticalItemSpacing = 10.dp,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                        item(key = "author", span = StaggeredGridItemSpan.FullLine) {
-                            UserProfileHeaderCard(
+                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "author", span = StaggeredGridItemSpan.FullLine) {
+                        UserProfileHeaderCard(
+                            userId = userId,
+                            profile = profile,
+                            worksCount = worksCount,
+                            modifier = Modifier.bleedArtwork(16.dp),
+                            onCopyUid = {
+                                copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
+                            },
+                            onPreviewImage = { openPreview(it) },
+                            hiddenPreviewUrl = hiddenPreviewUrl,
+                            onOpenBookmarks = { viewModel.selectTab(UserTab.BOOKMARKS) },
+                            onOpenRequests = { viewModel.selectTab(UserTab.REQUESTS) },
+                            onOpenRelation = { kind ->
+                                onOpenUserRelations(
+                                    userId,
+                                    profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist_with_id).format(userId),
+                                    kind,
+                                )
+                            },
+                            onMediaHeightChanged = { heroHeightPx.intValue = it },
+                            onHeroLoaded = { heroVersion.intValue++ },
+                        )
+                    }
+
+                    item(key = TabsItemKey, span = StaggeredGridItemSpan.FullLine) {
+                        Box(Modifier.graphicsLayer { alpha = if (tabsPinned) 0f else 1f }) {
+                            if (tabsReady) {
+                                UserTabBar(
+                                    tabs = tabs,
+                                    selected = activeTab,
+                                    counts = tabCounts,
+                                    onSelect = { viewModel.selectTab(it) },
+                                    bleed = 16.dp,
+                                    horizontalPadding = 0.dp,
+                                )
+                            } else {
+                                UserTabBarSkeleton()
+                            }
+                        }
+                    }
+
+                    if (activeTab == UserTab.BOOKMARKS) {
+                        item(key = "bookmark-kind", span = StaggeredGridItemSpan.FullLine) {
+                            KindSegmentedControl(
+                                selectedIndex = bookmarkKind,
+                                onSelect = viewModel::selectBookmarkKind,
+                                options = listOf(
+                                    t(R.string.user_profile_bookmark_illust_manga),
+                                    t(R.string.novel),
+                                ),
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                        }
+                    }
+
+                    when (activeTab) {
+                        UserTab.ILLUST -> emitIllustTab(
+                            works = shownIllusts,
+                            rawNotEmpty = viewModel.illustFeed.items.isNotEmpty(),
+                            loading = viewModel.profileLoading || viewModel.illustFeed.loading,
+                            failed = viewModel.illustFeed.failed,
+                            error = viewModel.error,
+                            muted = muted,
+                            emptyText = t(R.string.local_ui_0123),
+                            gridState = gridState,
+                            selection = selection,
+                            favorites = favorites,
+                            onOpenDetail = onOpenDetail,
+                            onOpenLogin = onOpenLogin,
+                            onRetry = viewModel::retryActiveTab,
+                            keyPrefix = "i",
+                            stateHeight = tabFillHeight,
+                            stateTopPadding = tabStateTopPadding,
+                        )
+
+                        UserTab.MANGA -> emitIllustTab(
+                            works = shownManga,
+                            rawNotEmpty = viewModel.mangaFeed.items.isNotEmpty(),
+                            loading = viewModel.mangaFeed.loading,
+                            failed = viewModel.mangaFeed.failed,
+                            error = viewModel.error,
+                            muted = muted,
+                            emptyText = t(R.string.user_profile_empty_manga),
+                            gridState = gridState,
+                            selection = selection,
+                            favorites = favorites,
+                            onOpenDetail = onOpenDetail,
+                            onOpenLogin = onOpenLogin,
+                            onRetry = viewModel::retryActiveTab,
+                            keyPrefix = "m",
+                            stateHeight = tabFillHeight,
+                            stateTopPadding = tabStateTopPadding,
+                        )
+
+                        UserTab.MANGA_SERIES -> {
+                            if (shownMangaSeries.isEmpty()) {
+                                userStateItem("state-ms", tabFillHeight, tabStateTopPadding) {
+                                    when {
+                                        viewModel.mangaSeriesFeed.loading -> LoadingNote()
+                                        viewModel.mangaSeriesFeed.failed -> LoadFailure(
+                                            viewModel.error,
+                                            onRetry = viewModel::retryActiveTab,
+                                        )
+                                        else -> EmptyState(
+                                            text = if (muted) {
+                                                t(R.string.this_artist_muted_this_device)
+                                            } else {
+                                                t(R.string.user_profile_empty_series)
+                                            },
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    count = shownMangaSeries.size,
+                                    key = { index -> "ms-${shownMangaSeries[index].id}" },
+                                    span = { StaggeredGridItemSpan.FullLine },
+                                ) { index ->
+                                    val series = shownMangaSeries[index]
+                                    UserMangaSeriesCard(
+                                        series = series,
+                                        onClick = { onOpenSeries(series.ref) },
+                                    )
+                                }
+                            }
+                        }
+
+                        UserTab.NOVEL -> emitNovelTab(
+                            novels = shownNovels,
+                            rawNotEmpty = viewModel.novelFeed.items.isNotEmpty(),
+                            loading = viewModel.novelFeed.loading,
+                            failed = viewModel.novelFeed.failed,
+                            error = viewModel.error,
+                            muted = muted,
+                            emptyText = t(R.string.local_ui_0121),
+                            requireLogin = false,
+                            gridState = gridState,
+                            onOpenNovel = onOpenNovel,
+                            onOpenLogin = onOpenLogin,
+                            onRetry = viewModel::retryActiveTab,
+                            keyPrefix = "n",
+                            stateHeight = tabFillHeight,
+                            stateTopPadding = tabStateTopPadding,
+                        )
+
+                        UserTab.NOVEL_SERIES -> {
+                            if (shownNovelSeries.isEmpty()) {
+                                userStateItem("state-ns", tabFillHeight, tabStateTopPadding) {
+                                    when {
+                                        viewModel.novelSeriesFeed.loading -> LoadingNote()
+                                        viewModel.novelSeriesFeed.failed -> LoadFailure(
+                                            viewModel.error,
+                                            onRetry = viewModel::retryActiveTab,
+                                        )
+                                        else -> EmptyState(
+                                            text = if (muted) {
+                                                t(R.string.this_artist_muted_this_device)
+                                            } else {
+                                                t(R.string.user_profile_empty_series)
+                                            },
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    count = shownNovelSeries.size,
+                                    key = { index -> "ns-${shownNovelSeries[index].id}" },
+                                    span = { StaggeredGridItemSpan.FullLine },
+                                ) { index ->
+                                    val series = shownNovelSeries[index]
+                                    UserNovelSeriesCard(
+                                        series = series,
+                                        onClick = { onOpenSeries(series.ref) },
+                                    )
+                                }
+                            }
+                        }
+
+                        UserTab.BOOKMARKS -> {
+                            if (!AuthManager.isLoggedIn) {
+                                userStateItem("state-bm-login", tabFillHeight, tabStateTopPadding) {
+                                    EmptyState(text = t(R.string.user_profile_sign_in_bookmarks)) {
+                                        FlatTextButton(
+                                            text = t(R.string.sign_in),
+                                            onClick = onOpenLogin,
+                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        )
+                                    }
+                                }
+                            } else if (bookmarkKind == 0) {
+                                emitIllustTab(
+                                    works = shownBookmarkIllusts,
+                                    rawNotEmpty = viewModel.bookmarkIllustFeed.items.isNotEmpty(),
+                                    loading = viewModel.bookmarkIllustFeed.loading,
+                                    failed = viewModel.bookmarkIllustFeed.failed,
+                                    error = null,
+                                    muted = false,
+                                    emptyText = t(R.string.user_profile_empty_bookmarks),
+                                    gridState = gridState,
+                                    selection = selection,
+                                    favorites = favorites,
+                                    onOpenDetail = onOpenDetail,
+                                    onOpenLogin = onOpenLogin,
+                                    onRetry = viewModel::retryActiveTab,
+                                    keyPrefix = "bi",
+                                    stateHeight = tabFillHeight,
+                                    stateTopPadding = tabStateTopPadding,
+                                )
+                            } else {
+                                emitNovelTab(
+                                    novels = shownBookmarkNovels,
+                                    rawNotEmpty = viewModel.bookmarkNovelFeed.items.isNotEmpty(),
+                                    loading = viewModel.bookmarkNovelFeed.loading,
+                                    failed = viewModel.bookmarkNovelFeed.failed,
+                                    error = null,
+                                    muted = false,
+                                    emptyText = t(R.string.user_profile_empty_bookmarks),
+                                    requireLogin = true,
+                                    gridState = gridState,
+                                    onOpenNovel = onOpenNovel,
+                                    onOpenLogin = onOpenLogin,
+                                    onRetry = viewModel::retryActiveTab,
+                                    keyPrefix = "bn",
+                                    stateHeight = tabFillHeight,
+                                    stateTopPadding = tabStateTopPadding,
+                                )
+                            }
+                        }
+
+                        UserTab.REQUESTS -> {
+                            if (!AuthManager.isLoggedIn) {
+                                userStateItem("state-req-login", tabFillHeight, tabStateTopPadding) {
+                                    EmptyState(text = t(R.string.user_profile_sign_in_requests)) {
+                                        FlatTextButton(
+                                            text = t(R.string.sign_in),
+                                            onClick = onOpenLogin,
+                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        )
+                                    }
+                                }
+                            } else if (shownRequests.isEmpty()) {
+                                userStateItem("state-req", tabFillHeight, tabStateTopPadding) {
+                                    when {
+                                        viewModel.requestsLoading -> LoadingNote()
+                                        viewModel.requestsFailed -> LoadFailure(null, onRetry = viewModel::retryActiveTab)
+                                        else -> EmptyState(
+                                            text = if (muted) {
+                                                t(R.string.this_artist_muted_this_device)
+                                            } else {
+                                                t(R.string.user_profile_empty_requests)
+                                            },
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    count = shownRequests.size,
+                                    key = { index -> "req-${shownRequests[index].id}" },
+                                    span = { StaggeredGridItemSpan.FullLine },
+                                ) { index ->
+                                    val plan = shownRequests[index]
+                                    UserRequestPlanCard(
+                                        plan = plan,
+                                        onClick = {
+                                            ExternalOpen.open(
+                                                context,
+                                                "https://www.pixiv.net/request/plans/${plan.id}",
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        UserTab.PROFILE -> when {
+                            profile == null && viewModel.profileLoading -> {
+                                userStateItem("state-profile", tabFillHeight, tabStateTopPadding) { LoadingNote() }
+                            }
+                            profile == null && viewModel.error != null -> {
+                                userStateItem("state-profile", tabFillHeight, tabStateTopPadding) {
+                                    LoadFailure(viewModel.error, onRetry = viewModel::load)
+                                }
+                            }
+                            else -> userProfileInfoItems(
                                 userId = userId,
                                 profile = profile,
-                                worksCount = worksCount,
-                                modifier = Modifier.bleedArtwork(16.dp),
-                                onCopyUid = {
-                                    copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
-                                },
+                                relatedArtists = shownRelated,
+                                relatedLoading = viewModel.relatedLoading,
+                                relatedFailed = viewModel.relatedFailed,
+                                onRetryRelated = viewModel::retryActiveTab,
                                 onPreviewImage = { openPreview(it) },
                                 hiddenPreviewUrl = hiddenPreviewUrl,
-                                onOpenBookmarks = { viewModel.selectTab(UserTab.BOOKMARKS) },
-                                onOpenRequests = { viewModel.selectTab(UserTab.REQUESTS) },
+                                onOpenUser = onOpenUser,
                                 onOpenRelation = { kind ->
                                     onOpenUserRelations(
                                         userId,
@@ -438,456 +719,176 @@ fun UserScreen(
                                         kind,
                                     )
                                 },
-                                onMediaHeightChanged = { heroHeightPx.intValue = it },
-                                onHeroLoaded = { heroVersion.intValue++ },
                             )
                         }
-
-                        item(key = TabsItemKey, span = StaggeredGridItemSpan.FullLine) {
-                            Box(Modifier.graphicsLayer { alpha = if (tabsPinned) 0f else 1f }) {
-                                if (tabsReady) {
-                                    UserTabBar(
-                                        tabs = tabs,
-                                        selected = activeTab,
-                                        counts = tabCounts,
-                                        onSelect = { viewModel.selectTab(it) },
-                                        bleed = 16.dp,
-                                        horizontalPadding = 0.dp,
-                                    )
-                                } else {
-                                    UserTabBarSkeleton()
-                                }
-                            }
-                        }
-
-                        if (activeTab == UserTab.BOOKMARKS) {
-                            item(key = "bookmark-kind", span = StaggeredGridItemSpan.FullLine) {
-                                KindSegmentedControl(
-                                    selectedIndex = bookmarkKind,
-                                    onSelect = viewModel::selectBookmarkKind,
-                                    options = listOf(
-                                        t(R.string.user_profile_bookmark_illust_manga),
-                                        t(R.string.novel),
-                                    ),
-                                    modifier = Modifier.padding(bottom = 2.dp),
-                                )
-                            }
-                        }
-
-                        when (activeTab) {
-                            UserTab.ILLUST -> emitIllustTab(
-                                works = shownIllusts,
-                                rawNotEmpty = viewModel.illustFeed.items.isNotEmpty(),
-                                loading = viewModel.profileLoading || viewModel.illustFeed.loading,
-                                failed = viewModel.illustFeed.failed,
-                                error = viewModel.error,
-                                muted = muted,
-                                emptyText = t(R.string.local_ui_0123),
-                                gridState = gridState,
-                                selection = selection,
-                                favorites = favorites,
-                                onOpenDetail = onOpenDetail,
-                                onOpenLogin = onOpenLogin,
-                                onRetry = viewModel::retryActiveTab,
-                                keyPrefix = "i",
-                                stateHeight = tabFillHeight,
-                                stateTopPadding = tabStateTopPadding,
-                            )
-
-                            UserTab.MANGA -> emitIllustTab(
-                                works = shownManga,
-                                rawNotEmpty = viewModel.mangaFeed.items.isNotEmpty(),
-                                loading = viewModel.mangaFeed.loading,
-                                failed = viewModel.mangaFeed.failed,
-                                error = viewModel.error,
-                                muted = muted,
-                                emptyText = t(R.string.user_profile_empty_manga),
-                                gridState = gridState,
-                                selection = selection,
-                                favorites = favorites,
-                                onOpenDetail = onOpenDetail,
-                                onOpenLogin = onOpenLogin,
-                                onRetry = viewModel::retryActiveTab,
-                                keyPrefix = "m",
-                                stateHeight = tabFillHeight,
-                                stateTopPadding = tabStateTopPadding,
-                            )
-
-                            UserTab.MANGA_SERIES -> {
-                                if (shownMangaSeries.isEmpty()) {
-                                    userStateItem("state-ms", tabFillHeight, tabStateTopPadding) {
-                                        when {
-                                            viewModel.mangaSeriesFeed.loading -> LoadingNote()
-                                            viewModel.mangaSeriesFeed.failed -> LoadFailure(
-                                                viewModel.error,
-                                                onRetry = viewModel::retryActiveTab,
-                                            )
-                                            else -> EmptyState(
-                                                text = if (muted) {
-                                                    t(R.string.this_artist_muted_this_device)
-                                                } else {
-                                                    t(R.string.user_profile_empty_series)
-                                                },
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(
-                                        count = shownMangaSeries.size,
-                                        key = { index -> "ms-${shownMangaSeries[index].id}" },
-                                        span = { StaggeredGridItemSpan.FullLine },
-                                    ) { index ->
-                                        val series = shownMangaSeries[index]
-                                        UserMangaSeriesCard(
-                                            series = series,
-                                            onClick = { onOpenSeries(series.ref) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            UserTab.NOVEL -> emitNovelTab(
-                                novels = shownNovels,
-                                rawNotEmpty = viewModel.novelFeed.items.isNotEmpty(),
-                                loading = viewModel.novelFeed.loading,
-                                failed = viewModel.novelFeed.failed,
-                                error = viewModel.error,
-                                muted = muted,
-                                emptyText = t(R.string.local_ui_0121),
-                                requireLogin = false,
-                                gridState = gridState,
-                                onOpenNovel = onOpenNovel,
-                                onOpenLogin = onOpenLogin,
-                                onRetry = viewModel::retryActiveTab,
-                                keyPrefix = "n",
-                                stateHeight = tabFillHeight,
-                                stateTopPadding = tabStateTopPadding,
-                            )
-
-                            UserTab.NOVEL_SERIES -> {
-                                if (shownNovelSeries.isEmpty()) {
-                                    userStateItem("state-ns", tabFillHeight, tabStateTopPadding) {
-                                        when {
-                                            viewModel.novelSeriesFeed.loading -> LoadingNote()
-                                            viewModel.novelSeriesFeed.failed -> LoadFailure(
-                                                viewModel.error,
-                                                onRetry = viewModel::retryActiveTab,
-                                            )
-                                            else -> EmptyState(
-                                                text = if (muted) {
-                                                    t(R.string.this_artist_muted_this_device)
-                                                } else {
-                                                    t(R.string.user_profile_empty_series)
-                                                },
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(
-                                        count = shownNovelSeries.size,
-                                        key = { index -> "ns-${shownNovelSeries[index].id}" },
-                                        span = { StaggeredGridItemSpan.FullLine },
-                                    ) { index ->
-                                        val series = shownNovelSeries[index]
-                                        UserNovelSeriesCard(
-                                            series = series,
-                                            onClick = { onOpenSeries(series.ref) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            UserTab.BOOKMARKS -> {
-                                if (!AuthManager.isLoggedIn) {
-                                    userStateItem("state-bm-login", tabFillHeight, tabStateTopPadding) {
-                                        EmptyState(text = t(R.string.user_profile_sign_in_bookmarks)) {
-                                            FlatTextButton(
-                                                text = t(R.string.sign_in),
-                                                onClick = onOpenLogin,
-                                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            )
-                                        }
-                                    }
-                                } else if (bookmarkKind == 0) {
-                                    emitIllustTab(
-                                        works = shownBookmarkIllusts,
-                                        rawNotEmpty = viewModel.bookmarkIllustFeed.items.isNotEmpty(),
-                                        loading = viewModel.bookmarkIllustFeed.loading,
-                                        failed = viewModel.bookmarkIllustFeed.failed,
-                                        error = null,
-                                        muted = false,
-                                        emptyText = t(R.string.user_profile_empty_bookmarks),
-                                        gridState = gridState,
-                                        selection = selection,
-                                        favorites = favorites,
-                                        onOpenDetail = onOpenDetail,
-                                        onOpenLogin = onOpenLogin,
-                                        onRetry = viewModel::retryActiveTab,
-                                        keyPrefix = "bi",
-                                        stateHeight = tabFillHeight,
-                                        stateTopPadding = tabStateTopPadding,
-                                    )
-                                } else {
-                                    emitNovelTab(
-                                        novels = shownBookmarkNovels,
-                                        rawNotEmpty = viewModel.bookmarkNovelFeed.items.isNotEmpty(),
-                                        loading = viewModel.bookmarkNovelFeed.loading,
-                                        failed = viewModel.bookmarkNovelFeed.failed,
-                                        error = null,
-                                        muted = false,
-                                        emptyText = t(R.string.user_profile_empty_bookmarks),
-                                        requireLogin = true,
-                                        gridState = gridState,
-                                        onOpenNovel = onOpenNovel,
-                                        onOpenLogin = onOpenLogin,
-                                        onRetry = viewModel::retryActiveTab,
-                                        keyPrefix = "bn",
-                                        stateHeight = tabFillHeight,
-                                        stateTopPadding = tabStateTopPadding,
-                                    )
-                                }
-                            }
-
-                            UserTab.REQUESTS -> {
-                                if (!AuthManager.isLoggedIn) {
-                                    userStateItem("state-req-login", tabFillHeight, tabStateTopPadding) {
-                                        EmptyState(text = t(R.string.user_profile_sign_in_requests)) {
-                                            FlatTextButton(
-                                                text = t(R.string.sign_in),
-                                                onClick = onOpenLogin,
-                                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            )
-                                        }
-                                    }
-                                } else if (shownRequests.isEmpty()) {
-                                    userStateItem("state-req", tabFillHeight, tabStateTopPadding) {
-                                        when {
-                                            viewModel.requestsLoading -> LoadingNote()
-                                            viewModel.requestsFailed -> LoadFailure(null, onRetry = viewModel::retryActiveTab)
-                                            else -> EmptyState(
-                                                text = if (muted) {
-                                                    t(R.string.this_artist_muted_this_device)
-                                                } else {
-                                                    t(R.string.user_profile_empty_requests)
-                                                },
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(
-                                        count = shownRequests.size,
-                                        key = { index -> "req-${shownRequests[index].id}" },
-                                        span = { StaggeredGridItemSpan.FullLine },
-                                    ) { index ->
-                                        val plan = shownRequests[index]
-                                        UserRequestPlanCard(
-                                            plan = plan,
-                                            onClick = {
-                                                ExternalOpen.open(
-                                                    context,
-                                                    "https://www.pixiv.net/request/plans/${plan.id}",
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            UserTab.PROFILE -> when {
-                                profile == null && viewModel.profileLoading -> {
-                                    userStateItem("state-profile", tabFillHeight, tabStateTopPadding) { LoadingNote() }
-                                }
-                                profile == null && viewModel.error != null -> {
-                                    userStateItem("state-profile", tabFillHeight, tabStateTopPadding) {
-                                        LoadFailure(viewModel.error, onRetry = viewModel::load)
-                                    }
-                                }
-                                else -> userProfileInfoItems(
-                                    userId = userId,
-                                    profile = profile,
-                                    relatedArtists = shownRelated,
-                                    relatedLoading = viewModel.relatedLoading,
-                                    relatedFailed = viewModel.relatedFailed,
-                                    onRetryRelated = viewModel::retryActiveTab,
-                                    onPreviewImage = { openPreview(it) },
-                                    hiddenPreviewUrl = hiddenPreviewUrl,
-                                    onOpenUser = onOpenUser,
-                                    onOpenRelation = { kind ->
-                                        onOpenUserRelations(
-                                            userId,
-                                            profile?.name?.takeIf { it.isNotBlank() } ?: t(R.string.artist_with_id).format(userId),
-                                            kind,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                        // 空态 / 加载 / 失败本身占一屏高（内容落在 0.2 屏位置）；
-                        // 有内容的分类不在底部追加空白屏，滚到底即内容结束。
-                        val activeTabShowsState = when (activeTab) {
-                            UserTab.ILLUST -> shownIllusts.isEmpty()
-                            UserTab.MANGA -> shownManga.isEmpty()
-                            UserTab.MANGA_SERIES -> shownMangaSeries.isEmpty()
-                            UserTab.NOVEL -> shownNovels.isEmpty()
-                            UserTab.NOVEL_SERIES -> shownNovelSeries.isEmpty()
-                            UserTab.BOOKMARKS -> !AuthManager.isLoggedIn ||
+                    }
+                    // 空态 / 加载 / 失败本身占一屏高（内容落在 0.2 屏位置）；
+                    // 有内容的分类不在底部追加空白屏，滚到底即内容结束。
+                    val activeTabShowsState = when (activeTab) {
+                        UserTab.ILLUST -> shownIllusts.isEmpty()
+                        UserTab.MANGA -> shownManga.isEmpty()
+                        UserTab.MANGA_SERIES -> shownMangaSeries.isEmpty()
+                        UserTab.NOVEL -> shownNovels.isEmpty()
+                        UserTab.NOVEL_SERIES -> shownNovelSeries.isEmpty()
+                        UserTab.BOOKMARKS ->
+                            !AuthManager.isLoggedIn ||
                                 (if (bookmarkKind == 0) shownBookmarkIllusts.isEmpty() else shownBookmarkNovels.isEmpty())
-                            UserTab.REQUESTS -> !AuthManager.isLoggedIn || shownRequests.isEmpty()
-                            UserTab.PROFILE -> profile == null
-                        }
-                        val activeTabPaginates = when (activeTab) {
-                            UserTab.ILLUST, UserTab.MANGA, UserTab.MANGA_SERIES,
-                            UserTab.NOVEL, UserTab.NOVEL_SERIES -> true
-                            UserTab.BOOKMARKS -> AuthManager.isLoggedIn
-                            UserTab.REQUESTS, UserTab.PROFILE -> false
-                        }
-                        if (!activeTabShowsState && activeTabPaginates && (viewModel.activeFeedFailed || viewModel.activeEndReached)) {
-                            item(
-                                key = "tab-tail-${activeTab.name}-$bookmarkKind",
-                                span = StaggeredGridItemSpan.FullLine,
+                        UserTab.REQUESTS -> !AuthManager.isLoggedIn || shownRequests.isEmpty()
+                        UserTab.PROFILE -> profile == null
+                    }
+                    val activeTabPaginates = when (activeTab) {
+                        UserTab.ILLUST, UserTab.MANGA, UserTab.MANGA_SERIES,
+                        UserTab.NOVEL, UserTab.NOVEL_SERIES,
+                        -> true
+                        UserTab.BOOKMARKS -> AuthManager.isLoggedIn
+                        UserTab.REQUESTS, UserTab.PROFILE -> false
+                    }
+                    if (!activeTabShowsState && activeTabPaginates && (viewModel.activeFeedFailed || viewModel.activeEndReached)) {
+                        item(
+                            key = "tab-tail-${activeTab.name}-$bookmarkKind",
+                            span = StaggeredGridItemSpan.FullLine,
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (viewModel.activeFeedFailed) {
-                                        RetryNote(onRetry = viewModel::loadMoreActiveTab)
-                                    } else {
-                                        NexioText(
-                                            text = t(R.string.local_ui_0031),
-                                            style = NexioTheme.textStyles.footnote2,
-                                            fontSize = 14.sp,
-                                            color = NexioTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                if (viewModel.activeFeedFailed) {
+                                    RetryNote(onRetry = viewModel::loadMoreActiveTab)
+                                } else {
+                                    NexioText(
+                                        text = t(R.string.local_ui_0031),
+                                        style = NexioTheme.textStyles.footnote2,
+                                        fontSize = 14.sp,
+                                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
-
-            }
-        },
-        overlay = { _, backdrop ->
-            UserTopBar(
-                title = displayName,
-                showTitle = pastHero || selection.editing,
-                solid = topBarMaterial.alpha(),
-                backdrop = backdrop,
-                editing = selection.editing,
-                allSelected = selection.allSelected(editableWorks),
-                onBack = onBack,
-                onExitEditing = selection::exit,
-                onToggleSelectAll = { selection.toggleAll(editableWorks) },
-                onMoreSlotPositioned = { top, right ->
-                    moreSlotTopPx.floatValue = top
-                    moreSlotRightPx.floatValue = right
-                },
-                onReturnToTop = {
-                    scope.launch { gridState.smoothScrollToTop(density) }
-                },
-            )
-            if (tabsPinned) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(top = 46.dp),
-                ) {
-                    if (tabsReady) {
-                        UserTabBar(
-                            tabs = tabs,
-                            selected = activeTab,
-                            counts = tabCounts,
-                            onSelect = { viewModel.selectTab(it) },
-                            bleed = 0.dp,
-                            horizontalPadding = 16.dp,
-                            contentPadding = 16.dp,
-                            glassBackdrop = backdrop,
-                        )
-                    } else {
-                        UserTabBarSkeleton(horizontalPadding = 16.dp, glassBackdrop = backdrop)
                     }
                 }
-            }
-            IllustEditBottomBar(
-                selection = selection,
-                actionSet = actionSet,
-                backdrop = backdrop,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-            if (!selection.editing) {
-                if (showMore) {
+            },
+            overlay = { _, backdrop ->
+                UserTopBar(
+                    title = displayName,
+                    showTitle = pastHero || selection.editing,
+                    solid = topBarMaterial.alpha(),
+                    backdrop = backdrop,
+                    editing = selection.editing,
+                    allSelected = selection.allSelected(editableWorks),
+                    onBack = onBack,
+                    onExitEditing = selection::exit,
+                    onToggleSelectAll = { selection.toggleAll(editableWorks) },
+                    onMoreSlotPositioned = { top, right ->
+                        moreSlotTopPx.floatValue = top
+                        moreSlotRightPx.floatValue = right
+                    },
+                    onReturnToTop = {
+                        scope.launch { gridState.smoothScrollToTop(density) }
+                    },
+                )
+                if (tabsPinned) {
                     Box(
-                        Modifier
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(top = 46.dp),
+                    ) {
+                        if (tabsReady) {
+                            UserTabBar(
+                                tabs = tabs,
+                                selected = activeTab,
+                                counts = tabCounts,
+                                onSelect = { viewModel.selectTab(it) },
+                                bleed = 0.dp,
+                                horizontalPadding = 16.dp,
+                                contentPadding = 16.dp,
+                                glassBackdrop = backdrop,
+                            )
+                        } else {
+                            UserTabBarSkeleton(horizontalPadding = 16.dp, glassBackdrop = backdrop)
+                        }
+                    }
+                }
+                IllustEditBottomBar(
+                    selection = selection,
+                    actionSet = actionSet,
+                    backdrop = backdrop,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                if (!selection.editing) {
+                    if (showMore) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .zIndex(2f)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { showMore = false },
+                        )
+                    }
+                    // 右上角更多：按顶栏更多槽位定位 MorphDropdownMenu，收起态视觉仍由顶栏圆钮呈现
+                    Box(
+                        modifier = Modifier
                             .fillMaxSize()
                             .zIndex(2f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { showMore = false },
-                    )
+                            .onGloballyPositioned {
+                                val pos = it.positionInRoot()
+                                moreOverlayLeftPx.floatValue = pos.x
+                                moreOverlayTopPx.floatValue = pos.y
+                                moreOverlayWidthPx.floatValue = it.size.width.toFloat()
+                            }
+                            .graphicsLayer {
+                                clip = false
+                                val shadowPaddingPx = MorphDropdownShadowPadding.toPx()
+                                val measured = moreSlotTopPx.floatValue - moreOverlayTopPx.floatValue - shadowPaddingPx
+                                translationY = if (measured > 0f) measured else 0f
+                            }
+                            .offset {
+                                IntOffset(
+                                    x = (
+                                        moreSlotRightPx.floatValue -
+                                            (moreOverlayLeftPx.floatValue + moreOverlayWidthPx.floatValue)
+                                        ).roundToInt() + MorphDropdownShadowPadding.roundToPx(),
+                                    y = 0,
+                                )
+                            },
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        UserMoreMenu(
+                            show = showMore,
+                            backdrop = backdrop,
+                            fraction = moreFraction,
+                            solid = topBarMaterial.alpha(),
+                            onDismiss = { showMore = false },
+                            onExpand = { showMore = true },
+                            onShare = {
+                                showMore = false
+                                shareArtist()
+                            },
+                            onCopyUid = {
+                                showMore = false
+                                copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
+                            },
+                            onCopyLink = {
+                                showMore = false
+                                copyText("url", "https://www.pixiv.net/users/$userId", t(R.string.link_copied))
+                            },
+                            onOpenBrowser = {
+                                showMore = false
+                                ExternalOpen.open(context, "https://www.pixiv.net/users/$userId")
+                            },
+                            onRefresh = {
+                                showMore = false
+                                viewModel.refresh()
+                            },
+                        )
+                    }
                 }
-                // 右上角更多：按顶栏更多槽位定位 MorphDropdownMenu，收起态视觉仍由顶栏圆钮呈现
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(2f)
-                        .onGloballyPositioned {
-                            val pos = it.positionInRoot()
-                            moreOverlayLeftPx.floatValue = pos.x
-                            moreOverlayTopPx.floatValue = pos.y
-                            moreOverlayWidthPx.floatValue = it.size.width.toFloat()
-                        }
-                        .graphicsLayer {
-                            clip = false
-                            val shadowPaddingPx = MorphDropdownShadowPadding.toPx()
-                            val measured = moreSlotTopPx.floatValue - moreOverlayTopPx.floatValue - shadowPaddingPx
-                            translationY = if (measured > 0f) measured else 0f
-                        }
-                        .offset {
-                            IntOffset(
-                                x = (
-                                    moreSlotRightPx.floatValue -
-                                        (moreOverlayLeftPx.floatValue + moreOverlayWidthPx.floatValue)
-                                    ).roundToInt() + MorphDropdownShadowPadding.roundToPx(),
-                                y = 0,
-                            )
-                        },
-                    contentAlignment = Alignment.TopEnd,
-                ) {
-                    UserMoreMenu(
-                        show = showMore,
-                        backdrop = backdrop,
-                        fraction = moreFraction,
-                        solid = topBarMaterial.alpha(),
-                        onDismiss = { showMore = false },
-                        onExpand = { showMore = true },
-                        onShare = {
-                            showMore = false
-                            shareArtist()
-                        },
-                        onCopyUid = {
-                            showMore = false
-                            copyText("uid", userId.toString(), t(R.string.user_profile_uid_copied))
-                        },
-                        onCopyLink = {
-                            showMore = false
-                            copyText("url", "https://www.pixiv.net/users/$userId", t(R.string.link_copied))
-                        },
-                        onOpenBrowser = {
-                            showMore = false
-                            ExternalOpen.open(context, "https://www.pixiv.net/users/$userId")
-                        },
-                        onRefresh = {
-                            showMore = false
-                            viewModel.refresh()
-                        },
-                    )
-                }
-            }
-        },
-    )
-    ViewerOverlayHost(state = viewerHost, onOpenAi = {})
+            },
+        )
+        ViewerOverlayHost(state = viewerHost, onOpenAi = {})
     }
 }
 

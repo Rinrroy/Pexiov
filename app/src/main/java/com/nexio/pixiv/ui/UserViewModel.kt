@@ -331,15 +331,46 @@ internal class UserViewModel(
             val feedHasItems: Boolean
             val feedEnd: Boolean
             when (activeTab) {
-                UserTab.ILLUST -> { feedLoaded = illustFeed.loaded; feedHasItems = illustFeed.items.isNotEmpty(); feedEnd = illustFeed.endReached }
-                UserTab.MANGA -> { feedLoaded = mangaFeed.loaded; feedHasItems = mangaFeed.items.isNotEmpty(); feedEnd = mangaFeed.endReached }
-                UserTab.MANGA_SERIES -> { feedLoaded = mangaSeriesFeed.loaded; feedHasItems = mangaSeriesFeed.items.isNotEmpty(); feedEnd = mangaSeriesFeed.endReached }
-                UserTab.NOVEL -> { feedLoaded = novelFeed.loaded; feedHasItems = novelFeed.items.isNotEmpty(); feedEnd = novelFeed.endReached }
-                UserTab.NOVEL_SERIES -> { feedLoaded = novelSeriesFeed.loaded; feedHasItems = novelSeriesFeed.items.isNotEmpty(); feedEnd = novelSeriesFeed.endReached }
+                UserTab.ILLUST -> {
+                    feedLoaded = illustFeed.loaded
+                    feedHasItems = illustFeed.items.isNotEmpty()
+                    feedEnd =
+                        illustFeed.endReached
+                }
+                UserTab.MANGA -> {
+                    feedLoaded = mangaFeed.loaded
+                    feedHasItems = mangaFeed.items.isNotEmpty()
+                    feedEnd =
+                        mangaFeed.endReached
+                }
+                UserTab.MANGA_SERIES -> {
+                    feedLoaded = mangaSeriesFeed.loaded
+                    feedHasItems = mangaSeriesFeed.items.isNotEmpty()
+                    feedEnd =
+                        mangaSeriesFeed.endReached
+                }
+                UserTab.NOVEL -> {
+                    feedLoaded = novelFeed.loaded
+                    feedHasItems = novelFeed.items.isNotEmpty()
+                    feedEnd =
+                        novelFeed.endReached
+                }
+                UserTab.NOVEL_SERIES -> {
+                    feedLoaded = novelSeriesFeed.loaded
+                    feedHasItems = novelSeriesFeed.items.isNotEmpty()
+                    feedEnd =
+                        novelSeriesFeed.endReached
+                }
                 UserTab.BOOKMARKS -> if (bookmarkKind == 0) {
-                    feedLoaded = bookmarkIllustFeed.loaded; feedHasItems = bookmarkIllustFeed.items.isNotEmpty(); feedEnd = bookmarkIllustFeed.endReached
+                    feedLoaded = bookmarkIllustFeed.loaded
+                    feedHasItems = bookmarkIllustFeed.items.isNotEmpty()
+                    feedEnd =
+                        bookmarkIllustFeed.endReached
                 } else {
-                    feedLoaded = bookmarkNovelFeed.loaded; feedHasItems = bookmarkNovelFeed.items.isNotEmpty(); feedEnd = bookmarkNovelFeed.endReached
+                    feedLoaded = bookmarkNovelFeed.loaded
+                    feedHasItems = bookmarkNovelFeed.items.isNotEmpty()
+                    feedEnd =
+                        bookmarkNovelFeed.endReached
                 }
                 UserTab.REQUESTS, UserTab.PROFILE -> return false
             }

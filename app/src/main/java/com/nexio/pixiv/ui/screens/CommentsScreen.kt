@@ -1,6 +1,5 @@
 package com.nexio.pixiv.ui.screens
 
-import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
