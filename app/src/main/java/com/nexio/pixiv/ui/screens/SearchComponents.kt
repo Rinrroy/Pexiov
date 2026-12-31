@@ -411,17 +411,22 @@ private suspend fun fetchTagSuggestions(word: String, language: String, owner: L
         call.enqueue(
             object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(e)
+                    // 输入变化会取消旧请求；取消后的回调不再恢复 continuation。
+                    if (continuation.isActive) continuation.resumeWithException(e)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
                     val result = runCatching {
                         response.use {
                             check(it.isSuccessful)
                             TagCompletion.parse(it.body?.string().orEmpty())
                         }
                     }
-                    continuation.resumeWith(result)
+                    if (continuation.isActive) continuation.resumeWith(result)
                 }
             },
         )

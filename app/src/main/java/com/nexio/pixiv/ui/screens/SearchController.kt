@@ -23,6 +23,7 @@ import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.PremiumBorrowManager
 import com.nexio.pixiv.data.RecommendedTag
 import com.nexio.pixiv.data.SearchHistory
+import com.nexio.pixiv.data.SearchInputPolicy
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.SearchTarget
@@ -251,7 +252,7 @@ internal class SearchController(
     }
 
     fun doSearch(word: String, bypassCache: Boolean = false) {
-        val w = word.trim()
+        val w = SearchInputPolicy.sanitize(word)
         if (w.isEmpty()) return
         val parsed = SearchQuery.parse(w)
         if (parsed.isEmpty) {
@@ -287,15 +288,20 @@ internal class SearchController(
         tagInfo = null
         val wantUser = SearchSession.searchType == 1 && AuthManager.isLoggedIn
         val wantNovel = SearchSession.searchType == 2
-        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师 / 小说模式除外，与检索范围无关）
-        if (!wantUser && !wantNovel &&
-            parsed.isKeywordOnly && parsed.keywords.size == 1 &&
-            parsed.keywordWord.length >= 6 && parsed.keywordWord.all { it.isDigit() }
-        ) {
+        // 纯数字关键词且够长：当作作品 PID，直接开详情页（画师 / 小说模式除外，与检索范围无关）。
+        // 全角数字、前导 0、超出 Long 的超长数字串不再落到 illustDetail(0)；非法值按普通关键词搜索。
+        val pid = SearchInputPolicy.pidSearchId(parsed)
+        if (!wantUser && !wantNovel && pid != null) {
             loading = true
             SearchSession.resetResults()
             jobs.search = scope.launch {
-                val illust = repository.illustDetail(parsed.keywordWord.toLongOrNull() ?: 0L)
+                val illust = try {
+                    repository.illustDetail(pid)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
                 ensureActive()
                 loading = false
                 when {
