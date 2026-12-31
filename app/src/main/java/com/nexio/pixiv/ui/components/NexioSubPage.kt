@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
@@ -44,6 +45,8 @@ fun NexioSubPage(
     recordKey: Any? = null,
     endAction: (@Composable BoxScope.(backdrop: GlassBackdrop, backdropAlpha: Float, shadowAlpha: Float) -> Unit)? = null,
     headerOverlay: (@Composable ColumnScope.(SharedScrollBehavior, GlassBackdrop) -> Unit)? = null,
+    /** 悬浮回顶按钮在底部浮层之上的额外留白；底部有固定输入 / 编辑面板的页面应调大。 */
+    backToTopBottomPadding: Dp = 76.dp,
     /** 底部浮层（例如提交按钮）：画在采样层之外，同样拿得到页面的 [GlassBackdrop]。 */
     bottomOverlay: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     content: @Composable (scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop, resample: Int) -> Unit,
@@ -60,6 +63,7 @@ fun NexioSubPage(
         DetailPageBackdrop(
             modifier = modifier,
             recordKey = recordKey to resampleEpoch,
+            backToTopBottomPadding = backToTopBottomPadding,
             headerOverlay = headerOverlay,
             // 顶栏与渐进模糊放在固定头部槽位：头部有额外控件时糊带按标准加高，且始终压在玻璃控件之下。
             headerBlur = { sb, backdrop ->

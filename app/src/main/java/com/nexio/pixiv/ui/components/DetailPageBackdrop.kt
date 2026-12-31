@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,8 @@ fun DetailPageBackdrop(
     headerBlur: (@Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit)? = null,
     /** overlay 槽是否渲染折叠顶栏；false 时 headerOverlay 直接顶到状态栏、不随滚动折叠。 */
     overlayTopBar: Boolean = true,
+    /** 悬浮回顶按钮在底部浮层之上的额外留白；底部有固定输入 / 编辑面板的页面应调大。 */
+    backToTopBottomPadding: Dp = 76.dp,
     overlay: @Composable BoxScope.(scrollBehavior: SharedScrollBehavior, backdrop: GlassBackdrop) -> Unit,
 ) {
     val contentBackdrop = rememberLayerBackdrop()
@@ -75,6 +78,7 @@ fun DetailPageBackdrop(
     val topBarMaterial = rememberTopBarMaterialState(scrollBehavior)
     // 页面级回顶控制器：内容层经 scrollEdge 接线的滚动容器自动登记，顶栏点击时触发。
     val scrollToTop = remember { ScrollToTopController() }
+    val topDoubleTapAreaHeight = rememberTopDoubleTapAreaHeight()
 
     // 二级页自己的弹层采样层：根部的 LocalOverlayDialogBackdrop 指向主页采样层，
     // 不覆盖的话搜索筛选 / 弹窗会去采被盖住的主页旧帧，玻璃出现残影、错位与透出。
@@ -83,7 +87,11 @@ fun DetailPageBackdrop(
         LocalTopBarMaterial provides topBarMaterial,
         LocalScrollToTopController provides scrollToTop,
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .topAreaDoubleTapToTop(scrollToTop, topDoubleTapAreaHeight),
+        ) {
             // Box 最后测量 matchParentSize 子项，让顶栏先写入 currentHeightPx。
             // 内容仍然最先绘制，首次录制时可直接使用正确的展开高度。
             Box(
@@ -125,6 +133,13 @@ fun DetailPageBackdrop(
                 }
             }
             overlay(scrollBehavior, contentBackdrop)
+            BackToTopButton(
+                controller = scrollToTop,
+                backdrop = contentBackdrop,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = bottomFloatingPadding() + backToTopBottomPadding),
+            )
         }
     }
 }

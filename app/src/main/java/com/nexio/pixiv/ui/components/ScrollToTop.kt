@@ -6,6 +6,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -29,16 +32,68 @@ import kotlinx.coroutines.launch
  */
 @Stable
 class ScrollToTopController {
-    private val targets = mutableListOf<() -> Unit>()
+    private val targets = mutableListOf<ScrollTarget>()
+    private var nextToken = 0L
+
+    /** 悬浮「回到顶部」按钮是否可见：至少一个已登记滚动容器越过阈值。 */
+    var canScrollToTop by mutableStateOf(false)
+        private set
 
     /** 登记一个回顶动作，返回注销句柄。 */
     fun register(target: () -> Unit): () -> Unit {
-        targets += target
-        return { targets -= target }
+        val entry = ScrollTarget(target = target)
+        targets += entry
+        return { targets -= entry }
+    }
+
+    /** 登记一个参与距离跟踪的滚动容器；回顶动作由 scrollEdge 的节点登记。 */
+    internal fun registerTracked(): TrackedScrollRegistration {
+        val token = nextToken++
+        targets += ScrollTarget(token = token, target = {})
+        return TrackedScrollRegistration(this, token)
+    }
+
+    internal fun updateTracked(token: Long, scrolled: Boolean) {
+        val entry = targets.firstOrNull { it.token == token } ?: return
+        if (entry.scrolled == scrolled) return
+        entry.scrolled = scrolled
+        refreshVisibility()
+    }
+
+    internal fun unregisterTracked(token: Long) {
+        if (targets.removeAll { it.token == token }) refreshVisibility()
+    }
+
+    private fun refreshVisibility() {
+        canScrollToTop = targets.any { it.scrolled }
     }
 
     fun scrollToTop() {
-        targets.toList().forEach { it() }
+        targets.toList().forEach { it.target() }
+    }
+
+    private class ScrollTarget(
+        val token: Long? = null,
+        val target: () -> Unit,
+        var scrolled: Boolean = false,
+    )
+}
+
+/** 距离跟踪登记句柄：注销幂等，重复更新注销后无效。 */
+internal class TrackedScrollRegistration(
+    private val controller: ScrollToTopController,
+    private val token: Long,
+) {
+    private var active = true
+
+    fun updateScrolled(scrolled: Boolean) {
+        if (active) controller.updateTracked(token, scrolled)
+    }
+
+    fun unregister() {
+        if (!active) return
+        active = false
+        controller.unregisterTracked(token)
     }
 }
 
@@ -65,6 +120,7 @@ fun Modifier.scrollEdge(
     nestedScrollToParent: Boolean = true,
 ): Modifier = this.nexioScrollEdge(state, behavior, overscroll, nestedScrollToParent)
     .then(ScrollTopTargetElement { density -> state.smoothScrollToTop(density) })
+    .trackBackToTop(ScrollTopSource.LazyList(state))
 
 /** 见上（交错网格版）。 */
 fun Modifier.scrollEdge(
@@ -74,6 +130,7 @@ fun Modifier.scrollEdge(
     nestedScrollToParent: Boolean = true,
 ): Modifier = this.nexioScrollEdge(state, behavior, overscroll, nestedScrollToParent)
     .then(ScrollTopTargetElement { density -> state.smoothScrollToTop(density) })
+    .trackBackToTop(ScrollTopSource.StaggeredGrid(state))
 
 /** 见上（ScrollState 版）。 */
 fun Modifier.scrollEdge(
@@ -83,6 +140,7 @@ fun Modifier.scrollEdge(
     nestedScrollToParent: Boolean = true,
 ): Modifier = this.nexioScrollEdge(state, behavior, overscroll, nestedScrollToParent)
     .then(ScrollTopTargetElement { density -> state.smoothScrollToTop(density) })
+    .trackBackToTop(ScrollTopSource.Scroll(state))
 
 private class ScrollTopTargetElement(
     private val scroll: suspend (Density) -> Unit,

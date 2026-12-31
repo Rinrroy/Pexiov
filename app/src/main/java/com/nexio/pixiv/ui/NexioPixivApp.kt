@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
@@ -78,6 +79,8 @@ import com.nexio.pixiv.data.PrivacyConsent
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.themeModeFromPrefs
+import com.nexio.pixiv.ui.components.BackToTopButton
+import com.nexio.pixiv.ui.components.BottomBarHeight
 import com.nexio.pixiv.ui.components.DockBlurRadiusPx
 import com.nexio.pixiv.ui.components.DockExitScale
 import com.nexio.pixiv.ui.components.DockMotionEasing
@@ -94,8 +97,10 @@ import com.nexio.pixiv.ui.components.dockShouldDrawLayer
 import com.nexio.pixiv.ui.components.rememberEditBarHost
 import com.nexio.pixiv.ui.components.rememberMainContentMustRecord
 import com.nexio.pixiv.ui.components.rememberPexiovWindowForm
+import com.nexio.pixiv.ui.components.rememberTopDoubleTapAreaHeight
 import com.nexio.pixiv.ui.components.tabletNavExpandSampleTrack
 import com.nexio.pixiv.ui.components.tabletNavRailStartPadding
+import com.nexio.pixiv.ui.components.topAreaDoubleTapToTop
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import com.nexio.pixiv.ui.morph.DetailHeroRegistry
 import com.nexio.pixiv.ui.morph.DetailMorphHostState
@@ -1295,7 +1300,15 @@ private fun NexioPixivAppContent(
                                         NovelCoverStack(novelSessions, stack.isEmpty(), novelPageContent)
                                     },
                                 ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
+                                    val topDoubleTapAreaHeight = rememberTopDoubleTapAreaHeight()
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .topAreaDoubleTapToTop(
+                                                controller = homeScrollTops.getValue(activeTab),
+                                                topAreaHeight = topDoubleTapAreaHeight,
+                                            ),
+                                    ) {
                                         Scaffold(
                                             modifier = Modifier.fillMaxSize(),
                                             containerColor = Color.Transparent,
@@ -1418,6 +1431,20 @@ private fun NexioPixivAppContent(
                                                 }
                                             }
                                         }
+                                        BackToTopButton(
+                                            controller = homeScrollTops.getValue(activeTab),
+                                            backdrop = contentBackdrop,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(
+                                                    end = 20.dp,
+                                                    bottom = if (isTablet) {
+                                                        bottomFloatingPadding() + 12.dp
+                                                    } else {
+                                                        bottomFloatingPadding() + BottomBarHeight + 16.dp
+                                                    },
+                                                ),
+                                        )
                                     }
                                 }
                             }

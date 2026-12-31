@@ -206,6 +206,8 @@ internal fun CommentsScreen(
             onBack = onBack,
             modifier = Modifier.fillMaxSize(),
             recordKey = listOf(workId, items.size, loading, error, replies.size, replyExpanded.size),
+            // 评论输入卡片固定在底部且会随输入行数长高，回顶按钮抬到输入面板之上。
+            backToTopBottomPadding = 240.dp,
             bottomOverlay = { _, backdrop ->
                 if (!closed) {
                     CommentComposerPanel(
