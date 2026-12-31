@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -16,6 +17,8 @@ import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.ui.components.EditBarHost
+import com.nexio.pixiv.ui.components.LocalScrollToTopController
+import com.nexio.pixiv.ui.components.ScrollToTopController
 import com.nexio.pixiv.ui.screens.FeedScreen
 import com.nexio.pixiv.ui.screens.RankingScreen
 import com.nexio.pixiv.ui.screens.RecommendScreen
@@ -49,6 +52,8 @@ internal fun MainPagerContent(
     recommendEditBar: EditBarHost? = null,
     /** 动态页编辑底栏宿主：动态页长按多选上报这里，由主界面底栏槽位绘制。 */
     feedEditBar: EditBarHost? = null,
+    /** 每个主页签自己的回顶控制器：顶栏点击只回顶当前页签，不影响预挂的相邻页。 */
+    scrollTopControllers: Map<HomeTab, ScrollToTopController>,
 ) {
     // 四个页面常驻后，父层任何重组都会重跑这里：固定跳转回调实例，避免页面参数每帧变化导致整页重组。
     val pushLatest = rememberUpdatedState(onPush)
@@ -85,67 +90,70 @@ internal fun MainPagerContent(
         onGestureStart = onUserDragStart,
         onGestureEnd = onUserDragEnd,
     ) { current ->
-        when (HomeTab.entries[current]) {
-            HomeTab.RECOMMEND -> RecommendScreen(
-                viewModel = recommendViewModel,
-                listState = recommendScroll,
-                gridState = recommendGrid,
-                scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
-                onOpenDetail = openDetail,
-                onOpenLogin = openLogin,
-                onOpenPixivision = openPixivision,
-                favorites = favorites,
-                onOpenNovel = openNovel,
-                editBar = recommendEditBar,
-            )
-            HomeTab.RANKING -> RankingScreen(
-                viewModel = rankingViewModel,
-                listState = rankingScroll,
-                scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
-                onOpenDetail = openDetail,
-                featuredMenu = featuredMenu,
-                favorites = favorites,
-                onOpenUser = openUser,
-                onOpenBrowseSettings = openBrowseSettings,
-                editBar = rankingEditBar,
-            )
-            HomeTab.FEED -> FeedScreen(
-                viewModel = feedViewModel,
-                scrollBehavior = scrollBehaviors.getValue(HomeTab.FEED),
-                favorites = favorites,
-                onOpenDetail = openDetail,
-                onOpenUser = openUser,
-                onOpenLogin = openLogin,
-                onOpenNovel = openNovel,
-                onOpenSeries = openSeries,
-                editBar = feedEditBar,
-            )
-            HomeTab.PROFILE -> SettingsScreen(
-                backdrop = contentBackdrop,
-                scrollBehavior = scrollBehaviors.getValue(HomeTab.PROFILE),
-                updates = updates,
-                onOpenUpdate = openUpdate,
-                onLogin = openLogin,
-                onTokenLogin = openTokenLogin,
-                onAccount = openAccount,
-                favorites = favorites,
-                onOpenFavorites = openFavorites,
-                onOpenProfile = openUser,
-                onOpenFollowing = openFollowing,
-                onOpenMutes = openMutes,
-                onOpenCache = openCache,
-                onLogout = onLogout,
-                syncing = syncing,
-                onOpenSeriesShelf = openSeriesShelf,
-                onOpenDownloads = openDownloads,
-                onSyncFavorites = onSyncFavorites,
-                onOpenFeedback = openFeedback,
-                onOpenDonate = openDonate,
-                onOpenCollections = openCollections,
-                onOpenHistory = openHistory,
-                onOpenFanbox = openFanbox,
-                onOpenDetail = openDetail,
-            )
+        val tab = HomeTab.entries[current]
+        CompositionLocalProvider(LocalScrollToTopController provides scrollTopControllers.getValue(tab)) {
+            when (tab) {
+                HomeTab.RECOMMEND -> RecommendScreen(
+                    viewModel = recommendViewModel,
+                    listState = recommendScroll,
+                    gridState = recommendGrid,
+                    scrollBehavior = scrollBehaviors.getValue(HomeTab.RECOMMEND),
+                    onOpenDetail = openDetail,
+                    onOpenLogin = openLogin,
+                    onOpenPixivision = openPixivision,
+                    favorites = favorites,
+                    onOpenNovel = openNovel,
+                    editBar = recommendEditBar,
+                )
+                HomeTab.RANKING -> RankingScreen(
+                    viewModel = rankingViewModel,
+                    listState = rankingScroll,
+                    scrollBehavior = scrollBehaviors.getValue(HomeTab.RANKING),
+                    onOpenDetail = openDetail,
+                    featuredMenu = featuredMenu,
+                    favorites = favorites,
+                    onOpenUser = openUser,
+                    onOpenBrowseSettings = openBrowseSettings,
+                    editBar = rankingEditBar,
+                )
+                HomeTab.FEED -> FeedScreen(
+                    viewModel = feedViewModel,
+                    scrollBehavior = scrollBehaviors.getValue(HomeTab.FEED),
+                    favorites = favorites,
+                    onOpenDetail = openDetail,
+                    onOpenUser = openUser,
+                    onOpenLogin = openLogin,
+                    onOpenNovel = openNovel,
+                    onOpenSeries = openSeries,
+                    editBar = feedEditBar,
+                )
+                HomeTab.PROFILE -> SettingsScreen(
+                    backdrop = contentBackdrop,
+                    scrollBehavior = scrollBehaviors.getValue(HomeTab.PROFILE),
+                    updates = updates,
+                    onOpenUpdate = openUpdate,
+                    onLogin = openLogin,
+                    onTokenLogin = openTokenLogin,
+                    onAccount = openAccount,
+                    favorites = favorites,
+                    onOpenFavorites = openFavorites,
+                    onOpenProfile = openUser,
+                    onOpenFollowing = openFollowing,
+                    onOpenMutes = openMutes,
+                    onOpenCache = openCache,
+                    onLogout = onLogout,
+                    syncing = syncing,
+                    onOpenSeriesShelf = openSeriesShelf,
+                    onOpenDownloads = openDownloads,
+                    onSyncFavorites = onSyncFavorites,
+                    onOpenFeedback = openFeedback,
+                    onOpenDonate = openDonate,
+                    onOpenCollections = openCollections,
+                    onOpenHistory = openHistory,
+                    onOpenFanbox = openFanbox,
+                    onOpenDetail = openDetail,
+                )
+            }
         }
     }
 }

@@ -200,4 +200,44 @@ internal object PexiovIcons {
     )
     val Privacy = glyph("Privacy", "M12 2L20 5V11Q20 18 12 22Q4 18 4 11V5ZM9 11.8L11.2 14L15.5 9.7")
     val About = glyph("About", "M12 2.6A9.4 9.4 0 1 0 12 21.4A9.4 9.4 0 1 0 12 2.6ZM12 11V16.5M12 7.4V7.6")
+
+    // 作者资料字段与创作环境图标（统一线形圆头，与上面图标同粗细）
+    val Work = glyph(
+        "Work",
+        "M9 7V5.5Q9 4 10.5 4H13.5Q15 4 15 5.5V7M4 7.5H20Q21.5 7.5 21.5 9V17.5Q21.5 19 20 19H4Q2.5 19 2.5 17.5V9Q2.5 7.5 4 7.5ZM2.5 12H21.5M10.5 12V14H13.5V12",
+    )
+    val Display = glyph(
+        "Display",
+        "M4 4.5H20Q21.5 4.5 21.5 6V15Q21.5 16.5 20 16.5H4Q2.5 16.5 2.5 15V6Q2.5 4.5 4 4.5ZM8 20.5H16M12 16.5V20.5",
+    )
+    val PcTower = glyph(
+        "PcTower",
+        "M7 3H17Q19 3 19 5V19Q19 21 17 21H7Q5 21 5 19V5Q5 3 7 3ZM9 7H15M9 11H15M12 16.5H12.1",
+    )
+    val Tablet = glyph(
+        "Tablet",
+        "M6.5 3H17.5Q20 3 20 5.5V18.5Q20 21 17.5 21H6.5Q4 21 4 18.5V5.5Q4 3 6.5 3ZM11 17.8H13",
+    )
+    val Mouse = glyph(
+        "Mouse",
+        "M12 3A6 6 0 0 0 6 9V15A6 6 0 0 0 18 15V9A6 6 0 0 0 12 3ZM12 3V8M12 8H12.1",
+    )
+    val Pen = glyph(
+        "Pen",
+        "M4 20L5 15L15.5 4.5Q16.7 3.3 18 4.5L19.5 6Q20.7 7.3 19.5 8.5L9 19ZM14 6L18 10",
+    )
+    val Scan = glyph(
+        "Scan",
+        "M4 9V5Q4 4 5 4H9M15 4H19Q20 4 20 5V9M20 15V19Q20 20 19 20H15M9 20H5Q4 20 4 19V15M4 12H20",
+    )
+    val Printer = glyph(
+        "Printer",
+        "M7 8V4H17V8M6 17H4Q3 17 3 16V10Q3 9 4 9H20Q21 9 21 10V16Q21 17 20 17H18M7 14H17V20H7ZM17 12H17.2",
+    )
+    val Music = glyph(
+        "Music",
+        "M9 18V5L19 3V16M9 18A2.5 2.5 0 1 1 4 18A2.5 2.5 0 1 1 9 18ZM19 16A2.5 2.5 0 1 1 14 16A2.5 2.5 0 1 1 19 16Z",
+    )
+    val Desk = glyph("Desk", "M3 8H21M5 8V19M19 8V19M5 14H19M10 4H14V8H10Z")
+    val Chair = glyph("Chair", "M7 4V12H17V4M7 12H17M9 12V21M15 12V21M5 21H19M7 8H17")
 }

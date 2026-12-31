@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,17 +16,117 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivRepository
+import com.nexio.pixiv.data.PixivUser
+import com.nexio.pixiv.data.UserMangaSeries
+import com.nexio.pixiv.data.UserNovelSeries
 import com.nexio.pixiv.data.UserNovelsAppApi
 import com.nexio.pixiv.data.UserProfile
+import com.nexio.pixiv.data.UserProfileCatalog
+import com.nexio.pixiv.data.UserRelationKind
+import com.nexio.pixiv.data.UserRequestPlan
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+/** 画师主页分页类型（按内容完整顺序排列：插画 · 漫画 · 漫画系列 · 小说 · 小说系列 · 收藏 · 约稿 · 资料）。 */
+internal enum class UserTab {
+    ILLUST,
+    MANGA,
+    MANGA_SERIES,
+    NOVEL,
+    NOVEL_SERIES,
+    BOOKMARKS,
+    REQUESTS,
+    PROFILE,
+}
+
+/** 根据画师各类内容数量决定显示哪些分页（纯函数，可直接 JVM 单测）。 */
+internal fun resolveUserTabs(
+    illustCount: Int,
+    mangaCount: Int,
+    mangaSeriesCount: Int,
+    novelCount: Int,
+    novelSeriesCount: Int,
+    isAcceptRequest: Boolean,
+    profileReady: Boolean,
+): List<UserTab> {
+    if (!profileReady) return listOf(UserTab.ILLUST, UserTab.BOOKMARKS, UserTab.PROFILE)
+    val tabs = ArrayList<UserTab>(8)
+    if (illustCount > 0) tabs += UserTab.ILLUST
+    if (mangaCount > 0) tabs += UserTab.MANGA
+    if (mangaSeriesCount > 0) tabs += UserTab.MANGA_SERIES
+    if (novelCount > 0) tabs += UserTab.NOVEL
+    if (novelSeriesCount > 0) tabs += UserTab.NOVEL_SERIES
+    tabs += UserTab.BOOKMARKS
+    if (isAcceptRequest) tabs += UserTab.REQUESTS
+    tabs += UserTab.PROFILE
+    return tabs
+}
+
+/** 未手动切过分页时的默认落点：有作品优先落在首类作品，无作品有公开收藏落收藏，否则落资料。 */
+internal fun pickInitialUserTab(
+    tabs: List<UserTab>,
+    publicBookmarkCount: Int,
+    isLoggedIn: Boolean,
+): UserTab = listOf(UserTab.ILLUST, UserTab.MANGA, UserTab.NOVEL).firstOrNull { it in tabs }
+    ?: if (publicBookmarkCount > 0 && isLoggedIn && UserTab.BOOKMARKS in tabs) UserTab.BOOKMARKS else UserTab.PROFILE
+
+/** 单条分页列表的状态容器：首屏加载、翻页、失败重试、游标与网页 ID 索引都在内部维护。 */
+@Stable
+internal class UserFeedState<T>(
+    private val pages: PagedItems<T>,
+) {
+    val items: List<T> get() = pages.items
+    var loaded by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    var loadingMore by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var endReached by mutableStateOf(false)
+    var nextUrl: String? = null
+    var webMode: Boolean = false
+    var webCursor: Int = 0
+    var webIds: List<Long> = emptyList()
+    var job: Job? = null
+
+    fun cancelJob() {
+        job?.cancel()
+        job = null
+        loading = false
+        loadingMore = false
+    }
+
+    fun reset() {
+        cancelJob()
+        pages.clear()
+        loaded = false
+        failed = false
+        endReached = false
+        nextUrl = null
+        webMode = false
+        webCursor = 0
+        webIds = emptyList()
+    }
+
+    fun replace(items: List<T>, next: String?, keepAsIs: Boolean = false) {
+        pages.replace(items, keepAsIs = keepAsIs)
+        nextUrl = next
+        endReached = next == null
+        loaded = true
+        failed = false
+    }
+
+    fun append(items: List<T>, next: String?) {
+        pages.append(items)
+        nextUrl = next
+        endReached = next == null
+        failed = false
+    }
+}
+
 /**
- * 画师主页数据：资料 + 插画列表 + 小说列表（页内「插画 / 小说」分页切换），页面出栈时由 [PageViewModelScope] 一起清掉。
- *
- * - 插画按 app-api 的 `next_url` 游标续页（一次 30 条），上滑触底接着拉；
- * - 小说登录后优先走 app-api 的 `v1/user/novels` 游标续页（与关注动态同源，不受网页账号隐藏 R-18 影响）；
- *   未登录或拿不到时退回网页 profile/all 拿全部小说 id，再按 30 条一批水合，同样触底续页。
+ * 画师主页数据：合并 app-api `/v2/user/detail` 与网页 `ajax/user/{id}?full=1` 及 `profile/all`，
+ * 各内容分页（插画 / 漫画 / 漫画系列 / 小说 / 小说系列 / 公开收藏 / 约稿 / 资料与相关画师）按需懒加载。
  */
 internal class UserViewModel(
     private val userId: Long,
@@ -34,187 +135,1001 @@ internal class UserViewModel(
 
     var profile by mutableStateOf<UserProfile?>(null)
         private set
-    private val workPages = rankedIllustPages()
-    val works: List<Illust> get() = workPages.items
-    var loading by mutableStateOf(true)
+    var catalog by mutableStateOf<UserProfileCatalog?>(null)
         private set
-    var loadingMore by mutableStateOf(false)
+    var profileLoading by mutableStateOf(true)
         private set
-    var moreFailed by mutableStateOf(false)
-        private set
-    var novelsMoreFailed by mutableStateOf(false)
-        private set
-    var endReached by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
-    /** 作者作品总数（插画+漫画+小说，网页 profile/all）；拿不到为 0，界面回落到已加载数。 */
+    var visibleTabs by mutableStateOf(listOf(UserTab.ILLUST, UserTab.BOOKMARKS, UserTab.PROFILE))
+        private set
+    var tabCounts by mutableStateOf<Map<UserTab, Int>>(emptyMap())
+        private set
+    var activeTab by mutableStateOf(UserTab.ILLUST)
+        private set
+
+    /** 收藏分页的子分类：0 = 插画·漫画，1 = 小说。 */
+    var bookmarkKind by mutableIntStateOf(0)
+        private set
+
+    val illustFeed = UserFeedState(rankedIllustPages())
+    val mangaFeed = UserFeedState(rankedIllustPages())
+    val mangaSeriesFeed = UserFeedState(PagedItems(UserMangaSeries::id))
+    val novelFeed = UserFeedState(PagedItems(Novel::id))
+    val novelSeriesFeed = UserFeedState(PagedItems(UserNovelSeries::id))
+    val bookmarkIllustFeed = UserFeedState(rankedIllustPages())
+    val bookmarkNovelFeed = UserFeedState(PagedItems(Novel::id))
+
+    var requestPlans by mutableStateOf<List<UserRequestPlan>>(emptyList())
+        private set
+    var requestsLoaded by mutableStateOf(false)
+        private set
+    var requestsLoading by mutableStateOf(false)
+        private set
+    var requestsFailed by mutableStateOf(false)
+        private set
+
+    var relatedArtists by mutableStateOf<List<PixivUser>>(emptyList())
+        private set
+    var relatedLoaded by mutableStateOf(false)
+        private set
+    var relatedLoading by mutableStateOf(false)
+        private set
+    var relatedFailed by mutableStateOf(false)
+        private set
+
+    /** 各分类汇总数量（综合 app-api 与网页目录索引）。 */
+    var illustCount by mutableIntStateOf(0)
+        private set
+    var mangaCount by mutableIntStateOf(0)
+        private set
+    var novelCount by mutableIntStateOf(0)
+        private set
+    var mangaSeriesCount by mutableIntStateOf(0)
+        private set
+    var novelSeriesCount by mutableIntStateOf(0)
+        private set
     var totalWorks by mutableIntStateOf(0)
         private set
 
-    /** 作者的小说（按新→旧），第一次切到「小说」页才加载。 */
-    private val novelPages = PagedItems(Novel::id)
-    val novels: List<Novel> get() = novelPages.items
-    var novelsLoading by mutableStateOf(false)
-        private set
-    var novelsLoadingMore by mutableStateOf(false)
-        private set
-    var novelsEndReached by mutableStateOf(false)
-        private set
-    var novelsLoaded by mutableStateOf(false)
-        private set
-
-    /** 作者的全部小说 id（按新→旧）；为空表示这位作者没发过小说，页面就不显示「插画 / 小说」切换。 */
-    var novelIds by mutableStateOf<List<Long>>(emptyList())
-        private set
-
-    /** 当前显示的分页：0 = 插画，1 = 小说。 */
-    var tab by mutableIntStateOf(0)
-        private set
-
-    private var nextUrl: String? = null
-    private var moreJob: Job? = null
-    private var novelCursor = 0
-    private var novelsJob: Job? = null
-    /** 小说走 app-api 游标分页（登录时）：与关注动态同源，包含网页 profile/all 隐藏的 R-18 小说。 */
-    private var novelsViaApp = false
-    private var novelsNextUrl: String? = null
-
-    fun selectTab(index: Int) {
-        if (index == tab || index !in 0..1) return
-        tab = index
-        if (index == 1) ensureNovelsLoaded()
-    }
+    private var userInteractedWithTabs = false
+    private var generation = 0
+    private var lastAuthState = AuthManager.isLoggedIn to AuthManager.userId
+    private var profileJob: Job? = null
+    private var requestsJob: Job? = null
+    private var relatedJob: Job? = null
 
     init {
         load()
     }
 
-    fun load() {
-        moreJob?.cancel()
-        moreFailed = false
-        nextUrl = null
-        endReached = false
-        loadingMore = false
-        moreJob = viewModelScope.launch {
-            loading = true
-            error = null
-            val loaded = runCatching { repository.userProfile(userId) }.getOrNull()
-            profile = loaded
-            totalWorks = runCatching { repository.userWorkTotal(userId) }.getOrDefault(0)
-            loaded?.let {
-                HistoryStore.record(
-                    kind = HistoryKind.User,
-                    id = userId.toString(),
-                    title = it.name,
-                    cover = it.avatarUrl,
-                )
-            }
-            val batch = pageOrNull { repository.userIllustsBatch(userId) }
-            moreFailed = batch == null
-            if (batch != null) {
-                workPages.replace(batch.items)
-                nextUrl = batch.nextUrl
-                endReached = nextUrl == null
-            }
-            if (loaded == null && works.isEmpty()) error = ErrorText.of(t(R.string.failed_load))
-            loading = false
-            // 首屏就拉小说 id：作者发过小说才显示「插画 / 小说」分页
-            ensureNovelsLoaded()
+    /** 登录或切换账号后重新拉取画师详情与当前分页，避免保留退出前的匿名空态。 */
+    fun onAuthChanged(loggedIn: Boolean, authUid: Long) {
+        val current = loggedIn to authUid
+        if (current == lastAuthState) return
+        lastAuthState = current
+        load()
+    }
+
+    fun selectTab(tab: UserTab) {
+        if (tab !in visibleTabs) return
+        userInteractedWithTabs = true
+        if (activeTab == tab) return
+        activeTab = tab
+        ensureTabLoaded(tab)
+    }
+
+    fun selectBookmarkKind(kind: Int) {
+        val target = kind.coerceIn(0, 1)
+        if (bookmarkKind == target) return
+        bookmarkKind = target
+        if (activeTab == UserTab.BOOKMARKS) {
+            if (target == 0) ensureBookmarkIllustsLoaded() else ensureBookmarkNovelsLoaded()
         }
     }
 
-    /** 上滑触底：按游标续接下一页；没有游标或正在加载时直接忽略。 */
-    fun loadMore() {
-        if (loading || loadingMore || endReached) return
-        val cursor = nextUrl
-        loadingMore = true
-        moreJob = viewModelScope.launch {
-            val batch = pageOrNull { repository.userIllustsBatch(userId, cursor) }
-            moreFailed = batch == null
-            if (batch != null) {
-                if (cursor == null) workPages.replace(batch.items) else workPages.append(batch.items)
-                nextUrl = batch.nextUrl?.takeIf { it != cursor }
-                endReached = nextUrl == null
-                error = null
+    fun load() {
+        val gen = ++generation
+        resetAllFeeds()
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            profileLoading = true
+            error = null
+            try {
+                fetchProfileAndCatalog(gen)
+            } finally {
+                if (gen == generation) profileLoading = false
             }
-            loadingMore = false
+            if (gen != generation) return@launch
+            ensureTabLoaded(activeTab)
         }
     }
 
     /**
-     * 首屏就调用（用来判断作者有没有小说）。登录后优先走 app-api 的 `v1/user/novels`：
-     * 网页 `profile/all` 的 novels 键受网页账号 `user_x_restrict` 影响，隐藏 R-18 时连 id 都不会返回，
-     * 而关注动态走 app-api 能看到这些小说，两边就会对不上。未登录或 app-api 拿不到时退回网页 id 水合。
+     * 下拉刷新：取消全部在途子任务并重置非当前分页；当前分页原地拉首屏，成功才替换列表，
+     * 失败时保留旧内容，不出现双转圈或列表闪空。
      */
-    fun ensureNovelsLoaded() {
-        if (novelsLoaded || novelsLoading) return
-        novelsLoading = true
-        novelsMoreFailed = false
-        novelsJob = viewModelScope.launch {
-            val appBatch = if (AuthManager.isLoggedIn) {
-                pageOrNull { UserNovelsAppApi.batch(userId) }
-            } else {
-                null
+    fun refresh() {
+        if (refreshing || profileLoading) return
+        val gen = ++generation
+        cancelAllTabJobs()
+        resetInactiveTabs()
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            refreshing = true
+            error = null
+            try {
+                fetchProfileAndCatalog(gen)
+                if (gen != generation) return@launch
+                refreshActiveTabInPlace(gen)
+            } finally {
+                if (gen == generation) refreshing = false
             }
-            if (appBatch != null && (appBatch.items.isNotEmpty() || appBatch.nextUrl != null)) {
-                novelsViaApp = true
-                novelsNextUrl = appBatch.nextUrl
-                novelPages.replace(appBatch.items)
-                novelIds = appBatch.items.map { it.id }
-                novelsEndReached = appBatch.nextUrl == null
-                novelsLoaded = true
-                novelsLoading = false
-                if (works.isEmpty() && novelIds.isNotEmpty()) tab = 1
-                return@launch
-            }
-            novelsViaApp = false
-            val ids = pageOrNull { repository.userNovelIds(userId) }
-            if (ids == null) {
-                novelsMoreFailed = true
-                novelsLoading = false
-                return@launch
-            }
-            novelIds = ids
-            novelCursor = 0
-            appendWebNovels()
-            novelsLoaded = true
-            novelsLoading = false
-            // 只写小说的作者：默认停在「小说」分页，不然一进来只看到空空的插画页
-            if (works.isEmpty() && ids.isNotEmpty()) tab = 1
         }
     }
 
-    /** 小说列表上滑触底：app-api 按游标续页，网页路径按 id 顺序再水合一批。 */
-    fun loadMoreNovels() {
-        if (novelsLoading || novelsLoadingMore || novelsEndReached || !novelsLoaded) return
-        novelsLoadingMore = true
-        novelsJob = viewModelScope.launch {
-            val cursor = novelsNextUrl
-            if (novelsViaApp && cursor != null) {
-                val batch = pageOrNull { UserNovelsAppApi.batch(userId, cursor) }
-                novelsMoreFailed = batch == null
-                if (batch != null) {
-                    novelPages.append(batch.items)
-                    novelsNextUrl = batch.nextUrl?.takeIf { it != cursor }
-                    novelsEndReached = novelsNextUrl == null
+    fun retryActiveTab() {
+        when (activeTab) {
+            UserTab.ILLUST -> if (illustFeed.items.isEmpty()) reloadFeed(UserTab.ILLUST) else loadMoreIllusts()
+            UserTab.MANGA -> if (mangaFeed.items.isEmpty()) reloadFeed(UserTab.MANGA) else loadMoreManga()
+            UserTab.MANGA_SERIES -> if (mangaSeriesFeed.items.isEmpty()) reloadFeed(UserTab.MANGA_SERIES) else loadMoreMangaSeries()
+            UserTab.NOVEL -> if (novelFeed.items.isEmpty()) reloadFeed(UserTab.NOVEL) else loadMoreNovels()
+            UserTab.NOVEL_SERIES -> if (novelSeriesFeed.items.isEmpty()) reloadFeed(UserTab.NOVEL_SERIES) else loadMoreNovelSeries()
+            UserTab.BOOKMARKS -> {
+                if (bookmarkKind == 0) {
+                    if (bookmarkIllustFeed.items.isEmpty()) {
+                        bookmarkIllustFeed.reset()
+                        ensureBookmarkIllustsLoaded()
+                    } else {
+                        loadMoreBookmarkIllusts()
+                    }
+                } else {
+                    if (bookmarkNovelFeed.items.isEmpty()) {
+                        bookmarkNovelFeed.reset()
+                        ensureBookmarkNovelsLoaded()
+                    } else {
+                        loadMoreBookmarkNovels()
+                    }
                 }
-            } else {
-                appendWebNovels()
             }
-            novelsLoadingMore = false
+            UserTab.REQUESTS -> {
+                requestsLoaded = false
+                ensureRequestsLoaded()
+            }
+            UserTab.PROFILE -> {
+                if (profile == null) {
+                    load()
+                } else {
+                    relatedLoaded = false
+                    ensureRelatedLoaded()
+                }
+            }
         }
     }
 
-    private suspend fun appendWebNovels() {
-        val batch = novelIds.subList(novelCursor, minOf(novelCursor + PAGE, novelIds.size))
-        val loaded = pageOrNull { repository.userNovels(userId, batch) }
-        novelsMoreFailed = loaded == null
-        if (loaded == null) return
-        novelPages.append(loaded)
-        novelCursor += batch.size
-        novelsEndReached = novelCursor >= novelIds.size
+    fun loadMoreActiveTab() {
+        when (activeTab) {
+            UserTab.ILLUST -> loadMoreIllusts()
+            UserTab.MANGA -> loadMoreManga()
+            UserTab.MANGA_SERIES -> loadMoreMangaSeries()
+            UserTab.NOVEL -> loadMoreNovels()
+            UserTab.NOVEL_SERIES -> loadMoreNovelSeries()
+            UserTab.BOOKMARKS -> {
+                if (bookmarkKind == 0) loadMoreBookmarkIllusts() else loadMoreBookmarkNovels()
+            }
+            UserTab.REQUESTS, UserTab.PROFILE -> Unit
+        }
+    }
+
+    /** 当前分类是否还有下一页可跟随滚动续拉（首屏失败由整页重试负责）。 */
+    val activeCanLoadMore: Boolean
+        get() {
+            val feedLoaded: Boolean
+            val feedHasItems: Boolean
+            val feedEnd: Boolean
+            when (activeTab) {
+                UserTab.ILLUST -> { feedLoaded = illustFeed.loaded; feedHasItems = illustFeed.items.isNotEmpty(); feedEnd = illustFeed.endReached }
+                UserTab.MANGA -> { feedLoaded = mangaFeed.loaded; feedHasItems = mangaFeed.items.isNotEmpty(); feedEnd = mangaFeed.endReached }
+                UserTab.MANGA_SERIES -> { feedLoaded = mangaSeriesFeed.loaded; feedHasItems = mangaSeriesFeed.items.isNotEmpty(); feedEnd = mangaSeriesFeed.endReached }
+                UserTab.NOVEL -> { feedLoaded = novelFeed.loaded; feedHasItems = novelFeed.items.isNotEmpty(); feedEnd = novelFeed.endReached }
+                UserTab.NOVEL_SERIES -> { feedLoaded = novelSeriesFeed.loaded; feedHasItems = novelSeriesFeed.items.isNotEmpty(); feedEnd = novelSeriesFeed.endReached }
+                UserTab.BOOKMARKS -> if (bookmarkKind == 0) {
+                    feedLoaded = bookmarkIllustFeed.loaded; feedHasItems = bookmarkIllustFeed.items.isNotEmpty(); feedEnd = bookmarkIllustFeed.endReached
+                } else {
+                    feedLoaded = bookmarkNovelFeed.loaded; feedHasItems = bookmarkNovelFeed.items.isNotEmpty(); feedEnd = bookmarkNovelFeed.endReached
+                }
+                UserTab.REQUESTS, UserTab.PROFILE -> return false
+            }
+            return feedLoaded && feedHasItems && !feedEnd
+        }
+
+    val activeLoadingMore: Boolean
+        get() = when (activeTab) {
+            UserTab.ILLUST -> illustFeed.loadingMore
+            UserTab.MANGA -> mangaFeed.loadingMore
+            UserTab.MANGA_SERIES -> mangaSeriesFeed.loadingMore
+            UserTab.NOVEL -> novelFeed.loadingMore
+            UserTab.NOVEL_SERIES -> novelSeriesFeed.loadingMore
+            UserTab.BOOKMARKS -> if (bookmarkKind == 0) bookmarkIllustFeed.loadingMore else bookmarkNovelFeed.loadingMore
+            UserTab.REQUESTS, UserTab.PROFILE -> false
+        }
+
+    val activeEndReached: Boolean
+        get() = when (activeTab) {
+            UserTab.ILLUST -> illustFeed.endReached
+            UserTab.MANGA -> mangaFeed.endReached
+            UserTab.MANGA_SERIES -> mangaSeriesFeed.endReached
+            UserTab.NOVEL -> novelFeed.endReached
+            UserTab.NOVEL_SERIES -> novelSeriesFeed.endReached
+            UserTab.BOOKMARKS -> if (bookmarkKind == 0) bookmarkIllustFeed.endReached else bookmarkNovelFeed.endReached
+            UserTab.REQUESTS, UserTab.PROFILE -> true
+        }
+
+    val activeFeedFailed: Boolean
+        get() = when (activeTab) {
+            UserTab.ILLUST -> illustFeed.failed
+            UserTab.MANGA -> mangaFeed.failed
+            UserTab.MANGA_SERIES -> mangaSeriesFeed.failed
+            UserTab.NOVEL -> novelFeed.failed
+            UserTab.NOVEL_SERIES -> novelSeriesFeed.failed
+            UserTab.BOOKMARKS -> if (bookmarkKind == 0) bookmarkIllustFeed.failed else bookmarkNovelFeed.failed
+            UserTab.REQUESTS, UserTab.PROFILE -> false
+        }
+
+    private suspend fun fetchProfileAndCatalog(gen: Int) {
+        val (loadedProfile, loadedCatalog) = coroutineScope {
+            val p = async { runCatching { repository.userProfileDetail(userId) }.getOrNull() }
+            val c = async { runCatching { repository.userProfileCatalog(userId) }.getOrNull() }
+            p.await() to c.await()
+        }
+        if (gen != generation) return
+        if (loadedProfile != null) {
+            profile = loadedProfile
+            HistoryStore.record(
+                kind = HistoryKind.User,
+                id = userId.toString(),
+                title = loadedProfile.name,
+                cover = loadedProfile.avatarUrl,
+            )
+        }
+        if (loadedCatalog != null) catalog = loadedCatalog
+        recomputeTabsAndCounts(profileReady = profile != null || catalog != null)
+        if (profile == null && catalog == null) {
+            error = ErrorText.of(t(R.string.failed_load))
+        }
+    }
+
+    private fun recomputeTabsAndCounts(profileReady: Boolean) {
+        val p = profile
+        val c = catalog
+        illustCount = maxOf(p?.illustCount ?: 0, c?.illustIds?.size ?: 0)
+        mangaCount = maxOf(p?.mangaCount ?: 0, c?.mangaIds?.size ?: 0)
+        novelCount = maxOf(p?.novelCount ?: 0, c?.novelIds?.size ?: 0)
+        mangaSeriesCount = maxOf(p?.mangaSeriesCount ?: 0, c?.mangaSeries?.size ?: 0)
+        novelSeriesCount = maxOf(p?.novelSeriesCount ?: 0, c?.novelSeries?.size ?: 0)
+        totalWorks = illustCount + mangaCount + novelCount
+        val publicBookmarks = p?.publicBookmarkCount ?: 0
+
+        val tabs = resolveUserTabs(
+            illustCount = illustCount,
+            mangaCount = mangaCount,
+            mangaSeriesCount = mangaSeriesCount,
+            novelCount = novelCount,
+            novelSeriesCount = novelSeriesCount,
+            isAcceptRequest = p?.isAcceptRequest == true,
+            profileReady = profileReady,
+        )
+        visibleTabs = tabs
+        tabCounts = buildMap {
+            if (illustCount > 0) put(UserTab.ILLUST, illustCount)
+            if (mangaCount > 0) put(UserTab.MANGA, mangaCount)
+            if (mangaSeriesCount > 0) put(UserTab.MANGA_SERIES, mangaSeriesCount)
+            if (novelCount > 0) put(UserTab.NOVEL, novelCount)
+            if (novelSeriesCount > 0) put(UserTab.NOVEL_SERIES, novelSeriesCount)
+            if (publicBookmarks > 0) put(UserTab.BOOKMARKS, publicBookmarks)
+        }
+        if (!userInteractedWithTabs || activeTab !in tabs) {
+            activeTab = pickInitialUserTab(tabs, publicBookmarks, AuthManager.isLoggedIn)
+        }
+    }
+
+    private fun ensureTabLoaded(tab: UserTab) {
+        when (tab) {
+            UserTab.ILLUST -> ensureIllustsLoaded()
+            UserTab.MANGA -> ensureMangaLoaded()
+            UserTab.MANGA_SERIES -> ensureMangaSeriesLoaded()
+            UserTab.NOVEL -> ensureNovelsLoaded()
+            UserTab.NOVEL_SERIES -> ensureNovelSeriesLoaded()
+            UserTab.BOOKMARKS -> if (bookmarkKind == 0) ensureBookmarkIllustsLoaded() else ensureBookmarkNovelsLoaded()
+            UserTab.REQUESTS -> ensureRequestsLoaded()
+            UserTab.PROFILE -> ensureRelatedLoaded()
+        }
+    }
+
+    private suspend fun refreshActiveTabInPlace(gen: Int) {
+        when (activeTab) {
+            UserTab.ILLUST -> refreshWorkFeedInPlace(
+                gen = gen,
+                feed = illustFeed,
+                appType = "illust",
+                webCategory = "illust",
+                webIds = catalog?.illustIds.orEmpty(),
+            )
+            UserTab.MANGA -> refreshWorkFeedInPlace(
+                gen = gen,
+                feed = mangaFeed,
+                appType = "manga",
+                webCategory = "manga",
+                webIds = catalog?.mangaIds.orEmpty(),
+            )
+            UserTab.MANGA_SERIES -> {
+                val batch = if (AuthManager.isLoggedIn) pageOrNull { repository.userMangaSeriesBatch(userId) } else null
+                if (gen != generation) return
+                if (batch != null) {
+                    mangaSeriesFeed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                } else {
+                    catalog?.mangaSeries?.let { mangaSeriesFeed.replace(it, null, keepAsIs = true) }
+                }
+            }
+            UserTab.NOVEL -> refreshNovelsInPlace(gen)
+            UserTab.NOVEL_SERIES -> {
+                val batch = if (AuthManager.isLoggedIn) pageOrNull { repository.userNovelSeriesBatch(userId) } else null
+                if (gen != generation) return
+                if (batch != null) {
+                    novelSeriesFeed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                } else {
+                    catalog?.novelSeries?.let { novelSeriesFeed.replace(it, null, keepAsIs = true) }
+                }
+            }
+            UserTab.BOOKMARKS -> if (AuthManager.isLoggedIn) {
+                if (bookmarkKind == 0) {
+                    val batch = pageOrNull { repository.userBookmarksIllustBatch(userId) }
+                    if (gen == generation && batch != null) bookmarkIllustFeed.replace(batch.items, batch.nextUrl)
+                } else {
+                    val batch = pageOrNull { repository.userBookmarksNovelBatch(userId) }
+                    if (gen == generation && batch != null) {
+                        bookmarkNovelFeed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                    }
+                }
+            }
+            UserTab.REQUESTS -> if (AuthManager.isLoggedIn) {
+                val list = pageOrNull { repository.userRequestPlans(userId) }
+                if (gen == generation && list != null) {
+                    requestPlans = list
+                    requestsLoaded = true
+                    requestsFailed = false
+                }
+            }
+            UserTab.PROFILE -> if (AuthManager.isLoggedIn) {
+                val batch = pageOrNull { repository.userRelationsBatch(userId, UserRelationKind.RELATED) }
+                if (gen == generation && batch != null) {
+                    relatedArtists = batch.users
+                    relatedLoaded = true
+                    relatedFailed = false
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshWorkFeedInPlace(
+        gen: Int,
+        feed: UserFeedState<Illust>,
+        appType: String,
+        webCategory: String,
+        webIds: List<Long>,
+    ) {
+        if (AuthManager.isLoggedIn) {
+            val batch = pageOrNull { repository.userIllustsBatch(userId, nextUrl = null, type = appType) }
+            if (gen != generation) return
+            if (batch != null) {
+                feed.webMode = false
+                feed.webIds = emptyList()
+                feed.webCursor = 0
+                feed.replace(batch.items, batch.nextUrl)
+                return
+            }
+        }
+        if (catalog == null) return
+        if (webIds.isEmpty()) {
+            if (!AuthManager.isLoggedIn) {
+                feed.webMode = true
+                feed.webIds = emptyList()
+                feed.webCursor = 0
+                feed.replace(emptyList(), null)
+            }
+            return
+        }
+        val slice = webIds.subList(0, minOf(PAGE, webIds.size))
+        val items = pageOrNull { repository.userWebWorks(userId, slice, webCategory) }
+        if (gen != generation || items == null) return
+        feed.webMode = true
+        feed.webIds = webIds
+        feed.webCursor = slice.size
+        feed.replace(items, next = null)
+        feed.endReached = feed.webCursor >= webIds.size
+    }
+
+    private suspend fun refreshNovelsInPlace(gen: Int) {
+        if (AuthManager.isLoggedIn) {
+            val batch = pageOrNull { UserNovelsAppApi.batch(userId) }
+            if (gen != generation) return
+            if (batch != null) {
+                novelFeed.webMode = false
+                novelFeed.webIds = emptyList()
+                novelFeed.webCursor = 0
+                novelFeed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                return
+            }
+        }
+        val ids = catalog?.novelIds ?: pageOrNull { repository.userNovelIds(userId) } ?: return
+        if (gen != generation) return
+        if (ids.isEmpty()) {
+            novelFeed.webMode = true
+            novelFeed.webIds = emptyList()
+            novelFeed.webCursor = 0
+            novelFeed.replace(emptyList(), null, keepAsIs = true)
+            return
+        }
+        val slice = ids.subList(0, minOf(PAGE, ids.size))
+        val items = pageOrNull { repository.userNovels(userId, slice) }
+        if (gen != generation || items == null) return
+        novelFeed.webMode = true
+        novelFeed.webIds = ids
+        novelFeed.webCursor = slice.size
+        novelFeed.replace(items, next = null, keepAsIs = true)
+        novelFeed.endReached = novelFeed.webCursor >= ids.size
+    }
+
+    private fun reloadFeed(tab: UserTab) {
+        when (tab) {
+            UserTab.ILLUST -> {
+                illustFeed.reset()
+                ensureIllustsLoaded()
+            }
+            UserTab.MANGA -> {
+                mangaFeed.reset()
+                ensureMangaLoaded()
+            }
+            UserTab.MANGA_SERIES -> {
+                mangaSeriesFeed.reset()
+                ensureMangaSeriesLoaded()
+            }
+            UserTab.NOVEL -> {
+                novelFeed.reset()
+                ensureNovelsLoaded()
+            }
+            UserTab.NOVEL_SERIES -> {
+                novelSeriesFeed.reset()
+                ensureNovelSeriesLoaded()
+            }
+            else -> Unit
+        }
+    }
+
+    // ── 插画 & 漫画（app-api type=illust/manga 优先，未登录退回网页 profile/all + illusts 水合） ──
+
+    private fun ensureIllustsLoaded() = ensureWorkFeedLoaded(
+        feed = illustFeed,
+        appType = "illust",
+        webCategory = "illust",
+        webIds = { catalog?.illustIds.orEmpty() },
+    )
+
+    private fun loadMoreIllusts() = loadMoreWorkFeed(
+        feed = illustFeed,
+        appType = "illust",
+        webCategory = "illust",
+    )
+
+    private fun ensureMangaLoaded() = ensureWorkFeedLoaded(
+        feed = mangaFeed,
+        appType = "manga",
+        webCategory = "manga",
+        webIds = { catalog?.mangaIds.orEmpty() },
+    )
+
+    private fun loadMoreManga() = loadMoreWorkFeed(
+        feed = mangaFeed,
+        appType = "manga",
+        webCategory = "manga",
+    )
+
+    private fun ensureWorkFeedLoaded(
+        feed: UserFeedState<Illust>,
+        appType: String,
+        webCategory: String,
+        webIds: () -> List<Long>,
+    ) {
+        if (feed.loaded || feed.loading) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (AuthManager.isLoggedIn) {
+                    val batch = pageOrNull { repository.userIllustsBatch(userId, nextUrl = null, type = appType) }
+                    if (gen != generation) return@launch
+                    if (batch != null) {
+                        feed.webMode = false
+                        feed.webIds = emptyList()
+                        feed.webCursor = 0
+                        feed.replace(batch.items, batch.nextUrl)
+                        return@launch
+                    }
+                }
+                if (catalog == null) {
+                    feed.failed = true
+                    return@launch
+                }
+                val ids = webIds()
+                if (ids.isEmpty()) {
+                    if (AuthManager.isLoggedIn) {
+                        feed.failed = true
+                    } else {
+                        feed.replace(emptyList(), null)
+                    }
+                    return@launch
+                }
+                feed.webMode = true
+                feed.webIds = ids
+                feed.webCursor = 0
+                val firstSlice = ids.subList(0, minOf(PAGE, ids.size))
+                val items = pageOrNull { repository.userWebWorks(userId, firstSlice, webCategory) }
+                if (gen != generation) return@launch
+                if (items == null) {
+                    feed.failed = true
+                } else {
+                    feed.webCursor = firstSlice.size
+                    feed.replace(items, next = null)
+                    feed.endReached = feed.webCursor >= ids.size
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreWorkFeed(
+        feed: UserFeedState<Illust>,
+        appType: String,
+        webCategory: String,
+    ) {
+        if (feed.loading || feed.loadingMore || feed.endReached || !feed.loaded) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (!feed.webMode) {
+                    val cursor = feed.nextUrl
+                    if (cursor == null) {
+                        feed.endReached = true
+                        return@launch
+                    }
+                    val batch = pageOrNull { repository.userIllustsBatch(userId, nextUrl = cursor, type = appType) }
+                    if (gen != generation) return@launch
+                    if (batch == null) {
+                        feed.failed = true
+                    } else {
+                        val next = batch.nextUrl?.takeIf { it != cursor }
+                        feed.append(batch.items, next)
+                    }
+                } else {
+                    val ids = feed.webIds
+                    if (feed.webCursor >= ids.size) {
+                        feed.endReached = true
+                        return@launch
+                    }
+                    val slice = ids.subList(feed.webCursor, minOf(feed.webCursor + PAGE, ids.size))
+                    val items = pageOrNull { repository.userWebWorks(userId, slice, webCategory) }
+                    if (gen != generation) return@launch
+                    if (items == null) {
+                        feed.failed = true
+                    } else {
+                        feed.webCursor += slice.size
+                        feed.append(items, next = null)
+                        feed.endReached = feed.webCursor >= ids.size
+                    }
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    // ── 漫画系列 ──────────────────────────────────────────────────────────
+
+    private fun ensureMangaSeriesLoaded() {
+        val feed = mangaSeriesFeed
+        if (feed.loaded || feed.loading) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (AuthManager.isLoggedIn) {
+                    val batch = pageOrNull { repository.userMangaSeriesBatch(userId) }
+                    if (gen != generation) return@launch
+                    if (batch != null) {
+                        feed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                        return@launch
+                    }
+                }
+                val webSeries = catalog?.mangaSeries
+                if (webSeries != null) {
+                    feed.replace(webSeries, next = null, keepAsIs = true)
+                } else {
+                    feed.failed = true
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreMangaSeries() {
+        val feed = mangaSeriesFeed
+        val cursor = feed.nextUrl ?: return
+        if (feed.loading || feed.loadingMore || feed.endReached) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userMangaSeriesBatch(userId, cursor) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.append(batch.items, batch.nextUrl?.takeIf { it != cursor })
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    // ── 小说 ──────────────────────────────────────────────────────────────
+
+    private fun ensureNovelsLoaded() {
+        val feed = novelFeed
+        if (feed.loaded || feed.loading) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (AuthManager.isLoggedIn) {
+                    val batch = pageOrNull { UserNovelsAppApi.batch(userId) }
+                    if (gen != generation) return@launch
+                    if (batch != null) {
+                        feed.webMode = false
+                        feed.webIds = emptyList()
+                        feed.webCursor = 0
+                        feed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                        return@launch
+                    }
+                }
+                val ids = catalog?.novelIds ?: pageOrNull { repository.userNovelIds(userId) }
+                if (gen != generation) return@launch
+                if (ids == null) {
+                    feed.failed = true
+                    return@launch
+                }
+                if (ids.isEmpty()) {
+                    feed.replace(emptyList(), null, keepAsIs = true)
+                    return@launch
+                }
+                feed.webMode = true
+                feed.webIds = ids
+                feed.webCursor = 0
+                val slice = ids.subList(0, minOf(PAGE, ids.size))
+                val items = pageOrNull { repository.userNovels(userId, slice) }
+                if (gen != generation) return@launch
+                if (items == null) {
+                    feed.failed = true
+                } else {
+                    feed.webCursor = slice.size
+                    feed.replace(items, next = null, keepAsIs = true)
+                    feed.endReached = feed.webCursor >= ids.size
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreNovels() {
+        val feed = novelFeed
+        if (feed.loading || feed.loadingMore || feed.endReached || !feed.loaded) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (!feed.webMode) {
+                    val cursor = feed.nextUrl
+                    if (cursor == null) {
+                        feed.endReached = true
+                        return@launch
+                    }
+                    val batch = pageOrNull { UserNovelsAppApi.batch(userId, cursor) }
+                    if (gen != generation) return@launch
+                    if (batch == null) {
+                        feed.failed = true
+                    } else {
+                        feed.append(batch.items, batch.nextUrl?.takeIf { it != cursor })
+                    }
+                } else {
+                    val ids = feed.webIds
+                    if (feed.webCursor >= ids.size) {
+                        feed.endReached = true
+                        return@launch
+                    }
+                    val slice = ids.subList(feed.webCursor, minOf(feed.webCursor + PAGE, ids.size))
+                    val items = pageOrNull { repository.userNovels(userId, slice) }
+                    if (gen != generation) return@launch
+                    if (items == null) {
+                        feed.failed = true
+                    } else {
+                        feed.webCursor += slice.size
+                        feed.append(items, next = null)
+                        feed.endReached = feed.webCursor >= ids.size
+                    }
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    // ── 小说系列 ──────────────────────────────────────────────────────────
+
+    private fun ensureNovelSeriesLoaded() {
+        val feed = novelSeriesFeed
+        if (feed.loaded || feed.loading) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                if (AuthManager.isLoggedIn) {
+                    val batch = pageOrNull { repository.userNovelSeriesBatch(userId) }
+                    if (gen != generation) return@launch
+                    if (batch != null) {
+                        feed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                        return@launch
+                    }
+                }
+                val webSeries = catalog?.novelSeries
+                if (webSeries != null) {
+                    feed.replace(webSeries, next = null, keepAsIs = true)
+                } else {
+                    feed.failed = true
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreNovelSeries() {
+        val feed = novelSeriesFeed
+        val cursor = feed.nextUrl ?: return
+        if (feed.loading || feed.loadingMore || feed.endReached) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userNovelSeriesBatch(userId, cursor) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.append(batch.items, batch.nextUrl?.takeIf { it != cursor })
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    // ── 公开收藏（插画·漫画 / 小说） ───────────────────────────────────────
+
+    private fun ensureBookmarkIllustsLoaded() {
+        val feed = bookmarkIllustFeed
+        if (feed.loaded || feed.loading || !AuthManager.isLoggedIn) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userBookmarksIllustBatch(userId) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.replace(batch.items, batch.nextUrl)
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreBookmarkIllusts() {
+        val feed = bookmarkIllustFeed
+        val cursor = feed.nextUrl ?: return
+        if (feed.loading || feed.loadingMore || feed.endReached) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userBookmarksIllustBatch(userId, cursor) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.append(batch.items, batch.nextUrl?.takeIf { it != cursor })
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    private fun ensureBookmarkNovelsLoaded() {
+        val feed = bookmarkNovelFeed
+        if (feed.loaded || feed.loading || !AuthManager.isLoggedIn) return
+        val gen = generation
+        feed.loading = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userBookmarksNovelBatch(userId) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.replace(batch.items, batch.nextUrl, keepAsIs = true)
+                }
+            } finally {
+                if (gen == generation) feed.loading = false
+            }
+        }
+    }
+
+    private fun loadMoreBookmarkNovels() {
+        val feed = bookmarkNovelFeed
+        val cursor = feed.nextUrl ?: return
+        if (feed.loading || feed.loadingMore || feed.endReached) return
+        val gen = generation
+        feed.loadingMore = true
+        feed.failed = false
+        feed.job = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userBookmarksNovelBatch(userId, cursor) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    feed.failed = true
+                } else {
+                    feed.append(batch.items, batch.nextUrl?.takeIf { it != cursor })
+                }
+            } finally {
+                if (gen == generation) feed.loadingMore = false
+            }
+        }
+    }
+
+    // ── 约稿方案 ──────────────────────────────────────────────────────────
+
+    private fun ensureRequestsLoaded() {
+        if (requestsLoaded || requestsLoading || !AuthManager.isLoggedIn) return
+        val gen = generation
+        requestsLoading = true
+        requestsFailed = false
+        requestsJob?.cancel()
+        requestsJob = viewModelScope.launch {
+            try {
+                val list = pageOrNull { repository.userRequestPlans(userId) }
+                if (gen != generation) return@launch
+                if (list == null) {
+                    requestsFailed = true
+                } else {
+                    requestPlans = list
+                    requestsLoaded = true
+                }
+            } finally {
+                if (gen == generation) requestsLoading = false
+            }
+        }
+    }
+
+    // ── 资料页内嵌相关画师预览 ─────────────────────────────────────────────
+
+    private fun ensureRelatedLoaded() {
+        if (relatedLoaded || relatedLoading || !AuthManager.isLoggedIn) return
+        val gen = generation
+        relatedLoading = true
+        relatedFailed = false
+        relatedJob?.cancel()
+        relatedJob = viewModelScope.launch {
+            try {
+                val batch = pageOrNull { repository.userRelationsBatch(userId, UserRelationKind.RELATED) }
+                if (gen != generation) return@launch
+                if (batch == null) {
+                    relatedFailed = true
+                } else {
+                    relatedArtists = batch.users
+                    relatedLoaded = true
+                }
+            } finally {
+                if (gen == generation) relatedLoading = false
+            }
+        }
+    }
+
+    private fun cancelAllTabJobs() {
+        illustFeed.cancelJob()
+        mangaFeed.cancelJob()
+        mangaSeriesFeed.cancelJob()
+        novelFeed.cancelJob()
+        novelSeriesFeed.cancelJob()
+        bookmarkIllustFeed.cancelJob()
+        bookmarkNovelFeed.cancelJob()
+        requestsJob?.cancel()
+        requestsJob = null
+        requestsLoading = false
+        relatedJob?.cancel()
+        relatedJob = null
+        relatedLoading = false
+    }
+
+    private fun resetInactiveTabs() {
+        if (activeTab != UserTab.ILLUST) illustFeed.reset()
+        if (activeTab != UserTab.MANGA) mangaFeed.reset()
+        if (activeTab != UserTab.MANGA_SERIES) mangaSeriesFeed.reset()
+        if (activeTab != UserTab.NOVEL) novelFeed.reset()
+        if (activeTab != UserTab.NOVEL_SERIES) novelSeriesFeed.reset()
+        if (activeTab != UserTab.BOOKMARKS || bookmarkKind != 0) bookmarkIllustFeed.reset()
+        if (activeTab != UserTab.BOOKMARKS || bookmarkKind != 1) bookmarkNovelFeed.reset()
+        if (activeTab != UserTab.REQUESTS) {
+            requestPlans = emptyList()
+            requestsLoaded = false
+            requestsFailed = false
+        }
+        if (activeTab != UserTab.PROFILE) {
+            relatedArtists = emptyList()
+            relatedLoaded = false
+            relatedFailed = false
+        }
+    }
+
+    private fun resetAllFeeds() {
+        illustFeed.reset()
+        mangaFeed.reset()
+        mangaSeriesFeed.reset()
+        novelFeed.reset()
+        novelSeriesFeed.reset()
+        bookmarkIllustFeed.reset()
+        bookmarkNovelFeed.reset()
+        requestsJob?.cancel()
+        requestsJob = null
+        requestPlans = emptyList()
+        requestsLoaded = false
+        requestsLoading = false
+        requestsFailed = false
+        relatedJob?.cancel()
+        relatedJob = null
+        relatedArtists = emptyList()
+        relatedLoaded = false
+        relatedLoading = false
+        relatedFailed = false
     }
 
     private companion object {

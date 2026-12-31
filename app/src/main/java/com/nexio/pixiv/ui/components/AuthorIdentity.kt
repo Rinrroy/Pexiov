@@ -48,7 +48,12 @@ internal fun Modifier.quietClick(
 )
 
 @Composable
-internal fun AuthorAvatar(name: String, model: Any?, size: Dp) {
+internal fun AuthorAvatar(
+    name: String,
+    model: Any?,
+    size: Dp,
+    onImageAspect: (Float) -> Unit = {},
+) {
     val colors = NexioTheme.colorScheme
     var loaded by remember(model) { mutableStateOf(false) }
     Box(
@@ -78,7 +83,13 @@ internal fun AuthorAvatar(name: String, model: Any?, size: Dp) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onSuccess = { loaded = true },
+                onSuccess = { state ->
+                    loaded = true
+                    val drawable = state.result.drawable
+                    val w = drawable.intrinsicWidth
+                    val h = drawable.intrinsicHeight
+                    if (w > 0 && h > 0) onImageAspect(w.toFloat() / h)
+                },
                 onError = { loaded = false },
             )
         }

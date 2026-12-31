@@ -58,6 +58,8 @@ internal fun MainTopBar(
     /** 采样轨道（侧栏展开 / 形变进度）：morph 过程中糊层逐帧重绘，跟手重采样。 */
     sampleTrack: () -> Float,
     onSearch: () -> Unit,
+    /** 点击顶栏整条区域：当前页滚回顶部（标题自身 onTitleClick 与左右按钮优先响应）。 */
+    onScrollToTop: () -> Unit,
     showActions: Boolean,
     /** 「我的」页：把设置入口放到标题右侧 end action 槽位（传 null 时走搜索按钮逻辑）。 */
     onSettings: (() -> Unit)? = null,
@@ -103,6 +105,8 @@ internal fun MainTopBar(
                 modifier = Modifier.fillMaxWidth(),
                 scrollBehavior = scrollBehavior,
                 materialState = topBarMaterial,
+                onBarClick = onScrollToTop,
+                onBarClickLabel = t(R.string.back_top),
                 startAction = if (editingHost != null) {
                     { backdropAlpha, shadowAlpha ->
                         TopBarEditIconButton(
