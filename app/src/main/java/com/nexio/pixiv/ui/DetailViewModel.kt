@@ -178,19 +178,20 @@ internal class DetailViewModel(
     }
 
     /**
-     * 首屏相关推荐拉取：最多 3 次，失败后按 600 / 1200 / 2400 ms 指数退避再试，
+     * 首屏相关推荐拉取：失败后最多自动重试 3 次，按 600 / 1200 / 2400 ms 指数退避，
      * 仍失败返回 null。限流/瞬时断网通常在前两次内恢复，避免整块被静默吞掉。
      */
     private suspend fun fetchRelatedWithBackoff(id: Long, cursor: String?): RecommendBatch? {
         var result = fetchRelated(id, cursor)
         if (result != null) return result
         var backoffMs = 600L
-        repeat(2) {
+        repeat(3) {
             delay(backoffMs)
             backoffMs *= 2
-            result = fetchRelated(id, cursor) ?: return result
+            result = fetchRelated(id, cursor)
+            if (result != null) return result
         }
-        return result
+        return null
     }
 
     /** 相关推荐请求：失败（网络异常 / 非 2xx）返回 null；协程取消照常向上抛。 */
