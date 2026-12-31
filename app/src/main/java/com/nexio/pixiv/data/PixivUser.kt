@@ -7,6 +7,8 @@ import androidx.compose.runtime.Immutable
 data class UserPreviewThumb(
     val url: String,
     val rating: Int = 0,
+    /** 插画/漫画页数；小说封面或接口未提供时为 1，不显示页数角标。 */
+    val pageCount: Int = 1,
 )
 
 /** 搜索到的画师 / 关注 / 好P友 / 相关画师列表项。 */

@@ -306,6 +306,28 @@ class PixivParsersTest {
     }
 
     @Test
+    fun parseUserPreviews_reads_pages_for_illusts_only() {
+        val body = """
+            {"user_previews":[
+              {"user":{"id":5,"name":"画师","profile_image_urls":{}},
+               "illusts":[
+                 {"id":"1","page_count":7,"image_urls":{"medium":"https://i.pximg.net/p7.jpg"}},
+                 {"id":"2","page_count":"12","image_urls":{"medium":"https://i.pximg.net/p12.jpg"}},
+                 {"id":"3","image_urls":{"medium":"https://i.pximg.net/p1.jpg"}}
+               ]},
+              {"user":{"id":6,"name":"只发小说","profile_image_urls":{}},
+               "illusts":[],"novels":[
+                 {"id":"9","page_count":99,"image_urls":{"medium":"https://i.pximg.net/n9.jpg"}}
+               ]}
+            ]}
+        """.trimIndent()
+        val users = PixivParsers.parseUserPreviews(body)
+        assertEquals(listOf(7, 12, 1), users[0].previews.map { it.pageCount })
+        // 小说没有插画页数，即使接口返回 page_count 也不能显示成 P 数
+        assertEquals(listOf(1), users[1].previews.map { it.pageCount })
+    }
+
+    @Test
     fun parseUserAvatar_parses_body_image() {
         assertEquals(
             "https://i.pximg.net/av.jpg",

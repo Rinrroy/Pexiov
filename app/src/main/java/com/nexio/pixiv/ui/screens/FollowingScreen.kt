@@ -60,6 +60,7 @@ import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.scrollEdge
@@ -256,10 +257,7 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
 @Composable
 private fun FollowingThumb(work: Illust, onOpenDetail: (Illust) -> Unit, modifier: Modifier = Modifier) {
     val morphBounds = rememberMorphSourceBounds(12f)
-    AsyncImage(
-        model = work.thumbUrl,
-        contentDescription = work.title.ifBlank { "PID ${work.id}" },
-        contentScale = ContentScale.Crop,
+    Box(
         modifier = modifier
             .hiddenWhileMorphSource(work.id)
             .morphSourceBounds(morphBounds)
@@ -269,5 +267,17 @@ private fun FollowingThumb(work: Illust, onOpenDetail: (Illust) -> Unit, modifie
                 morphBounds.register(work.id)
                 onOpenDetail(work)
             },
-    )
+    ) {
+        AsyncImage(
+            model = work.thumbUrl,
+            contentDescription = work.title.ifBlank { "PID ${work.id}" },
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        PageCountBadge(
+            pageCount = work.pageCount,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+            compact = true,
+        )
+    }
 }

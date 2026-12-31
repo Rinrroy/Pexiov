@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.AuthorAvatar
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import java.text.DateFormat
@@ -151,14 +153,25 @@ fun HistoryScreen(
                                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.09f)).padding(18.dp),
                                 )
                             } else {
-                                AsyncImage(
-                                    model = entry.cover,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
+                                Box(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .continuousClip(12.dp),
-                                )
+                                ) {
+                                    AsyncImage(
+                                        model = entry.cover,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    if (entry.kind == HistoryKind.Artwork) {
+                                        PageCountBadge(
+                                            entry.pageCount,
+                                            Modifier.align(Alignment.BottomEnd).padding(3.dp),
+                                            compact = true,
+                                        )
+                                    }
+                                }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 NexioText(

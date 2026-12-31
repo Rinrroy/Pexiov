@@ -3,6 +3,7 @@ package com.nexio.pixiv.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -40,6 +42,7 @@ import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.WorkArt
 import com.nexio.pixiv.ui.components.WorkCover
 import com.nexio.pixiv.ui.components.coverBand
@@ -142,7 +145,12 @@ fun CollectionDetailScreen(
                         },
                 ) {
                     val art = remember(work.imageUrl) { WorkArt(work.imageUrl) }
-                    WorkCover(art, work.title, Modifier.fillMaxWidth().aspectRatio(0.72f), gridState)
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+                        WorkCover(art, work.title, Modifier.fillMaxSize(), gridState)
+                        if (work.kind == "illust") {
+                            PageCountBadge(work.pageCount, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+                        }
+                    }
                     Column(modifier = Modifier.fillMaxWidth().coverBand(art).padding(12.dp)) {
                         NexioText(
                             text = work.title.ifBlank { "作品 ${work.id}" },

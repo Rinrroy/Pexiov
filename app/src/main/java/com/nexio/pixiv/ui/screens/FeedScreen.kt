@@ -50,7 +50,6 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
-import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.FavoritesStore
@@ -82,6 +81,7 @@ import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
+import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.PagePullToRefresh
 import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.RetryNote
@@ -1029,16 +1029,7 @@ private fun FeedCard(
                 Column(Modifier.fillMaxWidth()) {
                     Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(colors.onSurfaceVariant.copy(alpha = 0.06f))) {
                         WorkCover(art, work.title, Modifier.fillMaxSize(), scale = ContentScale.Fit, allowRetry = !selectionMode)
-                        work.pageLabel?.let { label ->
-                            NexioText(
-                                text = label,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
-                                    .background(Color.Black.copy(0.5f), ContinuousCapsule)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                style = NexioTheme.textStyles.footnote2,
-                                color = Color.White,
-                            )
-                        }
+                        PageCountBadge(work.pageCount, Modifier.align(Alignment.TopEnd).padding(10.dp))
                     }
                     NexioText(
                         text = work.title.ifBlank { "ID ${work.id}" },
