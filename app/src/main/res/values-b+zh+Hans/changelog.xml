@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_2">
+        <item>免代理直连升级为多通道：ECH（Android 17+）、QUIC / HTTP3、DoH 解析 + SNI 绕过；按实测延迟自动切换，单通道失败自动换路，开着 VPN 或代理时自动让路。</item>
+        <item>网络设置重做：直连方式、DoH 服务商（DNSPod / 阿里 DNS / Cloudflare / DNS.SB / 自定义）、图片镜像（i.pixiv.re / i.pixiv.cat / 自定义）改为下拉选择，新增自定义 Hosts。</item>
+        <item>修复「仅 R-18」口径下插画推荐缺内容：加入官网 R-18 推荐区兜底与 R-18 排行续页。</item>
+    </string-array>
     <string-array name="changelog_1_7_1">
         <item>新版新春特别版桌面图标（安装与升级时默认启用）；设置 → 外观新增「应用图标」，可在经典粉、旧版青与新春特别版之间切换。</item>
         <item>排行按作品类型重新组织：插画 / 漫画 / 小说分段，漫画支持日榜、周榜、月榜；榜名与期数随滚动接替顶栏，切换日周月时保留顶栏折叠位置。</item>
