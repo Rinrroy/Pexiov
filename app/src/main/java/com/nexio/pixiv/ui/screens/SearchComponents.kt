@@ -469,12 +469,19 @@ internal object TagCompletion {
         }.distinctBy { it.name.lowercase() }
     }
 
-    fun local(word: String, names: List<String>) = names.asSequence()
-        .map { it.trim() }
-        .filter { it.contains(word, ignoreCase = true) }
-        .distinctBy { it.lowercase() }
-        .map { SuggestedTag(it) }
-        .toList()
+    fun local(word: String, names: List<String>, limit: Int = Int.MAX_VALUE): List<SuggestedTag> {
+        if (limit <= 0) return emptyList()
+        val result = ArrayList<SuggestedTag>()
+        val seen = HashSet<String>()
+        for (raw in names) {
+            val name = raw.trim()
+            if (!name.contains(word, ignoreCase = true)) continue
+            if (!seen.add(name.lowercase())) continue
+            result.add(SuggestedTag(name))
+            if (result.size >= limit) break
+        }
+        return result
+    }
 }
 
 private suspend fun fetchTagSuggestions(word: String, language: String, owner: Long): List<SuggestedTag> {
@@ -548,7 +555,10 @@ internal fun TagSuggestions(
             ready = true
         }
         val suggestions = if (ready) {
-            (remote ?: TagCompletion.local(word, localTags)).filterNot { MuteStore.hiddenTag(it.name) }.take(10)
+            (remote ?: TagCompletion.local(word, localTags)).asSequence()
+                .filterNot { MuteStore.hiddenTag(it.name) }
+                .take(10)
+                .toList()
         } else {
             emptyList()
         }

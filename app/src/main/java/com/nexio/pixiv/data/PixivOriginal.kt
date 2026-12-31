@@ -29,7 +29,11 @@ object PixivOriginal {
         val id = match.groupValues[2]
         val page = if (index >= 0) index else match.groupValues[3].toIntOrNull() ?: 0
         val preferred = preferredExt[id.toLongOrNull()]
-        val order = if (preferred != null) listOf(preferred) + EXTENSIONS.filter { it != preferred } else EXTENSIONS
+        val order = if (preferred != null && preferred != EXTENSIONS[0]) {
+            listOf(preferred) + EXTENSIONS.filter { it != preferred }
+        } else {
+            EXTENSIONS
+        }
         return order.map { ext ->
             "https://i.pximg.net/img-original/img/$path/${id}_p$page.$ext"
         }

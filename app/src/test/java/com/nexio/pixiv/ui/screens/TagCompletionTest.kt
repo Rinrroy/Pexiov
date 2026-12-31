@@ -50,5 +50,7 @@ class TagCompletionTest {
     fun offlineMatchesAreCaseInsensitiveAndUnique() {
         val names = listOf("Cat", "cat", "Dog", "bobcat")
         assertEquals(listOf(SuggestedTag("Cat"), SuggestedTag("bobcat")), TagCompletion.local("CAT", names))
+        assertEquals(listOf(SuggestedTag("Cat")), TagCompletion.local("CAT", names, limit = 1))
+        assertEquals(emptyList<SuggestedTag>(), TagCompletion.local("CAT", names, limit = 0))
     }
 }

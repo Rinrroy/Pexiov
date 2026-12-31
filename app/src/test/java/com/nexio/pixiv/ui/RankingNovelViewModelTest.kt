@@ -224,4 +224,28 @@ class RankingNovelViewModelTest {
         assertEquals(listOf(1L), vm.novelItems.map { it.id })
         assertEquals(listOf(null, "20261225", null), dates)
     }
+
+    @Test
+    fun refreshIndexesUniqueFirstPageItems() {
+        val vm = viewModel { _, page, _ ->
+            when (page) {
+                1 -> NovelRankingPage(
+                    items = listOf(novel(1, 1), novel(1, 2), novel(2, 3)),
+                    hasNextPage = true,
+                )
+                2 -> NovelRankingPage(
+                    items = listOf(novel(1, 1), novel(2, 2), novel(3, 3)),
+                    hasNextPage = false,
+                )
+                else -> error("unexpected page $page")
+            }
+        }
+        vm.selectKind(RankingKind.NOVEL)
+        assertEquals(listOf(1L, 2L), vm.novelItems.map { it.id })
+        vm.loadMoreNovel()
+        assertEquals(listOf(1L, 2L, 3L), vm.novelItems.map { it.id })
+        vm.refreshNovel()
+        vm.loadMoreNovel()
+        assertEquals(listOf(1L, 2L, 3L), vm.novelItems.map { it.id })
+    }
 }

@@ -33,4 +33,28 @@ class PixivOriginalTest {
         assertEquals(listOf("https://example.com/a.jpg"), PixivOriginal.candidates("https://example.com/a.jpg", 0))
         assertTrue(PixivOriginal.candidates("").isEmpty())
     }
+
+    @Test
+    fun candidates_preferRecordedExtensionWithoutDroppingUrls() {
+        val master = "https://i.pximg.net/img-master/img/2026/02/08/09/04/02/777001_p0_master1200.jpg"
+        PixivOriginal.recordHit("https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p0.png")
+        val urls = PixivOriginal.candidates(master, 2)
+        assertEquals(
+            listOf(
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.png",
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.jpg",
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.gif",
+            ),
+            urls,
+        )
+        PixivOriginal.recordHit("https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p0.jpg")
+        assertEquals(
+            listOf(
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.jpg",
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.png",
+                "https://i.pximg.net/img-original/img/2026/02/08/09/04/02/777001_p2.gif",
+            ),
+            PixivOriginal.candidates(master, 2),
+        )
+    }
 }
