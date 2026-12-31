@@ -157,12 +157,14 @@ internal fun SettingsScreen(
                             summary = t(R.string.export_token_summary),
                             onClick = onAccount,
                         )
-                        ArrowPreference(
-                            title = if (syncing) t(R.string.syncing_public_bookmarks) else t(R.string.sync_public_bookmarks),
-                            summary = t(R.string.bookmark_import_summary),
-                            enabled = !syncing,
-                            onClick = onSyncFavorites,
-                        )
+                        if (!AppSettings.effectiveBookmarkHideSyncLocal) {
+                            ArrowPreference(
+                                title = if (syncing) t(R.string.syncing_public_bookmarks) else t(R.string.sync_public_bookmarks),
+                                summary = t(R.string.bookmark_import_summary),
+                                enabled = !syncing,
+                                onClick = onSyncFavorites,
+                            )
+                        }
                         ArrowPreference(title = t(R.string.sign_out), onClick = { onConfirmLogoutChange(true) })
                     }
                 }
@@ -414,12 +416,14 @@ private fun ProfileShortcuts(
     downloads: () -> Unit,
 ) {
     val icons = SettingsIconColors.current
-    val actions = listOf(
-        Shortcut(t(R.string.collections), PexiovIcons.Album, icons.purple, collections),
-        Shortcut(t(R.string.browsing_history), PexiovIcons.History, icons.orange, history),
-        Shortcut(t(R.string.series_tracking), PexiovIcons.Series, icons.teal, series),
-        Shortcut(t(R.string.download_queue), PexiovIcons.Downloads, icons.blue, downloads),
-    )
+    val actions = buildList {
+        add(Shortcut(t(R.string.collections), PexiovIcons.Album, icons.purple, collections))
+        if (!AppSettings.effectiveHideLocalHistory) {
+            add(Shortcut(t(R.string.browsing_history), PexiovIcons.History, icons.orange, history))
+        }
+        add(Shortcut(t(R.string.series_tracking), PexiovIcons.Series, icons.teal, series))
+        add(Shortcut(t(R.string.download_queue), PexiovIcons.Downloads, icons.blue, downloads))
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
         val columns = if (maxWidth < 280.dp * LocalDensity.current.fontScale) 2 else 4
         Column {

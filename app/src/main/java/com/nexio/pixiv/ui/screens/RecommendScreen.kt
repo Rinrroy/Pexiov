@@ -48,7 +48,6 @@ import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
-import com.nexio.pixiv.ui.components.FollowedOnlyFilterRow
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadFailure
@@ -264,7 +263,6 @@ fun RecommendScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
-                        item(key = "followed-filter") { FollowedOnlyFilterRow(compact = true) }
                         if (tab == 0 && viewModel.pixivision.isNotEmpty() && (!empty || error == null)) {
                             item(key = "pixivision") {
                                 PixivisionCarousel(
@@ -318,9 +316,6 @@ fun RecommendScreen(
                     ) {
                         item(key = "tabs", span = StaggeredGridItemSpan.FullLine) {
                             RecommendTabsHeader(tab, selectTab, tabsBackdrop)
-                        }
-                        item(key = "followed-filter", span = StaggeredGridItemSpan.FullLine) {
-                            FollowedOnlyFilterRow(compact = true)
                         }
                         if (tab == 0 && viewModel.pixivision.isNotEmpty() && (!empty || error == null)) {
                             item(key = "pixivision", span = StaggeredGridItemSpan.FullLine) {

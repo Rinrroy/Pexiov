@@ -186,11 +186,11 @@ internal class BookmarkPages<T>(private val identity: (T) -> Any) {
 
 /** 收藏页可见性分段（本地 / 公开 / 私密）：屏幕内与标题栏下方头部共用同一份选项；设置里可隐藏「本地」页签。 */
 internal fun favoritesVisibilityOptions(): List<String> =
-    (if (AppSettings.favoritesHideLocal) emptyList() else listOf(t(R.string.bookmark_local))) +
+    (if (AppSettings.effectiveFavoritesHideLocal) emptyList() else listOf(t(R.string.bookmark_local))) +
         BookmarkVisibility.entries.map { it.label }
 
 /** 分段下标 → 可见性（null = 本地）；隐藏「本地」页签后下标整体前移一位。 */
-internal fun favoritesVisibilityAt(index: Int, showLocal: Boolean = !AppSettings.favoritesHideLocal): BookmarkVisibility? =
+internal fun favoritesVisibilityAt(index: Int, showLocal: Boolean = !AppSettings.effectiveFavoritesHideLocal): BookmarkVisibility? =
     if (showLocal) BookmarkVisibility.entries.getOrNull(index - 1) else BookmarkVisibility.entries.getOrNull(index)
 
 @Composable
@@ -223,7 +223,7 @@ private fun FavoritesContent(
 ) {
     val owner = BookmarkApi.owner
     key(owner) {
-        val showLocal = !AppSettings.favoritesHideLocal
+        val showLocal = !AppSettings.effectiveFavoritesHideLocal
         var selected by remember(showLocal) { mutableIntStateOf(0) }
         var kind by remember(selected) { mutableIntStateOf(0) }
         val header = remember(selected) { FavoritesHeaderState() }

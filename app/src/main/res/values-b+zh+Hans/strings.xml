@@ -681,6 +681,13 @@
     <string name="favorites_hide_local">隐藏「我的喜欢-本地」页签</string>
     <string name="favorites_hide_local_summary">「我的喜欢」只显示公开 / 私密收藏页签</string>
     <string name="sync_failed_hold_heart_retry">同步未确认，长按爱心可重试</string>
+    <string name="local_features_group">本地功能</string>
+    <string name="local_features">启用本地功能</string>
+    <string name="local_features_summary">关闭后不写入本地喜欢与本地历史，「我的喜欢」只显示公开 / 私密</string>
+    <string name="bookmark_hide_sync_local">隐藏「同步公开收藏」按键</string>
+    <string name="bookmark_hide_sync_local_summary">「我的」页账号区不再显示同步公开收藏入口</string>
+    <string name="hide_local_history">隐藏本地历史记录</string>
+    <string name="hide_local_history_summary">「我的」页不再显示浏览历史入口</string>
     <string name="remove_bookmark">取消喜欢</string>
     <string name="bookmark_publicly">公开喜欢</string>
     <string name="bookmark_privately">私密喜欢</string>

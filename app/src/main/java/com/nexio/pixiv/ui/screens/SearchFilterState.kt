@@ -35,23 +35,3 @@ internal fun visibleSearchFilterGroups(
     }
     if (showTargetScope) add(SearchFilterGroup.TARGET_SCOPE)
 }
-
-/** 「只看已关注」保留在一级菜单中。 */
-internal data class FollowedOnlyFilterControl(
-    val visible: Boolean,
-    /** 点击后应写回的新值；隐藏或未登录时为 null，不触发回调。 */
-    val toggleValue: Boolean?,
-)
-
-/** 仅在 [SearchFilterGroup.R18] 可见（插画/小说搜索）时展示；未登录时可见但点击不触发。 */
-internal fun followedOnlyFilterControl(
-    visibleGroups: List<SearchFilterGroup>,
-    loggedIn: Boolean,
-    current: Boolean,
-): FollowedOnlyFilterControl {
-    val visible = SearchFilterGroup.R18 in visibleGroups
-    return FollowedOnlyFilterControl(
-        visible = visible,
-        toggleValue = if (visible && loggedIn) !current else null,
-    )
-}

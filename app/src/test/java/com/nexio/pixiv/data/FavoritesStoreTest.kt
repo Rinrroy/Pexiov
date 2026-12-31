@@ -55,4 +55,64 @@ class FavoritesStoreTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun secondTapCancelsLikeInPublicAndPrivateModes() {
+        val app = RuntimeEnvironment.getApplication()
+        AuthManager.init(app)
+        if (AuthManager.isLoggedIn) AuthManager.logout()
+        AppSettings.init(app)
+        AppSettings.updateLocalFeaturesEnabled(true)
+        AppSettings.updateBookmarkSkipLocal(false)
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            listOf(BookmarkQuick.PUBLIC, BookmarkQuick.PRIVATE).forEach { action ->
+                AppSettings.updateBookmarkQuickAction(action)
+                val store = FavoritesStore(app, scope)
+                val work = Illust(0, 70L + action, "", "", 1, emptyList(), 1, 1, 1, "")
+                store.quickBookmark(work)
+                assertTrue(store.contains(work.id))
+                store.quickBookmark(work)
+                assertFalse(store.contains(work.id))
+            }
+        } finally {
+            AppSettings.updateBookmarkQuickAction(BookmarkQuick.DEFAULT)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun localFeaturesSwitchOverridesLocalRelatedOptions() {
+        val app = RuntimeEnvironment.getApplication()
+        AppSettings.init(app)
+        try {
+            AppSettings.updateLocalFeaturesEnabled(true)
+            AppSettings.updateBookmarkSkipLocal(false)
+            AppSettings.updateFavoritesHideLocal(false)
+            AppSettings.updateBookmarkHideSyncLocal(false)
+            AppSettings.updateHideLocalHistory(false)
+            assertFalse(AppSettings.effectiveBookmarkSkipLocal)
+            assertFalse(AppSettings.effectiveFavoritesHideLocal)
+            assertFalse(AppSettings.effectiveBookmarkHideSyncLocal)
+            assertFalse(AppSettings.effectiveHideLocalHistory)
+
+            AppSettings.updateLocalFeaturesEnabled(false)
+            assertTrue(AppSettings.effectiveBookmarkSkipLocal)
+            assertTrue(AppSettings.effectiveFavoritesHideLocal)
+            assertTrue(AppSettings.effectiveBookmarkHideSyncLocal)
+            assertTrue(AppSettings.effectiveHideLocalHistory)
+
+            // 重新打开总开关后回到各项自己的设定
+            AppSettings.updateBookmarkHideSyncLocal(true)
+            AppSettings.updateLocalFeaturesEnabled(true)
+            assertFalse(AppSettings.effectiveBookmarkSkipLocal)
+            assertTrue(AppSettings.effectiveBookmarkHideSyncLocal)
+        } finally {
+            AppSettings.updateBookmarkSkipLocal(false)
+            AppSettings.updateFavoritesHideLocal(false)
+            AppSettings.updateBookmarkHideSyncLocal(false)
+            AppSettings.updateHideLocalHistory(false)
+            AppSettings.updateLocalFeaturesEnabled(true)
+        }
+    }
 }

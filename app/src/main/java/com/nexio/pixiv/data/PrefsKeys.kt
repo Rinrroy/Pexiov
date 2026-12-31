@@ -108,6 +108,12 @@ object PrefsKeys {
     const val BOOKMARK_SKIP_LOCAL = "bookmark_skip_local"
     /** 「我的喜欢」隐藏「本地」页签，只留公开 / 私密。 */
     const val FAVORITES_HIDE_LOCAL = "favorites_hide_local"
+    /** 隐藏「同步公开收藏」按键（「我的」页账号区）。 */
+    const val BOOKMARK_HIDE_SYNC_LOCAL = "bookmark_hide_sync_local"
+    /** 隐藏本地浏览历史入口。 */
+    const val HIDE_LOCAL_HISTORY = "hide_local_history"
+    /** 本地功能总开关：关掉后本地相关的收藏与历史设置都不生效。 */
+    const val LOCAL_FEATURES_ENABLED = "local_features_enabled"
     const val GRID_COLUMNS = "grid_columns"
     const val GRID_ROW_SCALE = "grid_row_scale"
     /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */

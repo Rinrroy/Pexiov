@@ -26,6 +26,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.BookmarkQuick
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.FollowedArtistsStore
 import com.nexio.pixiv.data.GallerySaveOrder
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n.t
@@ -36,6 +37,7 @@ import com.nexio.pixiv.data.SystemSettings
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
+import com.nexio.pixiv.ui.components.followedOnlySummary
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import com.nexio.pixiv.ui.glass.AppMaterialSettings
 import kotlinx.coroutines.launch
@@ -324,12 +326,17 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.r18gEnabled,
             AppSettings.r18Scope,
             AppSettings.showAi,
+            AppSettings.followedOnly,
+            FollowedArtistsStore.revision,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
             AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
+            AppSettings.localFeaturesEnabled,
             AppSettings.bookmarkSkipLocal,
             AppSettings.favoritesHideLocal,
+            AppSettings.bookmarkHideSyncLocal,
+            AppSettings.hideLocalHistory,
             AppSettings.longPressBookmark,
             AppSettings.readMode,
             NovelReaderSettings.style.pageAnimation,
@@ -391,6 +398,21 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 summary = t(R.string.turn_off_filter_out_ai),
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
+            SwitchPreference(
+                checked = AppSettings.followedOnly,
+                onCheckedChange = { AppSettings.updateFollowedOnly(it) },
+                title = t(R.string.followed_only_filter),
+                summary = followedOnlySummary(),
+                enabled = AuthManager.isLoggedIn,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            if (AuthManager.isLoggedIn && AppSettings.followedOnly && !FollowedArtistsStore.syncing && FollowedArtistsStore.failed) {
+                ArrowPreference(
+                    title = t(R.string.followed_only_retry),
+                    onClick = { scope.launch { FollowedArtistsStore.sync() } },
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
+                )
+            }
             ArrowPreference(
                 title = t(R.string.pixiv_web_browsing_settings),
                 onClick = {
@@ -498,26 +520,54 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.preferenceClip(RowPosition.First),
             )
             SwitchPreference(
-                checked = AppSettings.bookmarkSkipLocal,
-                onCheckedChange = { AppSettings.updateBookmarkSkipLocal(it) },
-                title = t(R.string.bookmark_skip_local),
-                summary = t(R.string.bookmark_skip_local_summary),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            SwitchPreference(
-                checked = AppSettings.favoritesHideLocal,
-                onCheckedChange = { AppSettings.updateFavoritesHideLocal(it) },
-                title = t(R.string.favorites_hide_local),
-                summary = t(R.string.favorites_hide_local_summary),
-                modifier = Modifier.preferenceClip(RowPosition.Middle),
-            )
-            SwitchPreference(
                 checked = AppSettings.longPressBookmark,
                 onCheckedChange = { AppSettings.updateLongPressBookmark(it) },
                 title = t(R.string.long_press_bookmark),
                 summary = t(R.string.long_press_bookmark_summary),
                 modifier = Modifier.preferenceClip(RowPosition.Last),
             )
+        }
+        SettingsGroup(title = t(R.string.local_features_group)) {
+            // 总开关关掉后，下面这些本地相关选项都按「不走本地」生效，这里也不再展开。
+            val localEnabled = AppSettings.localFeaturesEnabled
+            val localRows = if (localEnabled) 5 else 1
+            SwitchPreference(
+                checked = localEnabled,
+                onCheckedChange = { AppSettings.updateLocalFeaturesEnabled(it) },
+                title = t(R.string.local_features),
+                summary = t(R.string.local_features_summary),
+                modifier = Modifier.preferenceClip(rowPositionOf(0, localRows)),
+            )
+            if (localEnabled) {
+                SwitchPreference(
+                    checked = AppSettings.bookmarkSkipLocal,
+                    onCheckedChange = { AppSettings.updateBookmarkSkipLocal(it) },
+                    title = t(R.string.bookmark_skip_local),
+                    summary = t(R.string.bookmark_skip_local_summary),
+                    modifier = Modifier.preferenceClip(rowPositionOf(1, localRows)),
+                )
+                SwitchPreference(
+                    checked = AppSettings.favoritesHideLocal,
+                    onCheckedChange = { AppSettings.updateFavoritesHideLocal(it) },
+                    title = t(R.string.favorites_hide_local),
+                    summary = t(R.string.favorites_hide_local_summary),
+                    modifier = Modifier.preferenceClip(rowPositionOf(2, localRows)),
+                )
+                SwitchPreference(
+                    checked = AppSettings.bookmarkHideSyncLocal,
+                    onCheckedChange = { AppSettings.updateBookmarkHideSyncLocal(it) },
+                    title = t(R.string.bookmark_hide_sync_local),
+                    summary = t(R.string.bookmark_hide_sync_local_summary),
+                    modifier = Modifier.preferenceClip(rowPositionOf(3, localRows)),
+                )
+                SwitchPreference(
+                    checked = AppSettings.hideLocalHistory,
+                    onCheckedChange = { AppSettings.updateHideLocalHistory(it) },
+                    title = t(R.string.hide_local_history),
+                    summary = t(R.string.hide_local_history_summary),
+                    modifier = Modifier.preferenceClip(rowPositionOf(4, localRows)),
+                )
+            }
         }
     }
 }

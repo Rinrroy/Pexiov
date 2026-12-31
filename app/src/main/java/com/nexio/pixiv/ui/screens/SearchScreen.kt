@@ -804,10 +804,6 @@ fun SearchScreen(
                                 // 全局 R-18 口径：纯渲染期筛选，改完原地重筛，不重发请求
                                 AppSettings.updateR18Scope(value)
                             },
-                            onFollowedOnly = { value ->
-                                showFilter = false
-                                AppSettings.updateFollowedOnly(value)
-                            },
                         )
                     }
                 }

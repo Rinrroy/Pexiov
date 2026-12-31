@@ -71,7 +71,6 @@ import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.SearchRules
 import com.nexio.pixiv.data.SearchTarget
 import com.nexio.pixiv.ui.components.RetryNote
-import com.nexio.pixiv.ui.components.followedOnlySummary
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -128,7 +127,6 @@ internal fun SearchFilterMenu(
     onPeriod: (Int) -> Unit,
     onTargetScope: (Int) -> Unit = {},
     onR18Mode: (Int) -> Unit = {},
-    onFollowedOnly: (Boolean) -> Unit = {},
 ) {
     val loggedIn = AuthManager.isLoggedIn
     val visibleGroups = visibleSearchFilterGroups(showR18Mode, loggedIn, novelMode, showTargetScope)
@@ -160,16 +158,6 @@ internal fun SearchFilterMenu(
             selected = sortMode == 0,
             onClick = { onSort(0) },
         )
-        val followed = AppSettings.followedOnly
-        val control = followedOnlyFilterControl(visibleGroups, loggedIn, followed)
-        if (control.visible) {
-            MorphDropdownMenuItem(
-                text = t(R.string.followed_only_filter),
-                summary = followedOnlySummary(),
-                selected = followed,
-                onClick = { control.toggleValue?.let(onFollowedOnly) },
-            )
-        }
         if (SearchFilterGroup.R18 in visibleGroups) {
             MorphDropdownMenuItem(
                 text = t(R.string.r18_restriction),

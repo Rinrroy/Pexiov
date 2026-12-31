@@ -72,7 +72,6 @@ import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.DefaultKindOrder
 import com.nexio.pixiv.ui.components.EditBarHost
 import com.nexio.pixiv.ui.components.EmptyState
-import com.nexio.pixiv.ui.components.FollowedOnlyFilterRow
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustMultiSelectState
 import com.nexio.pixiv.ui.components.IllustSelectedScrim
@@ -388,9 +387,6 @@ internal fun FeedScreen(
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
                                 item(key = "top-anchor") { Box(Modifier.height(0.dp)) }
                             }
-                            if (tab != 1) {
-                                item(key = "followed-filter") { FollowedOnlyFilterRow(compact = true) }
-                            }
                             feedItems(
                                 emit = LazyEmit(this, listState),
                                 tab = tab,
@@ -452,11 +448,6 @@ internal fun FeedScreen(
                             } else {
                                 // 分段不画时也要有个 0 高度锚点，避免列表从空变有内容时被尾部项钉住跳到末尾
                                 item(key = "top-anchor", span = StaggeredGridItemSpan.FullLine) { Box(Modifier.height(0.dp)) }
-                            }
-                            if (tab != 1) {
-                                item(key = "followed-filter", span = StaggeredGridItemSpan.FullLine) {
-                                    FollowedOnlyFilterRow(compact = true)
-                                }
                             }
                             feedItems(
                                 emit = LazyEmit(this, gridState),
