@@ -115,7 +115,11 @@ fun SettingsPage(
                     PexiovIcons.Network,
                     RowPosition.First,
                     onOpenNetwork,
-                    if (AppHttp.directEnabled) "ECH" else null,
+                    if (AppHttp.directEnabled && !AppHttp.directBypassed) {
+                        AppHttp.activeChannel?.name ?: "…"
+                    } else {
+                        null
+                    },
                     iconTint = tint,
                 )
                 SettingsLink(t(R.string.links_opening), PexiovIcons.Links, RowPosition.Middle, onOpenLinks, iconTint = tint)
