@@ -77,4 +77,64 @@ object ContentFilter {
         if (mutes == null && showAi && maxRating == Int.MAX_VALUE) return list
         return list.filter { include(it, mutes, showAi, maxRating) }
     }
+
+    // ── 搜索页「R-18 限制」三档 ────────────────────────────────────────
+    // 只作用搜索结果的渲染期可见性：档位变了原地重筛，不用重发请求。
+    // AI 开关与屏蔽规则照旧；ALL 与 [visible] 完全等价，R18_ONLY 让全局「显示 R-18」让路。
+
+    /** 搜索档位下这个分级放不放行。 */
+    private fun searchRatingAllowed(rating: Int, mode: SearchR18Mode, r18g: Boolean): Boolean =
+        if (mode == SearchR18Mode.ALL) ratingAllowed(rating) else mode.accepts(rating, r18g)
+
+    fun searchVisible(illust: Illust, mode: Int): Boolean {
+        val m = SearchR18Mode.fromId(mode)
+        return searchVisible(illust, m, MuteStore.activeRules, AppSettings.showAi, AppSettings.r18gEnabled)
+    }
+
+    fun searchVisible(novel: Novel, mode: Int): Boolean {
+        val m = SearchR18Mode.fromId(mode)
+        return searchVisible(novel, m, MuteStore.activeRules, AppSettings.showAi, AppSettings.r18gEnabled)
+    }
+
+    private fun searchVisible(
+        illust: Illust,
+        mode: SearchR18Mode,
+        mutes: MuteRules?,
+        showAi: Boolean,
+        r18g: Boolean,
+    ): Boolean {
+        if (!showAi && illust.aiType == 2) return false
+        if (mutes?.hidden(illust.id, illust.userId, illust.tags) == true) return false
+        return searchRatingAllowed(ratingOf(illust), mode, r18g)
+    }
+
+    private fun searchVisible(
+        novel: Novel,
+        mode: SearchR18Mode,
+        mutes: MuteRules?,
+        showAi: Boolean,
+        r18g: Boolean,
+    ): Boolean {
+        if (!showAi && novel.aiType == 2) return false
+        if (mutes?.hidden(novel.id, novel.userId, novel.tags, novel = true) == true) return false
+        return searchRatingAllowed(ratingOf(novel), mode, r18g)
+    }
+
+    fun searchVisible(list: List<Illust>, mode: Int): List<Illust> {
+        if (list.isEmpty()) return emptyList()
+        val m = SearchR18Mode.fromId(mode)
+        val mutes = MuteStore.activeRules
+        val showAi = AppSettings.showAi
+        val r18g = AppSettings.r18gEnabled
+        return list.filter { searchVisible(it, m, mutes, showAi, r18g) }
+    }
+
+    fun searchVisibleNovels(list: List<Novel>, mode: Int): List<Novel> {
+        if (list.isEmpty()) return emptyList()
+        val m = SearchR18Mode.fromId(mode)
+        val mutes = MuteStore.activeRules
+        val showAi = AppSettings.showAi
+        val r18g = AppSettings.r18gEnabled
+        return list.filter { searchVisible(it, m, mutes, showAi, r18g) }
+    }
 }

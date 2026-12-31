@@ -150,3 +150,38 @@ internal object SearchRules {
     /** 这一页是不是最后一页。 */
     fun isLastPage(batchSize: Int): Boolean = batchSize < MIN_PAGE_SIZE
 }
+
+/**
+ * 搜索页「R-18 限制」三档（移植自 Pixiv-Shaft）：只按真实年龄分级 [Illust.xRestrict] 判定，
+ * 不往搜索词里拼 `R-18` 关键字——那只会命中字面标签，把蹭标签的全年龄作品混进来。
+ *
+ * 纯渲染期过滤：档位变了原地重新筛屏上已有结果，不发请求。能否拿到 R-18 作品仍由账号的
+ * 浏览设置决定，这里只决定「拿到的这批里显示哪些」。
+ */
+enum class SearchR18Mode(val id: Int) {
+    /** 跟随全局「显示 R-18 / R-18G」开关（默认）。 */
+    ALL(0),
+
+    /** 仅安全：只要全年龄，无论全局开关怎么设。 */
+    SAFE_ONLY(1),
+
+    /** 仅 R-18：只要分级 ≥ 1 的作品；全局「显示 R-18」关着也让路，R-18G 仍受全局 R-18G 开关管。 */
+    R18_ONLY(2),
+    ;
+
+    /**
+     * 这一档放不放行某个分级。`ALL` 恒放行（分级交给全局开关在别处卡），
+     * `SAFE_ONLY` 只认 0，`R18_ONLY` 认 1，2 及以上看全局 R-18G 开关。
+     */
+    fun accepts(rating: Int, r18gEnabled: Boolean): Boolean = when (this) {
+        ALL -> true
+        SAFE_ONLY -> rating <= 0
+        R18_ONLY -> rating == 1 || (rating >= 2 && r18gEnabled)
+    }
+
+    companion object {
+        val DEFAULT: SearchR18Mode = ALL
+
+        fun fromId(value: Int): SearchR18Mode = entries.firstOrNull { it.id == value } ?: DEFAULT
+    }
+}
