@@ -135,7 +135,7 @@ private val tagFilterLabel get() = bookmarkText("标签筛选", "標籤篩選", 
 private val moreTagsLabel get() = bookmarkText("更多标签…", "更多標籤…", "More tags…", "その他のタグ…")
 
 /** 首屏和翻页共用状态。失败保留已读页与游标，重试不重复追加。 */
-private class BookmarkPages<T>(private val identity: (T) -> Any) {
+internal class BookmarkPages<T>(private val identity: (T) -> Any) {
     var page by mutableStateOf<BookmarkPage<T>?>(null)
         private set
     var loading by mutableStateOf(false)

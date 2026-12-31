@@ -89,6 +89,10 @@ abstract class StandardRankingWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        runAsync { RankingWidget.deleteWidgets(context.applicationContext, appWidgetIds) }
+    }
+
     private fun runAsync(block: suspend () -> Unit) {
         val pending = goAsync()
         val scope = CoroutineScope(Dispatchers.IO)
@@ -134,6 +138,13 @@ internal data class WidgetSnapshot(
 /** 小组件按尺寸挑的三种版式。 */
 internal enum class WidgetStyle { SMALL, WIDE, LARGE }
 
+/** provider 默认版式 + 桌面 options 解析出的渲染规格；渲染与纯 JVM 单测共用同一套决策。 */
+internal data class WidgetRenderSpec(
+    val style: WidgetStyle,
+    val widthDp: Int,
+    val heightDp: Int,
+)
+
 internal object RankingWidget {
     private const val WIDE_MIN_WIDTH_DP = 220
     private const val LARGE_MIN_WIDTH_DP = 240
@@ -146,6 +157,7 @@ internal object RankingWidget {
 
     private const val NET_TIMEOUT_SECONDS = 8L
     private const val WIDE_IMAGE_FRACTION = 0.42f
+    private const val CONFIG_REQUEST_OFFSET = 1_000_000
 
     /** 按最小宽高（dp）挑版式：横向 4×2 走左右卡，2×4 / 4×4 等大尺寸走大图卡，其余走 2×2。 */
     internal fun styleFor(minWidthDp: Int, minHeightDp: Int): WidgetStyle {
@@ -189,15 +201,55 @@ internal object RankingWidget {
         WidgetStyle.LARGE -> 250
     }
 
-    internal suspend fun cached(context: Context): WidgetSnapshot? = load(context.applicationContext)
+    /** 合并 provider 默认版式与桌面回报的宽高；缺失的维度使用该版式的兜底绘制尺寸。 */
+    internal fun widgetRenderSpec(providerClassName: String?, minWidthDp: Int, minHeightDp: Int): WidgetRenderSpec {
+        val style = styleFor(defaultStyleFor(providerClassName), minWidthDp, minHeightDp)
+        return WidgetRenderSpec(
+            style = style,
+            widthDp = if (minWidthDp > 0) minWidthDp else fallbackWidthDp(style),
+            heightDp = if (minHeightDp > 0) minHeightDp else fallbackHeightDp(style),
+        )
+    }
 
-    /** 设置页预览刷新：重新拉日榜第一并更新缓存，失败返回 null（保留旧快照）。 */
-    internal suspend fun refreshSnapshot(context: Context): WidgetSnapshot? =
-        fetchAndStore(context.applicationContext)
+    internal fun widgetLayoutRes(style: WidgetStyle): Int = when (style) {
+        WidgetStyle.WIDE -> R.layout.widget_ranking_wide
+        WidgetStyle.LARGE -> R.layout.widget_ranking_large
+        WidgetStyle.SMALL -> R.layout.widget_ranking_small
+    }
+
+    internal suspend fun cached(context: Context, widgetId: Int = 0): WidgetSnapshot? {
+        val app = context.applicationContext
+        return if (widgetId > 0) snapshotForWidget(app, widgetId) else loadDefault(app)
+    }
+
+    /** 设置页预览刷新：重新拉取目标主图（默认或指定组件）并只更新受影响的组件。 */
+    internal suspend fun refreshSnapshot(context: Context, widgetId: Int = 0): WidgetSnapshot? {
+        val app = context.applicationContext
+        val deadline = networkDeadline()
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                val config = instanceConfig(app)
+                val target = resolveWidgetCover(widgetId, config, customPid(app))
+                if (target.hasOverride) {
+                    val fresh = fetchSnapshot(app, target.pid, deadline) ?: return@withLock null
+                    storeSnapshot(app, target, fresh)
+                    renderWidget(app, widgetId, fresh)
+                    fresh
+                } else {
+                    val fresh = fetchSnapshot(app, target.pid, deadline) ?: return@withLock null
+                    storeSnapshot(app, WidgetCoverTarget(WIDGET_DEFAULT_ID, target.pid, hasOverride = false), fresh)
+                    renderDefaultFallbackWidgets(app, fresh)
+                    fresh
+                }
+            }
+        }
+    }
 
     suspend fun renderCached(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val snapshot = load(context)
-        ids.forEach { id -> render(context, manager, id, snapshot) }
+        val app = context.applicationContext
+        refreshLock.withLock {
+            ids.forEach { id -> render(app, manager, id, snapshotForWidget(app, id)) }
+        }
     }
 
     suspend fun refresh(
@@ -206,13 +258,54 @@ internal object RankingWidget {
         ids: IntArray,
         provider: Class<out AppWidgetProvider> = RankingWidgetProvider::class.java,
     ) {
-        // 先用缓存马上画一遍，避免刷新期间小组件空白
-        val deadline = networkDeadline()
-        renderCached(context, manager, ids)
-        val fresh = fetchAndStore(context, deadline) ?: return
-        val registered = manager.getAppWidgetIds(ComponentName(context, provider))
-        val all = if (registered.isNotEmpty()) registered else ids
-        all.forEach { id -> render(context, manager, id, fresh) }
+        refreshWithFetcher(context, manager, ids, provider) { pid, deadline ->
+            fetchSnapshot(context.applicationContext, pid, deadline)
+        }
+    }
+
+    /** 刷新流程的统一点；测试可注入取图器，验证实例枚举、存储隔离与渲染，不依赖外网。 */
+    internal suspend fun refreshWithFetcher(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        provider: Class<out AppWidgetProvider> = RankingWidgetProvider::class.java,
+        fetch: suspend (pid: Long, deadline: Long) -> WidgetSnapshot?,
+    ) {
+        val app = context.applicationContext
+        withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                val config = instanceConfig(app)
+                val defaultPid = customPid(app)
+                // 先用各组件自己的缓存马上画一遍，避免刷新期间空白或串用其他组件的画面。
+                ids.forEach { id ->
+                    render(app, manager, id, loadWidgetSnapshot(app, resolveWidgetCover(id, config, defaultPid)))
+                }
+                val deadline = networkDeadline()
+                val registered = manager.getAppWidgetIds(ComponentName(app, provider))
+                val all = if (registered.isNotEmpty()) registered else ids
+                val targets = all.map { id -> id to resolveWidgetCover(id, config, defaultPid) }
+                val snapshots = HashMap<Int, WidgetSnapshot?>()
+                if (targets.any { !it.second.hasOverride }) {
+                    val fresh = fetch(defaultPid, deadline)
+                    if (fresh != null) {
+                        storeSnapshot(app, WidgetCoverTarget(WIDGET_DEFAULT_ID, defaultPid, hasOverride = false), fresh)
+                    }
+                    targets.forEach { (id, target) ->
+                        if (!target.hasOverride) snapshots[id] = fresh ?: loadWidgetSnapshot(app, target)
+                    }
+                }
+                targets.filter { it.second.hasOverride }
+                    .groupBy { it.second.pid }
+                    .forEach { (pid, group) ->
+                        val fresh = fetch(pid, deadline)
+                        group.forEach { (id, target) ->
+                            if (fresh != null) storeSnapshot(app, target, fresh)
+                            snapshots[id] = fresh ?: loadWidgetSnapshot(app, target)
+                        }
+                    }
+                targets.forEach { (id, _) -> render(app, manager, id, snapshots[id]) }
+            }
+        }
     }
 
     private fun prefs(context: Context) =
@@ -220,16 +313,42 @@ internal object RankingWidget {
 
     private val refreshLock = Mutex()
 
-    // v2 起多了 custom 标记；旧文件留在磁盘上不用，读不到就走 loadLegacy 里的旧偏好兜底。
-    // v3 起多存自定义主图作品的浏览量与收藏量；旧文件留在磁盘上不用。
-    private fun snapshotFile(context: Context) = File(context.filesDir, "widget/ranking-v3.bin")
+    // 统一使用 v3 快照格式：实例覆盖存到各自的 ranking_widget_<id>.bin，默认主图继续用 ranking-v3.bin。
+    // 旧文件留在磁盘上不用，默认快照读不到时走 loadLegacy 里的旧偏好兜底。
+    private fun defaultSnapshotFile(context: Context) = File(context.filesDir, WIDGET_DEFAULT_SNAPSHOT_PATH)
+
+    private fun instanceSnapshotFile(context: Context, widgetId: Int) =
+        File(context.filesDir, widgetInstanceSnapshotPath(widgetId))
+
+    private fun snapshotFile(context: Context, target: WidgetCoverTarget) =
+        if (target.hasOverride) instanceSnapshotFile(context, target.widgetId) else defaultSnapshotFile(context)
 
     private fun imageFile(context: Context, id: Long) = File(context.filesDir, "widget/ranking_$id.png")
 
-    private suspend fun load(context: Context): WidgetSnapshot? {
+    private fun deleteFileQuietly(file: File) {
+        try {
+            if (file.exists()) file.delete()
+        } catch (_: Exception) {
+            // 清理失败不影响已保存的配置或正在显示的组件
+        }
+    }
+
+    private fun instanceConfig(context: Context): WidgetInstanceConfig =
+        WidgetInstanceConfig.parse(prefs(context).getStringSet(PrefsKeys.WIDGET_INSTANCE_PIDS, null))
+
+    private fun writeInstanceConfig(context: Context, config: WidgetInstanceConfig) {
+        prefs(context).edit {
+            if (config.overrides.isEmpty()) {
+                remove(PrefsKeys.WIDGET_INSTANCE_PIDS)
+            } else {
+                putStringSet(PrefsKeys.WIDGET_INSTANCE_PIDS, config.persistedEntries())
+            }
+        }
+    }
+
+    private suspend fun loadFile(context: Context, file: File): WidgetSnapshot? {
         currentCoroutineContext().ensureActive()
-        val file = snapshotFile(context)
-        if (!file.exists()) return loadLegacy(context)
+        if (!file.exists()) return null
         return try {
             DataInputStream(file.inputStream().buffered()).use { input ->
                 val id = input.readLong()
@@ -247,6 +366,17 @@ internal object RankingWidget {
         } catch (_: IOException) {
             null
         }
+    }
+
+    private suspend fun loadDefault(context: Context): WidgetSnapshot? =
+        loadFile(context, defaultSnapshotFile(context)) ?: loadLegacy(context)
+
+    private suspend fun loadWidgetSnapshot(context: Context, target: WidgetCoverTarget): WidgetSnapshot? =
+        if (target.hasOverride) loadFile(context, snapshotFile(context, target)) else loadDefault(context)
+
+    private suspend fun snapshotForWidget(context: Context, widgetId: Int): WidgetSnapshot? {
+        val target = resolveWidgetCover(widgetId, instanceConfig(context), customPid(context))
+        return loadWidgetSnapshot(context, target)
     }
 
     // 首次刷新成功前，沿用旧版偏好和封面文件。
@@ -276,51 +406,46 @@ internal object RankingWidget {
 
     private fun networkDeadline() = System.nanoTime() + TimeUnit.SECONDS.toNanos(NET_TIMEOUT_SECONDS)
 
-    private suspend fun fetchAndStore(context: Context, deadline: Long = networkDeadline()): WidgetSnapshot? {
+    private suspend fun fetchSnapshot(context: Context, pid: Long, deadline: Long): WidgetSnapshot? {
         val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+        if (remaining <= 0L) return null
         return withTimeoutOrNull(remaining) {
-            refreshLock.withLock {
-                try {
-                    refreshTop(context, deadline)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    null
+            try {
+                val client = AppHttp.client.newBuilder()
+                    .callTimeout(remaining, TimeUnit.MILLISECONDS)
+                    .build()
+                val repository = PixivRepository(client)
+                val illust = if (pid > 0L) {
+                    repository.illustDetail(pid) ?: return@withTimeoutOrNull null
+                } else {
+                    repository.ranking(RankingMode.DAILY, 1).firstOrNull() ?: return@withTimeoutOrNull null
                 }
+                val cover = downloadCover(context, client, illust, deadline) ?: return@withTimeoutOrNull null
+                currentCoroutineContext().ensureActive()
+                val custom = pid > 0L
+                WidgetSnapshot(
+                    illustId = illust.id,
+                    title = illust.title,
+                    author = illust.userName,
+                    updatedAt = System.currentTimeMillis(),
+                    cover = cover,
+                    cardColor = widgetCardColor(cover),
+                    custom = custom,
+                    views = if (custom) illust.viewCount else 0,
+                    bookmarks = if (custom) illust.bookmarkCount else 0,
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
             }
         }
     }
 
-    private suspend fun refreshTop(context: Context, deadline: Long): WidgetSnapshot? {
-        val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
-        if (remaining <= 0L) return null
-        val client = AppHttp.client.newBuilder()
-            .callTimeout(remaining, TimeUnit.MILLISECONDS)
-            .build()
-        // 指定了 PID 主图：继续拉那件作品（刷新它的数据），不被日榜覆盖
-        val pid = customPid(context)
-        val top = if (pid > 0L) {
-            PixivRepository(client).illustDetail(pid) ?: return null
-        } else {
-            PixivRepository(client).ranking(RankingMode.DAILY, 1).firstOrNull() ?: return null
-        }
-        val cover = downloadCover(context, client, top, deadline) ?: return null
-        currentCoroutineContext().ensureActive()
-        val custom = pid > 0L
-        val snapshot = WidgetSnapshot(
-            illustId = top.id,
-            title = top.title,
-            author = top.userName,
-            updatedAt = System.currentTimeMillis(),
-            cover = cover,
-            cardColor = widgetCardColor(cover),
-            custom = custom,
-            views = if (custom) top.viewCount else 0,
-            bookmarks = if (custom) top.bookmarkCount else 0,
-        )
-        // 图文放在同一份文件中，即使榜首 ID 不变也只需要一次原子替换。
-        store(snapshotFile(context), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        return snapshot
+    private suspend fun storeSnapshot(context: Context, target: WidgetCoverTarget, snapshot: WidgetSnapshot) {
+        val cover = snapshot.cover ?: return
+        // 图文放在同一份文件中，即使作品 ID 不变也只需要一次原子替换。
+        store(snapshotFile(context, target), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
 
     internal suspend fun store(file: File, snapshot: WidgetSnapshot, compress: (DataOutputStream) -> Boolean) {
@@ -361,53 +486,133 @@ internal object RankingWidget {
         return color
     }
 
-    /** 当前指定的主图 PID，0 表示走日榜。 */
+    /** 应用级默认主图 PID，0 表示每日排行；旧版 WIDGET_CUSTOM_PID 直接沿用为默认值。 */
     internal fun customPid(context: Context): Long =
         prefs(context.applicationContext).getLong(PrefsKeys.WIDGET_CUSTOM_PID, 0L)
 
+    internal fun effectivePid(context: Context, widgetId: Int): Long {
+        val app = context.applicationContext
+        if (widgetId <= 0) return customPid(app)
+        return resolveWidgetCover(widgetId, instanceConfig(app), customPid(app)).pid
+    }
+
+    internal fun hasOwnOverride(context: Context, widgetId: Int): Boolean {
+        val app = context.applicationContext
+        return if (widgetId <= 0) customPid(app) > 0L else instanceConfig(app).hasOverride(widgetId)
+    }
+
+    /** 校验 appWidgetId 是否属于本应用当前仍登记在桌面的组件；用于配置深链防脏写。 */
+    internal fun widgetExists(context: Context, widgetId: Int): Boolean {
+        if (widgetId <= 0) return false
+        val app = context.applicationContext
+        val classNames = providers.map { it.name }.toSet()
+        return runCatching {
+            val info = AppWidgetManager.getInstance(app).getAppWidgetInfo(widgetId) ?: return@runCatching false
+            info.provider.packageName == app.packageName && info.provider.className in classNames
+        }.getOrDefault(false)
+    }
+
+    internal fun isXiaomiWidget(context: Context, widgetId: Int): Boolean {
+        if (widgetId <= 0) return false
+        val app = context.applicationContext
+        val xiaomiNames = XiaomiWidgetVariant.entries.map { it.providerClass.name }.toSet()
+        return runCatching {
+            val info = AppWidgetManager.getInstance(app).getAppWidgetInfo(widgetId) ?: return@runCatching false
+            info.provider.packageName == app.packageName && info.provider.className in xiaomiNames
+        }.getOrDefault(false)
+    }
+
     /**
-     * 把小组件主图指定为某个 pixiv 作品（PID）：拉作品信息与封面后替换所有小组件画面，
-     * 之后日榜刷新不再覆盖；作品不存在或网络失败返回 null，保留原状。
+     * 设置应用级默认主图：只更新没有单独覆盖的组件，已有实例覆盖的组件保持原图。
+     * 作品不存在或网络失败返回 null，保留原状。
      */
     suspend fun setCustomPid(context: Context, pid: Long): WidgetSnapshot? {
         if (pid <= 0L) return null
         val app = context.applicationContext
-        val snapshot = withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+        val deadline = networkDeadline()
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
             refreshLock.withLock {
-                val deadline = networkDeadline()
-                val client = AppHttp.client.newBuilder()
-                    .callTimeout(NET_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                    .build()
-                val illust = PixivRepository(client).illustDetail(pid) ?: return@withLock null
-                val cover = downloadCover(app, client, illust, deadline) ?: return@withLock null
-                WidgetSnapshot(
-                    illustId = pid,
-                    title = illust.title,
-                    author = illust.userName,
-                    updatedAt = System.currentTimeMillis(),
-                    cover = cover,
-                    cardColor = widgetCardColor(cover),
-                    custom = true,
-                    views = illust.viewCount,
-                    bookmarks = illust.bookmarkCount,
-                )
+                val fresh = fetchSnapshot(app, pid, deadline) ?: return@withLock null
+                storeSnapshot(app, WidgetCoverTarget(WIDGET_DEFAULT_ID, pid, hasOverride = false), fresh)
+                prefs(app).edit { putLong(PrefsKeys.WIDGET_CUSTOM_PID, pid) }
+                renderDefaultFallbackWidgets(app, fresh)
+                fresh
             }
-        } ?: return null
-        currentCoroutineContext().ensureActive()
-        val cover = snapshot.cover ?: return null
-        store(snapshotFile(app), snapshot) { out -> cover.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        prefs(app).edit { putLong(PrefsKeys.WIDGET_CUSTOM_PID, pid) }
-        renderAll(app, snapshot)
-        return snapshot
+        }
     }
 
-    /** 放弃指定 PID，重新拉日榜主图并立即刷新所有小组件。 */
+    /** 只为指定桌面组件设置独立主图；其他组件和默认主图不受影响。 */
+    suspend fun setWidgetCustomPid(context: Context, widgetId: Int, pid: Long): WidgetSnapshot? {
+        if (widgetId <= 0 || pid <= 0L) return null
+        val app = context.applicationContext
+        val deadline = networkDeadline()
+        val target = WidgetCoverTarget(widgetId, pid, hasOverride = true)
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                // 设置页打开期间组件可能已被删除；此时不能再写入孤儿覆盖和快照。
+                if (!widgetExists(app, widgetId)) return@withLock null
+                val fresh = fetchSnapshot(app, pid, deadline) ?: return@withLock null
+                storeSnapshot(app, target, fresh)
+                writeInstanceConfig(app, instanceConfig(app).withOverride(widgetId, pid))
+                renderWidget(app, widgetId, fresh)
+                fresh
+            }
+        }
+    }
+
+    /** 将应用级默认主图恢复为日榜第一；已有实例覆盖的组件不受影响。 */
     suspend fun clearCustomPid(context: Context): WidgetSnapshot? {
         val app = context.applicationContext
-        prefs(app).edit { remove(PrefsKeys.WIDGET_CUSTOM_PID) }
-        val fresh = fetchAndStore(app, networkDeadline())
-        if (fresh != null) renderAll(app, fresh)
-        return fresh
+        val deadline = networkDeadline()
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                prefs(app).edit { remove(PrefsKeys.WIDGET_CUSTOM_PID) }
+                val fresh = fetchSnapshot(app, 0L, deadline) ?: return@withLock null
+                storeSnapshot(app, WidgetCoverTarget(WIDGET_DEFAULT_ID, 0L, hasOverride = false), fresh)
+                renderDefaultFallbackWidgets(app, fresh)
+                fresh
+            }
+        }
+    }
+
+    /** 清除某个组件的独立主图，让它重新跟随应用级默认；只重画这个组件并清掉它的快照文件。 */
+    suspend fun clearWidgetCustomPid(context: Context, widgetId: Int): WidgetSnapshot? {
+        if (widgetId <= 0) return null
+        val app = context.applicationContext
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(NET_TIMEOUT_SECONDS)) {
+            refreshLock.withLock {
+                val config = instanceConfig(app)
+                val updated = config.withoutOverride(widgetId)
+                if (updated != config) {
+                    writeInstanceConfig(app, updated)
+                    deleteFileQuietly(instanceSnapshotFile(app, widgetId))
+                }
+                val target = resolveWidgetCover(widgetId, updated, customPid(app))
+                var snapshot = loadWidgetSnapshot(app, target)
+                if (snapshot == null) {
+                    val fresh = fetchSnapshot(app, target.pid, networkDeadline())
+                    if (fresh != null) {
+                        storeSnapshot(app, target, fresh)
+                        snapshot = fresh
+                    }
+                }
+                renderWidget(app, widgetId, snapshot)
+                snapshot
+            }
+        }
+    }
+
+    /** 删除组件时的清理：移除实例覆盖并删除对应快照，不影响其他组件与默认设置。 */
+    internal suspend fun deleteWidgets(context: Context, widgetIds: IntArray) {
+        val valid = widgetIds.filter { it > 0 }
+        if (valid.isEmpty()) return
+        val app = context.applicationContext
+        refreshLock.withLock {
+            val config = instanceConfig(app)
+            val updated = config.withoutWidgets(valid)
+            if (updated != config) writeInstanceConfig(app, updated)
+            valid.forEach { id -> deleteFileQuietly(instanceSnapshotFile(app, id)) }
+        }
     }
 
     /** 所有小组件 provider：标准桌面三个尺寸 + 小米手机那三个 miuiWidget（2×2 / 4×2 / 4×4）。 */
@@ -420,14 +625,33 @@ internal object RankingWidget {
         XiaomiRankingLargeWidgetProvider::class.java,
     )
 
-    /** 重画桌面上已添加的小组件（设置页刷新预览后同步生效），所有尺寸的 provider 一起刷。 */
-    fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
+    private fun renderWidget(context: Context, widgetId: Int, snapshot: WidgetSnapshot?) {
+        val app = context.applicationContext
+        render(app, AppWidgetManager.getInstance(app), widgetId, snapshot)
+    }
+
+    /** 仅更新没有实例覆盖的组件；有自己主图的组件绝不使用默认快照。 */
+    private fun renderDefaultFallbackWidgets(context: Context, snapshot: WidgetSnapshot) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
+        val config = instanceConfig(app)
+        val defaultPid = customPid(app)
         providers.forEach { provider ->
             val ids = manager.getAppWidgetIds(ComponentName(app, provider))
-            ids.forEach { id -> render(app, manager, id, snapshot) }
+            ids.forEach { id ->
+                if (!resolveWidgetCover(id, config, defaultPid).hasOverride) render(app, manager, id, snapshot)
+            }
         }
+    }
+
+    /**
+     * 保留 PR #101 的全量重画入口，调用合同与按实例隔离对齐：
+     * 默认快照只重画没有实例覆盖的组件，已有独立主图的组件保持自己的画面；
+     * [snapshot] 为 null 时不重画，避免空态覆盖各实例当前缓存。
+     */
+    fun renderAll(context: Context, snapshot: WidgetSnapshot?) {
+        if (snapshot == null) return
+        renderDefaultFallbackWidgets(context, snapshot)
     }
 
     /** 依次尝试 pixiv 原图（jpg/png/gif）、1200px 等比图、540px 封面，取第一张能解码的并等比缩到 1440px 内。 */
@@ -586,21 +810,20 @@ internal object RankingWidget {
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
         val providerName = runCatching { manager.getAppWidgetInfo(widgetId)?.provider?.className }.getOrNull()
-        val style = styleFor(defaultStyleFor(providerName), minWidth, minHeight)
-        val widthDp = (if (minWidth > 0) minWidth else fallbackWidthDp(style)).toFloat()
-        val heightDp = (if (minHeight > 0) minHeight else fallbackHeightDp(style)).toFloat()
-        val layout = when (style) {
-            WidgetStyle.WIDE -> R.layout.widget_ranking_wide
-            WidgetStyle.LARGE -> R.layout.widget_ranking_large
-            WidgetStyle.SMALL -> R.layout.widget_ranking_small
-        }
+        val spec = widgetRenderSpec(providerName, minWidth, minHeight)
+        val style = spec.style
+        val widthDp = spec.widthDp.toFloat()
+        val heightDp = spec.heightDp.toFloat()
+        val layout = widgetLayoutRes(style)
         val views = RemoteViews(context.packageName, layout)
+        views.setOnClickPendingIntent(R.id.widget_config, configIntent(context, widgetId))
         val density = context.resources.displayMetrics.density
         if (style == WidgetStyle.WIDE) {
             // 4×2 / 3×2 左右卡：文字区让出左侧封面那 42%，用 padding 实现（RemoteViews 不允许空 View 占位）
             val leftPx = (widthDp * density * WIDE_IMAGE_FRACTION).roundToInt() + (14f * density).roundToInt()
             val topBottomPx = (10f * density).roundToInt()
-            val rightPx = (14f * density).roundToInt()
+            // 右上角有 32dp 设置按钮（6dp 外边距），文字区右侧留 44dp 避免压住排行/PID 行。
+            val rightPx = (44f * density).roundToInt()
             views.setViewPadding(R.id.widget_text, leftPx, topBottomPx, rightPx, topBottomPx)
         }
 
@@ -665,6 +888,18 @@ internal object RankingWidget {
             views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, widgetId))
         }
         manager.updateAppWidget(widgetId, views)
+    }
+
+    private fun configIntent(context: Context, widgetId: Int): PendingIntent {
+        val uri = "pexiov://widgets?widgetId=$widgetId".toUri()
+        val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            widgetId + CONFIG_REQUEST_OFFSET,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun detailIntent(context: Context, widgetId: Int, illustId: Long): PendingIntent {
