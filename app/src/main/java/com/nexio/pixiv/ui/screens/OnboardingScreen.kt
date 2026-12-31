@@ -93,6 +93,8 @@ import com.nexio.pixiv.data.ExternalOpen
 import com.nexio.pixiv.data.HomeTab
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.LangSettings
+import com.nexio.pixiv.data.NovelReaderSettings
+import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ThemeMode
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
@@ -150,6 +152,11 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
     var feedShelf by rememberSaveable { mutableStateOf(AppSettings.feedShowShelf) }
     var feedUsers by rememberSaveable { mutableStateOf(AppSettings.feedShowUsers) }
     var feedNew by rememberSaveable { mutableStateOf(AppSettings.feedShowNew) }
+    var viewerScroll by rememberSaveable { mutableStateOf(AppSettings.readMode != 0) }
+    var novelScroll by rememberSaveable { mutableStateOf(NovelReaderSettings.style.pageAnimation == ReaderPageAnimation.SCROLL) }
+    var topBarToTop by rememberSaveable { mutableStateOf(AppSettings.topBarScrollToTop) }
+    var showAi by rememberSaveable { mutableStateOf(AppSettings.showAi) }
+    var localFeatures by rememberSaveable { mutableStateOf(AppSettings.localFeaturesEnabled) }
     var finished by remember { mutableStateOf(false) }
     val pages = updateTransition(step, label = "onboarding")
     val reduced = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
@@ -200,6 +207,15 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
         if (feedShelf != AppSettings.feedShowShelf) AppSettings.updateFeedShowShelf(feedShelf)
         if (feedUsers != AppSettings.feedShowUsers) AppSettings.updateFeedShowUsers(feedUsers)
         if (feedNew != AppSettings.feedShowNew) AppSettings.updateFeedShowNew(feedNew)
+        if (viewerScroll != (AppSettings.readMode != 0)) AppSettings.updateReadMode(if (viewerScroll) 1 else 0)
+        if (novelScroll != (NovelReaderSettings.style.pageAnimation == ReaderPageAnimation.SCROLL)) {
+            NovelReaderSettings.update {
+                it.copy(pageAnimation = if (novelScroll) ReaderPageAnimation.SCROLL else ReaderPageAnimation.SLIDE)
+            }
+        }
+        if (topBarToTop != AppSettings.topBarScrollToTop) AppSettings.updateTopBarScrollToTop(topBarToTop)
+        if (showAi != AppSettings.showAi) AppSettings.updateShowAi(showAi)
+        if (localFeatures != AppSettings.localFeaturesEnabled) AppSettings.updateLocalFeaturesEnabled(localFeatures)
         onFinish()
     }
 
@@ -298,6 +314,11 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                         feedShelf,
                         feedUsers,
                         feedNew,
+                        viewerScroll,
+                        novelScroll,
+                        topBarToTop,
+                        showAi,
+                        localFeatures,
                         backdrop = backdrop,
                         onColumns = { columns = it },
                         onMaterial = { material = it },
@@ -307,6 +328,11 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                         onFeedShelf = { feedShelf = it },
                         onFeedUsers = { feedUsers = it },
                         onFeedNew = { feedNew = it },
+                        onViewerScroll = { viewerScroll = it },
+                        onNovelScroll = { novelScroll = it },
+                        onTopBarToTop = { topBarToTop = it },
+                        onShowAi = { showAi = it },
+                        onLocalFeatures = { localFeatures = it },
                     )
                     Step.Finish -> Summary(
                         tab,
@@ -318,6 +344,11 @@ private fun OnboardingContent(layout: GuideLayout, onFinish: () -> Unit, onExit:
                         feedShelf,
                         feedUsers,
                         feedNew,
+                        viewerScroll,
+                        novelScroll,
+                        topBarToTop,
+                        showAi,
+                        localFeatures,
                     )
                 }
             }
@@ -631,6 +662,11 @@ private fun Setup(
     feedShelf: Boolean,
     feedUsers: Boolean,
     feedNew: Boolean,
+    viewerScroll: Boolean,
+    novelScroll: Boolean,
+    topBarToTop: Boolean,
+    showAi: Boolean,
+    localFeatures: Boolean,
     backdrop: GlassBackdrop,
     onColumns: (Int) -> Unit,
     onMaterial: (String) -> Unit,
@@ -640,6 +676,11 @@ private fun Setup(
     onFeedShelf: (Boolean) -> Unit,
     onFeedUsers: (Boolean) -> Unit,
     onFeedNew: (Boolean) -> Unit,
+    onViewerScroll: (Boolean) -> Unit,
+    onNovelScroll: (Boolean) -> Unit,
+    onTopBarToTop: (Boolean) -> Unit,
+    onShowAi: (Boolean) -> Unit,
+    onLocalFeatures: (Boolean) -> Unit,
 ) {
     val materials = remember {
         if (AppMaterialSettings.isMaterialSelectable()) {
@@ -665,6 +706,30 @@ private fun Setup(
             SwitchPreference(title = Words.feedUsers, checked = feedUsers, onCheckedChange = onFeedUsers)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SwitchPreference(title = Words.feedNew, checked = feedNew, onCheckedChange = onFeedNew)
+        }
+        SmallTitle(Words.viewingReading, textColor = summaryColor)
+        GuideCard {
+            SetupMenu(Words.viewingMode, listOf(false, true), viewerScroll, Words::pageModeLabel, backdrop, onViewerScroll)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SetupMenu(Words.novelPageMode, listOf(false, true), novelScroll, Words::pageModeLabel, backdrop, onNovelScroll)
+        }
+        SmallTitle(Words.browseContent, textColor = summaryColor)
+        GuideCard {
+            SwitchPreference(title = Words.topBarScrollToTop, checked = topBarToTop, onCheckedChange = onTopBarToTop)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(
+                title = Words.aiWorks,
+                summary = Words.aiWorksHint,
+                checked = showAi,
+                onCheckedChange = onShowAi,
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(
+                title = Words.localFeatures,
+                summary = Words.localFeaturesHint,
+                checked = localFeatures,
+                onCheckedChange = onLocalFeatures,
+            )
         }
         GuideCard {
             SwitchPreference(
@@ -711,6 +776,11 @@ private fun Summary(
     feedShelf: Boolean,
     feedUsers: Boolean,
     feedNew: Boolean,
+    viewerScroll: Boolean,
+    novelScroll: Boolean,
+    topBarToTop: Boolean,
+    showAi: Boolean,
+    localFeatures: Boolean,
 ) {
     GuideCard(PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
         SummaryRow(Words.home, I18n.t(tab.label))
@@ -719,6 +789,11 @@ private fun Summary(
         SummaryRow(Words.material, Words.materialLabel(material))
         SummaryRow(Words.feedColumns, Words.feedColumnLabel(feedColumns))
         SummaryRow(Words.feedTabs, Words.feedTabsSummary(feedShelf, feedUsers, feedNew))
+        SummaryRow(Words.viewingMode, Words.pageModeLabel(viewerScroll))
+        SummaryRow(Words.novelPageMode, Words.pageModeLabel(novelScroll))
+        SummaryRow(Words.topBarScrollToTop, if (topBarToTop) Words.enabled else Words.disabled)
+        SummaryRow(Words.aiWorks, if (showAi) Words.enabled else Words.disabled)
+        SummaryRow(Words.localFeatures, if (localFeatures) Words.enabled else Words.disabled)
         if (AppHttp.supported) SummaryRow(Words.ech, if (ech) Words.enabled else Words.disabled)
     }
 }

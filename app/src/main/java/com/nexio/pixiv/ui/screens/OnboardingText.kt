@@ -303,6 +303,37 @@ internal object OnboardingText {
         return on.joinToString(" · ").ifEmpty { feedTabsNone }
     }
 
+    val viewingReading get() = text("查看与阅读", "查看與閱讀", "Viewing & reading", "閲覧と読書")
+    val viewingMode get() = text("多图查看方式", "多圖查看方式", "Multi-page viewing", "複数ページの表示方式")
+    val novelPageMode get() = text("小说阅读方式", "小說閱讀方式", "Novel reading mode", "小説の読書方式")
+    fun pageModeLabel(scroll: Boolean) = if (scroll) {
+        text("上下滚动（卷轴）", "上下捲動（捲軸）", "Vertical scroll", "縦スクロール")
+    } else {
+        text("左右翻页", "左右翻頁", "Swipe pages", "左右めくり")
+    }
+
+    val browseContent get() = text("浏览与内容", "瀏覽與內容", "Browsing & content", "閲覧とコンテンツ")
+    val topBarScrollToTop get() = text(
+        "点击顶栏回到顶部",
+        "點擊頂欄回到頂部",
+        "Tap the top bar to scroll to top",
+        "トップバーをタップして先頭へ",
+    )
+    val aiWorks get() = text("AI 作品", "AI 作品", "AI works", "AI作品")
+    val aiWorksHint get() = text(
+        "关闭后隐藏 AI 生成作品",
+        "關閉後隱藏 AI 生成作品",
+        "Turn off to hide AI-generated works",
+        "オフにすると AI 生成作品を非表示",
+    )
+    val localFeatures get() = text("启用本地功能", "啟用本機功能", "Enable local features", "ローカル機能を有効にする")
+    val localFeaturesHint get() = text(
+        "关闭后不写入本地喜欢与本地历史，「我的喜欢」只显示公开 / 私密",
+        "關閉後不寫入本機喜歡與本機歷史，「我的喜歡」只顯示公開 / 私密",
+        "When off, local likes and local history are not used and My likes only shows Public / Private",
+        "オフにするとローカルのお気に入りとローカル履歴を使わず、「マイいいね」は公開 / 非公開のみ表示",
+    )
+
     val material get() = text("应用材质", "應用程式材質", "Surface style", "質感")
     fun materialLabel(level: String) = when (level) {
         AppMaterialSettings.BEST -> text("柔光玻璃", "柔光玻璃", "Soft glass", "ソフトガラス")
