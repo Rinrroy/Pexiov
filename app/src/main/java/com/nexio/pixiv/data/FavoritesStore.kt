@@ -68,6 +68,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
     private var unconfirmed by mutableStateOf(
         BookmarkIntent.decode(imports.getStringSet(PrefsKeys.BOOKMARK_UNCONFIRMED, emptySet()).orEmpty()),
     )
+    // 开启「收藏不经本地」后只同步账号的收藏：只用来点亮爱心，不进本地喜欢列表。
+    private var accountLiked by mutableStateOf(
+        BookmarkLibrary.readAccountLiked(imports.getStringSet(PrefsKeys.BOOKMARK_ACCOUNT_LIKED, emptySet()).orEmpty()),
+    )
 
     // 星标列表可能很大，整表 JSON 序列化放到 IO 线程；CONFLATED 通道只保留最新一份，连续点星标不会堆积写盘。
     // pending 里存最新快照：IO 写入协程被唤醒后取走写盘；[flush] 可在退后台时直接把它补落盘。
@@ -126,6 +130,29 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         unconfirmed = next
     }
 
+    private fun rememberAccountLiked(next: Map<Long, Set<Long>>) {
+        if (accountLiked == next) return
+        imports.edit {
+            putStringSet(PrefsKeys.BOOKMARK_ACCOUNT_LIKED, BookmarkLibrary.writeAccountLiked(next))
+        }
+        accountLiked = next
+    }
+
+    /** 只同步账号的收藏：点亮爱心但不进本地列表（「收藏不经本地」开启时用）。 */
+    private fun addAccountLiked(owner: Long, id: Long) {
+        if (owner <= 0) return
+        val ids = accountLiked[owner].orEmpty()
+        if (id in ids) return
+        rememberAccountLiked(accountLiked + (owner to ids + id))
+    }
+
+    private fun clearAccountLiked(owner: Long, id: Long) {
+        val ids = accountLiked[owner] ?: return
+        if (id !in ids) return
+        val left = ids - id
+        rememberAccountLiked(if (left.isEmpty()) accountLiked - owner else accountLiked + (owner to left))
+    }
+
     private val syncLock = Mutex()
     private val syncSlots = Semaphore(4)
     private var revision by mutableLongStateOf(0L)
@@ -139,7 +166,13 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         BookmarkLibrary.local(device, copies, BookmarkApi.owner)
     }
     // 账号、导入或本地星标变化时重建一次。滚动中新卡片只查当前账号可见的 ID。
-    private val starredIds by derivedStateOf { items.mapTo(HashSet(items.size)) { it.id } }
+    // 爱心 = 本地喜欢列表里的作品 + 当前账号只同步不写本地的收藏。
+    private val starredIds by derivedStateOf {
+        val ids = items.mapTo(HashSet(items.size)) { it.id }
+        val owner = BookmarkApi.owner
+        if (owner > 0) ids += accountLiked[owner].orEmpty()
+        ids
+    }
 
     private fun saveDevice(value: List<Illust>) {
         device = value
@@ -163,10 +196,11 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         rememberUnconfirmed(unconfirmed - "$owner/$id")
         revision++
         dropCopy(owner, id)
+        clearAccountLiked(owner, id)
         if (device.any { it.id == id }) saveDevice(device.filterNot { it.id == id })
     }
 
-    // 星形只表示本地收藏。浏览云端列表不会把私密作品自动加入本机。
+    // 爱心 = 本地喜欢列表里的作品 + 当前账号只同步不写本地的收藏。浏览云端列表不会把私密作品自动加入本机。
     fun contains(id: Long): Boolean = id in starredIds
 
     internal fun syncing(id: Long) = pending.containsKey(id)
@@ -223,7 +257,11 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         val owner = BookmarkApi.owner
         resetAccount(owner)
         if (syncing(illust.id)) return
-        if (!contains(illust.id)) saveDevice(listOf(illust) + device)
+        // 「收藏不经本地」：只同步账号收藏，不写入本地喜欢列表（爱心仍点亮）。
+        val skipLocal = AppSettings.bookmarkSkipLocal && owner > 0
+        if (!contains(illust.id)) {
+            if (skipLocal) addAccountLiked(owner, illust.id) else saveDevice(listOf(illust) + device)
+        }
         Analytics.log("bookmark_add")
         if (owner <= 0) return
         val intent = if (visibility == BookmarkVisibility.PRIVATE) BookmarkIntent.Private else BookmarkIntent.Public
@@ -244,8 +282,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                         rememberUnconfirmed(unconfirmed - "$owner/${illust.id}")
                     }
                     if (visibility == BookmarkVisibility.PRIVATE) {
-                        val keepStar = saved?.visibility == BookmarkVisibility.PUBLIC ||
-                            (retryingPrivate && saved?.visibility == BookmarkVisibility.PRIVATE)
+                        val keepStar = !skipLocal && (
+                            saved?.visibility == BookmarkVisibility.PUBLIC ||
+                                (retryingPrivate && saved?.visibility == BookmarkVisibility.PRIVATE)
+                            )
                         dropCopy(owner, illust.id, keepStar)
                     }
                 }
@@ -255,7 +295,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 if (owner == BookmarkApi.owner && contains(illust.id) &&
                     pending[illust.id] === coroutineContext[Job]
                 ) {
-                    notify(R.string.saved_locally_hold_heart_retry)
+                    notify(if (skipLocal) R.string.sync_failed_hold_heart_retry else R.string.saved_locally_hold_heart_retry)
                 }
             } finally {
                 if (mayHaveChanged) accountRevision++
@@ -433,8 +473,10 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (intent?.confirmedBy(saved) == true) {
             rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
         }
+        if (saved == null) clearAccountLiked(edit.owner, edit.work.id)
         if (saved?.visibility != BookmarkVisibility.PUBLIC) {
-            dropCopy(edit.owner, edit.work.id, keepStar = intent == BookmarkIntent.Private && saved != null)
+            val keepStar = !AppSettings.bookmarkSkipLocal && intent == BookmarkIntent.Private && saved != null
+            dropCopy(edit.owner, edit.work.id, keepStar = keepStar)
         }
     }
 
@@ -452,8 +494,13 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             BookmarkApi.change(edit.owner, edit.work.id, original, target)
             record(edit, target)
             if (target != null && edit.owner == BookmarkApi.owner && !contains(edit.work.id)) {
-                // 长按爱心在编辑弹层里选公开 / 私密保存时，同样补上本地星标（本地 + 账号收藏）
-                saveDevice(listOf(edit.work) + device)
+                // 长按爱心在编辑弹层里选公开 / 私密保存时，同样补上爱心状态；
+                // 开了「收藏不经本地」就只记账号收藏，不写本地星标。
+                if (AppSettings.bookmarkSkipLocal && edit.owner > 0) {
+                    addAccountLiked(edit.owner, edit.work.id)
+                } else {
+                    saveDevice(listOf(edit.work) + device)
+                }
             }
             rememberUnconfirmed(unconfirmed - "${edit.owner}/${edit.work.id}")
         } finally {
@@ -483,6 +530,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
                 if (owner == BookmarkApi.owner) {
                     rememberUnconfirmed(unconfirmed - "$owner/$id")
                     dropCopy(owner, id)
+                    clearAccountLiked(owner, id)
                     Analytics.log("bookmark_remove")
                 }
             } catch (cancel: CancellationException) {
@@ -598,8 +646,23 @@ internal object BookmarkLibrary {
     fun replacePublic(copies: Map<Long, List<Illust>>, owner: Long, works: List<Illust>): Map<Long, List<Illust>> =
         if (works.isEmpty()) copies - owner else copies + (owner to works)
 
+    /** 本地喜欢（新的在前）排在同步来的公开收藏快照前面，新收藏才会出现在列表顶部。 */
     fun local(device: List<Illust>, copies: Map<Long, List<Illust>>, owner: Long): List<Illust> =
-        if (owner > 0) (copies[owner].orEmpty() + device).distinctBy { it.id } else device
+        if (owner > 0) (device + copies[owner].orEmpty()).distinctBy { it.id } else device
+
+    /** `uid:id` 字符串集合 → 账号收藏（不写本地的那些）映射。 */
+    fun readAccountLiked(rows: Set<String>): Map<Long, Set<Long>> {
+        val out = HashMap<Long, MutableSet<Long>>()
+        rows.forEach { row ->
+            val uid = row.substringBefore(':').toLongOrNull() ?: return@forEach
+            val id = row.substringAfter(':', "").toLongOrNull() ?: return@forEach
+            if (uid > 0 && id > 0) out.getOrPut(uid) { HashSet() }.add(id)
+        }
+        return out
+    }
+
+    fun writeAccountLiked(liked: Map<Long, Set<Long>>): Set<String> =
+        liked.flatMapTo(HashSet()) { (uid, ids) -> ids.map { "$uid:$it" } }
 
     suspend fun pullPublic(
         owner: Long,

@@ -256,7 +256,20 @@ class BookmarkApiTest {
         val device = listOf(work(1))
         val imports = mapOf(1L to listOf(work(2), work(1)), 2L to listOf(work(3)))
         assertEquals(device, BookmarkLibrary.local(device, imports, 0))
-        assertEquals(listOf(work(2), work(1)), BookmarkLibrary.local(device, imports, 1))
-        assertEquals(listOf(work(3), work(1)), BookmarkLibrary.local(device, imports, 2))
+        // 本地喜欢（新收藏在前）排在同步来的公开收藏快照前面，新收藏才会出现在列表顶部
+        assertEquals(listOf(work(1), work(2)), BookmarkLibrary.local(device, imports, 1))
+        assertEquals(listOf(work(1), work(3)), BookmarkLibrary.local(device, imports, 2))
+    }
+
+    @Test
+    fun accountLikedRowsRoundTripPerOwner() {
+        val liked = mapOf(1L to setOf(11L, 12L), 2L to setOf(21L))
+        val rows = BookmarkLibrary.writeAccountLiked(liked)
+        assertEquals(setOf("1:11", "1:12", "2:21"), rows)
+        assertEquals(liked, BookmarkLibrary.readAccountLiked(rows))
+        assertEquals(
+            emptyMap<Long, Set<Long>>(),
+            BookmarkLibrary.readAccountLiked(setOf("bad", "1:", ":2", "0:5", "3:0")),
+        )
     }
 }
