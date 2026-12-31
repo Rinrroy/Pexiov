@@ -1256,7 +1256,7 @@
     <string name="local_ui_0127">投稿はまだありません</string>
     <string name="local_ui_0128">ブックマークタグはまだありません</string>
     <string name="local_ui_0129">閲覧履歴はまだないにゃ</string>
-    <string name="local_ui_0130">pixiv でフォロー中の小説シリーズはまだありません</string>
+    <string name="local_ui_0130">pixiv でフォロー中のシリーズはまだありません</string>
     <string name="local_ui_0131">フォロー中のシリーズはまだありません</string>
     <string name="local_ui_0132">このタグの投稿はまだありません</string>
     <string name="local_ui_0133">表示設定により作品が非表示になっています</string>
@@ -1298,6 +1298,7 @@
     <string name="feed_kind_order_default">イラスト · 漫画 · 小説</string>
     <string name="feed_kind_order_novel_first">小説 · イラスト · 漫画</string>
     <string name="viewer_end_of_pages">これ以上ページはないにゃ～</string>
+    <string name="series_cloud_watch">クラウド追いかけ</string>
     <string name="series_sync_cloud">クラウド追いかけを同期</string>
     <string name="series_syncing">クラウドの追いかけを同期中にゃ…</string>
     <string name="series_sync_done">クラウド追いかけを同期しました：%1$d件取り込み、%2$d件アップロードにゃ～</string>
