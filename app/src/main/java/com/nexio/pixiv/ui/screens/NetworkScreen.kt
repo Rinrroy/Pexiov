@@ -18,6 +18,9 @@ import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.divider.HorizontalDivider
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.text.NexioText
@@ -32,23 +35,33 @@ import com.nexio.pixiv.data.DohProvider
 import com.nexio.pixiv.data.DohRules
 import com.nexio.pixiv.data.EchCheck
 import com.nexio.pixiv.data.I18n.t
-import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
 import com.nexio.pixiv.ui.components.switches.SwitchPreference
 import kotlinx.coroutines.CancellationException
 
-private fun latencyLabel(
-    channel: DirectChannel,
-    latencies: Map<DirectChannel, DirectLatency?>,
-    probing: Boolean,
-    probed: Boolean,
-): String = when {
-    probing && latencies[channel] == null -> t(R.string.direct_probing)
-    !probed -> t(R.string.direct_latency_none)
-    else -> latencies[channel]?.let { value ->
-        t(R.string.direct_latency_format, value.totalMs.toInt(), value.apiMs.toInt(), value.imageMs.toInt())
-    } ?: t(R.string.direct_latency_failed)
+private fun providerLabel(provider: DohProvider): String = when (provider) {
+    DohProvider.DNSPOD -> t(R.string.direct_dnspod)
+    DohProvider.ALIDNS -> t(R.string.direct_alidns)
+    DohProvider.CLOUDFLARE -> t(R.string.direct_cloudflare)
+    DohProvider.DNSSB -> t(R.string.direct_dnssb)
+    DohProvider.CUSTOM -> t(R.string.direct_custom)
 }
+
+/** 直连方式行的摘要：只显示当前通道及其延迟。 */
+private fun activeSummary(
+    active: DirectChannel?,
+    probing: Boolean,
+    latencies: Map<DirectChannel, DirectLatency?>,
+): String? = when {
+    probing -> t(R.string.direct_probing)
+    active == null -> null
+    else -> {
+        val ms = latencies[active]?.totalMs
+        "当前 ${active.name}" + if (ms != null) " · ${formatSeconds(ms)}" else ""
+    }
+}
+
+private fun formatSeconds(ms: Long): String = "%.1fs".format(ms / 1000.0)
 
 @Composable
 internal fun NetworkScreen(onBack: () -> Unit) {
@@ -86,226 +99,196 @@ internal fun NetworkScreen(onBack: () -> Unit) {
             test = null
         }
     }
-    NexioSubPage(
+    SettingsSubScaffold(
         title = t(R.string.network),
         onBack = onBack,
         recordKey = listOf(
             output.size, busy, enabled, bypassed, preference, active, probing, probed, echSupported, latencies,
             dohAvailable, dohProvider, dohCustomUrl, mirrorHost, hostCount,
         ),
-    ) { behavior, backdrop, _ ->
-        PreferenceBody(behavior) {
-            SettingsGroup(title = t(R.string.connection)) {
-                SwitchPreference(
-                    title = t(R.string.direct_connection),
-                    summary = t(R.string.direct_summary),
-                    checked = enabled,
-                    enabled = supported && !busy,
-                    onCheckedChange = {
-                        AppHttp.setDirect(it)
-                        output.clear()
-                    },
-                    modifier = Modifier.preferenceClip(RowPosition.Single),
+    ) { backdrop ->
+        SettingsGroup(title = t(R.string.connection)) {
+            SwitchPreference(
+                title = t(R.string.direct_connection),
+                summary = t(R.string.direct_summary),
+                checked = enabled,
+                enabled = supported && !busy,
+                onCheckedChange = {
+                    AppHttp.setDirect(it)
+                    output.clear()
+                },
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            if (enabled) {
+                OptionDropdownMenu(
+                    entry = DropdownEntry(
+                        items = buildList {
+                            add(
+                                DropdownItem(
+                                    text = t(R.string.direct_auto),
+                                    selected = preference == DirectPreference.AUTO,
+                                    onClick = {
+                                        AppHttp.setDirectPreference(DirectPreference.AUTO)
+                                        AppHttp.scheduleProbe(force = false)
+                                    },
+                                ),
+                            )
+                            add(
+                                DropdownItem(
+                                    text = "ECH" + if (echSupported) "" else "（${t(R.string.direct_ech_unsupported)}）",
+                                    selected = preference == DirectPreference.ECH,
+                                    onClick = {
+                                        if (echSupported) AppHttp.setDirectPreference(DirectPreference.ECH)
+                                    },
+                                ),
+                            )
+                            add(
+                                DropdownItem(
+                                    text = "QUIC",
+                                    selected = preference == DirectPreference.QUIC,
+                                    onClick = { AppHttp.setDirectPreference(DirectPreference.QUIC) },
+                                ),
+                            )
+                            add(
+                                DropdownItem(
+                                    text = "DoH + SNI",
+                                    selected = preference == DirectPreference.DOH,
+                                    onClick = {
+                                        if (dohAvailable) AppHttp.setDirectPreference(DirectPreference.DOH)
+                                    },
+                                ),
+                            )
+                        },
+                    ),
+                    title = t(R.string.direct_method),
+                    summary = activeSummary(active, probing, latencies),
+                    liquidGlassBackdrop = backdrop,
+                    renderInRootScaffold = false,
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
                 )
             }
-            if (enabled && bypassed) {
-                Hint(t(R.string.system_vpn_or_proxy_active))
-            }
-            if (enabled) {
-                val echLatency = if (echSupported) latencyLabel(DirectChannel.ECH, latencies, probing, probed) else null
-                val quicLatency = latencyLabel(DirectChannel.QUIC, latencies, probing, probed)
-                val dohLatency = if (dohAvailable) {
-                    latencyLabel(DirectChannel.DOH, latencies, probing, probed)
-                } else {
-                    t(R.string.direct_doh_unavailable)
-                }
-                SettingsGroup(title = t(R.string.direct_method)) {
-                    ArrowPreference(
-                        title = t(R.string.direct_auto),
-                        summary = listOfNotNull(
-                            active?.let { t(R.string.direct_active, it.name) },
-                            if (echSupported) "ECH $echLatency" else null,
-                            "QUIC $quicLatency",
-                            if (dohAvailable) "DoH $dohLatency" else null,
-                            if (preference == DirectPreference.AUTO) t(R.string.direct_selected) else null,
-                        ).joinToString(" · "),
-                        onClick = {
-                            AppHttp.setDirectPreference(DirectPreference.AUTO)
-                            AppHttp.scheduleProbe(force = false)
+        }
+        if (enabled && bypassed) {
+            Hint(t(R.string.system_vpn_or_proxy_active))
+        }
+        if (enabled) {
+            SettingsGroup(title = t(R.string.direct_doh_title)) {
+                OptionDropdownMenu(
+                    entry = DropdownEntry(
+                        items = DohProvider.entries.map { provider ->
+                            DropdownItem(
+                                text = providerLabel(provider),
+                                selected = dohProvider == provider,
+                                onClick = {
+                                    if (provider == DohProvider.CUSTOM) {
+                                        if (dohCustomUrl.isBlank()) {
+                                            draft = ""
+                                            dialogError = null
+                                            dialog = "doh"
+                                        } else {
+                                            AppHttp.setDohSettings(DohProvider.CUSTOM, dohCustomUrl, mirrorHost, customHosts)
+                                        }
+                                    } else {
+                                        AppHttp.setDohSettings(provider, dohCustomUrl, mirrorHost, customHosts)
+                                    }
+                                },
+                            )
                         },
-                        modifier = Modifier.preferenceClip(RowPosition.First),
-                    )
-                    ArrowPreference(
-                        title = "ECH",
-                        summary = when {
-                            !echSupported -> t(R.string.only_android_17_or_later)
-                            preference == DirectPreference.ECH -> "$echLatency · ${t(R.string.direct_selected)}"
-                            else -> "${t(R.string.direct_ech_summary)} · $echLatency"
-                        },
-                        enabled = echSupported,
-                        onClick = { AppHttp.setDirectPreference(DirectPreference.ECH) },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = "QUIC",
-                        summary = if (preference == DirectPreference.QUIC) {
-                            "$quicLatency · ${t(R.string.direct_selected)}"
-                        } else {
-                            "${t(R.string.direct_quic_summary)} · $quicLatency"
-                        },
-                        onClick = { AppHttp.setDirectPreference(DirectPreference.QUIC) },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = "DoH + SNI",
-                        summary = when {
-                            !dohAvailable -> t(R.string.direct_doh_unavailable)
-                            preference == DirectPreference.DOH -> "$dohLatency · ${t(R.string.direct_selected)}"
-                            else -> "${t(R.string.direct_doh_summary)} · $dohLatency"
-                        },
-                        enabled = dohAvailable,
-                        onClick = { AppHttp.setDirectPreference(DirectPreference.DOH) },
-                        modifier = Modifier.preferenceClip(RowPosition.Last),
-                    )
-                }
-                SettingsGroup(title = t(R.string.direct_doh_group)) {
-                    ArrowPreference(
-                        title = t(R.string.direct_dnspod),
-                        summary = if (dohProvider == DohProvider.DNSPOD) t(R.string.direct_selected) else null,
-                        onClick = {
-                            AppHttp.setDohSettings(DohProvider.DNSPOD, dohCustomUrl, mirrorHost, customHosts)
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.First),
-                    )
-                    ArrowPreference(
-                        title = t(R.string.direct_alidns),
-                        summary = if (dohProvider == DohProvider.ALIDNS) t(R.string.direct_selected) else null,
-                        onClick = {
-                            AppHttp.setDohSettings(DohProvider.ALIDNS, dohCustomUrl, mirrorHost, customHosts)
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = t(R.string.direct_cloudflare),
-                        summary = if (dohProvider == DohProvider.CLOUDFLARE) t(R.string.direct_selected) else null,
-                        onClick = {
-                            AppHttp.setDohSettings(DohProvider.CLOUDFLARE, dohCustomUrl, mirrorHost, customHosts)
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = t(R.string.direct_dnssb),
-                        summary = if (dohProvider == DohProvider.DNSSB) t(R.string.direct_selected) else null,
-                        onClick = {
-                            AppHttp.setDohSettings(DohProvider.DNSSB, dohCustomUrl, mirrorHost, customHosts)
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = t(R.string.direct_custom),
-                        summary = when {
-                            dohCustomUrl.isBlank() -> t(R.string.direct_custom_empty)
-                            dohProvider == DohProvider.CUSTOM -> "$dohCustomUrl · ${t(R.string.direct_selected)}"
-                            else -> dohCustomUrl
-                        },
-                        onClick = {
-                            draft = dohCustomUrl
-                            dialogError = null
-                            dialog = "doh"
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Last),
-                    )
-                }
-                SettingsGroup(title = t(R.string.direct_mirror_group)) {
-                    val builtinMirror = mirrorHost == "i.pixiv.re" || mirrorHost == "i.pixiv.cat"
-                    ArrowPreference(
-                        title = t(R.string.direct_mirror_off),
-                        summary = if (mirrorHost.isBlank()) t(R.string.direct_selected) else null,
-                        onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "", customHosts) },
-                        modifier = Modifier.preferenceClip(RowPosition.First),
-                    )
-                    ArrowPreference(
-                        title = "i.pixiv.re",
-                        summary = if (mirrorHost == "i.pixiv.re") t(R.string.direct_selected) else null,
-                        onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "i.pixiv.re", customHosts) },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = "i.pixiv.cat",
-                        summary = if (mirrorHost == "i.pixiv.cat") t(R.string.direct_selected) else null,
-                        onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "i.pixiv.cat", customHosts) },
-                        modifier = Modifier.preferenceClip(RowPosition.Middle),
-                    )
-                    ArrowPreference(
-                        title = t(R.string.direct_mirror_custom),
-                        summary = when {
-                            mirrorHost.isNotBlank() && !builtinMirror -> "$mirrorHost · ${t(R.string.direct_selected)}"
-                            else -> null
-                        },
-                        onClick = {
-                            draft = if (mirrorHost.isNotBlank() && !builtinMirror) mirrorHost else ""
-                            dialogError = null
-                            dialog = "mirror"
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Last),
-                    )
-                }
-                SettingsGroup(title = t(R.string.direct_hosts)) {
-                    ArrowPreference(
-                        title = t(R.string.direct_hosts),
-                        summary = if (hostCount > 0) {
-                            t(R.string.direct_hosts_count, hostCount)
-                        } else {
-                            t(R.string.direct_hosts_empty)
-                        },
-                        onClick = {
-                            draft = customHosts
-                            dialogError = null
-                            dialog = "hosts"
-                        },
-                        modifier = Modifier.preferenceClip(RowPosition.Single),
-                    )
-                    Hint(t(R.string.direct_mirror_note))
-                }
-            }
-            SettingsGroup(title = t(R.string.diagnostics)) {
-                ArrowPreference(
-                    title = if (probing) t(R.string.direct_probing) else t(R.string.direct_probe),
-                    summary = t(R.string.direct_probe_summary),
-                    enabled = !busy && !probing && enabled && !bypassed,
-                    onClick = { AppHttp.scheduleProbe() },
+                    ),
+                    title = t(R.string.direct_doh_provider),
+                    summary = if (dohProvider == DohProvider.CUSTOM) dohCustomUrl.ifBlank { null } else null,
+                    liquidGlassBackdrop = backdrop,
+                    renderInRootScaffold = false,
                     modifier = Modifier.preferenceClip(RowPosition.First),
                 )
-                ArrowPreference(
-                    title = t(if (test == false) R.string.checking else R.string.test_current_network),
-                    summary = t(R.string.network_check_summary),
-                    enabled = !busy,
-                    onClick = { test = false },
-                    modifier = Modifier.preferenceClip(if (echSupported) RowPosition.Middle else RowPosition.Last),
+                OptionDropdownMenu(
+                    entry = DropdownEntry(
+                        items = listOf(
+                            DropdownItem(
+                                text = t(R.string.direct_mirror_off),
+                                selected = mirrorHost.isBlank(),
+                                onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "", customHosts) },
+                            ),
+                            DropdownItem(
+                                text = "i.pixiv.re",
+                                selected = mirrorHost == "i.pixiv.re",
+                                onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "i.pixiv.re", customHosts) },
+                            ),
+                            DropdownItem(
+                                text = "i.pixiv.cat",
+                                selected = mirrorHost == "i.pixiv.cat",
+                                onClick = { AppHttp.setDohSettings(dohProvider, dohCustomUrl, "i.pixiv.cat", customHosts) },
+                            ),
+                            DropdownItem(
+                                text = t(R.string.direct_mirror_custom),
+                                selected = mirrorHost.isNotBlank() && mirrorHost != "i.pixiv.re" && mirrorHost != "i.pixiv.cat",
+                                onClick = {
+                                    draft = mirrorHost.takeIf {
+                                        it.isNotBlank() && it != "i.pixiv.re" && it != "i.pixiv.cat"
+                                    }.orEmpty()
+                                    dialogError = null
+                                    dialog = "mirror"
+                                },
+                            ),
+                        ),
+                    ),
+                    title = t(R.string.direct_mirror_title),
+                    summary = mirrorHost.takeIf {
+                        it.isNotBlank() && it != "i.pixiv.re" && it != "i.pixiv.cat"
+                    },
+                    liquidGlassBackdrop = backdrop,
+                    renderInRootScaffold = false,
+                    modifier = Modifier.preferenceClip(RowPosition.Middle),
                 )
-                if (echSupported) {
-                    ArrowPreference(
-                        title = t(if (test == true) R.string.checking else R.string.test_over_wi_fi_only),
-                        summary = t(R.string.skip_system_vpn_one_wi),
-                        enabled = !busy,
-                        onClick = { test = true },
-                        modifier = Modifier.preferenceClip(RowPosition.Last),
-                    )
-                }
+                ArrowPreference(
+                    title = t(R.string.direct_hosts),
+                    summary = if (hostCount > 0) t(R.string.direct_hosts_count, hostCount) else t(R.string.direct_hosts_empty),
+                    onClick = {
+                        draft = customHosts
+                        dialogError = null
+                        dialog = "hosts"
+                    },
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                )
             }
-            if (busy || output.isNotEmpty()) {
-                SettingsGroup(title = t(R.string.results)) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        output.forEachIndexed { index, line ->
-                            if (index > 0) HorizontalDivider()
-                            NexioText(
-                                text = line,
-                                style = NexioTheme.textStyles.footnote1,
-                                modifier = Modifier.padding(vertical = 10.dp),
-                            )
-                        }
-                        if (busy) Hint(t(R.string.checking))
+        }
+        SettingsGroup(title = t(R.string.diagnostics)) {
+            ArrowPreference(
+                title = if (probing) t(R.string.direct_probing) else t(R.string.direct_probe),
+                summary = t(R.string.direct_probe_summary),
+                enabled = !busy && !probing && !bypassed && supported,
+                onClick = { AppHttp.scheduleProbe() },
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            ArrowPreference(
+                title = t(if (test == false) R.string.checking else R.string.test_current_network),
+                summary = t(R.string.network_check_summary),
+                enabled = !busy,
+                onClick = { test = false },
+                modifier = Modifier.preferenceClip(if (echSupported) RowPosition.Middle else RowPosition.Last),
+            )
+            if (echSupported) {
+                ArrowPreference(
+                    title = t(if (test == true) R.string.checking else R.string.test_over_wi_fi_only),
+                    summary = t(R.string.skip_system_vpn_one_wi),
+                    enabled = !busy,
+                    onClick = { test = true },
+                    modifier = Modifier.preferenceClip(RowPosition.Last),
+                )
+            }
+        }
+        if (busy || output.isNotEmpty()) {
+            SettingsGroup(title = t(R.string.results)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    output.forEachIndexed { index, line ->
+                        if (index > 0) HorizontalDivider()
+                        NexioText(
+                            text = line,
+                            style = NexioTheme.textStyles.footnote1,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
                     }
+                    if (busy) Hint(t(R.string.checking))
                 }
             }
         }
@@ -384,12 +367,10 @@ internal fun NetworkScreen(onBack: () -> Unit) {
                                     }
                                     else -> {
                                         val trimmed = draft.trim()
-                                        val parsed = DohRules.parseCustomHosts(trimmed)
                                         val hasLines = trimmed.lineSequence().any { line ->
-                                            val body = line.substringBefore('#').trim()
-                                            body.isNotEmpty()
+                                            line.substringBefore('#').trim().isNotEmpty()
                                         }
-                                        if (!hasLines || parsed.isNotEmpty()) {
+                                        if (!hasLines || DohRules.parseCustomHosts(trimmed).isNotEmpty()) {
                                             AppHttp.setDohSettings(dohProvider, dohCustomUrl, mirrorHost, trimmed)
                                             dialog = null
                                         } else {
