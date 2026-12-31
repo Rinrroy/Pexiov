@@ -510,6 +510,11 @@ internal fun DetailMorphLayerHost(
     recordOverlayBackdrop: Boolean = false,
     /** 绘制期补录判据的附加条件：overlayBackdrop 只在「浮层上的玻璃真的在画」时才需要录。 */
     overlayRecordWhile: () -> Boolean = { true },
+    /**
+     * 本层的小说封面形变浮层槽位：画在背景与本层详情形变浮层之上、[overlay]（底栏）之下，
+     * 与详情形变同层，底栏才能盖在扩张 / 缩回的页面上做让位与浮回。
+     */
+    novelOverlay: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val layerKey = host.layerKey
@@ -740,10 +745,17 @@ internal fun DetailMorphLayerHost(
         }
     }
     val overlayBackdrop = rememberLayerBackdrop(recordScale = OverlayBackdropRecordScale)
-    val overlayMustRecord: () -> Boolean = remember(host, overlayRecordWhile) {
+    val overlayMustRecord: () -> Boolean = remember(host, overlayRecordWhile, novelSessions) {
         {
-            val top = entries.lastOrNull()
-            top != null && overlayRecordWhile() && (top.exiting || !top.coversScreenOpaque())
+            if (!overlayRecordWhile()) {
+                false
+            } else {
+                val top = entries.lastOrNull()
+                val morphRecording = top != null && (top.exiting || !top.coversScreenOpaque())
+                // 小说封面正在展开 / 收回时（进度 0..1）底栏压在形变页面上，采样层也得跟着录。
+                val novelProgress = novelSessions?.progress ?: 0f
+                morphRecording || (novelProgress > 0f && novelProgress < 1f)
+            }
         }
     }
     // 兜底返回拦截：正常情况下由栈顶 ActiveMorph 的 NavigationBack 接管（含预测性返回）；
@@ -772,6 +784,10 @@ internal fun DetailMorphLayerHost(
                 }
             }
         }
+
+        // 小说封面形变浮层：画在本层内容之上、本层详情形变浮层与底栏之下，
+        // 从小说详情再打开的详情浮层仍能自然盖在它上面，底栏也压在它的展开 / 收回动画之上。
+        novelOverlay()
 
         // 只挂载活跃窗口（mounted == true）的条目（常规稳态仅 2 层：Underlay + ActiveMorph）；
         // 经 SubcomposeLayout 托管后，分帧预组合好的槽位在此直接被原位接管，零重复组合。
@@ -820,7 +836,8 @@ internal fun DetailMorphLayerHost(
         } else {
             layerBody()
         }
-        overlay(overlayBackdrop, host.hasSessions)
+        // novelSessions.items 只随会话增删变化，不会每帧重组；底栏在小说形变期间改采形变采样层。
+        overlay(overlayBackdrop, host.hasSessions || novelSessions?.items?.isNotEmpty() == true)
     }
 }
 

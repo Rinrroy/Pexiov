@@ -62,8 +62,12 @@ internal fun novelCoverRadius(progress: Float, from: Dp = NovelCardRadius) = ler
 internal fun novelCoverBounds(start: Rect, target: Rect?, progress: Float): Rect =
     if (target == null) start else lerp(start, target, progress)
 
-// 只在主界面提供。保留已解码的封面，过渡不依赖详情图的网络请求。
-internal class NovelCoverSource(val radius: Dp = NovelCardRadius) {
+// 只在主界面 / 各页面栈层提供。保留已解码的封面，过渡不依赖详情图的网络请求。
+// [layerKey] 记录源卡片所在的宿主层（主界面或页面栈路由 key），打开时由该层的会话接管。
+internal class NovelCoverSource(
+    val radius: Dp = NovelCardRadius,
+    val layerKey: String = MAIN_MORPH_LAYER_KEY,
+) {
     private var coordinates: LayoutCoordinates? = null
     var bitmap: ImageBitmap? = null
     var hidden by mutableStateOf(false)

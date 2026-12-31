@@ -43,6 +43,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.morph.LocalDetailMorphLayerKey
 import com.nexio.pixiv.ui.morph.LocalNovelCoverClick
 import com.nexio.pixiv.ui.morph.NovelCardRadius
 import com.nexio.pixiv.ui.morph.NovelCoverSource
@@ -59,7 +60,9 @@ fun NovelCard(
     val coverShape = remember { ContinuousRoundedRectangle(NovelCardRadius) }
     val coverBorder = if (NexioTheme.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
     val open = LocalNovelCoverClick.current
-    val source = remember(novel.id, art) { NovelCoverSource() }
+    // 记录源卡片所在的宿主层：主界面与二级页面栈各有一套封面形变会话。
+    val layerKey = LocalDetailMorphLayerKey.current
+    val source = remember(novel.id, art, layerKey) { NovelCoverSource(layerKey = layerKey) }
     DisposableEffect(source) { onDispose { source.update(null) } }
     Card(modifier = modifier.fillMaxWidth(), onClick = { open?.invoke(source, onClick) ?: onClick() }) {
         Row(
