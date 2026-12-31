@@ -17,6 +17,12 @@ import com.nexio.pixiv.WebViewActivity
 object ExternalOpen {
 
     /**
+     * 探测浏览器用的通用 HTTPS 地址。不能拿目标 pixiv 链接来探测：当 Pexiov 被设为该域名的
+     * 默认处理者时，带域名的查询可能只返回 Pexiov。通用地址也不会命中只认特定域名的深链应用。
+     */
+    internal const val BROWSER_PROBE_URL = "https://example.com/"
+
+    /**
      * FANBOX 原生页面打开器（由 Compose 层注入，识别 fanbox.cc 链接后压一页原生 FANBOX 页面）。
      * 未注入或不是 FANBOX 链接时退回外部浏览器，行为与旧版一致。
      */
@@ -50,19 +56,17 @@ object ExternalOpen {
     }
 
     private fun browser(context: Context, uri: Uri): Boolean {
-        val probe = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        // 不替用户按包名钦定第一个浏览器。先看系统实际能响应 VIEW 的组件：
-        // 只有确认存在本应用之外的处理者才弹选择器；没有则返回 false 交给调用方回退。
-        val handlers = runCatching {
-            context.packageManager.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)
-        }.getOrDefault(emptyList()).map {
-            ResolvedViewHandler(it.activityInfo.packageName, it.activityInfo.name)
-        }
-        val plan = planBrowserChoice(handlers, context.packageName)
+        // 用通用 HTTPS 意图确认真正可用的浏览器；目标地址只用来构造最终交给系统选择器的意图。
+        val browserProbe = Intent(Intent.ACTION_VIEW, BROWSER_PROBE_URL.toUri())
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val target = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        val browserHandlers = resolveHandlers(context, browserProbe)
+        val targetHandlers = resolveHandlers(context, target)
+        val plan = planBrowserChoice(browserHandlers, targetHandlers, context.packageName)
         if (!plan.hasExternalBrowser) return false
 
-        val chooser = Intent.createChooser(probe, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // 本应用也声明了 pixiv 域名的 VIEW。把自己从选择器里排除，UC 等外部浏览器才会出现。
+        val chooser = Intent.createChooser(target, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 目标地址仍可能只解析到本应用的 pixiv 深链页；显式排除它，外部浏览器才会出现在选择器中。
         if (plan.ownHandlers.isNotEmpty()) {
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,
@@ -74,6 +78,13 @@ object ExternalOpen {
             true
         }.getOrDefault(false)
     }
+
+    private fun resolveHandlers(context: Context, intent: Intent): List<ResolvedViewHandler> =
+        runCatching {
+            context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrDefault(emptyList()).map {
+            ResolvedViewHandler(it.activityInfo.packageName, it.activityInfo.name)
+        }
 }
 
 /** 系统解析出的 VIEW 处理组件（只保留包名/Activity 名，便于纯 JVM 测试选择策略）。 */
@@ -81,30 +92,36 @@ internal data class ResolvedViewHandler(val packageName: String, val activityNam
 
 /** 弹系统浏览器选择器所需的决策；ownHandlers 仅用于从选择器中排除自身。 */
 internal data class BrowserChoice(
+    /** 通用 HTTPS 探测确认的第三方浏览器；不受目标 pixiv 域名的默认处理设置影响。 */
     val externalPackages: List<String>,
+    /** 通用探测与目标地址探测发现的自身组件，全部从选择器排除。 */
     val ownHandlers: List<ResolvedViewHandler>,
 ) {
     val hasExternalBrowser: Boolean get() = externalPackages.isNotEmpty()
 }
 
 /**
- * 不再挑选第一个浏览器：保留所有第三方处理者供系统选择器展示，同时记录本应用自己的
- * VIEW Activity 以便排除。同一组件被 PackageManager 返回多次时只计一次。
+ * 不凭目标深链地址判断浏览器是否存在：externalPackages 只取普通 HTTPS 探测到的第三方处理者。
+ * targetHandlers 只额外用于收集要排除的自身组件；普通深链应用不会出现在通用探测里。
+ * 同一组件被 PackageManager 返回多次时只计一次。
  */
 internal fun planBrowserChoice(
-    handlers: List<ResolvedViewHandler>,
+    browserHandlers: List<ResolvedViewHandler>,
+    targetHandlers: List<ResolvedViewHandler>,
     ownPackage: String,
 ): BrowserChoice {
-    val distinct = handlers
-        .filter { it.packageName.isNotBlank() && it.activityName.isNotBlank() }
-        .distinct()
+    val browsers = browserHandlers.filterValid().distinct()
+    val targets = targetHandlers.filterValid().distinct()
     return BrowserChoice(
-        externalPackages = distinct
+        externalPackages = browsers
             .asSequence()
             .map { it.packageName }
             .filter { it != ownPackage }
             .distinct()
             .toList(),
-        ownHandlers = distinct.filter { it.packageName == ownPackage },
+        ownHandlers = (browsers + targets).filter { it.packageName == ownPackage }.distinct(),
     )
 }
+
+private fun List<ResolvedViewHandler>.filterValid(): List<ResolvedViewHandler> =
+    filter { it.packageName.isNotBlank() && it.activityName.isNotBlank() }
