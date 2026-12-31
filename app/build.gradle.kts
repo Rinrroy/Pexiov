@@ -118,6 +118,15 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/DEPENDENCIES"
         }
+        jniLibs {
+            // Cronet 的 .so 四个 ABI 全带上会多出 25 MB；只留 arm64-v8a 并压缩存储。
+            useLegacyPackaging = true
+            excludes += listOf(
+                "**/armeabi-v7a/libcronet*.so",
+                "**/x86/libcronet*.so",
+                "**/x86_64/libcronet*.so",
+            )
+        }
     }
 }
 
@@ -151,6 +160,7 @@ dependencies {
     implementation(libs.softglass)
 
     implementation(libs.okhttp)
+    implementation(libs.cronet.embedded)
     implementation(libs.gson)
     implementation(libs.coil.compose)
     implementation(libs.compottie)

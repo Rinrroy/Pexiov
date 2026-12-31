@@ -40,21 +40,26 @@ internal object EchCheck {
 
     suspend fun run(wifiOnly: Boolean, report: (String) -> Unit) {
         // 开关开着但系统 VPN / 代理在跑时，请求实际走普通连接（和 AppHttp.client 一致）
-        val useEch = wifiOnly || AppHttp.echActive
+        val channel = if (wifiOnly) {
+            DirectChannel.ECH
+        } else {
+            AppHttp.activeChannel.takeIf { AppHttp.directEnabled && !AppHttp.directBypassed }
+        }
+        val useEch = channel == DirectChannel.ECH
         val bypassed = !wifiOnly && AppHttp.directEnabled && AppHttp.directBypassed
         val base = AppHttp.base.newBuilder().callTimeout(15, TimeUnit.SECONDS)
             .connectionPool(okhttp3.ConnectionPool()).build()
         val client = if (wifiOnly) {
-            if (!AppHttp.supported) return report(t(R.string.requires_android_17_or_later))
+            if (!AppHttp.echSupported) return report(t(R.string.requires_android_17_or_later))
             val network = EchTransport.wifi() ?: return report(t(R.string.no_available_wi_fi_network))
             report(t(R.string.wi_fi_only_anonymous))
             EchTransport.build(base, network)
         } else {
             report(
-                networkLabel() + if (useEch) " · ECH" else " · " + t(R.string.system_mode) +
+                networkLabel() + if (channel != null) " · ${channel.name}" else " · " + t(R.string.system_mode) +
                     if (bypassed) " · " + t(R.string.proxy_vpn_active_ech_stepped) else "",
             )
-            if (useEch && AppHttp.supported) EchTransport.build(base) else base
+            if (channel != null) AppHttp.buildChannelClient(base, channel) else base
         }
         try {
             runChecks(client, !wifiOnly, useEch, report)
