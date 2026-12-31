@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_2">
+        <item>Direct connection now supports multiple routes: ECH (Android 17+), QUIC / HTTP3, and DoH resolution with SNI bypass. It picks the fastest by measured latency, switches when a route fails, and yields while a VPN or proxy is active.</item>
+        <item>Network settings redesigned: connection method, DoH provider (DNSPod / AliDNS / Cloudflare / DNS.SB / custom), and image mirror (i.pixiv.re / i.pixiv.cat / custom) are now dropdowns; custom hosts are supported.</item>
+        <item>Fixed missing illustrations in the R-18-only feed: added the web R-18 recommendation fallback and R-18 ranking pagination.</item>
+    </string-array>
     <string-array name="changelog_1_7_1">
         <item>New Spring Festival launcher icon (enabled by default on install and upgrade); Settings → Appearance now has App icon with Classic Pink, Legacy Teal and Spring Festival styles.</item>
         <item>Rankings are now organized by work type: Illustration / Manga / Novel segments, with daily, weekly and monthly manga rankings; the board name and issue follow you while scrolling and the collapsed top bar position is kept across period changes.</item>
